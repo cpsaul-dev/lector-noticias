@@ -26,7 +26,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.DynamicFeed
-import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Newspaper
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationRail
@@ -59,7 +58,6 @@ import dev.cpsaul.noticias.ui.components.PillNavigationBar
 import dev.cpsaul.noticias.ui.screens.AboutScreen
 import dev.cpsaul.noticias.ui.screens.ArticleDetailScreen
 import dev.cpsaul.noticias.ui.screens.BriefingScreen
-import dev.cpsaul.noticias.ui.screens.ClustersScreen
 import dev.cpsaul.noticias.ui.screens.FeedScreen
 import dev.cpsaul.noticias.ui.screens.FeedsManageScreen
 import dev.cpsaul.noticias.ui.screens.ProfileScreen
@@ -156,8 +154,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
         listOf(
             NavDestination(0, R.string.nav_briefing, Icons.Default.Newspaper),
             NavDestination(1, R.string.nav_feed, Icons.Default.DynamicFeed),
-            NavDestination(2, R.string.nav_clusters, Icons.Default.Hub),
-            NavDestination(3, R.string.nav_saved, Icons.Default.Bookmark)
+            NavDestination(2, R.string.nav_saved, Icons.Default.Bookmark)
         )
     }
 
@@ -389,7 +386,6 @@ private fun HomeTabScaffold(
     val tabTitle = when (selectedTab) {
         0 -> stringResource(R.string.app_name)
         1 -> stringResource(R.string.nav_feed)
-        2 -> stringResource(R.string.nav_clusters)
         else -> stringResource(R.string.nav_saved)
     }
     val existingFeedUrls = remember(uiState.feeds) { uiState.feeds.map { it.url }.toSet() }
@@ -430,13 +426,6 @@ private fun HomeTabScaffold(
                 onSelectArticle = { onSelectArticle(it.id) },
                 onSyncNow = viewModel::syncNow,
                 onAddFeed = viewModel::addFeed,
-                bottomPadding = bottomPadding,
-                modifier = contentModifier
-            )
-            2 -> ClustersScreen(
-                clusters = uiState.clusters,
-                feedTitlesById = feedTitlesById,
-                onSelectArticle = { onSelectArticle(it.id) },
                 bottomPadding = bottomPadding,
                 modifier = contentModifier
             )

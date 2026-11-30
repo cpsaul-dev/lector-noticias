@@ -83,26 +83,17 @@ import dev.cpsaul.noticias.data.local.ArticleEntity
 import dev.cpsaul.noticias.data.remote.FeedCatalog
 import dev.cpsaul.noticias.domain.engine.ClaimReviewEntry
 import dev.cpsaul.noticias.domain.engine.ReadabilityMarkdownExtractor
-import dev.cpsaul.noticias.domain.engine.StoryCluster
 import dev.cpsaul.noticias.ui.components.MarkdownArticleBody
 import dev.cpsaul.noticias.ui.components.SubScreenTopAppBar
 import dev.cpsaul.noticias.ui.theme.EditorialSerifFamily
 import dev.cpsaul.noticias.ui.viewmodel.ArticleAiState
 import dev.cpsaul.noticias.ui.viewmodel.ArticleFactCheckState
 import java.io.File
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 private fun estimateReadingMinutes(markdown: String): Int {
     val words = markdown.trim().split(Regex("""\s+""")).count { it.isNotBlank() }
     return (words / 190).coerceAtLeast(1)
 }
-
-private fun formatTimelineTimestamp(epochMillis: Long): String = runCatching {
-    val dt = Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault())
-    dt.format(DateTimeFormatter.ofPattern("d MMM · HH:mm"))
-}.getOrDefault("")
 
 @Composable
 private fun LocalThumbnail(
@@ -471,136 +462,6 @@ fun FeedScreen(
                 onAddFeed(title, url, cat) { ok -> if (ok) showAddDialog = false }
             }
         )
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun ClustersScreen(
-    clusters: List<StoryCluster>,
-    feedTitlesById: Map<String, String>,
-    onSelectArticle: (ArticleEntity) -> Unit,
-    bottomPadding: PaddingValues,
-    modifier: Modifier = Modifier
-) {
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
-            top = 6.dp,
-            bottom = bottomPadding.calculateBottomPadding() + 96.dp
-        ),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        item {
-            Text(
-                text = stringResource(R.string.clusters_subtitle),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        items(clusters, key = { it.clusterId }) { cluster ->
-            val distinctSources = cluster.articles.map { feedTitlesById[it.feedId] ?: it.feedId }.distinct()
-            Card(
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        Text(
-                            text = cluster.primaryTitle,
-                            style = MaterialTheme.typography.titleLarge.copy(fontFamily = EditorialSerifFamily),
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh
-                        ) {
-                            Text(
-                                text = stringResource(R.string.sources_count, distinctSources.size),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
-
-                    // Chips neutros de medios cubriendo el suceso (§5.B)
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        distinctSources.forEach { source ->
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh
-                            ) {
-                                Text(
-                                    text = source,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    // Línea temporal vertical escandinava con nodos
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        cluster.articles.forEachIndexed { idx, article ->
-                            val isLast = idx == cluster.articles.lastIndex
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable { onSelectArticle(article) }
-                                    .padding(vertical = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.padding(top = 5.dp).size(8.dp)
-                                    ) {}
-                                    if (!isLast) {
-                                        Surface(
-                                            color = MaterialTheme.colorScheme.outlineVariant,
-                                            modifier = Modifier.padding(top = 4.dp).width(1.dp).height(34.dp)
-                                        ) {}
-                                    }
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = formatTimelineTimestamp(article.publishedAt),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Text(
-                                        text = article.title,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Medium,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
     }
 }
 
