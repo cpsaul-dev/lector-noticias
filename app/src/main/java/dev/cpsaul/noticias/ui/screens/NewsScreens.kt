@@ -1,5 +1,8 @@
 package dev.cpsaul.noticias.ui.screens
 
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +20,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FactCheck
@@ -33,6 +38,7 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -40,14 +46,19 @@ import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,28 +67,70 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.cpsaul.noticias.R
 import dev.cpsaul.noticias.ai.ActionKind
 import dev.cpsaul.noticias.ai.ExecutionTarget
 import dev.cpsaul.noticias.data.local.ArticleEntity
+import dev.cpsaul.noticias.data.remote.FeedCatalog
 import dev.cpsaul.noticias.domain.engine.ClaimReviewEntry
 import dev.cpsaul.noticias.domain.engine.ReadabilityMarkdownExtractor
 import dev.cpsaul.noticias.domain.engine.StoryCluster
 import dev.cpsaul.noticias.ui.components.MarkdownArticleBody
 import dev.cpsaul.noticias.ui.components.SubScreenTopAppBar
+import dev.cpsaul.noticias.ui.theme.EditorialSerifFamily
 import dev.cpsaul.noticias.ui.viewmodel.ArticleAiState
 import dev.cpsaul.noticias.ui.viewmodel.ArticleFactCheckState
+import java.io.File
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
+private fun estimateReadingMinutes(markdown: String): Int {
+    val words = markdown.trim().split(Regex("""\s+""")).count { it.isNotBlank() }
+    return (words / 190).coerceAtLeast(1)
+}
+
+private fun formatTimelineTimestamp(epochMillis: Long): String = runCatching {
+    val dt = Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault())
+    dt.format(DateTimeFormatter.ofPattern("d MMM · HH:mm"))
+}.getOrDefault("")
+
+@Composable
+private fun LocalThumbnail(
+    imageLocalPath: String?,
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = 14.dp
+) {
+    if (imageLocalPath.isNullOrBlank()) return
+    val bitmap = remember(imageLocalPath) {
+        runCatching {
+            val f = File(imageLocalPath)
+            if (f.exists()) BitmapFactory.decodeFile(f.absolutePath)?.asImageBitmap() else null
+        }.getOrNull()
+    } ?: return
+
+    Image(
+        bitmap = bitmap,
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        modifier = modifier.clip(RoundedCornerShape(cornerRadius))
+    )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun BriefingScreen(
     articles: List<ArticleEntity>,
+    feedTitlesById: Map<String, String>,
     existingFeedUrls: Set<String>,
     isSyncing: Boolean,
     isAddingFeed: Boolean,
@@ -88,8 +141,11 @@ fun BriefingScreen(
     modifier: Modifier = Modifier
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
+    val totalCount = articles.size
+    val readCount = articles.count { it.isRead }
+    val progress = if (totalCount > 0) readCount.toFloat() / totalCount.toFloat() else 0f
 
-    androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+    PullToRefreshBox(
         isRefreshing = isSyncing,
         onRefresh = onSyncNow,
         modifier = modifier.fillMaxSize()
@@ -99,42 +155,49 @@ fun BriefingScreen(
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
-                top = 8.dp,
+                top = 6.dp,
                 bottom = bottomPadding.calculateBottomPadding() + 96.dp
             ),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            // Píldora nórdica de progreso diario anti-doomscrolling con LinearWavyProgressIndicator (§6.2)
             item {
                 Surface(
-                    shape = RoundedCornerShape(20.dp),
+                    shape = CircleShape,
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.briefing_title),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = stringResource(R.string.briefing_subtitle),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = if (totalCount > 0) {
+                                stringResource(R.string.briefing_progress, readCount, totalCount)
+                            } else {
+                                stringResource(R.string.briefing_title)
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        LinearWavyProgressIndicator(
+                            progress = { progress },
+                            modifier = Modifier.weight(1f)
+                        )
                         if (isSyncing) {
-                            LoadingIndicator(modifier = Modifier.size(32.dp))
+                            LoadingIndicator(modifier = Modifier.size(24.dp))
                         } else {
-                            FilledTonalButton(onClick = onSyncNow) {
-                                Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(stringResource(R.string.action_sync_now))
+                            IconButton(
+                                onClick = onSyncNow,
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Sync,
+                                    contentDescription = stringResource(R.string.action_sync_now),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp)
+                                )
                             }
                         }
                     }
@@ -165,8 +228,23 @@ fun BriefingScreen(
                     }
                 }
             } else {
-                items(articles, key = { it.id }) { article ->
-                    ArticleListCard(article = article, onClick = { onSelectArticle(article) })
+                // Primera noticia como Tarjeta Hero editorial (24 dp)
+                item(key = "hero-${articles.first().id}") {
+                    val hero = articles.first()
+                    HeroArticleCard(
+                        article = hero,
+                        sourceName = feedTitlesById[hero.feedId] ?: hero.author.orEmpty(),
+                        onClick = { onSelectArticle(hero) }
+                    )
+                }
+                // Resto de lecturas de la edición diaria en tarjetas horizontales con miniatura
+                items(articles.drop(1), key = { it.id }) { article ->
+                    ScandinavianArticleCard(
+                        article = article,
+                        sourceName = feedTitlesById[article.feedId] ?: article.author.orEmpty(),
+                        showExcerpt = false,
+                        onClick = { onSelectArticle(article) }
+                    )
                 }
             }
         }
@@ -184,10 +262,129 @@ fun BriefingScreen(
     }
 }
 
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun HeroArticleCard(
+    article: ArticleEntity,
+    sourceName: String,
+    onClick: () -> Unit
+) {
+    val minutes = remember(article.id, article.contentMarkdown.length) {
+        estimateReadingMinutes(article.contentMarkdown)
+    }
+    val meta = listOfNotNull(
+        sourceName.takeIf { it.isNotBlank() },
+        stringResource(R.string.reading_time_min, minutes)
+    ).joinToString(" · ")
+
+    Card(
+        onClick = onClick,
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            LocalThumbnail(
+                imageLocalPath = article.imageLocalPath,
+                cornerRadius = 0.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(188.dp)
+            )
+            Column(
+                modifier = Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = article.title,
+                    style = MaterialTheme.typography.headlineSmall.copy(fontFamily = EditorialSerifFamily),
+                    fontWeight = if (article.isRead) FontWeight.Normal else FontWeight.SemiBold,
+                    color = if (article.isRead) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = article.summary ?: ReadabilityMarkdownExtractor.extractLeadParagraph(article.contentMarkdown),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = meta,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScandinavianArticleCard(
+    article: ArticleEntity,
+    sourceName: String,
+    showExcerpt: Boolean,
+    onClick: () -> Unit
+) {
+    val minutes = remember(article.id, article.contentMarkdown.length) {
+        estimateReadingMinutes(article.contentMarkdown)
+    }
+    val meta = listOfNotNull(
+        sourceName.takeIf { it.isNotBlank() },
+        stringResource(R.string.reading_time_min, minutes)
+    ).joinToString(" · ")
+
+    // §5.B: Interfaz editorial limpia sin semáforos invasivos
+    Card(
+        onClick = onClick,
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = article.title,
+                    style = MaterialTheme.typography.titleMedium.copy(fontFamily = EditorialSerifFamily),
+                    fontWeight = if (article.isRead) FontWeight.Normal else FontWeight.SemiBold,
+                    color = if (article.isRead) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (showExcerpt) {
+                    Text(
+                        text = article.summary ?: ReadabilityMarkdownExtractor.extractLeadParagraph(article.contentMarkdown),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Text(
+                    text = meta,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            LocalThumbnail(
+                imageLocalPath = article.imageLocalPath,
+                cornerRadius = 14.dp,
+                modifier = Modifier.size(78.dp)
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FeedScreen(
     articles: List<ArticleEntity>,
+    feedTitlesById: Map<String, String>,
     existingFeedUrls: Set<String>,
     categories: List<String>,
     selectedCategory: String?,
@@ -204,7 +401,7 @@ fun FeedScreen(
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
 
-    androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+    PullToRefreshBox(
         isRefreshing = isSyncing,
         onRefresh = onSyncNow,
         modifier = modifier.fillMaxSize()
@@ -214,32 +411,21 @@ fun FeedScreen(
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
-                top = 8.dp,
+                top = 6.dp,
                 bottom = bottomPadding.calculateBottomPadding() + 96.dp
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = onSearchChange,
+                    placeholder = { Text(stringResource(R.string.feed_search_hint)) },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    singleLine = true,
+                    shape = CircleShape,
                     modifier = Modifier.fillMaxWidth()
-                ) {
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = onSearchChange,
-                        placeholder = { Text(stringResource(R.string.feed_search_hint)) },
-                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(28.dp),
-                        modifier = Modifier.weight(1f)
-                    )
-                    FilledTonalButton(onClick = { showAddDialog = true }) {
-                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(stringResource(R.string.action_add))
-                    }
-                }
+                )
             }
 
             if (categories.isNotEmpty()) {
@@ -249,6 +435,7 @@ fun FeedScreen(
                             FilterChip(
                                 selected = selectedCategory == null,
                                 onClick = { onSelectCategory(null) },
+                                shape = CircleShape,
                                 label = { Text(stringResource(R.string.feed_all_categories)) }
                             )
                         }
@@ -256,6 +443,7 @@ fun FeedScreen(
                             FilterChip(
                                 selected = selectedCategory == category,
                                 onClick = { onSelectCategory(if (selectedCategory == category) null else category) },
+                                shape = CircleShape,
                                 label = { Text(category) }
                             )
                         }
@@ -264,7 +452,12 @@ fun FeedScreen(
             }
 
             items(articles, key = { it.id }) { article ->
-                ArticleListCard(article = article, onClick = { onSelectArticle(article) })
+                ScandinavianArticleCard(
+                    article = article,
+                    sourceName = feedTitlesById[article.feedId] ?: article.author.orEmpty(),
+                    showExcerpt = true,
+                    onClick = { onSelectArticle(article) }
+                )
             }
         }
     }
@@ -281,9 +474,11 @@ fun FeedScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ClustersScreen(
     clusters: List<StoryCluster>,
+    feedTitlesById: Map<String, String>,
     onSelectArticle: (ArticleEntity) -> Unit,
     bottomPadding: PaddingValues,
     modifier: Modifier = Modifier
@@ -293,10 +488,10 @@ fun ClustersScreen(
         contentPadding = PaddingValues(
             start = 16.dp,
             end = 16.dp,
-            top = 8.dp,
+            top = 6.dp,
             bottom = bottomPadding.calculateBottomPadding() + 96.dp
         ),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
             Text(
@@ -306,36 +501,102 @@ fun ClustersScreen(
             )
         }
         items(clusters, key = { it.clusterId }) { cluster ->
+            val distinctSources = cluster.articles.map { feedTitlesById[it.feedId] ?: it.feedId }.distinct()
             Card(
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(24.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text(
-                        text = cluster.primaryTitle,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = pluralStringResource(R.plurals.articles_count, cluster.articles.size, cluster.articles.size),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    cluster.articles.forEach { article ->
-                        AssistChip(
-                            onClick = { onSelectArticle(article) },
-                            label = {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Text(
+                            text = cluster.primaryTitle,
+                            style = MaterialTheme.typography.titleLarge.copy(fontFamily = EditorialSerifFamily),
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh
+                        ) {
+                            Text(
+                                text = stringResource(R.string.sources_count, distinctSources.size),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+
+                    // Chips neutros de medios cubriendo el suceso (§5.B)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        distinctSources.forEach { source ->
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh
+                            ) {
                                 Text(
-                                    text = article.title,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    text = source,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                                 )
                             }
-                        )
+                        }
+                    }
+
+                    // Línea temporal vertical escandinava con nodos
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        cluster.articles.forEachIndexed { idx, article ->
+                            val isLast = idx == cluster.articles.lastIndex
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { onSelectArticle(article) }
+                                    .padding(vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(top = 5.dp).size(8.dp)
+                                    ) {}
+                                    if (!isLast) {
+                                        Surface(
+                                            color = MaterialTheme.colorScheme.outlineVariant,
+                                            modifier = Modifier.padding(top = 4.dp).width(1.dp).height(34.dp)
+                                        ) {}
+                                    }
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = formatTimelineTimestamp(article.publishedAt),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = article.title,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -346,6 +607,7 @@ fun ClustersScreen(
 @Composable
 fun SavedScreen(
     articles: List<ArticleEntity>,
+    feedTitlesById: Map<String, String>,
     onSelectArticle: (ArticleEntity) -> Unit,
     bottomPadding: PaddingValues,
     modifier: Modifier = Modifier
@@ -371,46 +633,11 @@ fun SavedScreen(
             }
         } else {
             items(articles, key = { it.id }) { article ->
-                ArticleListCard(article = article, onClick = { onSelectArticle(article) })
-            }
-        }
-    }
-}
-
-@Composable
-private fun ArticleListCard(
-    article: ArticleEntity,
-    onClick: () -> Unit
-) {
-    // §5.B: Interfaz limpia sin semáforos invasivos de sesgo en el feed principal
-    Card(
-        onClick = onClick,
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Text(
-                text = article.title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = if (article.isRead) FontWeight.Normal else FontWeight.SemiBold,
-                color = if (article.isRead) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = article.summary ?: ReadabilityMarkdownExtractor.extractLeadParagraph(article.contentMarkdown),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (!article.author.isNullOrBlank()) {
-                Text(
-                    text = article.author,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary
+                ScandinavianArticleCard(
+                    article = article,
+                    sourceName = feedTitlesById[article.feedId] ?: article.author.orEmpty(),
+                    showExcerpt = true,
+                    onClick = { onSelectArticle(article) }
                 )
             }
         }
@@ -421,6 +648,7 @@ private fun ArticleListCard(
 @Composable
 fun ArticleDetailScreen(
     article: ArticleEntity,
+    sourceName: String,
     timelineArticles: List<ArticleEntity>,
     aiState: ArticleAiState,
     factCheckState: ArticleFactCheckState,
@@ -442,6 +670,13 @@ fun ArticleDetailScreen(
     val localeLang = LocalConfiguration.current.locales[0].language.ifBlank { "es" }
     val cancelledText = stringResource(R.string.ai_operation_cancelled)
     val effectiveRewrittenTitle = aiState.rewrittenTitle ?: article.rewrittenTitle
+    val readingMins = remember(article.id, article.contentMarkdown.length) {
+        estimateReadingMinutes(article.contentMarkdown)
+    }
+    val topMeta = listOfNotNull(
+        sourceName.takeIf { it.isNotBlank() },
+        stringResource(R.string.reading_time_min, readingMins)
+    ).joinToString(" · ")
 
     LaunchedEffect(article.id) {
         if (!factCheckState.checkedOnce && !factCheckState.isChecking) {
@@ -454,8 +689,16 @@ fun ArticleDetailScreen(
         topBar = {
             if (showBackButton) {
                 SubScreenTopAppBar(
-                    title = stringResource(R.string.app_name),
-                    onBack = onBack
+                    title = "",
+                    onBack = onBack,
+                    actions = {
+                        Text(
+                            text = topMeta,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(end = 16.dp)
+                        )
+                    }
                 )
             }
         }
@@ -463,10 +706,10 @@ fun ArticleDetailScreen(
         Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 108.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // Titular original + toggle comparativo fáctico (§2 4.B)
+                // Titular editorial serif (§6.3) + selector segmentado Original | Fáctico (IA) (§2 4.B)
                 item {
                     val displayedTitle = if (showFactualHeadline && !effectiveRewrittenTitle.isNullOrBlank()) {
                         effectiveRewrittenTitle
@@ -475,23 +718,35 @@ fun ArticleDetailScreen(
                     }
                     Text(
                         text = displayedTitle,
-                        style = MaterialTheme.typography.headlineSmall,
+                        style = MaterialTheme.typography.headlineMedium.copy(fontFamily = EditorialSerifFamily),
                         fontWeight = FontWeight.Bold
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (!effectiveRewrittenTitle.isNullOrBlank()) {
-                            FilterChip(
+                    Spacer(modifier = Modifier.height(10.dp))
+                    if (!effectiveRewrittenTitle.isNullOrBlank()) {
+                        SingleChoiceSegmentedButtonRow {
+                            SegmentedButton(
+                                selected = !showFactualHeadline,
+                                onClick = { showFactualHeadline = false },
+                                shape = SegmentedButtonDefaults.itemShape(0, 2),
+                                icon = {}
+                            ) {
+                                Text(stringResource(R.string.headline_original))
+                            }
+                            SegmentedButton(
                                 selected = showFactualHeadline,
-                                onClick = { showFactualHeadline = !showFactualHeadline },
-                                label = { Text(stringResource(R.string.headline_toggle)) }
-                            )
-                        } else {
-                            AssistChip(
-                                onClick = onRewriteHeadline,
-                                label = { Text(stringResource(R.string.headline_generate)) }
-                            )
+                                onClick = { showFactualHeadline = true },
+                                shape = SegmentedButtonDefaults.itemShape(1, 2),
+                                icon = {}
+                            ) {
+                                Text(stringResource(R.string.headline_rewritten))
+                            }
                         }
+                    } else {
+                        AssistChip(
+                            onClick = onRewriteHeadline,
+                            shape = CircleShape,
+                            label = { Text(stringResource(R.string.headline_generate)) }
+                        )
                     }
                 }
 
@@ -499,8 +754,8 @@ fun ArticleDetailScreen(
                 if (aiState.isLoading) {
                     item {
                         Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -516,7 +771,7 @@ fun ArticleDetailScreen(
                                     Text(
                                         text = stringResource(R.string.ai_generating),
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
                                     )
                                 }
                                 OutlinedButton(onClick = { onStopAi(cancelledText) }) {
@@ -541,13 +796,13 @@ fun ArticleDetailScreen(
                         ExecutionTarget.DETERMINISTIC_FALLBACK, null -> stringResource(R.string.summary_lead_fallback)
                     }
                     Surface(
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(20.dp),
                         color = MaterialTheme.colorScheme.surfaceContainer,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
                             modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -560,13 +815,13 @@ fun ArticleDetailScreen(
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 Surface(
-                                    shape = RoundedCornerShape(50),
-                                    color = MaterialTheme.colorScheme.tertiaryContainer
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.primary
                                 ) {
                                     Text(
                                         text = originLabel,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                        color = MaterialTheme.colorScheme.onPrimary,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                     )
                                 }
@@ -591,14 +846,17 @@ fun ArticleDetailScreen(
                     ) {
                         AssistChip(
                             onClick = { onQuickAction(ActionKind.EXPLAIN_CONCEPT) },
+                            shape = CircleShape,
                             label = { Text(stringResource(R.string.quick_action_explain)) }
                         )
                         AssistChip(
                             onClick = { onQuickAction(ActionKind.EXTRACTION_FACTS) },
+                            shape = CircleShape,
                             label = { Text(stringResource(R.string.quick_action_facts)) }
                         )
                         AssistChip(
                             onClick = { onQuickAction(ActionKind.TRANSLATE) },
+                            shape = CircleShape,
                             label = { Text(stringResource(R.string.quick_action_translate)) }
                         )
                     }
@@ -618,7 +876,7 @@ fun ArticleDetailScreen(
                     }
                 }
 
-                // Tarjeta discreta de Verificaciones de Noticias (ClaimReview / Full Fact / Google Fact Check)
+                // Tarjeta discreta de Verificación (Full Fact / ClaimReview)
                 item {
                     FactCheckSectionCard(
                         state = factCheckState,
@@ -630,7 +888,7 @@ fun ArticleDetailScreen(
                 if (cloudAllowed) {
                     item {
                         Surface(
-                            shape = RoundedCornerShape(18.dp),
+                            shape = RoundedCornerShape(20.dp),
                             color = MaterialTheme.colorScheme.surfaceContainer,
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -670,7 +928,7 @@ fun ArticleDetailScreen(
                 if (timelineArticles.size > 1) {
                     item {
                         Surface(
-                            shape = RoundedCornerShape(18.dp),
+                            shape = RoundedCornerShape(20.dp),
                             color = MaterialTheme.colorScheme.surfaceContainer,
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -701,10 +959,13 @@ fun ArticleDetailScreen(
                 }
             }
 
-            // §6.2 Barra flotante Material 3 Expressive (`HorizontalFloatingToolbar`)
+            // §6.2 Barra flotante Material 3 Expressive en tono carbón nórdico
             HorizontalFloatingToolbar(
                 expanded = true,
-                colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(),
+                colors = FloatingToolbarDefaults.standardFloatingToolbarColors(
+                    toolbarContainerColor = MaterialTheme.colorScheme.inverseSurface,
+                    toolbarContentColor = MaterialTheme.colorScheme.inverseOnSurface
+                ),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 16.dp)
@@ -740,13 +1001,13 @@ private fun FactCheckSectionCard(
     onOpenSource: (String) -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -783,24 +1044,32 @@ private fun FactCheckSectionCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 else -> state.matches.forEach { entry: ClaimReviewEntry ->
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "«${entry.claimText}»",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.tertiary
+                            ) {
+                                Text(
+                                    text = entry.ratingLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onTertiary,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
                             Text(
-                                text = "${entry.ratingLabel} · ${entry.publisherName}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = entry.claimText,
-                                style = MaterialTheme.typography.bodySmall
+                                text = entry.publisherName,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f)
                             )
                             if (entry.reviewUrl.startsWith("http")) {
                                 TextButton(onClick = { onOpenSource(entry.reviewUrl) }) {
@@ -843,6 +1112,7 @@ fun AddFeedDialog(
                         placeholder = { Text(stringResource(R.string.feed_url_placeholder)) },
                         singleLine = true,
                         enabled = !isAdding,
+                        shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -853,6 +1123,7 @@ fun AddFeedDialog(
                         label = { Text(stringResource(R.string.feed_name_label)) },
                         singleLine = true,
                         enabled = !isAdding,
+                        shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -863,6 +1134,7 @@ fun AddFeedDialog(
                         label = { Text(stringResource(R.string.feed_category_label)) },
                         singleLine = true,
                         enabled = !isAdding,
+                        shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -885,16 +1157,16 @@ fun AddFeedDialog(
                 item {
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = stringResource(R.string.feed_curated_title),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary
+                        text = stringResource(R.string.feed_curated_title).uppercase(),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                items(dev.cpsaul.noticias.data.remote.FeedCatalog.curatedSources, key = { it.url }) { src ->
+                items(FeedCatalog.curatedSources, key = { it.url }) { src ->
                     val alreadyAdded = src.url in existingFeedUrls
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(

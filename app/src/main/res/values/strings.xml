@@ -15,8 +15,10 @@
 
     <!-- Edición diaria -->
     <string name="briefing_title">Edición diaria</string>
+    <string name="briefing_progress">Edición diaria · %1$d de %2$d</string>
     <string name="briefing_subtitle">De 5 a 7 lecturas esenciales seleccionadas en tu dispositivo.</string>
     <string name="briefing_empty">Sin artículos aún. Sincroniza tus fuentes o añade un feed.</string>
+    <string name="reading_time_min">%d min</string>
     <string name="action_sync_now">Sincronizar</string>
     <string name="sync_in_progress">Sincronizando fuentes…</string>
     <string name="sync_done">Sincronización completada</string>
@@ -28,13 +30,15 @@
     <string name="feed_name_label">Nombre (opcional)</string>
     <string name="feed_url_label">Sitio web o URL RSS / Atom</string>
     <string name="feed_url_placeholder">ej. elpais.com o https://…/rss.xml</string>
+    <string name="feed_autodiscover_hint">Autodetección RSS, Atom y JSON Feed</string>
     <string name="feed_category_label">Carpeta / Categoría</string>
     <string name="feed_discovering">Detectando feed y descargando noticias…</string>
-    <string name="feed_curated_title">Fuentes recomendadas (1 toque)</string>
+    <string name="feed_curated_title">Recomendadas</string>
+    <string name="feed_your_sources">Tus fuentes (%d)</string>
     <string name="feed_already_added">Añadida</string>
-    <string name="feed_manage_title">Fuentes y OPML</string>
+    <string name="feed_manage_title">Fuentes</string>
     <string name="feed_import_opml">Pegar OPML</string>
-    <string name="feed_import_opml_file">Archivo OPML</string>
+    <string name="feed_import_opml_file">Importar OPML</string>
     <string name="feed_export_opml">Exportar OPML</string>
     <string name="feed_sync_one">Sincronizar fuente</string>
     <string name="feed_delete">Eliminar</string>
@@ -46,10 +50,11 @@
     <!-- Sucesos y cronología -->
     <string name="clusters_subtitle">Agrupación visual local sin síntesis cruzada.</string>
     <string name="timeline_title">Cronología del suceso</string>
+    <string name="sources_count">%d fuentes</string>
 
     <!-- Lector de artículos y acciones rápidas -->
-    <string name="headline_original">Titular original</string>
-    <string name="headline_rewritten">Titular fáctico (IA)</string>
+    <string name="headline_original">Original</string>
+    <string name="headline_rewritten">Fáctico (IA)</string>
     <string name="headline_toggle">Comparar titular fáctico</string>
     <string name="headline_generate">Reescribir titular</string>
     <string name="summary_title">Resumen ejecutivo</string>
