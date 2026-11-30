@@ -1,6 +1,5 @@
 package dev.cpsaul.noticias.ai
 
-import dev.cpsaul.noticias.domain.engine.ReadabilityMarkdownExtractor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -32,6 +31,8 @@ class ChatGptResponsesConnector(
     private val defaultModel: String = DEFAULT_MODEL
 ) : AIHubConnector {
 
+    override suspend fun checkHealth(): Boolean = isCloudGranted()
+
     override suspend fun isCloudGranted(): Boolean {
         val session = oauthManager.session.value ?: return false
         return session.hasPlanUsagePermission
@@ -42,23 +43,23 @@ class ChatGptResponsesConnector(
         preference: AIExecutionPreference
     ): AIResult<String> {
         if (preference == AIExecutionPreference.LOCAL_ONLY) {
-            return deterministicFallbackOrError(task)
+            return DeterministicAiFallback.resolve(task, preference)
         }
         val token = oauthManager.getValidAccessToken()
-            ?: return deterministicFallbackOrError(task)
+            ?: return DeterministicAiFallback.resolve(task, preference)
 
-        val (systemPrompt, userPrompt) = buildPrompts(task)
-        val redactedUser = PayloadRedactor.redact(userPrompt)
+        val prompt = AiPromptBuilder.build(task, redactForCloud = true)
 
         val payload = JSONObject()
             .put("model", defaultModel)
             .put("store", false)
             .put("stream", true)
+            .put("max_output_tokens", prompt.maxOutputTokens)
             .put(
                 "input",
                 JSONArray()
-                    .put(JSONObject().put("role", "system").put("content", systemPrompt))
-                    .put(JSONObject().put("role", "user").put("content", redactedUser))
+                    .put(JSONObject().put("role", "system").put("content", prompt.systemPrompt))
+                    .put(JSONObject().put("role", "user").put("content", prompt.userPrompt))
             )
 
         val request = Request.Builder()
@@ -74,14 +75,14 @@ class ChatGptResponsesConnector(
                 executeCancellableRequest(request)
             }
             if (output.isNullOrBlank()) {
-                deterministicFallbackOrError(task)
+                DeterministicAiFallback.resolve(task, preference)
             } else {
                 AIResult.Success(output.trim(), ExecutionTarget.CHATGPT_OAUTH)
             }
         } catch (ce: CancellationException) {
             throw ce
         } catch (_: Exception) {
-            deterministicFallbackOrError(task)
+            DeterministicAiFallback.resolve(task, preference)
         }
     }
 
@@ -112,42 +113,6 @@ class ChatGptResponsesConnector(
                 }
             })
         }
-    }
-
-    private fun buildPrompts(task: AITaskType): Pair<String, String> = when (task) {
-        is AITaskType.Summarize ->
-            "Resume de forma objetiva y concisa en 3 puntos clave el siguiente artículo periodístico sin inventar datos." to
-                "<article>\n${task.content.take(8_000)}\n</article>"
-        is AITaskType.RewriteHeadline ->
-            "Reescribe el titular de forma estrictamente fáctica y neutral basándote solo en el contexto. Devuelve solo el titular." to
-                "Titular: ${task.originalHeadline}\nContexto:\n${task.context.take(4_000)}"
-        is AITaskType.QuickAction -> when (task.action) {
-            ActionKind.EXPLAIN_CONCEPT ->
-                "Explica de forma breve y clara los conceptos técnicos del fragmento." to task.textSegment.take(4_000)
-            ActionKind.EXTRACTION_FACTS ->
-                "Extrae únicamente las cifras, fechas y hechos verificables del fragmento en viñetas." to task.textSegment.take(4_000)
-            ActionKind.TRANSLATE ->
-                "Traduce el fragmento manteniendo el tono periodístico y la precisión factual." to task.textSegment.take(4_000)
-        }
-        is AITaskType.FetchCoverageMatrix ->
-            "Analiza la pluralidad de encuadres entre las siguientes fuentes sobre el mismo suceso sin sesgos partidistas." to
-                task.headlinesBySource.entries.joinToString("\n") { "${it.key}: ${it.value}" }
-    }
-
-    private fun deterministicFallbackOrError(task: AITaskType): AIResult<String> = when (task) {
-        is AITaskType.Summarize -> AIResult.Success(
-            ReadabilityMarkdownExtractor.extractLeadParagraph(task.content),
-            ExecutionTarget.DETERMINISTIC_FALLBACK
-        )
-        is AITaskType.QuickAction -> when (task.action) {
-            ActionKind.EXTRACTION_FACTS -> AIResult.Success(
-                ReadabilityMarkdownExtractor.extractKeyFigures(task.textSegment),
-                ExecutionTarget.DETERMINISTIC_FALLBACK
-            )
-            else -> AIResult.Error(AIException.OfflineAndCloudRequired)
-        }
-        is AITaskType.FetchCoverageMatrix -> AIResult.Error(AIException.OfflineAndCloudRequired)
-        is AITaskType.RewriteHeadline -> AIResult.Error(AIException.OfflineAndCloudRequired)
     }
 
     companion object {

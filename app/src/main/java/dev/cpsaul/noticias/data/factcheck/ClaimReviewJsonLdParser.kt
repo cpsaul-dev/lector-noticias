@@ -3,16 +3,48 @@ package dev.cpsaul.noticias.data.factcheck
 import dev.cpsaul.noticias.data.local.ClaimReviewEntity
 import org.json.JSONArray
 import org.json.JSONObject
+import org.jsoup.Jsoup
 import java.security.MessageDigest
 
 /**
- * Parser de documentos Schema.org `ClaimReview` en JSON-LD (Data Commons / ClaimReview Project).
+ * Parser de documentos Schema.org `ClaimReview` en JSON-LD (Data Commons, ClaimReview Project
+ * y bloques `<script type="application/ld+json">` embebidos en páginas de verificadores IFCN).
  */
 object ClaimReviewJsonLdParser {
+
+    /**
+     * Extrae todos los bloques `<script type="application/ld+json">` con Schema.org `ClaimReview`
+     * de un documento HTML real (p. ej. Full Fact, Maldita.es, Newtral, Chequeado).
+     */
+    fun extractFromHtml(
+        html: String,
+        sourceProvider: String,
+        fallbackUrl: String = "",
+        nowMillis: Long = System.currentTimeMillis()
+    ): List<ClaimReviewEntity> {
+        if (html.isBlank()) return emptyList()
+        val doc = Jsoup.parse(html)
+        val scripts = doc.select("script[type=application/ld+json]")
+        val extracted = mutableListOf<ClaimReviewEntity>()
+        for (script in scripts) {
+            val rawJson = script.data().trim().ifBlank { script.html().trim() }
+            if (rawJson.isBlank() || !rawJson.contains("ClaimReview", ignoreCase = true)) continue
+            runCatching {
+                extracted += parse(
+                    jsonText = rawJson,
+                    sourceProvider = sourceProvider,
+                    fallbackUrl = fallbackUrl,
+                    nowMillis = nowMillis
+                )
+            }
+        }
+        return extracted.distinctBy { it.id }
+    }
 
     fun parse(
         jsonText: String,
         sourceProvider: String = "ClaimReview / Data Commons",
+        fallbackUrl: String = "",
         nowMillis: Long = System.currentTimeMillis()
     ): List<ClaimReviewEntity> {
         val trimmed = jsonText.trim()
@@ -48,7 +80,7 @@ object ClaimReviewJsonLdParser {
             val claim = obj.optString("claimReviewed").trim()
             if (claim.isBlank()) return@mapNotNull null
 
-            val url = obj.optString("url").trim()
+            val url = obj.optString("url").trim().ifBlank { fallbackUrl.trim() }
             val ratingObj = obj.optJSONObject("reviewRating")
             val ratingLabel = ratingObj?.optString("alternateName").orEmpty().trim()
                 .ifBlank { ratingObj?.optString("ratingValue").orEmpty().trim() }

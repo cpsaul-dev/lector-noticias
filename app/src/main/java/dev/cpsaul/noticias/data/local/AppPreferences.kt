@@ -21,7 +21,7 @@ enum class AiSourceMode {
 data class FactCheckConfig(
     val offlineCatalogEnabled: Boolean = true,
     val fullFactEnabled: Boolean = false,
-    val fullFactEndpoint: String = "https://fullfact.org/api/v1/claims/search",
+    val fullFactEndpoint: String = "",
     val fullFactToken: String = "",
     val googleFactCheckEnabled: Boolean = false,
     val googleFactCheckApiKey: String = "",
@@ -123,7 +123,8 @@ class AppPreferences(context: Context) {
             factCheckConfig = FactCheckConfig(
                 offlineCatalogEnabled = prefs.getBoolean(KEY_FC_OFFLINE, true),
                 fullFactEnabled = prefs.getBoolean(KEY_FC_FULLFACT_ENABLED, false),
-                fullFactEndpoint = prefs.getString(KEY_FC_FULLFACT_ENDPOINT, "https://fullfact.org/api/v1/claims/search").orEmpty(),
+                fullFactEndpoint = prefs.getString(KEY_FC_FULLFACT_ENDPOINT, "").orEmpty()
+                    .let { if (it == LEGACY_DEAD_FULLFACT_ENDPOINT) "" else it },
                 fullFactToken = prefs.getString(KEY_FC_FULLFACT_TOKEN, "").orEmpty(),
                 googleFactCheckEnabled = prefs.getBoolean(KEY_FC_GOOGLE_ENABLED, false),
                 googleFactCheckApiKey = prefs.getString(KEY_FC_GOOGLE_KEY, "").orEmpty(),
@@ -151,5 +152,6 @@ class AppPreferences(context: Context) {
         private const val KEY_FC_GOOGLE_ENABLED = "fc_google_enabled"
         private const val KEY_FC_GOOGLE_KEY = "fc_google_key"
         private const val KEY_FC_DUMP_URL = "fc_dump_url"
+        private const val LEGACY_DEAD_FULLFACT_ENDPOINT = "https://fullfact.org/api/v1/claims/search"
     }
 }

@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import dev.cpsaul.noticias.ai.AIException
 import dev.cpsaul.noticias.ai.AIResult
 import dev.cpsaul.noticias.ai.ActionKind
 import dev.cpsaul.noticias.ai.AndroidKeystoreChatGptSessionStore
@@ -78,6 +79,7 @@ data class NewsUiState(
     val snackbarMessage: String? = null,
     val settings: AppSettingsState = AppSettingsState(),
     val cloudAllowedInAiHub: Boolean = false,
+    val isAiReady: Boolean = false,
     val chatGptSession: ChatGptOAuthSession? = null,
     val isAuthInProgress: Boolean = false,
     val savedErrorReportsCount: Int = 0,
@@ -176,11 +178,13 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     fun refreshDiagnosticsAndCloudState() {
         viewModelScope.launch {
             val cloudGranted = runCatching { aiHubConnector.isCloudGranted() }.getOrDefault(false)
+            val aiReady = runCatching { compositeAiConnector.checkHealth() }.getOrDefault(false)
             val reports = ErrorLog.reportCount(appContext)
             val cacheBytes = repository.imageCacheSizeBytes()
             _uiState.update {
                 it.copy(
                     cloudAllowedInAiHub = cloudGranted,
+                    isAiReady = aiReady,
                     savedErrorReportsCount = reports,
                     cacheSizeBytes = cacheBytes
                 )
@@ -353,7 +357,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
                 is AIResult.Error -> updateArticleAi(article.id) {
-                    it.copy(isLoading = false, statusMessage = res.exception.message)
+                    it.copy(isLoading = false, statusMessage = formatAiError(res.exception))
                 }
             }
         }
@@ -366,7 +370,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                     it.copy(isLoading = false, rewrittenTitle = res.data, statusMessage = null)
                 }
                 is AIResult.Error -> updateArticleAi(article.id) {
-                    it.copy(isLoading = false, statusMessage = res.exception.message)
+                    it.copy(isLoading = false, statusMessage = formatAiError(res.exception))
                 }
             }
         }
@@ -384,7 +388,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
                 is AIResult.Error -> updateArticleAi(article.id) {
-                    it.copy(isLoading = false, statusMessage = res.exception.message)
+                    it.copy(isLoading = false, statusMessage = formatAiError(res.exception))
                 }
             }
         }
@@ -400,7 +404,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                     it.copy(isLoading = false, coverageMatrixText = res.data, statusMessage = null)
                 }
                 is AIResult.Error -> updateArticleAi(article.id) {
-                    it.copy(isLoading = false, statusMessage = res.exception.message)
+                    it.copy(isLoading = false, statusMessage = formatAiError(res.exception))
                 }
             }
         }
@@ -432,6 +436,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             when (val result = chatGptOAuthManager.signInWithLoopback(onLaunchBrowser = onLaunchBrowser)) {
                 is ChatGptAuthResult.Success -> {
                     preferences.setAiSourceMode(AiSourceMode.CHATGPT_OAUTH)
+                    refreshDiagnosticsAndCloudState()
                     _uiState.update {
                         it.copy(
                             isAuthInProgress = false,
@@ -453,11 +458,27 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         if (preferences.state.value.aiSourceMode == AiSourceMode.CHATGPT_OAUTH) {
             preferences.setAiSourceMode(AiSourceMode.AIHUB)
         }
+        refreshDiagnosticsAndCloudState()
         _uiState.update { it.copy(snackbarMessage = "ChatGPT desconectado") }
     }
 
     fun setThemeMode(mode: ThemeMode) = preferences.setThemeMode(mode)
-    fun setAiSourceMode(mode: AiSourceMode) = preferences.setAiSourceMode(mode)
+
+    fun setAiSourceMode(mode: AiSourceMode) {
+        preferences.setAiSourceMode(mode)
+        refreshDiagnosticsAndCloudState()
+    }
+
+    private fun formatAiError(exception: AIException): String = when (exception) {
+        is AIException.CloudPolicyBlocked ->
+            "La inferencia en nube no está habilitada para esta tarea. Revísalo en Núcleo IA o Ajustes."
+        is AIException.OfflineAndCloudRequired ->
+            "Esta acción requiere conexión y un motor de IA en nube activo (Núcleo IA o ChatGPT)."
+        is AIException.LocalModelOutOfMemory ->
+            "No hay motor de IA disponible o sin memoria suficiente. Activa Núcleo IA o conecta ChatGPT en Ajustes."
+        is AIException.ExecutionTimeout ->
+            "La tarea de IA tardó demasiado en responder (${exception.timeoutMs / 1000}s). Inténtalo de nuevo."
+    }
 
     fun updateFactCheckConfig(transform: (FactCheckConfig) -> FactCheckConfig) {
         preferences.updateFactCheckConfig(transform)

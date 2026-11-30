@@ -21,7 +21,8 @@ class FactCheckRepository(
     private val dao: NewsDao,
     private val dumpClient: ClaimReviewDumpClient = ClaimReviewDumpClient(),
     private val fullFactClient: FullFactApiClient = FullFactApiClient(),
-    private val googleFactCheckClient: GoogleFactCheckApiClient = GoogleFactCheckApiClient()
+    private val googleFactCheckClient: GoogleFactCheckApiClient = GoogleFactCheckApiClient(),
+    private val openFeedSyncClient: OpenFactCheckFeedSyncClient = OpenFactCheckFeedSyncClient()
 ) {
     fun observeCatalog(): Flow<List<ClaimReviewEntity>> = dao.observeClaimReviews()
 
@@ -34,6 +35,20 @@ class FactCheckRepository(
         if (entries.isNotEmpty()) {
             dao.upsertClaimReviews(entries)
         }
+    }
+
+    /**
+     * Sincroniza verificaciones recientes desde feeds abiertos IFCN (Full Fact, Maldita.es,
+     * Newtral y Chequeado) extrayendo Schema.org ClaimReview JSON-LD sin claves API.
+     */
+    suspend fun syncOpenFactCheckFeeds(maxItemsPerFeed: Int = 5): Int {
+        val fetched = runCatching {
+            openFeedSyncClient.fetchRecentClaims(maxItemsPerFeed = maxItemsPerFeed)
+        }.getOrDefault(emptyList())
+        if (fetched.isNotEmpty()) {
+            dao.upsertClaimReviews(fetched)
+        }
+        return fetched.size
     }
 
     suspend fun syncRemoteDump(dumpUrl: String): Int {
@@ -52,6 +67,10 @@ class FactCheckRepository(
     ): List<ClaimReviewEntry> {
         val searchText = "${article.title}\n${article.contentMarkdown.take(2_500)}"
         val remoteFetched = mutableListOf<ClaimReviewEntity>()
+
+        if (config.offlineCatalogEnabled && dao.getClaimReviewCount() <= SEED_ONLY_THRESHOLD) {
+            syncOpenFactCheckFeeds(maxItemsPerFeed = 4)
+        }
 
         if (config.fullFactEnabled && config.fullFactEndpoint.isNotBlank()) {
             val fullFactMatches = runCatching {
@@ -86,8 +105,7 @@ class FactCheckRepository(
         }
 
         val offlineMatched = ClaimReviewMatcher.findMatchingClaims(searchText, offlineCatalog)
-        val combined = (remoteFetched.map { it.toDomain() } + offlineMatched).distinctBy { it.id }
-        return combined
+        return (remoteFetched.map { it.toDomain() } + offlineMatched).distinctBy { it.id }
     }
 
     private fun ClaimReviewEntity.toDomain(): ClaimReviewEntry = ClaimReviewEntry(
@@ -102,5 +120,6 @@ class FactCheckRepository(
 
     companion object {
         private const val SEED_ASSET_PATH = "factcheck/claim_review_seed.json"
+        private const val SEED_ONLY_THRESHOLD = 4
     }
 }
