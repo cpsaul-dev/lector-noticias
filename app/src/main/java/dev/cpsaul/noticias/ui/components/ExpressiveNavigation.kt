@@ -256,34 +256,50 @@ fun MarkdownArticleBody(
             when {
                 block.startsWith("### ") -> Text(
                     text = block.removePrefix("### "),
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontFamily = dev.cpsaul.noticias.ui.theme.EditorialSerifFamily
+                    ),
                     fontWeight = FontWeight.SemiBold
                 )
                 block.startsWith("## ") -> Text(
                     text = block.removePrefix("## "),
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontFamily = dev.cpsaul.noticias.ui.theme.EditorialSerifFamily
+                    ),
                     fontWeight = FontWeight.SemiBold
                 )
                 block.startsWith("# ") -> Text(
                     text = block.removePrefix("# "),
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        fontFamily = dev.cpsaul.noticias.ui.theme.EditorialSerifFamily
+                    ),
                     fontWeight = FontWeight.Bold
                 )
-                block.startsWith("> ") -> Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth()
+                block.startsWith("> ") -> Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                        modifier = Modifier
+                            .width(3.dp)
+                            .heightIn(min = 36.dp)
+                    ) {}
                     Text(
                         text = block.removePrefix("> "),
-                        style = MaterialTheme.typography.bodyLarge.copy(fontStyle = FontStyle.Italic),
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            fontFamily = dev.cpsaul.noticias.ui.theme.EditorialSerifFamily,
+                            fontStyle = FontStyle.Italic
+                        ),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(14.dp)
+                        modifier = Modifier.weight(1f)
                     )
                 }
                 block.startsWith("- ") -> {
                     val lines = block.lines().map { it.trim().removePrefix("- ").trim() }
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         lines.forEach { line ->
                             Text(
                                 text = "• $line",

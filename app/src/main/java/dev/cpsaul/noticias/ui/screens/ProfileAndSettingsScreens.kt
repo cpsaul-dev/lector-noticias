@@ -698,7 +698,7 @@ fun SettingsScreen(
     }
 }
 
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun FeedsManageScreen(
     feeds: List<FeedEntity>,
@@ -712,7 +712,8 @@ fun FeedsManageScreen(
     onExportOpml: () -> Unit
 ) {
     var showImportDialog by remember { mutableStateOf(false) }
-    var showAddDialog by remember { mutableStateOf(false) }
+    var quickUrl by remember { mutableStateOf("") }
+    val existingUrls = remember(feeds) { feeds.map { it.url }.toSet() }
 
     val openOpmlFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) onImportOpmlUri(uri)
@@ -728,76 +729,171 @@ fun FeedsManageScreen(
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            contentPadding = PaddingValues(bottom = 32.dp)
         ) {
+            // Campo superior en píldora con autodetección + botón Añadir
             item {
-                androidx.compose.foundation.layout.FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Button(onClick = { showAddDialog = true }) {
-                        Text(stringResource(R.string.feed_add_title))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        OutlinedTextField(
+                            value = quickUrl,
+                            onValueChange = { quickUrl = it },
+                            placeholder = { Text(stringResource(R.string.feed_url_placeholder)) },
+                            singleLine = true,
+                            enabled = !isAddingFeed,
+                            shape = CircleShape,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Button(
+                            onClick = {
+                                val target = quickUrl
+                                onAddFeed("", target, "") { ok -> if (ok) quickUrl = "" }
+                            },
+                            enabled = quickUrl.trim().length >= 4 && !isAddingFeed,
+                            shape = CircleShape
+                        ) {
+                            if (isAddingFeed) {
+                                LoadingIndicator(modifier = Modifier.size(18.dp))
+                            } else {
+                                Text(stringResource(R.string.action_add))
+                            }
+                        }
                     }
-                    OutlinedButton(onClick = { openOpmlFile.launch(arrayOf("text/xml", "application/xml", "text/x-opml", "*/*")) }) {
-                        Text(stringResource(R.string.feed_import_opml_file))
-                    }
-                    OutlinedButton(onClick = { showImportDialog = true }) {
-                        Text(stringResource(R.string.feed_import_opml))
-                    }
-                    OutlinedButton(onClick = onExportOpml) {
-                        Text(stringResource(R.string.feed_export_opml))
+                    Text(
+                        text = stringResource(R.string.feed_autodiscover_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 8.dp)
+                    )
+                }
+            }
+
+            // RECOMENDADAS (1 toque)
+            item {
+                SettingsSectionLabel(stringResource(R.string.feed_curated_title))
+                SettingsGroup {
+                    dev.cpsaul.noticias.data.remote.FeedCatalog.curatedSources.forEachIndexed { idx, src ->
+                        if (idx > 0) SettingsDivider()
+                        val added = src.url in existingUrls
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "${src.title} · ${src.category}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (added) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Check,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.feed_already_added),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            } else {
+                                TextButton(
+                                    enabled = !isAddingFeed,
+                                    onClick = { onAddFeed(src.title, src.url, src.category) {} }
+                                ) {
+                                    Text(stringResource(R.string.action_add))
+                                }
+                            }
+                        }
                     }
                 }
             }
-            items(feeds, key = { it.id }) { feed ->
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier.fillMaxWidth()
+
+            // TUS FUENTES (N)
+            item {
+                SettingsSectionLabel(stringResource(R.string.feed_your_sources, feeds.size))
+                SettingsGroup {
+                    feeds.forEachIndexed { idx, feed ->
+                        if (idx > 0) SettingsDivider()
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(feed.title, style = MaterialTheme.typography.bodyLarge)
+                                Text(
+                                    feed.category,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            IconButton(onClick = { onSyncFeed(feed.id) }) {
+                                Icon(
+                                    imageVector = Icons.Default.Sync,
+                                    contentDescription = stringResource(R.string.feed_sync_one),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            IconButton(onClick = { onDeleteFeed(feed.id) }) {
+                                Icon(
+                                    imageVector = Icons.Default.Delete,
+                                    contentDescription = stringResource(R.string.feed_delete),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Botones OPML en píldora abajo
+            item {
+                Spacer(modifier = Modifier.height(20.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    OutlinedButton(
+                        onClick = { openOpmlFile.launch(arrayOf("text/xml", "application/xml", "text/x-opml", "*/*")) },
+                        shape = CircleShape,
+                        modifier = Modifier.weight(1f)
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(feed.title, style = MaterialTheme.typography.titleSmall)
-                            Text(
-                                "${feed.category} · ${feed.url}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1
-                            )
-                        }
-                        IconButton(onClick = { onSyncFeed(feed.id) }) {
-                            Icon(
-                                imageVector = Icons.Default.Sync,
-                                contentDescription = stringResource(R.string.feed_sync_one),
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        IconButton(onClick = { onDeleteFeed(feed.id) }) {
-                            Icon(
-                                imageVector = Icons.Default.Delete,
-                                contentDescription = stringResource(R.string.feed_delete),
-                                tint = MaterialTheme.colorScheme.error
-                            )
-                        }
+                        Text(stringResource(R.string.feed_import_opml_file))
+                    }
+                    OutlinedButton(
+                        onClick = onExportOpml,
+                        shape = CircleShape,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(stringResource(R.string.feed_export_opml))
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    TextButton(onClick = { showImportDialog = true }) {
+                        Text(stringResource(R.string.feed_import_opml))
                     }
                 }
             }
         }
-    }
-
-    if (showAddDialog) {
-        AddFeedDialog(
-            existingFeedUrls = feeds.map { it.url }.toSet(),
-            isAdding = isAddingFeed,
-            onDismiss = { if (!isAddingFeed) showAddDialog = false },
-            onConfirm = { title, url, cat ->
-                onAddFeed(title, url, cat) { ok -> if (ok) showAddDialog = false }
-            }
-        )
     }
 
     if (showImportDialog) {

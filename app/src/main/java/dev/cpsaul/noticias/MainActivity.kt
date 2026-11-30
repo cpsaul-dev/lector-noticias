@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.DynamicFeed
 import androidx.compose.material.icons.filled.Hub
@@ -196,6 +197,10 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                         }
                     }
 
+                    val feedTitlesById = remember(uiState.feeds) { uiState.feeds.associate { it.id to it.title } }
+                    val existingFeedUrls = remember(uiState.feeds) { uiState.feeds.map { it.url }.toSet() }
+                    var showQuickAddFeed by remember { mutableStateOf(false) }
+
                     if (isExpandedWidth) {
                         Row(modifier = Modifier.fillMaxSize()) {
                             NavigationRail(modifier = Modifier.fillMaxHeight()) {
@@ -212,6 +217,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                 HomeTabScaffold(
                                     selectedTab = selectedTab,
                                     uiState = uiState,
+                                    feedTitlesById = feedTitlesById,
                                     viewModel = viewModel,
                                     onSelectArticle = onSelectArticle,
                                     onProfileClick = { currentRoute = AppRoute.Profile },
@@ -224,6 +230,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                 Box(modifier = Modifier.weight(0.55f).fillMaxHeight()) {
                                     ArticleDetailScreen(
                                         article = wideArticle,
+                                        sourceName = feedTitlesById[wideArticle.feedId] ?: wideArticle.author.orEmpty(),
                                         timelineArticles = uiState.timelineFor(wideArticle),
                                         aiState = uiState.articleAiStates[wideArticle.id] ?: ArticleAiState(),
                                         factCheckState = uiState.articleFactCheckStates[wideArticle.id] ?: ArticleFactCheckState(),
@@ -248,6 +255,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                             HomeTabScaffold(
                                 selectedTab = selectedTab,
                                 uiState = uiState,
+                                feedTitlesById = feedTitlesById,
                                 viewModel = viewModel,
                                 onSelectArticle = onSelectArticle,
                                 onProfileClick = { currentRoute = AppRoute.Profile },
@@ -262,15 +270,43 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                     .navigationBarsPadding()
                                     .padding(start = 16.dp, bottom = 14.dp)
                             )
+                            // §6.2 FAB de 56 dp a la derecha de la píldora para añadir fuentes al instante
+                            androidx.compose.material3.FloatingActionButton(
+                                onClick = { showQuickAddFeed = true },
+                                containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerHigh,
+                                contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .navigationBarsPadding()
+                                    .padding(end = 16.dp, bottom = 14.dp)
+                            ) {
+                                Icon(
+                                    imageVector = androidx.compose.material.icons.Icons.Default.Add,
+                                    contentDescription = stringResource(R.string.feed_add_title)
+                                )
+                            }
                         }
+                    }
+
+                    if (showQuickAddFeed) {
+                        dev.cpsaul.noticias.ui.screens.AddFeedDialog(
+                            existingFeedUrls = existingFeedUrls,
+                            isAdding = uiState.isAddingFeed,
+                            onDismiss = { if (!uiState.isAddingFeed) showQuickAddFeed = false },
+                            onConfirm = { title, url, cat ->
+                                viewModel.addFeed(title, url, cat) { ok -> if (ok) showQuickAddFeed = false }
+                            }
+                        )
                     }
                 }
 
                 is AppRoute.ArticleDetail -> {
                     val article = uiState.articles.firstOrNull { it.id == route.articleId }
+                    val feedTitlesById = remember(uiState.feeds) { uiState.feeds.associate { it.id to it.title } }
                     if (article != null) {
                         ArticleDetailScreen(
                             article = article,
+                            sourceName = feedTitlesById[article.feedId] ?: article.author.orEmpty(),
                             timelineArticles = uiState.timelineFor(article),
                             aiState = uiState.articleAiStates[article.id] ?: ArticleAiState(),
                             factCheckState = uiState.articleFactCheckStates[article.id] ?: ArticleFactCheckState(),
@@ -344,6 +380,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
 private fun HomeTabScaffold(
     selectedTab: Int,
     uiState: dev.cpsaul.noticias.ui.viewmodel.NewsUiState,
+    feedTitlesById: Map<String, String>,
     viewModel: NewsViewModel,
     onSelectArticle: (String) -> Unit,
     onProfileClick: () -> Unit,
@@ -369,6 +406,7 @@ private fun HomeTabScaffold(
         when (selectedTab) {
             0 -> BriefingScreen(
                 articles = uiState.briefingArticles,
+                feedTitlesById = feedTitlesById,
                 existingFeedUrls = existingFeedUrls,
                 isSyncing = uiState.isSyncing,
                 isAddingFeed = uiState.isAddingFeed,
@@ -380,6 +418,7 @@ private fun HomeTabScaffold(
             )
             1 -> FeedScreen(
                 articles = uiState.filteredArticles(),
+                feedTitlesById = feedTitlesById,
                 existingFeedUrls = existingFeedUrls,
                 categories = uiState.categories,
                 selectedCategory = uiState.selectedCategory,
@@ -396,12 +435,14 @@ private fun HomeTabScaffold(
             )
             2 -> ClustersScreen(
                 clusters = uiState.clusters,
+                feedTitlesById = feedTitlesById,
                 onSelectArticle = { onSelectArticle(it.id) },
                 bottomPadding = bottomPadding,
                 modifier = contentModifier
             )
             else -> SavedScreen(
                 articles = uiState.bookmarkedArticles,
+                feedTitlesById = feedTitlesById,
                 onSelectArticle = { onSelectArticle(it.id) },
                 bottomPadding = bottomPadding,
                 modifier = contentModifier
