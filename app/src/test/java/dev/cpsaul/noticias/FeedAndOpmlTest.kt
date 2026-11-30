@@ -121,4 +121,66 @@ class FeedAndOpmlTest {
         cache.clear()
         assertEquals(0L, cache.sizeBytes())
     }
+
+    @Test
+    fun parsesRssWithNamespacesContentEncodedAndMediaThumbnail() {
+        val rss = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:media="http://search.yahoo.com/mrss/">
+              <channel>
+                <title>Medio Real</title>
+                <item>
+                  <title>Noticia con namespaces</title>
+                  <link>https://example.org/noticia-1</link>
+                  <dc:creator>Redacción Ciencia</dc:creator>
+                  <media:thumbnail url="https://example.org/thumb.jpg"/>
+                  <description>Resumen corto</description>
+                  <content:encoded><![CDATA[<p>Cuerpo completo del artículo con mucho más detalle técnico y cifras verificables.</p>]]></content:encoded>
+                </item>
+              </channel>
+            </rss>
+        """.trimIndent()
+
+        val parsed = FeedParser.parse(rss)
+        assertEquals(1, parsed.items.size)
+        assertEquals("Redacción Ciencia", parsed.items[0].author)
+        assertEquals("https://example.org/thumb.jpg", parsed.items[0].imageUrl)
+        assertTrue(parsed.items[0].contentHtml.contains("Cuerpo completo"))
+    }
+
+    @Test
+    fun discoversRssFeedFromHtmlWebpageViaMockServer() = kotlinx.coroutines.runBlocking {
+        val server = mockwebserver3.MockWebServer()
+        server.enqueue(
+            mockwebserver3.MockResponse.Builder()
+                .code(200)
+                .body("""<html><head><link rel="alternate" type="application/rss+xml" href="/rss.xml"/></head><body>Hola</body></html>""")
+                .build()
+        )
+        server.enqueue(
+            mockwebserver3.MockResponse.Builder()
+                .code(200)
+                .body(
+                    """
+                    <rss version="2.0"><channel><title>Diario Descubierto</title>
+                    <item><title>Titular real</title><link>https://example.org/1</link><description>Texto real</description></item>
+                    </channel></rss>
+                    """.trimIndent()
+                )
+                .build()
+        )
+        server.start()
+        try {
+            val rssUrl = server.url("/rss.xml").toString()
+            val fetcher = dev.cpsaul.noticias.data.remote.FeedNetworkFetcher()
+            val result = fetcher.discoverFeed(server.url("/").toString())
+            assertTrue("Expected Found, got $result", result is dev.cpsaul.noticias.data.remote.DiscoveredFeedResult.Found)
+            val found = result as dev.cpsaul.noticias.data.remote.DiscoveredFeedResult.Found
+            assertEquals(rssUrl, found.feedUrl)
+            assertEquals("Diario Descubierto", found.feedTitle)
+            assertEquals(1, found.parsedFeed.items.size)
+        } finally {
+            server.close()
+        }
+    }
 }

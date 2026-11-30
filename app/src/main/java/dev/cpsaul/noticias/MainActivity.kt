@@ -322,9 +322,13 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
 
                 AppRoute.FeedsManage -> FeedsManageScreen(
                     feeds = uiState.feeds,
+                    isAddingFeed = uiState.isAddingFeed,
                     onBack = { currentRoute = AppRoute.Settings },
+                    onAddFeed = viewModel::addFeed,
+                    onSyncFeed = viewModel::syncSingleFeed,
                     onDeleteFeed = viewModel::deleteFeed,
                     onImportOpml = viewModel::importOpml,
+                    onImportOpmlUri = viewModel::importOpmlFromUri,
                     onExportOpml = { viewModel.exportOpml(::shareOpml) }
                 )
 
@@ -351,6 +355,7 @@ private fun HomeTabScaffold(
         2 -> stringResource(R.string.nav_clusters)
         else -> stringResource(R.string.nav_saved)
     }
+    val existingFeedUrls = remember(uiState.feeds) { uiState.feeds.map { it.url }.toSet() }
     Scaffold(
         topBar = {
             MainHeader(
@@ -364,20 +369,27 @@ private fun HomeTabScaffold(
         when (selectedTab) {
             0 -> BriefingScreen(
                 articles = uiState.briefingArticles,
+                existingFeedUrls = existingFeedUrls,
                 isSyncing = uiState.isSyncing,
+                isAddingFeed = uiState.isAddingFeed,
                 onSelectArticle = { onSelectArticle(it.id) },
                 onSyncNow = viewModel::syncNow,
+                onAddFeed = viewModel::addFeed,
                 bottomPadding = bottomPadding,
                 modifier = contentModifier
             )
             1 -> FeedScreen(
                 articles = uiState.filteredArticles(),
+                existingFeedUrls = existingFeedUrls,
                 categories = uiState.categories,
                 selectedCategory = uiState.selectedCategory,
                 searchQuery = uiState.searchQuery,
+                isSyncing = uiState.isSyncing,
+                isAddingFeed = uiState.isAddingFeed,
                 onSearchChange = viewModel::setSearchQuery,
                 onSelectCategory = viewModel::selectCategory,
                 onSelectArticle = { onSelectArticle(it.id) },
+                onSyncNow = viewModel::syncNow,
                 onAddFeed = viewModel::addFeed,
                 bottomPadding = bottomPadding,
                 modifier = contentModifier

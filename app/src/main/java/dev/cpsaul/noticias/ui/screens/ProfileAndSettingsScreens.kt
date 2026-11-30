@@ -698,15 +698,25 @@ fun SettingsScreen(
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun FeedsManageScreen(
     feeds: List<FeedEntity>,
+    isAddingFeed: Boolean,
     onBack: () -> Unit,
+    onAddFeed: (title: String, url: String, category: String, onDone: (Boolean) -> Unit) -> Unit,
+    onSyncFeed: (String) -> Unit,
     onDeleteFeed: (String) -> Unit,
     onImportOpml: (String) -> Unit,
+    onImportOpmlUri: (Uri) -> Unit,
     onExportOpml: () -> Unit
 ) {
     var showImportDialog by remember { mutableStateOf(false) }
+    var showAddDialog by remember { mutableStateOf(false) }
+
+    val openOpmlFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) onImportOpmlUri(uri)
+    }
 
     Scaffold(
         topBar = {
@@ -722,8 +732,17 @@ fun FeedsManageScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { showImportDialog = true }) {
+                androidx.compose.foundation.layout.FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(onClick = { showAddDialog = true }) {
+                        Text(stringResource(R.string.feed_add_title))
+                    }
+                    OutlinedButton(onClick = { openOpmlFile.launch(arrayOf("text/xml", "application/xml", "text/x-opml", "*/*")) }) {
+                        Text(stringResource(R.string.feed_import_opml_file))
+                    }
+                    OutlinedButton(onClick = { showImportDialog = true }) {
                         Text(stringResource(R.string.feed_import_opml))
                     }
                     OutlinedButton(onClick = onExportOpml) {
@@ -750,6 +769,13 @@ fun FeedsManageScreen(
                                 maxLines = 1
                             )
                         }
+                        IconButton(onClick = { onSyncFeed(feed.id) }) {
+                            Icon(
+                                imageVector = Icons.Default.Sync,
+                                contentDescription = stringResource(R.string.feed_sync_one),
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
                         IconButton(onClick = { onDeleteFeed(feed.id) }) {
                             Icon(
                                 imageVector = Icons.Default.Delete,
@@ -761,6 +787,17 @@ fun FeedsManageScreen(
                 }
             }
         }
+    }
+
+    if (showAddDialog) {
+        AddFeedDialog(
+            existingFeedUrls = feeds.map { it.url }.toSet(),
+            isAdding = isAddingFeed,
+            onDismiss = { if (!isAddingFeed) showAddDialog = false },
+            onConfirm = { title, url, cat ->
+                onAddFeed(title, url, cat) { ok -> if (ok) showAddDialog = false }
+            }
+        )
     }
 
     if (showImportDialog) {

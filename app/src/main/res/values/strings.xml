@@ -24,13 +24,19 @@
     <!-- Feed y búsqueda -->
     <string name="feed_search_hint">Buscar en artículos offline…</string>
     <string name="feed_all_categories">Todas</string>
-    <string name="feed_add_title">Añadir fuente RSS / Atom / JSON</string>
-    <string name="feed_name_label">Nombre de la fuente</string>
-    <string name="feed_url_label">URL del feed</string>
+    <string name="feed_add_title">Añadir fuente</string>
+    <string name="feed_name_label">Nombre (opcional)</string>
+    <string name="feed_url_label">Sitio web o URL RSS / Atom</string>
+    <string name="feed_url_placeholder">ej. elpais.com o https://…/rss.xml</string>
     <string name="feed_category_label">Carpeta / Categoría</string>
+    <string name="feed_discovering">Detectando feed y descargando noticias…</string>
+    <string name="feed_curated_title">Fuentes recomendadas (1 toque)</string>
+    <string name="feed_already_added">Añadida</string>
     <string name="feed_manage_title">Fuentes y OPML</string>
-    <string name="feed_import_opml">Importar OPML</string>
+    <string name="feed_import_opml">Pegar OPML</string>
+    <string name="feed_import_opml_file">Archivo OPML</string>
     <string name="feed_export_opml">Exportar OPML</string>
+    <string name="feed_sync_one">Sincronizar fuente</string>
     <string name="feed_delete">Eliminar</string>
     <string name="action_add">Añadir</string>
     <string name="action_save">Guardar</string>

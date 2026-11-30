@@ -6,6 +6,7 @@ import dev.cpsaul.noticias.data.local.ImageDiskCache
 import dev.cpsaul.noticias.domain.engine.ReadabilityMarkdownExtractor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.concurrent.TimeUnit
@@ -16,42 +17,95 @@ data class FeedSyncResult(
     val error: String? = null
 )
 
+sealed interface DiscoveredFeedResult {
+    data class Found(
+        val feedUrl: String,
+        val feedTitle: String,
+        val parsedFeed: ParsedFeed
+    ) : DiscoveredFeedResult
+
+    data class NotFound(val reason: String) : DiscoveredFeedResult
+}
+
 /**
- * Pipeline de ingesta de red: descarga XML/JSON del feed, extrae Readability-Markdown
- * y cachea imágenes en disco mediante ImageDiskCache.
+ * Pipeline de ingesta de red: normalización de URLs, autodetección RSS/Atom/JSON Feed desde páginas web,
+ * extracción Readability-Markdown y caché LRU de imágenes en disco.
  */
 class FeedNetworkFetcher(
     private val httpClient: OkHttpClient = defaultHttpClient(),
     private val imageDiskCache: ImageDiskCache? = null
 ) {
+    /**
+     * Normaliza una URL o dominio escrito por el usuario (ej. `elpais.com` -> `https://elpais.com`)
+     * y autodetecta el feed RSS/Atom/JSON si apunta a una página HTML.
+     */
+    suspend fun discoverFeed(rawInput: String): DiscoveredFeedResult = withContext(Dispatchers.IO) {
+        val normalized = normalizeInputUrl(rawInput)
+            ?: return@withContext DiscoveredFeedResult.NotFound("URL no válida")
+
+        val initial = downloadWithFinalUrl(normalized)
+            ?: return@withContext DiscoveredFeedResult.NotFound("No se pudo conectar con $normalized")
+
+        if (FeedParser.isLikelyFeedContent(initial.body)) {
+            val parsed = runCatching { FeedParser.parse(initial.body, fallbackFeedTitle = hostLabel(initial.finalUrl)) }
+                .getOrNull()
+            if (parsed != null && parsed.items.isNotEmpty()) {
+                return@withContext DiscoveredFeedResult.Found(initial.finalUrl, parsed.title, parsed)
+            }
+        }
+
+        // Autodetección desde <link rel="alternate" type="application/rss+xml|atom+xml|feed+json">
+        val discoveredLinks = FeedParser.discoverFeedLinksFromHtml(initial.body, initial.finalUrl)
+        val commonFallbacks = buildCommonFeedCandidates(initial.finalUrl)
+        val candidates = (discoveredLinks + commonFallbacks).distinct().take(6)
+
+        for (candidate in candidates) {
+            val resp = downloadWithFinalUrl(candidate) ?: continue
+            if (!FeedParser.isLikelyFeedContent(resp.body)) continue
+            val parsed = runCatching { FeedParser.parse(resp.body, fallbackFeedTitle = hostLabel(resp.finalUrl)) }
+                .getOrNull()
+            if (parsed != null && parsed.items.isNotEmpty()) {
+                return@withContext DiscoveredFeedResult.Found(resp.finalUrl, parsed.title, parsed)
+            }
+        }
+
+        DiscoveredFeedResult.NotFound("No se encontró ningún feed RSS/Atom en $normalized")
+    }
+
     suspend fun fetchFeed(
         feed: FeedEntity,
         existingArticleIds: Set<String>,
-        fetchFullHtmlIfShort: Boolean = true
+        fetchFullHtmlIfShort: Boolean = true,
+        maxItemsPerSync: Int = 25
     ): FeedSyncResult = withContext(Dispatchers.IO) {
         try {
-            val request = Request.Builder()
-                .url(feed.url)
-                .header("User-Agent", USER_AGENT)
-                .header("Accept", "application/rss+xml, application/atom+xml, application/feed+json, application/xml, text/xml, */*")
-                .build()
+            val response = downloadWithFinalUrl(feed.url)
+                ?: return@withContext FeedSyncResult(feed, emptyList(), "Sin respuesta de red")
 
-            val body = httpClient.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    return@withContext FeedSyncResult(feed, emptyList(), "HTTP ${response.code}")
+            val effectiveFeedUrl: String
+            val parsed: ParsedFeed
+            if (FeedParser.isLikelyFeedContent(response.body)) {
+                effectiveFeedUrl = feed.url
+                parsed = FeedParser.parse(response.body, fallbackFeedTitle = feed.title)
+            } else {
+                when (val discovered = discoverFeed(feed.url)) {
+                    is DiscoveredFeedResult.Found -> {
+                        effectiveFeedUrl = discovered.feedUrl
+                        parsed = discovered.parsedFeed
+                    }
+                    is DiscoveredFeedResult.NotFound -> {
+                        return@withContext FeedSyncResult(feed, emptyList(), discovered.reason)
+                    }
                 }
-                response.body.string()
             }
 
-            if (body.isBlank()) {
-                return@withContext FeedSyncResult(feed, emptyList(), "Empty response")
-            }
+            val freshItems = parsed.items
+                .filterNot { it.id in existingArticleIds }
+                .take(maxItemsPerSync)
 
-            val parsed = FeedParser.parse(body, fallbackFeedTitle = feed.title)
-            val freshItems = parsed.items.filterNot { it.id in existingArticleIds }
             val articles = freshItems.map { item ->
                 var markdown = ReadabilityMarkdownExtractor.htmlToMarkdown(item.contentHtml)
-                if (fetchFullHtmlIfShort && markdown.length < 280 && item.url.startsWith("http")) {
+                if (fetchFullHtmlIfShort && markdown.length < 240 && item.url.startsWith("http")) {
                     val fullHtml = downloadText(item.url)
                     if (!fullHtml.isNullOrBlank()) {
                         val extracted = ReadabilityMarkdownExtractor.htmlToMarkdown(fullHtml)
@@ -72,11 +126,33 @@ class FeedNetworkFetcher(
                     publishedAt = item.publishedAt
                 )
             }
-            FeedSyncResult(feed = feed.copy(lastSyncedAt = System.currentTimeMillis()), newArticles = articles)
+            FeedSyncResult(
+                feed = feed.copy(
+                    url = effectiveFeedUrl,
+                    title = feed.title.ifBlank { parsed.title },
+                    lastSyncedAt = System.currentTimeMillis()
+                ),
+                newArticles = articles
+            )
         } catch (e: Exception) {
             FeedSyncResult(feed, emptyList(), e.message ?: e::class.java.simpleName)
         }
     }
+
+    private data class DownloadedPage(val finalUrl: String, val body: String)
+
+    private fun downloadWithFinalUrl(url: String): DownloadedPage? = runCatching {
+        val request = Request.Builder()
+            .url(url)
+            .header("User-Agent", USER_AGENT)
+            .header("Accept", "application/rss+xml, application/atom+xml, application/feed+json, application/xml, text/xml, text/html, */*")
+            .build()
+        httpClient.newCall(request).execute().use { res ->
+            if (!res.isSuccessful) return@use null
+            val body = res.body.string()
+            if (body.isBlank()) null else DownloadedPage(res.request.url.toString(), body)
+        }
+    }.getOrNull()
 
     private fun downloadText(url: String): String? = runCatching {
         val req = Request.Builder().url(url).header("User-Agent", USER_AGENT).build()
@@ -99,13 +175,33 @@ class FeedNetworkFetcher(
         }.getOrNull()
     }
 
+    private fun buildCommonFeedCandidates(pageUrl: String): List<String> {
+        val parsed = pageUrl.toHttpUrlOrNull() ?: return emptyList()
+        val origin = "${parsed.scheme}://${parsed.host}" + if (parsed.port != 80 && parsed.port != 443) ":${parsed.port}" else ""
+        return listOf("$origin/feed", "$origin/rss.xml", "$origin/feed.xml", "$origin/atom.xml", "$origin/rss")
+    }
+
+    private fun hostLabel(url: String): String =
+        url.toHttpUrlOrNull()?.host?.removePrefix("www.") ?: url
+
     companion object {
         private const val USER_AGENT = "PulsoNewsReader/1.0 (+https://github.com/cpsaul-dev/lector-noticias)"
         private const val MAX_IMAGE_BYTES = 5 * 1024 * 1024
 
+        fun normalizeInputUrl(raw: String): String? {
+            val trimmed = raw.trim()
+            if (trimmed.isBlank()) return null
+            val withScheme = if (trimmed.startsWith("http://", true) || trimmed.startsWith("https://", true)) {
+                trimmed
+            } else {
+                "https://$trimmed"
+            }
+            return withScheme.toHttpUrlOrNull()?.toString()
+        }
+
         fun defaultHttpClient(): OkHttpClient = OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(25, TimeUnit.SECONDS)
+            .connectTimeout(12, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
             .followRedirects(true)
             .build()
     }
