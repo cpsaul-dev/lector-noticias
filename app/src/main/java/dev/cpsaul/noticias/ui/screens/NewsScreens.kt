@@ -74,160 +74,208 @@ import dev.cpsaul.noticias.ui.components.SubScreenTopAppBar
 import dev.cpsaul.noticias.ui.viewmodel.ArticleAiState
 import dev.cpsaul.noticias.ui.viewmodel.ArticleFactCheckState
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun BriefingScreen(
     articles: List<ArticleEntity>,
+    existingFeedUrls: Set<String>,
     isSyncing: Boolean,
+    isAddingFeed: Boolean,
     onSelectArticle: (ArticleEntity) -> Unit,
     onSyncNow: () -> Unit,
-    bottomPadding: PaddingValues,
-    modifier: Modifier = Modifier
-) {
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
-            top = 8.dp,
-            bottom = bottomPadding.calculateBottomPadding() + 96.dp
-        ),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        item {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.briefing_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = stringResource(R.string.briefing_subtitle),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    if (isSyncing) {
-                        LoadingIndicator(modifier = Modifier.size(32.dp))
-                    } else {
-                        FilledTonalButton(onClick = onSyncNow) {
-                            Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(stringResource(R.string.action_sync_now))
-                        }
-                    }
-                }
-            }
-        }
-
-        if (articles.isEmpty()) {
-            item {
-                Text(
-                    text = stringResource(R.string.briefing_empty),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 24.dp)
-                )
-            }
-        } else {
-            items(articles, key = { it.id }) { article ->
-                ArticleListCard(article = article, onClick = { onSelectArticle(article) })
-            }
-        }
-    }
-}
-
-@Composable
-fun FeedScreen(
-    articles: List<ArticleEntity>,
-    categories: List<String>,
-    selectedCategory: String?,
-    searchQuery: String,
-    onSearchChange: (String) -> Unit,
-    onSelectCategory: (String?) -> Unit,
-    onSelectArticle: (ArticleEntity) -> Unit,
-    onAddFeed: (title: String, url: String, category: String) -> Unit,
+    onAddFeed: (title: String, url: String, category: String, onDone: (Boolean) -> Unit) -> Unit,
     bottomPadding: PaddingValues,
     modifier: Modifier = Modifier
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
-            top = 8.dp,
-            bottom = bottomPadding.calculateBottomPadding() + 96.dp
-        ),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+    androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+        isRefreshing = isSyncing,
+        onRefresh = onSyncNow,
+        modifier = modifier.fillMaxSize()
     ) {
-        item {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = onSearchChange,
-                    placeholder = { Text(stringResource(R.string.feed_search_hint)) },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(28.dp),
-                    modifier = Modifier.weight(1f)
-                )
-                FilledTonalButton(onClick = { showAddDialog = true }) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(stringResource(R.string.action_add))
-                }
-            }
-        }
-
-        if (categories.isNotEmpty()) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 8.dp,
+                bottom = bottomPadding.calculateBottomPadding() + 96.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
             item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item {
-                        FilterChip(
-                            selected = selectedCategory == null,
-                            onClick = { onSelectCategory(null) },
-                            label = { Text(stringResource(R.string.feed_all_categories)) }
-                        )
-                    }
-                    items(categories) { category ->
-                        FilterChip(
-                            selected = selectedCategory == category,
-                            onClick = { onSelectCategory(if (selectedCategory == category) null else category) },
-                            label = { Text(category) }
-                        )
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.briefing_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = stringResource(R.string.briefing_subtitle),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        if (isSyncing) {
+                            LoadingIndicator(modifier = Modifier.size(32.dp))
+                        } else {
+                            FilledTonalButton(onClick = onSyncNow) {
+                                Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(stringResource(R.string.action_sync_now))
+                            }
+                        }
                     }
                 }
             }
-        }
 
-        items(articles, key = { it.id }) { article ->
-            ArticleListCard(article = article, onClick = { onSelectArticle(article) })
+            if (articles.isEmpty()) {
+                item {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(
+                            text = if (isSyncing) stringResource(R.string.sync_in_progress) else stringResource(R.string.briefing_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { showAddDialog = true }) {
+                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(stringResource(R.string.feed_add_title))
+                            }
+                            OutlinedButton(onClick = onSyncNow, enabled = !isSyncing) {
+                                Text(stringResource(R.string.action_sync_now))
+                            }
+                        }
+                    }
+                }
+            } else {
+                items(articles, key = { it.id }) { article ->
+                    ArticleListCard(article = article, onClick = { onSelectArticle(article) })
+                }
+            }
         }
     }
 
     if (showAddDialog) {
         AddFeedDialog(
-            onDismiss = { showAddDialog = false },
+            existingFeedUrls = existingFeedUrls,
+            isAdding = isAddingFeed,
+            onDismiss = { if (!isAddingFeed) showAddDialog = false },
             onConfirm = { title, url, cat ->
-                onAddFeed(title, url, cat)
-                showAddDialog = false
+                onAddFeed(title, url, cat) { ok -> if (ok) showAddDialog = false }
+            }
+        )
+    }
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun FeedScreen(
+    articles: List<ArticleEntity>,
+    existingFeedUrls: Set<String>,
+    categories: List<String>,
+    selectedCategory: String?,
+    searchQuery: String,
+    isSyncing: Boolean,
+    isAddingFeed: Boolean,
+    onSearchChange: (String) -> Unit,
+    onSelectCategory: (String?) -> Unit,
+    onSelectArticle: (ArticleEntity) -> Unit,
+    onSyncNow: () -> Unit,
+    onAddFeed: (title: String, url: String, category: String, onDone: (Boolean) -> Unit) -> Unit,
+    bottomPadding: PaddingValues,
+    modifier: Modifier = Modifier
+) {
+    var showAddDialog by remember { mutableStateOf(false) }
+
+    androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+        isRefreshing = isSyncing,
+        onRefresh = onSyncNow,
+        modifier = modifier.fillMaxSize()
+    ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 8.dp,
+                bottom = bottomPadding.calculateBottomPadding() + 96.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = onSearchChange,
+                        placeholder = { Text(stringResource(R.string.feed_search_hint)) },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(28.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                    FilledTonalButton(onClick = { showAddDialog = true }) {
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(stringResource(R.string.action_add))
+                    }
+                }
+            }
+
+            if (categories.isNotEmpty()) {
+                item {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        item {
+                            FilterChip(
+                                selected = selectedCategory == null,
+                                onClick = { onSelectCategory(null) },
+                                label = { Text(stringResource(R.string.feed_all_categories)) }
+                            )
+                        }
+                        items(categories) { category ->
+                            FilterChip(
+                                selected = selectedCategory == category,
+                                onClick = { onSelectCategory(if (selectedCategory == category) null else category) },
+                                label = { Text(category) }
+                            )
+                        }
+                    }
+                }
+            }
+
+            items(articles, key = { it.id }) { article ->
+                ArticleListCard(article = article, onClick = { onSelectArticle(article) })
+            }
+        }
+    }
+
+    if (showAddDialog) {
+        AddFeedDialog(
+            existingFeedUrls = existingFeedUrls,
+            isAdding = isAddingFeed,
+            onDismiss = { if (!isAddingFeed) showAddDialog = false },
+            onConfirm = { title, url, cat ->
+                onAddFeed(title, url, cat) { ok -> if (ok) showAddDialog = false }
             }
         )
     }
@@ -767,8 +815,11 @@ private fun FactCheckSectionCard(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun AddFeedDialog(
+fun AddFeedDialog(
+    existingFeedUrls: Set<String>,
+    isAdding: Boolean,
     onDismiss: () -> Unit,
     onConfirm: (String, String, String) -> Unit
 ) {
@@ -780,37 +831,113 @@ private fun AddFeedDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.feed_add_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text(stringResource(R.string.feed_name_label)) },
-                    singleLine = true
-                )
-                OutlinedTextField(
-                    value = url,
-                    onValueChange = { url = it },
-                    label = { Text(stringResource(R.string.feed_url_label)) },
-                    singleLine = true
-                )
-                OutlinedTextField(
-                    value = category,
-                    onValueChange = { category = it },
-                    label = { Text(stringResource(R.string.feed_category_label)) },
-                    singleLine = true
-                )
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                item {
+                    OutlinedTextField(
+                        value = url,
+                        onValueChange = { url = it },
+                        label = { Text(stringResource(R.string.feed_url_label)) },
+                        placeholder = { Text(stringResource(R.string.feed_url_placeholder)) },
+                        singleLine = true,
+                        enabled = !isAdding,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                item {
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        label = { Text(stringResource(R.string.feed_name_label)) },
+                        singleLine = true,
+                        enabled = !isAdding,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                item {
+                    OutlinedTextField(
+                        value = category,
+                        onValueChange = { category = it },
+                        label = { Text(stringResource(R.string.feed_category_label)) },
+                        singleLine = true,
+                        enabled = !isAdding,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                if (isAdding) {
+                    item {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.padding(vertical = 4.dp)
+                        ) {
+                            LoadingIndicator(modifier = Modifier.size(22.dp))
+                            Text(
+                                text = stringResource(R.string.feed_discovering),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+                item {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = stringResource(R.string.feed_curated_title),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                items(dev.cpsaul.noticias.data.remote.FeedCatalog.curatedSources, key = { it.url }) { src ->
+                    val alreadyAdded = src.url in existingFeedUrls
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(src.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                Text(
+                                    "${src.category} · ${src.language.uppercase()}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (alreadyAdded) {
+                                Text(
+                                    text = stringResource(R.string.feed_already_added),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            } else {
+                                TextButton(
+                                    enabled = !isAdding,
+                                    onClick = { onConfirm(src.title, src.url, src.category) }
+                                ) {
+                                    Text(stringResource(R.string.action_add))
+                                }
+                            }
+                        }
+                    }
+                }
             }
         },
         confirmButton = {
             Button(
                 onClick = { onConfirm(name, url, category) },
-                enabled = url.trim().startsWith("http")
+                enabled = url.trim().length >= 4 && !isAdding
             ) {
                 Text(stringResource(R.string.action_save))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = onDismiss, enabled = !isAdding) {
                 Text(stringResource(R.string.action_cancel))
             }
         }

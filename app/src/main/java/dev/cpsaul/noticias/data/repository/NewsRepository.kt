@@ -15,6 +15,8 @@ import dev.cpsaul.noticias.data.local.FeedEntity
 import dev.cpsaul.noticias.data.local.ImageDiskCache
 import dev.cpsaul.noticias.data.local.NewsDao
 import dev.cpsaul.noticias.data.local.QuickActionCacheEntity
+import dev.cpsaul.noticias.data.remote.DiscoveredFeedResult
+import dev.cpsaul.noticias.data.remote.FeedCatalog
 import dev.cpsaul.noticias.data.remote.FeedNetworkFetcher
 import dev.cpsaul.noticias.data.remote.OpmlParser
 import dev.cpsaul.noticias.domain.engine.ClaimReviewEntry
@@ -26,6 +28,11 @@ data class SyncSummary(
     val newArticlesCount: Int,
     val errors: List<String>
 )
+
+sealed interface AddFeedResult {
+    data class Success(val feed: FeedEntity, val newArticlesCount: Int) : AddFeedResult
+    data class Error(val message: String) : AddFeedResult
+}
 
 class NewsRepository(
     private val dao: NewsDao,
@@ -40,139 +47,64 @@ class NewsRepository(
     fun observeTimelines(): Flow<List<ArticleTimelineEntity>> = dao.observeTimelines()
     fun searchArticles(query: String): Flow<List<ArticleEntity>> = dao.searchArticles(query)
 
+    suspend fun hasAnyArticles(): Boolean = dao.getExistingArticleIds().isNotEmpty()
+
+    /**
+     * Inicializa el catálogo semilla de ClaimReview offline y, si es el primer arranque sin fuentes,
+     * registra las fuentes RSS reales por defecto (sin insertar artículos ficticios).
+     */
     suspend fun ensureSeedData(context: Context) {
         factCheckRepository.ensureSeedCatalogLoaded(context)
         if (dao.getAllFeeds().isNotEmpty()) return
-        val now = System.currentTimeMillis()
-        val seedFeeds = listOf(
+        val initialFeeds = FeedCatalog.defaultInitialSources.map { src ->
             FeedEntity(
-                id = "feed-ciencia-ue",
-                title = "Ciencia y Energía UE",
-                url = "https://feeds.bbci.co.uk/mundo/rss.xml",
-                category = "Ciencia",
-                lastSyncedAt = now
-            ),
-            FeedEntity(
-                id = "feed-tecnologia",
-                title = "Tecnología Abierta",
-                url = "https://www.xataka.com/feedburner.xml",
-                category = "Tecnología",
-                lastSyncedAt = now
-            ),
-            FeedEntity(
-                id = "feed-actualidad",
-                title = "Actualidad Europea",
-                url = "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/portada",
-                category = "Actualidad",
-                lastSyncedAt = now
+                id = OpmlParser.feedIdForUrl(src.url),
+                title = src.title,
+                url = src.url,
+                category = src.category,
+                lastSyncedAt = 0L
             )
-        )
-        dao.upsertFeeds(seedFeeds)
-        dao.upsertTimeline(
-            ArticleTimelineEntity(
-                id = "t-energia-ue",
-                topicName = "Transición energética europea",
-                createdAt = now - 86_400_000L * 2,
-                lastUpdatedAt = now
-            )
-        )
-        val seedArticles = listOf(
-            ArticleEntity(
-                id = "seed-energia-1",
-                feedId = "feed-ciencia-ue",
-                timelineId = "t-energia-ue",
-                title = "La red europea alcanza un 62 % de generación renovable en el trimestre",
-                rewrittenTitle = "La generación eléctrica renovable en la UE registró un 62 % en el tercer trimestre",
-                author = "Redacción Energía",
-                contentMarkdown = """
-                    # Récord de generación renovable en Europa
-
-                    La red eléctrica europea registró un 62 % de generación renovable durante el último trimestre según los datos consolidados de los operadores de transporte energético.
-
-                    El incremento estuvo liderado por la energía solar y eólica con 140 millones de MWh combinados. Las interconexiones transfronterizas redujeron los vertidos en un 18 %.
-
-                    > Los operadores desmienten que superar el 50 por ciento de generación renovable provoque apagones automáticos en las redes eléctricas europeas.
-
-                    - Capacidad de almacenamiento instalada: 22 GWh en baterías a escala de red.
-                    - Objetivo de refuerzo de distribución fijado para 2030.
-                """.trimIndent(),
-                url = "https://example.org/energia-renovables-ue",
-                publishedAt = now - 3_600_000L * 2
-            ),
-            ArticleEntity(
-                id = "seed-energia-2",
-                feedId = "feed-actualidad",
-                timelineId = "t-energia-ue",
-                title = "Europa acelera el almacenamiento en baterías ante el auge solar y eólico",
-                rewrittenTitle = "La UE despliega 22 GWh de almacenamiento en baterías para integrar generación solar y eólica",
-                author = "Corresponsalía Bruselas",
-                contentMarkdown = """
-                    ## Refuerzo de interconexiones eléctricas
-
-                    Tras alcanzar el 62 % de generación renovable en el trimestre, los Estados miembros acordaron acelerar la financiación de redes de distribución y almacenamiento.
-
-                    Las inversiones previstas superan los 12.000 millones de euros entre 2026 y 2029.
-                """.trimIndent(),
-                url = "https://example.org/baterias-europa",
-                publishedAt = now - 3_600_000L * 5
-            ),
-            ArticleEntity(
-                id = "seed-ia-ue",
-                feedId = "feed-tecnologia",
-                title = "Modelos locales y transparencia bajo el Reglamento de Inteligencia Artificial de la UE",
-                rewrittenTitle = "El Reglamento de IA europeo permite modelos abiertos locales con requisitos de transparencia",
-                author = "Tecnología Abierta",
-                contentMarkdown = """
-                    # Soberanía digital y modelos locales
-
-                    El Reglamento de Inteligencia Artificial de la Unión Europea establece obligaciones de transparencia y etiquetado de contenido sintético, pero fomenta el ecosistema de código abierto y la inferencia local en dispositivos.
-
-                    Organizaciones técnicas aclaran que el reglamento no prohíbe el uso de modelos de código abierto en dispositivos locales.
-                """.trimIndent(),
-                url = "https://example.org/eu-ai-act-local",
-                publishedAt = now - 3_600_000L * 8
-            ),
-            ArticleEntity(
-                id = "seed-salud-verificacion",
-                feedId = "feed-ciencia-ue",
-                title = "Especialistas recuerdan que el agua caliente no cura infecciones respiratorias virales",
-                author = "Divulgación Científica",
-                contentMarkdown = """
-                    ## Verificación frente a bulos estacionales
-
-                    Ante la circulación de mensajes que afirman que el consumo de agua caliente o infusiones a 60 grados cura o elimina infecciones respiratorias virales, sociedades médicas recuerdan que la hidratación alivia síntomas pero no elimina el virus.
-                """.trimIndent(),
-                url = "https://example.org/salud-verificacion",
-                publishedAt = now - 3_600_000L * 11
-            ),
-            ArticleEntity(
-                id = "seed-clima-costa",
-                feedId = "feed-actualidad",
-                title = "Los satélites meteorológicos mejoran la previsión de tormentas tropicales costeras",
-                author = "Ciencia y Clima",
-                contentMarkdown = """
-                    La nueva generación de satélites de observación terrestre mejora en un 25 % la antelación de alertas por tormentas tropicales en zonas costeras.
-
-                    Los meteorólogos descartan bulos recurrentes que vinculan antenas 5G con alteraciones del clima o tormentas tropicales.
-                """.trimIndent(),
-                url = "https://example.org/satelites-clima",
-                publishedAt = now - 3_600_000L * 14
-            )
-        )
-        dao.upsertArticles(seedArticles)
+        }
+        dao.upsertFeeds(initialFeeds)
     }
 
-    suspend fun addFeed(title: String, url: String, category: String): FeedEntity {
-        val cleanUrl = url.trim()
+    /**
+     * Añade una fuente real normalizando URL/dominio, autodetectando RSS/Atom/JSON Feed
+     * y sincronizando inmediatamente sus artículos reales.
+     */
+    suspend fun addAndSyncFeed(
+        title: String,
+        rawUrl: String,
+        category: String
+    ): AddFeedResult {
+        val discovered = fetcher.discoverFeed(rawUrl)
+        val (resolvedUrl, resolvedTitle) = when (discovered) {
+            is DiscoveredFeedResult.Found -> discovered.feedUrl to title.trim().ifBlank { discovered.feedTitle }
+            is DiscoveredFeedResult.NotFound -> return AddFeedResult.Error(discovered.reason)
+        }
+
         val feed = FeedEntity(
-            id = OpmlParser.feedIdForUrl(cleanUrl),
-            title = title.trim().ifBlank { cleanUrl },
-            url = cleanUrl,
+            id = OpmlParser.feedIdForUrl(resolvedUrl),
+            title = resolvedTitle.ifBlank { resolvedUrl },
+            url = resolvedUrl,
             category = category.trim().ifBlank { "General" },
             lastSyncedAt = 0L
         )
         dao.upsertFeed(feed)
-        return feed
+
+        val existingIds = dao.getExistingArticleIds().toSet()
+        val syncResult = fetcher.fetchFeed(feed, existingIds)
+        if (syncResult.error != null) {
+            return AddFeedResult.Success(feed = feed, newArticlesCount = 0)
+        }
+        dao.upsertFeed(syncResult.feed)
+        if (syncResult.newArticles.isNotEmpty()) {
+            dao.upsertArticles(syncResult.newArticles)
+        }
+        return AddFeedResult.Success(
+            feed = syncResult.feed,
+            newArticlesCount = syncResult.newArticles.size
+        )
     }
 
     suspend fun deleteFeed(feedId: String) {
@@ -189,6 +121,21 @@ class NewsRepository(
 
     suspend fun exportOpml(): String = OpmlParser.exportOpml(dao.getAllFeeds())
 
+    suspend fun syncSingleFeed(feedId: String): SyncSummary {
+        val feed = dao.getAllFeeds().firstOrNull { it.id == feedId }
+            ?: return SyncSummary(0, 0, listOf("Fuente no encontrada"))
+        val existingIds = dao.getExistingArticleIds().toSet()
+        val result = fetcher.fetchFeed(feed, existingIds)
+        if (result.error != null) {
+            return SyncSummary(1, 0, listOf("${feed.title}: ${result.error}"))
+        }
+        dao.upsertFeed(result.feed)
+        if (result.newArticles.isNotEmpty()) {
+            dao.upsertArticles(result.newArticles)
+        }
+        return SyncSummary(1, result.newArticles.size, emptyList())
+    }
+
     suspend fun syncAllFeeds(claimReviewDumpUrl: String = ""): SyncSummary {
         val feeds = dao.getAllFeeds()
         val existingIds = dao.getExistingArticleIds().toMutableSet()
@@ -200,7 +147,7 @@ class NewsRepository(
             if (result.error != null) {
                 errors += "${feed.title}: ${result.error}"
             } else {
-                dao.updateFeedLastSynced(feed.id, result.feed.lastSyncedAt)
+                dao.upsertFeed(result.feed)
                 if (result.newArticles.isNotEmpty()) {
                     dao.upsertArticles(result.newArticles)
                     existingIds.addAll(result.newArticles.map { it.id })

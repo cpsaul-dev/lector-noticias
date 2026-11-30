@@ -74,6 +74,7 @@ data class NewsUiState(
     val searchQuery: String = "",
     val selectedCategory: String? = null,
     val isSyncing: Boolean = false,
+    val isAddingFeed: Boolean = false,
     val snackbarMessage: String? = null,
     val settings: AppSettingsState = AppSettingsState(),
     val cloudAllowedInAiHub: Boolean = false,
@@ -141,6 +142,9 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             repository.ensureSeedData(appContext)
             refreshDiagnosticsAndCloudState()
+            if (!repository.hasAnyArticles()) {
+                syncNow()
+            }
         }
         viewModelScope.launch {
             combine(
@@ -222,17 +226,63 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun addFeed(title: String, url: String, category: String) {
-        if (url.isBlank()) return
+    fun syncSingleFeed(feedId: String) {
+        if (_uiState.value.isSyncing) return
         viewModelScope.launch {
-            repository.addFeed(title, url, category)
-            _uiState.update { it.copy(snackbarMessage = "Fuente añadida") }
+            _uiState.update { it.copy(isSyncing = true) }
+            try {
+                val summary = repository.syncSingleFeed(feedId)
+                val msg = if (summary.errors.isEmpty()) {
+                    "Fuente sincronizada (+${summary.newArticlesCount})"
+                } else {
+                    summary.errors.first()
+                }
+                _uiState.update {
+                    it.copy(
+                        isSyncing = false,
+                        snackbarMessage = msg,
+                        cacheSizeBytes = repository.imageCacheSizeBytes()
+                    )
+                }
+            } catch (e: Exception) {
+                ErrorLog.record(appContext, "Sincronización de fuente", e)
+                _uiState.update { it.copy(isSyncing = false, snackbarMessage = "Error al sincronizar la fuente") }
+            }
+        }
+    }
+
+    fun addFeed(title: String, url: String, category: String, onDone: (Boolean) -> Unit = {}) {
+        if (url.isBlank() || _uiState.value.isAddingFeed) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isAddingFeed = true) }
+            when (val res = repository.addAndSyncFeed(title, url, category)) {
+                is dev.cpsaul.noticias.data.repository.AddFeedResult.Success -> {
+                    _uiState.update {
+                        it.copy(
+                            isAddingFeed = false,
+                            snackbarMessage = "${res.feed.title} (+${res.newArticlesCount})",
+                            cacheSizeBytes = repository.imageCacheSizeBytes()
+                        )
+                    }
+                    onDone(true)
+                }
+                is dev.cpsaul.noticias.data.repository.AddFeedResult.Error -> {
+                    _uiState.update {
+                        it.copy(
+                            isAddingFeed = false,
+                            snackbarMessage = res.message
+                        )
+                    }
+                    onDone(false)
+                }
+            }
         }
     }
 
     fun deleteFeed(feedId: String) {
         viewModelScope.launch {
             repository.deleteFeed(feedId)
+            _uiState.update { it.copy(snackbarMessage = "Fuente eliminada") }
         }
     }
 
@@ -240,6 +290,22 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val count = runCatching { repository.importOpml(xml) }.getOrDefault(0)
             _uiState.update { it.copy(snackbarMessage = "OPML importado ($count)") }
+            if (count > 0) syncNow()
+        }
+    }
+
+    fun importOpmlFromUri(uri: Uri) {
+        viewModelScope.launch {
+            val xml = withContext(Dispatchers.IO) {
+                runCatching {
+                    appContext.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                }.getOrNull()
+            }
+            if (!xml.isNullOrBlank()) {
+                importOpml(xml)
+            } else {
+                _uiState.update { it.copy(snackbarMessage = "No se pudo leer el archivo OPML") }
+            }
         }
     }
 

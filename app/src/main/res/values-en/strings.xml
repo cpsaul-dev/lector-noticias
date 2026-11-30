@@ -23,13 +23,19 @@
     <!-- Feed and search -->
     <string name="feed_search_hint">Search offline articles…</string>
     <string name="feed_all_categories">All</string>
-    <string name="feed_add_title">Add RSS / Atom / JSON feed</string>
-    <string name="feed_name_label">Source name</string>
-    <string name="feed_url_label">Feed URL</string>
+    <string name="feed_add_title">Add source</string>
+    <string name="feed_name_label">Name (optional)</string>
+    <string name="feed_url_label">Website or RSS / Atom URL</string>
+    <string name="feed_url_placeholder">e.g. theverge.com or https://…/rss.xml</string>
     <string name="feed_category_label">Folder / Category</string>
+    <string name="feed_discovering">Discovering feed and fetching articles…</string>
+    <string name="feed_curated_title">Recommended sources (1 tap)</string>
+    <string name="feed_already_added">Added</string>
     <string name="feed_manage_title">Feeds &amp; OPML</string>
-    <string name="feed_import_opml">Import OPML</string>
+    <string name="feed_import_opml">Paste OPML</string>
+    <string name="feed_import_opml_file">OPML file</string>
     <string name="feed_export_opml">Export OPML</string>
+    <string name="feed_sync_one">Sync feed</string>
     <string name="feed_delete">Delete</string>
     <string name="action_add">Add</string>
     <string name="action_save">Save</string>
