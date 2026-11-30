@@ -1,13 +1,108 @@
 package dev.cpsaul.noticias.data.factcheck
 
 import dev.cpsaul.noticias.data.local.ClaimReviewEntity
+import dev.cpsaul.noticias.data.remote.FeedParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.concurrent.TimeUnit
+
+data class OpenFactCheckSource(
+    val name: String,
+    val feedUrl: String,
+    val language: String
+)
+
+/**
+ * Cliente abierto de verificación IFCN (sin claves API ni endpoints caídos).
+ * Descarga feeds RSS reales de verificadores independientes (Full Fact, Maldita.es,
+ * Newtral y Chequeado), extrae bloques Schema.org `ClaimReview` JSON-LD embebidos en el HTML
+ * de cada verificación y, si no existe bloque JSON-LD, indexa el titular verificado del feed.
+ */
+class OpenFactCheckFeedSyncClient(
+    private val httpClient: OkHttpClient = defaultFactCheckHttpClient(),
+    private val sources: List<OpenFactCheckSource> = DEFAULT_SOURCES
+) {
+    suspend fun fetchRecentClaims(
+        maxItemsPerFeed: Int = 5,
+        nowMillis: Long = System.currentTimeMillis()
+    ): List<ClaimReviewEntity> = withContext(Dispatchers.IO) {
+        val collected = mutableListOf<ClaimReviewEntity>()
+        val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+
+        for (source in sources) {
+            val xml = fetchText(source.feedUrl) ?: continue
+            val parsed = runCatching { FeedParser.parse(xml, source.feedUrl) }.getOrNull() ?: continue
+
+            for (item in parsed.items.take(maxItemsPerFeed)) {
+                val url = item.url.trim()
+                val htmlClaims = if (url.isNotBlank()) {
+                    val html = fetchText(url)
+                    if (!html.isNullOrBlank()) {
+                        ClaimReviewJsonLdParser.extractFromHtml(
+                            html = html,
+                            sourceProvider = source.name,
+                            fallbackUrl = url,
+                            nowMillis = nowMillis
+                        )
+                    } else {
+                        emptyList()
+                    }
+                } else {
+                    emptyList()
+                }
+
+                if (htmlClaims.isNotEmpty()) {
+                    collected += htmlClaims
+                } else if (item.title.isNotBlank()) {
+                    val publishedDate = item.publishedAt
+                        .takeIf { it > 0L }
+                        ?.let { dateFormat.format(Date(it)) }
+                    collected += ClaimReviewEntity(
+                        id = ClaimReviewJsonLdParser.stableClaimId(item.title, url, source.name),
+                        claimText = item.title.trim(),
+                        ratingLabel = "Verificación publicada",
+                        publisherName = source.name,
+                        reviewUrl = url,
+                        sourceProvider = "${source.name} (IFCN)",
+                        publishedDate = publishedDate,
+                        syncedAt = nowMillis
+                    )
+                }
+            }
+        }
+        collected.distinctBy { it.id }
+    }
+
+    private fun fetchText(url: String): String? = runCatching {
+        val req = Request.Builder()
+            .url(url)
+            .header("User-Agent", USER_AGENT)
+            .header("Accept", "application/rss+xml, application/xml, text/xml, text/html;q=0.9")
+            .build()
+        httpClient.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) return@use null
+            resp.body.string()
+        }
+    }.getOrNull()
+
+    companion object {
+        private const val USER_AGENT = "PulsoNewsReader/1.0 (+https://github.com/cpsaul-dev/lector-noticias)"
+
+        val DEFAULT_SOURCES: List<OpenFactCheckSource> = listOf(
+            OpenFactCheckSource("Full Fact", "https://fullfact.org/feed/all/", "en"),
+            OpenFactCheckSource("Maldita.es", "https://maldita.es/feed/", "es"),
+            OpenFactCheckSource("Newtral", "https://www.newtral.es/feed/", "es"),
+            OpenFactCheckSource("Chequeado", "https://chequeado.com/feed/", "es")
+        )
+    }
+}
 
 /**
  * Cliente HTTP para descargar dumps JSON-LD de ClaimReview Project / Data Commons.
@@ -30,8 +125,10 @@ class ClaimReviewDumpClient(
 }
 
 /**
- * Cliente para Full Fact API (§3 del Manifiesto: detección y verificación cruzada de afirmaciones con NLP).
- * Soporta endpoints compatibles con Full Fact / claim-matching con autenticación opcional.
+ * Cliente para endpoints institucionales compatibles con Full Fact / claim-matching
+ * con autenticación Bearer opcional. (Full Fact ya no expone una API REST pública sin token;
+ * las verificaciones abiertas de Full Fact se sincronizan automáticamente mediante
+ * `OpenFactCheckFeedSyncClient` vía RSS + Schema.org ClaimReview JSON-LD).
  */
 class FullFactApiClient(
     private val httpClient: OkHttpClient = defaultFactCheckHttpClient()
@@ -66,7 +163,6 @@ class FullFactApiClient(
     internal fun parseFullFactResponse(jsonText: String, nowMillis: Long = System.currentTimeMillis()): List<ClaimReviewEntity> {
         val trimmed = jsonText.trim()
         if (trimmed.isBlank()) return emptyList()
-        // Si el endpoint responde directamente en Schema.org ClaimReview JSON-LD
         if (trimmed.contains("ClaimReview", ignoreCase = true) && trimmed.contains("claimReviewed")) {
             return ClaimReviewJsonLdParser.parse(trimmed, sourceProvider = PROVIDER_NAME, nowMillis = nowMillis)
         }
@@ -112,7 +208,7 @@ class FullFactApiClient(
 
     companion object {
         const val PROVIDER_NAME = "Full Fact API"
-        const val DEFAULT_ENDPOINT = "https://fullfact.org/api/v1/claims/search"
+        const val DEFAULT_ENDPOINT = ""
     }
 }
 
@@ -192,6 +288,7 @@ class GoogleFactCheckApiClient(
 }
 
 internal fun defaultFactCheckHttpClient(): OkHttpClient = OkHttpClient.Builder()
-    .connectTimeout(12, TimeUnit.SECONDS)
-    .readTimeout(20, TimeUnit.SECONDS)
+    .connectTimeout(10, TimeUnit.SECONDS)
+    .readTimeout(15, TimeUnit.SECONDS)
+    .followRedirects(true)
     .build()

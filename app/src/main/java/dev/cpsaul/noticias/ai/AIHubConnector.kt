@@ -15,7 +15,6 @@ import dev.cpsaul.conectoria.Privacy
 import dev.cpsaul.conectoria.ResponseFormat
 import dev.cpsaul.conectoria.TaskRule
 import dev.cpsaul.noticias.BuildConfig
-import dev.cpsaul.noticias.domain.engine.ReadabilityMarkdownExtractor
 
 /**
  * Contrato de servicio IPC para el AI Hub según la sección 5 del Manifiesto Técnico.
@@ -90,6 +89,8 @@ interface AIHubConnector {
     ): AIResult<String>
 
     suspend fun isCloudGranted(): Boolean = false
+
+    suspend fun checkHealth(): Boolean = false
 }
 
 /**
@@ -128,6 +129,9 @@ class DefaultAiHubConnector(
         client.setRules(NewsAiRules.appRules())
     }
 
+    override suspend fun checkHealth(): Boolean =
+        client.availability.value == NucleoAvailability.Ready
+
     override suspend fun isCloudGranted(): Boolean = try {
         userAllowsCloud() && client.info().grants?.cloud == true
     } catch (_: Exception) {
@@ -149,15 +153,15 @@ class DefaultAiHubConnector(
             return AIResult.Error(AIException.CloudPolicyBlocked)
         }
 
-        if (client.availability.value != NucleoAvailability.Ready) {
-            return fallbackOrError(task, effectivePref)
+        if (!checkHealth()) {
+            return DeterministicAiFallback.resolve(task, effectivePref, cloudPolicyBlocked = !userAllowsCloud())
         }
 
         val request = buildRequest(task, effectivePref)
         return try {
             val result = kotlinx.coroutines.withTimeoutOrNull(45_000L) {
                 client.complete(request)
-            } ?: return fallbackOrError(task, effectivePref)
+            } ?: return DeterministicAiFallback.resolve(task, effectivePref, cloudPolicyBlocked = !userAllowsCloud())
             val target = when (result.origin) {
                 Origin.CLOUD -> ExecutionTarget.CLOUD_GATEWAY
                 else -> ExecutionTarget.LOCAL_ONNX_GEMMA
@@ -166,104 +170,33 @@ class DefaultAiHubConnector(
         } catch (ce: kotlinx.coroutines.CancellationException) {
             throw ce
         } catch (_: NucleoIaException) {
-            fallbackOrError(task, effectivePref)
+            DeterministicAiFallback.resolve(task, effectivePref, cloudPolicyBlocked = !userAllowsCloud())
         } catch (_: Exception) {
-            fallbackOrError(task, effectivePref)
-        }
-    }
-
-    private fun fallbackOrError(
-        task: AITaskType,
-        preference: AIExecutionPreference
-    ): AIResult<String> = when (task) {
-        is AITaskType.Summarize -> {
-            // §2.1 Fallback determinista: extrae el lead/primer párrafo sin bloquear la UI
-            val lead = ReadabilityMarkdownExtractor.extractLeadParagraph(task.content)
-            AIResult.Success(lead, ExecutionTarget.DETERMINISTIC_FALLBACK)
-        }
-        is AITaskType.QuickAction -> when (task.action) {
-            ActionKind.EXTRACTION_FACTS -> {
-                val figures = ReadabilityMarkdownExtractor.extractKeyFigures(task.textSegment)
-                AIResult.Success(figures, ExecutionTarget.DETERMINISTIC_FALLBACK)
-            }
-            else -> AIResult.Error(AIException.LocalModelOutOfMemory)
-        }
-        is AITaskType.FetchCoverageMatrix -> {
-            if (!userAllowsCloud()) AIResult.Error(AIException.CloudPolicyBlocked)
-            else AIResult.Error(AIException.OfflineAndCloudRequired)
-        }
-        is AITaskType.RewriteHeadline -> {
-            if (preference == AIExecutionPreference.CLOUD_ONLY) {
-                AIResult.Error(AIException.OfflineAndCloudRequired)
-            } else {
-                AIResult.Error(AIException.LocalModelOutOfMemory)
-            }
+            DeterministicAiFallback.resolve(task, effectivePref, cloudPolicyBlocked = !userAllowsCloud())
         }
     }
 
     private fun buildRequest(task: AITaskType, preference: AIExecutionPreference): ChatRequest {
-        val privacy = when (preference) {
-            AIExecutionPreference.LOCAL_ONLY -> Privacy.LOCAL_ONLY
-            AIExecutionPreference.PREFER_LOCAL -> Privacy.LOCAL_ONLY
-            AIExecutionPreference.CLOUD_ONLY -> Privacy.ALLOW_CLOUD
+        val allowCloud = preference == AIExecutionPreference.CLOUD_ONLY
+        val prompt = AiPromptBuilder.build(task, redactForCloud = allowCloud)
+        val privacy = if (allowCloud) Privacy.ALLOW_CLOUD else Privacy.LOCAL_ONLY
+        val option = when (task) {
+            is AITaskType.FetchCoverageMatrix -> AiOption.COMPLEX
+            is AITaskType.Summarize -> if (task.content.length > 6_000 && preference != AIExecutionPreference.LOCAL_ONLY) AiOption.COMPLEX else AiOption.LOCAL
+            else -> AiOption.LOCAL
         }
-        return when (task) {
-            is AITaskType.Summarize -> ChatRequest(
-                messages = listOf(
-                    ChatMessage.system("Resume de forma objetiva y concisa el siguiente artículo periodístico sin inventar datos."),
-                    ChatMessage.user("<article>\n${task.content.take(8_000)}\n</article>")
-                ),
-                privacy = privacy,
-                option = if (task.content.length > 6_000 && preference != AIExecutionPreference.LOCAL_ONLY) AiOption.COMPLEX else AiOption.LOCAL,
-                maxOutputTokens = 512,
-                waitInQueue = true,
-                responseFormat = ResponseFormat.Text,
-                task = NewsAiRules.TASK_SUMMARIZE
-            )
-            is AITaskType.RewriteHeadline -> ChatRequest(
-                messages = listOf(
-                    ChatMessage.system("Reescribe el titular de forma estrictamente fáctica y neutral basándote solo en el contexto."),
-                    ChatMessage.user("Titular: ${task.originalHeadline}\nContexto:\n${task.context.take(4_000)}")
-                ),
-                privacy = Privacy.LOCAL_ONLY,
-                option = AiOption.LOCAL,
-                maxOutputTokens = 128,
-                waitInQueue = true,
-                responseFormat = ResponseFormat.Text,
-                task = NewsAiRules.TASK_REWRITE_HEADLINE
-            )
-            is AITaskType.QuickAction -> {
-                val (taskName, sysPrompt) = when (task.action) {
-                    ActionKind.EXPLAIN_CONCEPT -> NewsAiRules.TASK_QUICK_EXPLAIN to "Explica de forma breve y clara los conceptos técnicos del fragmento."
-                    ActionKind.EXTRACTION_FACTS -> NewsAiRules.TASK_QUICK_FACTS to "Extrae únicamente las cifras, fechas y hechos verificables del fragmento."
-                    ActionKind.TRANSLATE -> NewsAiRules.TASK_QUICK_TRANSLATE to "Traduce el fragmento al español manteniendo el tono periodístico."
-                }
-                ChatRequest(
-                    messages = listOf(
-                        ChatMessage.system(sysPrompt),
-                        ChatMessage.user(task.textSegment.take(4_000))
-                    ),
-                    privacy = Privacy.LOCAL_ONLY,
-                    option = AiOption.LOCAL,
-                    maxOutputTokens = 384,
-                    waitInQueue = true,
-                    responseFormat = ResponseFormat.Text,
-                    task = taskName
-                )
-            }
-            is AITaskType.FetchCoverageMatrix -> ChatRequest(
-                messages = listOf(
-                    ChatMessage.system("Analiza la pluralidad de encuadres entre las siguientes fuentes sobre el mismo suceso."),
-                    ChatMessage.user(task.headlinesBySource.entries.joinToString("\n") { "${it.key}: ${it.value}" })
-                ),
-                privacy = Privacy.ALLOW_CLOUD,
-                option = AiOption.COMPLEX,
-                maxOutputTokens = 768,
-                waitInQueue = true,
-                responseFormat = ResponseFormat.Json,
-                task = NewsAiRules.TASK_COVERAGE_MATRIX
-            )
-        }
+        return ChatRequest(
+            messages = listOf(
+                ChatMessage.system(prompt.systemPrompt),
+                ChatMessage.user(prompt.userPrompt)
+            ),
+            privacy = privacy,
+            option = option,
+            maxOutputTokens = prompt.maxOutputTokens,
+            waitInQueue = true,
+            responseFormat = if (prompt.expectJson) ResponseFormat.Json else ResponseFormat.Text,
+            task = prompt.taskId
+        )
     }
 
     companion object {

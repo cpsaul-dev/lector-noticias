@@ -156,6 +156,7 @@ class NewsRepository(
             }
         }
 
+        runCatching { factCheckRepository.syncOpenFactCheckFeeds() }
         if (claimReviewDumpUrl.isNotBlank()) {
             runCatching { factCheckRepository.syncRemoteDump(claimReviewDumpUrl) }
         }
@@ -191,7 +192,7 @@ class NewsRepository(
             task = AITaskType.RewriteHeadline(article.title, article.contentMarkdown),
             preference = AIExecutionPreference.PREFER_LOCAL
         )
-        if (result is AIResult.Success) {
+        if (result is AIResult.Success && result.executedOn != ExecutionTarget.DETERMINISTIC_FALLBACK) {
             dao.updateArticleRewrittenTitle(article.id, result.data)
         }
         return result
@@ -207,7 +208,7 @@ class NewsRepository(
             task = AITaskType.QuickAction(action, article.contentMarkdown),
             preference = AIExecutionPreference.PREFER_LOCAL
         )
-        if (result is AIResult.Success) {
+        if (result is AIResult.Success && result.executedOn != ExecutionTarget.DETERMINISTIC_FALLBACK) {
             dao.upsertQuickActionCache(
                 QuickActionCacheEntity(
                     id = "${article.id}-${action.name}-$inputHash",

@@ -53,9 +53,12 @@ class PeriodicSyncWorker(
                 }
             }
 
-            val dumpUrl = prefs.state.value.factCheckConfig.claimReviewDumpUrl
-            if (dumpUrl.isNotBlank()) {
-                runCatching { factCheckRepo.syncRemoteDump(dumpUrl) }
+            val fcConfig = prefs.state.value.factCheckConfig
+            if (fcConfig.offlineCatalogEnabled) {
+                runCatching { factCheckRepo.syncOpenFactCheckFeeds() }
+            }
+            if (fcConfig.claimReviewDumpUrl.isNotBlank()) {
+                runCatching { factCheckRepo.syncRemoteDump(fcConfig.claimReviewDumpUrl) }
             }
 
             Result.success()

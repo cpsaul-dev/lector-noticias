@@ -170,6 +170,102 @@ class FactCheckEnginesAndApisTest {
     }
 
     @Test
+    fun extractsClaimReviewJsonLdFromLiveHtmlPage() {
+        val html = """
+            <!doctype html>
+            <html>
+            <head>
+              <script type="application/ld+json">
+                {
+                  "@context": "https://schema.org",
+                  "@type": "ClaimReview",
+                  "claimReviewed": "El Reino Unido ha reingresado en la Unión Europea",
+                  "datePublished": "2026-05-01",
+                  "author": { "@type": "Organization", "name": "Full Fact" },
+                  "reviewRating": { "@type": "Rating", "alternateName": "Falso" }
+                }
+              </script>
+            </head>
+            <body><p>Artículo de verificación.</p></body>
+            </html>
+        """.trimIndent()
+
+        val extracted = ClaimReviewJsonLdParser.extractFromHtml(
+            html = html,
+            sourceProvider = "Full Fact",
+            fallbackUrl = "https://fullfact.org/europe/example/"
+        )
+        assertEquals(1, extracted.size)
+        assertEquals("Falso", extracted[0].ratingLabel)
+        assertEquals("Full Fact", extracted[0].publisherName)
+        assertEquals("https://fullfact.org/europe/example/", extracted[0].reviewUrl)
+    }
+
+    @Test
+    fun openFactCheckFeedSyncClientExtractsJsonLdAndFallsBackToRssItem() = runBlocking {
+        val server = MockWebServer()
+        server.start()
+        try {
+            val articleWithJsonLdUrl = server.url("/check-1").toString()
+            val articleWithoutJsonLdUrl = server.url("/check-2").toString()
+            val rssXml = """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <rss version="2.0">
+                  <channel>
+                    <title>Full Fact</title>
+                    <item>
+                      <title>Verificación con JSON-LD</title>
+                      <link>$articleWithJsonLdUrl</link>
+                      <pubDate>Mon, 01 Jun 2026 10:00:00 GMT</pubDate>
+                    </item>
+                    <item>
+                      <title>No, el nuevo impuesto no afecta a los coches eléctricos</title>
+                      <link>$articleWithoutJsonLdUrl</link>
+                      <pubDate>Mon, 01 Jun 2026 09:00:00 GMT</pubDate>
+                    </item>
+                  </channel>
+                </rss>
+            """.trimIndent()
+
+            val htmlWithJsonLd = """
+                <html><head>
+                  <script type="application/ld+json">
+                    {
+                      "@context": "https://schema.org",
+                      "@type": "ClaimReview",
+                      "claimReviewed": "Las baterías solares se agotan en seis meses",
+                      "author": { "name": "Full Fact" },
+                      "reviewRating": { "alternateName": "Incorrecto" }
+                    }
+                  </script>
+                </head><body></body></html>
+            """.trimIndent()
+
+            server.enqueue(MockResponse.Builder().code(200).body(rssXml).build())
+            server.enqueue(MockResponse.Builder().code(200).body(htmlWithJsonLd).build())
+            server.enqueue(MockResponse.Builder().code(200).body("<html><body>Sin JSON-LD</body></html>").build())
+
+            val client = dev.cpsaul.noticias.data.factcheck.OpenFactCheckFeedSyncClient(
+                sources = listOf(
+                    dev.cpsaul.noticias.data.factcheck.OpenFactCheckSource(
+                        name = "Full Fact",
+                        feedUrl = server.url("/feed/all/").toString(),
+                        language = "en"
+                    )
+                )
+            )
+            val claims = client.fetchRecentClaims(maxItemsPerFeed = 5)
+            assertEquals(2, claims.size)
+            assertEquals("Incorrecto", claims[0].ratingLabel)
+            assertEquals("Las baterías solares se agotan en seis meses", claims[0].claimText)
+            assertEquals("Verificación publicada", claims[1].ratingLabel)
+            assertTrue(claims[1].claimText.contains("coches eléctricos"))
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
     fun roomSchemasV1AndV2ExistWithClaimReviewsTable() {
         val v1 = java.io.File("schemas/dev.cpsaul.noticias.data.local.NewsDatabase/1.json")
         val v2 = java.io.File("schemas/dev.cpsaul.noticias.data.local.NewsDatabase/2.json")
