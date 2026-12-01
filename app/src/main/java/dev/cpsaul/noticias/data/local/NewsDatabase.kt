@@ -263,6 +263,19 @@ interface NewsDao {
     @Query("DELETE FROM articles WHERE is_bookmarked = 0 AND is_read = 0 AND published_at < :olderThanMs")
     suspend fun purgeOldUnreadArticles(olderThanMs: Long): Int
 
+    /** Keeps only the newest [keep] articles that aren't bookmarked; bookmarks are never removed. */
+    @Query(
+        """
+        DELETE FROM articles WHERE is_bookmarked = 0 AND id NOT IN (
+            SELECT id FROM articles WHERE is_bookmarked = 0 ORDER BY published_at DESC LIMIT :keep
+        )
+        """
+    )
+    suspend fun trimArticlesToNewest(keep: Int): Int
+
+    @Query("UPDATE articles SET content_markdown = substr(content_markdown, 1, :maxChars) WHERE length(content_markdown) > :maxChars")
+    suspend fun truncateOversizedContent(maxChars: Int): Int
+
     @Query("DELETE FROM articles WHERE id = :articleId")
     suspend fun deleteArticleById(articleId: String)
 

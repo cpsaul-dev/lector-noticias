@@ -66,6 +66,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -264,6 +265,8 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         viewModelScope.launch {
+            // Trim before the first full-table load so an oversized database can't OOM on launch.
+            runCatching { repository.trimStorage() }
             var lastClusterKey: List<String> = emptyList()
             var cachedClusters: List<StoryCluster> = emptyList()
             combine(
@@ -274,12 +277,14 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                 chatGptOAuthManager.session
             ) { feeds, articles, bookmarked, settings, session ->
                 Tuple5(feeds, articles, bookmarked, settings, session)
-            }.collect { (feeds, articles, bookmarked, settings, session) ->
-                val clusterKey = articles.map { it.id }
+            }.conflate().collect { (feeds, articles, bookmarked, settings, session) ->
+                // Clustering is O(n²); only recent articles matter for story groups.
+                val clusterInput = articles.take(MAX_CLUSTERED_ARTICLES)
+                val clusterKey = clusterInput.map { it.id }
                 val (stories, clusters) = withContext(Dispatchers.Default) {
                     val c = if (clusterKey != lastClusterKey) {
                         lastClusterKey = clusterKey
-                        VisualStoryClusterer.cluster(articles).also { cachedClusters = it }
+                        VisualStoryClusterer.cluster(clusterInput).also { cachedClusters = it }
                     } else {
                         cachedClusters
                     }
@@ -1087,6 +1092,10 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     override fun onCleared() {
         audioController.release()
         super.onCleared()
+    }
+
+    private companion object {
+        const val MAX_CLUSTERED_ARTICLES = 250
     }
 
     private data class Tuple5<A, B, C, D, E>(val a: A, val b: B, val c: C, val d: D, val e: E)

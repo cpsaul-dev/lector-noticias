@@ -152,7 +152,8 @@ class NewsRepository(
     ): SyncSummary = coroutineScope {
         val feeds = dao.getAllFeeds()
         val existingIds = dao.getExistingArticleIds().toSet()
-        val semaphore = Semaphore(4)
+        // Each fetch can hold a 2 MB page plus its Jsoup DOM; keep peak memory low.
+        val semaphore = Semaphore(2)
 
         val results = feeds.map { feed ->
             async {
@@ -184,11 +185,23 @@ class NewsRepository(
             runCatching { factCheckRepository.syncRemoteDump(claimReviewDumpUrl) }
         }
 
+        runCatching { trimStorage() }
+
         SyncSummary(
             feedsSynced = feeds.size,
             newArticlesCount = totalNew,
             errors = errors
         )
+    }
+
+    /**
+     * The whole articles table is observed in memory, so it has to stay bounded:
+     * drop non-bookmarked articles beyond the newest [MAX_STORED_ARTICLES] and cut
+     * oversized bodies stored by older versions. Bookmarks are never deleted.
+     */
+    suspend fun trimStorage() {
+        dao.truncateOversizedContent(FeedNetworkFetcher.MAX_MARKDOWN_CHARS)
+        dao.trimArticlesToNewest(MAX_STORED_ARTICLES)
     }
 
     suspend fun markRead(articleId: String, isRead: Boolean = true) {
@@ -311,5 +324,10 @@ class NewsRepository(
     private fun sha256(input: String): String {
         val digest = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
         return digest.joinToString("") { "%02x".format(it) }
+    }
+
+    companion object {
+        /** Non-bookmarked articles kept on the device (newest first). */
+        const val MAX_STORED_ARTICLES = 600
     }
 }
