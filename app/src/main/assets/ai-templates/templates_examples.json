@@ -31,6 +31,45 @@
     "matriz_cobertura": {
       "tier": "task-cloud",
       "prompt_filled": "Suceso: Generación eléctrica renovable europea Q3\nFuentes:\nAgencia Europea: La red eléctrica europea alcanza un 62 % de generación renovable en el tercer trimestre.\nEconomía Hoy: El auge solar presiona los precios mayoristas y exige inversión en redes de distribución.\nEnergía Verde: Las interconexiones recortan un 18 % los vertidos renovables en la UE."
+    },
+    "accion_rapida_fuentes": {
+      "tier": "task-simple",
+      "prompt_filled": "El Ministerio de Transición Ecológica afirmó en un comunicado que la red eléctrica alcanzó un 62 % de generación renovable en el tercer trimestre. Según la patronal del sector, el auge solar «presiona los precios mayoristas». El texto no enlaza el informe trimestral del operador del sistema ni recoge la valoración de asociaciones de consumidores."
+    },
+    "accion_rapida_contexto": {
+      "tier": "task-simple",
+      "prompt_filled": "Las interconexiones entre España, Francia y Alemania redujeron un 18 % los vertidos de energía renovable en la UE durante el tercer trimestre, mientras los operadores aceleran la instalación de 22 GWh en baterías antes de 2030."
+    },
+    "aprender_palabra": {
+      "tier": "task-simple",
+      "source_lang": "de",
+      "explanation_lang": "es",
+      "cefr_level": "B1",
+      "prompt_filled": "TargetWord: Stromnetz\nSentence: Das europäische Stromnetz erreichte im dritten Quartal einen Anteil von 62 Prozent erneuerbarer Energie."
+    },
+    "aprender_frase": {
+      "tier": "task-simple",
+      "source_lang": "de",
+      "explanation_lang": "es",
+      "cefr_level": "B1",
+      "prompt_filled": "Sentence: Die Netzbetreiber warnen vor lokalen Engpässen, obwohl die Preise zu Spitzenzeiten gesunken sind.\nContext: Das europäische Stromnetz erreichte im dritten Quartal einen Anteil von 62 Prozent erneuerbarer Energie. Die Netzbetreiber warnen vor lokalen Engpässen, obwohl die Preise zu Spitzenzeiten gesunken sind."
+    },
+    "aprender_traducir": {
+      "tier": "task-complex",
+      "target_lang": "de",
+      "prompt_filled": "Title: La red eléctrica europea alcanza un 62 % de generación renovable\n\nP0: La red eléctrica europea alcanzó un 62 % de generación renovable en el tercer trimestre, con 140 millones de MWh solares y eólicos.\n\nP1: Las interconexiones entre España, Francia y Alemania redujeron un 18 % los vertidos renovables.\n\nSentenceIDs:\ns_0_0: La red eléctrica europea alcanzó un 62 % de generación renovable en el tercer trimestre, con 140 millones de MWh solares y eólicos.\ns_1_0: Las interconexiones entre España, Francia y Alemania redujeron un 18 % los vertidos renovables.\n"
+    },
+    "aprender_adaptar": {
+      "tier": "task-complex",
+      "target_lang": "es",
+      "cefr_level": "A2",
+      "prompt_filled": "Title: La red eléctrica europea alcanza un 62 % de generación renovable\n\nP0: La red eléctrica europea alcanzó un 62 % de generación renovable en el tercer trimestre, con 140 millones de MWh solares y eólicos.\n\nP1: Las asociaciones del sector advierten de cuellos de botella locales pese a la caída de precios en horas punta.\n\nSentenceIDs:\ns_0_0: La red eléctrica europea alcanzó un 62 % de generación renovable en el tercer trimestre, con 140 millones de MWh solares y eólicos.\ns_1_0: Las asociaciones del sector advierten de cuellos de botella locales pese a la caída de precios en horas punta.\n"
+    },
+    "aprender_preguntas": {
+      "tier": "task-simple",
+      "target_lang": "es",
+      "cefr_level": "B1",
+      "prompt_filled": "La red eléctrica europea alcanzó un 62 % de generación renovable en el tercer trimestre, con 140 millones de MWh solares y eólicos. Las interconexiones entre España, Francia y Alemania redujeron un 18 % los vertidos renovables. Los operadores prevén instalar 22 GWh en baterías antes de 2030."
     }
   }
 }
