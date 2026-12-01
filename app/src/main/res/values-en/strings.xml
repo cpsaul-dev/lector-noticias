@@ -160,4 +160,30 @@
         <item quantity="other">%d reports</item>
     </plurals>
     <string name="reports_none">None</string>
+
+    <!-- UX & i18n Audit -->
+    <string name="saved_empty">No saved articles yet.\nTap the bookmark icon on any story to read it offline here.</string>
+    <string name="feed_search_clear">Clear search</string>
+    <string name="feed_search_empty">No articles match your search.</string>
+    <string name="feed_delete_confirm_title">Remove source</string>
+    <string name="feed_delete_confirm_body">Remove “%1$s”? Its locally stored articles will also be deleted.</string>
+    <string name="action_delete">Remove</string>
+    <string name="article_share">Share article</string>
+    <string name="settings_ai_status_ready">Engine active</string>
+    <string name="settings_ai_status_fallback">No active engine · deterministic mode</string>
+    <string name="sync_done_ok">Sync completed (+%1$d)</string>
+    <string name="sync_done_warnings">Synced (+%1$d), %2$d warnings</string>
+    <string name="sync_error">Sync failed</string>
+    <string name="sync_feed_done">Source synced (+%1$d)</string>
+    <string name="sync_feed_error">Failed to sync source</string>
+    <string name="feed_deleted_msg">Source removed</string>
+    <string name="opml_imported_msg">OPML imported (%1$d)</string>
+    <string name="opml_read_error">Could not read OPML file</string>
+    <string name="cache_cleared_msg">Cache cleared</string>
+    <string name="chatgpt_connected_msg">ChatGPT connected</string>
+    <string name="chatgpt_disconnected_msg">ChatGPT disconnected</string>
+    <string name="ai_err_cloud_blocked">Cloud inference is not enabled for this task. Check AiHub or Settings.</string>
+    <string name="ai_err_offline_cloud">This action requires an internet connection and an active cloud AI engine (AiHub or ChatGPT).</string>
+    <string name="ai_err_no_engine">No AI engine available or insufficient memory. Enable AiHub or connect ChatGPT in Settings.</string>
+    <string name="ai_err_timeout">The AI task timed out (%1$ds). Please try again.</string>
 </resources>

@@ -20,7 +20,12 @@ import dev.cpsaul.noticias.data.remote.FeedCatalog
 import dev.cpsaul.noticias.data.remote.FeedNetworkFetcher
 import dev.cpsaul.noticias.data.remote.OpmlParser
 import dev.cpsaul.noticias.domain.engine.ClaimReviewEntry
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import java.security.MessageDigest
 
 data class SyncSummary(
@@ -136,32 +141,45 @@ class NewsRepository(
         return SyncSummary(1, result.newArticles.size, emptyList())
     }
 
-    suspend fun syncAllFeeds(claimReviewDumpUrl: String = ""): SyncSummary {
+    suspend fun syncAllFeeds(
+        claimReviewDumpUrl: String = "",
+        syncOpenFactCheck: Boolean = true
+    ): SyncSummary = coroutineScope {
         val feeds = dao.getAllFeeds()
-        val existingIds = dao.getExistingArticleIds().toMutableSet()
+        val existingIds = dao.getExistingArticleIds().toSet()
+        val semaphore = Semaphore(4)
+
+        val results = feeds.map { feed ->
+            async {
+                semaphore.withPermit {
+                    fetcher.fetchFeed(feed, existingIds)
+                }
+            }
+        }.awaitAll()
+
         var totalNew = 0
         val errors = mutableListOf<String>()
 
-        for (feed in feeds) {
-            val result = fetcher.fetchFeed(feed, existingIds)
+        for (result in results) {
             if (result.error != null) {
-                errors += "${feed.title}: ${result.error}"
+                errors += "${result.feed.title}: ${result.error}"
             } else {
                 dao.upsertFeed(result.feed)
                 if (result.newArticles.isNotEmpty()) {
                     dao.upsertArticles(result.newArticles)
-                    existingIds.addAll(result.newArticles.map { it.id })
                     totalNew += result.newArticles.size
                 }
             }
         }
 
-        runCatching { factCheckRepository.syncOpenFactCheckFeeds() }
+        if (syncOpenFactCheck) {
+            runCatching { factCheckRepository.syncOpenFactCheckFeeds() }
+        }
         if (claimReviewDumpUrl.isNotBlank()) {
             runCatching { factCheckRepository.syncRemoteDump(claimReviewDumpUrl) }
         }
 
-        return SyncSummary(
+        SyncSummary(
             feedsSynced = feeds.size,
             newArticlesCount = totalNew,
             errors = errors
@@ -182,7 +200,7 @@ class NewsRepository(
             preference = AIExecutionPreference.PREFER_LOCAL
         )
         if (result is AIResult.Success && result.executedOn != ExecutionTarget.DETERMINISTIC_FALLBACK) {
-            dao.updateArticleSummary(article.id, result.data)
+            dao.updateArticleSummary(article.id, result.data, result.executedOn.name)
         }
         return result
     }

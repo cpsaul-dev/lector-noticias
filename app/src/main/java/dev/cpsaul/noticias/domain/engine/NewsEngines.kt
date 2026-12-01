@@ -189,7 +189,7 @@ object DailyBriefingSelector {
     }
 
     private fun score(article: ArticleEntity): Long {
-        val unreadBonus = if (!article.isRead) 3_600_000L * 6 else 0L
+        val unreadBonus = if (!article.isRead) 900_000L else 0L
         val lengthBonus = (article.contentMarkdown.length.coerceAtMost(4_000) * 500).toLong()
         return article.publishedAt + unreadBonus + lengthBonus
     }

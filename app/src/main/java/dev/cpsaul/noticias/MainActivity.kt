@@ -18,8 +18,10 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -105,9 +107,32 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
     val snackbarHostState = remember { SnackbarHostState() }
     val isExpandedWidth = LocalConfiguration.current.screenWidthDp >= 840
 
-    var selectedTab by remember { mutableIntStateOf(0) }
-    var currentRoute by remember { mutableStateOf<AppRoute>(AppRoute.Home) }
-    var selectedArticleIdForWide by remember { mutableStateOf<String?>(null) }
+    var selectedTab by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
+    var currentRoute by androidx.compose.runtime.saveable.rememberSaveable(
+        stateSaver = androidx.compose.runtime.saveable.Saver(
+            save = { route ->
+                when (route) {
+                    AppRoute.Home -> "home"
+                    is AppRoute.ArticleDetail -> "detail:${route.articleId}"
+                    AppRoute.Profile -> "profile"
+                    AppRoute.Settings -> "settings"
+                    AppRoute.FeedsManage -> "feeds"
+                    AppRoute.About -> "about"
+                }
+            },
+            restore = { saved ->
+                when {
+                    saved.startsWith("detail:") -> AppRoute.ArticleDetail(saved.removePrefix("detail:"))
+                    saved == "profile" -> AppRoute.Profile
+                    saved == "settings" -> AppRoute.Settings
+                    saved == "feeds" -> AppRoute.FeedsManage
+                    saved == "about" -> AppRoute.About
+                    else -> AppRoute.Home
+                }
+            }
+        )
+    ) { mutableStateOf<AppRoute>(AppRoute.Home) }
+    var selectedArticleIdForWide by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
 
     val photoErrorText = stringResource(R.string.profile_photo_error)
 
@@ -128,6 +153,18 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
             runCatching {
                 context.startActivity(Intent(Intent.ACTION_VIEW, uri))
             }
+        }
+    }
+
+    fun shareArticle(article: dev.cpsaul.noticias.data.local.ArticleEntity) {
+        runCatching {
+            val text = if (article.url.startsWith("http")) "${article.title}\n${article.url}" else article.title
+            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, article.title)
+                putExtra(Intent.EXTRA_TEXT, text)
+            }
+            context.startActivity(Intent.createChooser(sendIntent, null))
         }
     }
 
@@ -242,6 +279,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                         onStopAi = { viewModel.cancelActiveAiTask(wideArticle.id, it) },
                                         onVerifyClaims = { viewModel.verifyArticle(wideArticle, it) },
                                         onOpenUrl = ::openUrl,
+                                        onShareArticle = ::shareArticle,
                                         onSelectRelatedArticle = { selectedArticleIdForWide = it.id }
                                     )
                                 }
@@ -258,29 +296,34 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                 onProfileClick = { currentRoute = AppRoute.Profile },
                                 bottomPadding = outerPadding
                             )
-                            PillNavigationBar(
-                                destinations = destinations,
-                                selectedIndex = selectedTab,
-                                onSelect = { selectedTab = it },
+                            Row(
                                 modifier = Modifier
-                                    .align(Alignment.BottomStart)
+                                    .align(Alignment.BottomCenter)
+                                    .fillMaxWidth()
                                     .navigationBarsPadding()
-                                    .padding(start = 16.dp, bottom = 14.dp)
-                            )
-                            // §6.2 FAB de 56 dp a la derecha de la píldora para añadir fuentes al instante
-                            androidx.compose.material3.FloatingActionButton(
-                                onClick = { showQuickAddFeed = true },
-                                containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerHigh,
-                                contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .navigationBarsPadding()
-                                    .padding(end = 16.dp, bottom = 14.dp)
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    imageVector = androidx.compose.material.icons.Icons.Default.Add,
-                                    contentDescription = stringResource(R.string.feed_add_title)
-                                )
+                                Box(modifier = Modifier.weight(1f, fill = false)) {
+                                    PillNavigationBar(
+                                        destinations = destinations,
+                                        selectedIndex = selectedTab,
+                                        onSelect = { selectedTab = it }
+                                    )
+                                }
+                                Spacer(modifier = Modifier.padding(start = 12.dp))
+                                // §6.2 FAB de 56 dp a la derecha de la píldora para añadir fuentes al instante
+                                androidx.compose.material3.FloatingActionButton(
+                                    onClick = { showQuickAddFeed = true },
+                                    containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurface
+                                ) {
+                                    Icon(
+                                        imageVector = androidx.compose.material.icons.Icons.Default.Add,
+                                        contentDescription = stringResource(R.string.feed_add_title)
+                                    )
+                                }
                             }
                         }
                     }
@@ -318,10 +361,13 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                             onStopAi = { viewModel.cancelActiveAiTask(article.id, it) },
                             onVerifyClaims = { viewModel.verifyArticle(article, it) },
                             onOpenUrl = ::openUrl,
+                            onShareArticle = ::shareArticle,
                             onSelectRelatedArticle = { currentRoute = AppRoute.ArticleDetail(it.id) }
                         )
                     } else {
-                        currentRoute = AppRoute.Home
+                        LaunchedEffect(route.articleId) {
+                            currentRoute = AppRoute.Home
+                        }
                     }
                 }
 
@@ -412,23 +458,31 @@ private fun HomeTabScaffold(
                 bottomPadding = bottomPadding,
                 modifier = contentModifier
             )
-            1 -> FeedScreen(
-                articles = uiState.filteredArticles(),
-                feedTitlesById = feedTitlesById,
-                existingFeedUrls = existingFeedUrls,
-                categories = uiState.categories,
-                selectedCategory = uiState.selectedCategory,
-                searchQuery = uiState.searchQuery,
-                isSyncing = uiState.isSyncing,
-                isAddingFeed = uiState.isAddingFeed,
-                onSearchChange = viewModel::setSearchQuery,
-                onSelectCategory = viewModel::selectCategory,
-                onSelectArticle = { onSelectArticle(it.id) },
-                onSyncNow = viewModel::syncNow,
-                onAddFeed = viewModel::addFeed,
-                bottomPadding = bottomPadding,
-                modifier = contentModifier
-            )
+            1 -> {
+                val filteredArticles = remember(
+                    uiState.articles,
+                    uiState.feeds,
+                    uiState.selectedCategory,
+                    uiState.searchQuery
+                ) { uiState.filteredArticles() }
+                FeedScreen(
+                    articles = filteredArticles,
+                    feedTitlesById = feedTitlesById,
+                    existingFeedUrls = existingFeedUrls,
+                    categories = uiState.categories,
+                    selectedCategory = uiState.selectedCategory,
+                    searchQuery = uiState.searchQuery,
+                    isSyncing = uiState.isSyncing,
+                    isAddingFeed = uiState.isAddingFeed,
+                    onSearchChange = viewModel::setSearchQuery,
+                    onSelectCategory = viewModel::selectCategory,
+                    onSelectArticle = { onSelectArticle(it.id) },
+                    onSyncNow = viewModel::syncNow,
+                    onAddFeed = viewModel::addFeed,
+                    bottomPadding = bottomPadding,
+                    modifier = contentModifier
+                )
+            }
             else -> SavedScreen(
                 articles = uiState.bookmarkedArticles,
                 feedTitlesById = feedTitlesById,

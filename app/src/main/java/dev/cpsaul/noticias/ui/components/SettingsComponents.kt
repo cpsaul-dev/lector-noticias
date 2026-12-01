@@ -93,9 +93,7 @@ fun Avatar(
     size: Dp,
     modifier: Modifier = Modifier
 ) {
-    val image = remember(photo) {
-        photo?.let { runCatching { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }.getOrNull() }
-    }
+    val image = rememberScaledBytesBitmap(photo, maxDimensionPx = 384)
     Surface(
         shape = CircleShape,
         color = MaterialTheme.colorScheme.primaryContainer,

@@ -344,11 +344,19 @@ fun SettingsScreen(
             item {
                 SettingsSectionLabel(stringResource(R.string.settings_section_ai))
                 SettingsGroup {
+                    val aiStatusSubtitle = if (uiState.settings.aiSourceMode == AiSourceMode.DISABLED) {
+                        stringResource(R.string.settings_ai_source_disabled)
+                    } else if (uiState.isAiReady) {
+                        stringResource(R.string.settings_ai_status_ready)
+                    } else {
+                        stringResource(R.string.settings_ai_status_fallback)
+                    }
                     SettingsRow(
                         icon = Icons.Default.AutoAwesome,
                         iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
                         iconContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                         title = stringResource(R.string.settings_ai_source),
+                        subtitle = aiStatusSubtitle,
                         value = aiSourceLabel,
                         showChevron = true,
                         onClick = { showAiSourceDialog = true }
@@ -414,35 +422,39 @@ fun SettingsScreen(
                 }
             }
 
-            // 4. APARIENCIA (Tema segmentado + Idioma ES/EN)
+            // 4. APARIENCIA (Tema segmentado a ancho completo + Idioma ES/EN)
             item {
                 SettingsSectionLabel(stringResource(R.string.settings_section_appearance))
                 SettingsGroup {
-                    SettingsRow(
-                        icon = Icons.Default.Palette,
-                        iconContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                        iconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        title = stringResource(R.string.settings_theme),
-                        trailing = {
-                            SingleChoiceSegmentedButtonRow {
-                                val options = listOf(
-                                    ThemeMode.SYSTEM to R.string.settings_theme_system,
-                                    ThemeMode.LIGHT to R.string.settings_theme_light,
-                                    ThemeMode.DARK to R.string.settings_theme_dark
-                                )
-                                options.forEachIndexed { idx, (mode, labelRes) ->
-                                    SegmentedButton(
-                                        selected = uiState.settings.themeMode == mode,
-                                        onClick = { onSelectTheme(mode) },
-                                        shape = SegmentedButtonDefaults.itemShape(idx, options.size),
-                                        icon = {}
-                                    ) {
-                                        Text(stringResource(labelRes), maxLines = 1)
-                                    }
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        SettingsRow(
+                            icon = Icons.Default.Palette,
+                            iconContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            iconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            title = stringResource(R.string.settings_theme)
+                        )
+                        SingleChoiceSegmentedButtonRow(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
+                        ) {
+                            val options = listOf(
+                                ThemeMode.SYSTEM to R.string.settings_theme_system,
+                                ThemeMode.LIGHT to R.string.settings_theme_light,
+                                ThemeMode.DARK to R.string.settings_theme_dark
+                            )
+                            options.forEachIndexed { idx, (mode, labelRes) ->
+                                SegmentedButton(
+                                    selected = uiState.settings.themeMode == mode,
+                                    onClick = { onSelectTheme(mode) },
+                                    shape = SegmentedButtonDefaults.itemShape(idx, options.size),
+                                    icon = {}
+                                ) {
+                                    Text(stringResource(labelRes), maxLines = 1)
                                 }
                             }
                         }
-                    )
+                    }
                     SettingsDivider()
                     SettingsRow(
                         icon = Icons.Default.Language,
@@ -658,12 +670,14 @@ fun SettingsScreen(
                         value = ffToken,
                         onValueChange = { ffToken = it },
                         label = { Text(stringResource(R.string.settings_fc_fullfact_token)) },
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
                         singleLine = true
                     )
                     OutlinedTextField(
                         value = googleKey,
                         onValueChange = { googleKey = it },
                         label = { Text(stringResource(R.string.settings_fc_google_key)) },
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
                         singleLine = true
                     )
                     OutlinedTextField(
@@ -713,6 +727,7 @@ fun FeedsManageScreen(
 ) {
     var showImportDialog by remember { mutableStateOf(false) }
     var quickUrl by remember { mutableStateOf("") }
+    var feedPendingDelete by remember { mutableStateOf<FeedEntity?>(null) }
     val existingUrls = remember(feeds) { feeds.map { it.url }.toSet() }
 
     val openOpmlFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -850,7 +865,7 @@ fun FeedsManageScreen(
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            IconButton(onClick = { onDeleteFeed(feed.id) }) {
+                            IconButton(onClick = { feedPendingDelete = feed }) {
                                 Icon(
                                     imageVector = Icons.Default.Delete,
                                     contentDescription = stringResource(R.string.feed_delete),
@@ -923,6 +938,27 @@ fun FeedsManageScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showImportDialog = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
+    }
+
+    feedPendingDelete?.let { target ->
+        AlertDialog(
+            onDismissRequest = { feedPendingDelete = null },
+            title = { Text(stringResource(R.string.feed_delete_confirm_title)) },
+            text = { Text(stringResource(R.string.feed_delete_confirm_body, target.title)) },
+            confirmButton = {
+                Button(onClick = {
+                    onDeleteFeed(target.id)
+                    feedPendingDelete = null
+                }) {
+                    Text(stringResource(R.string.action_delete))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { feedPendingDelete = null }) {
                     Text(stringResource(R.string.action_cancel))
                 }
             }

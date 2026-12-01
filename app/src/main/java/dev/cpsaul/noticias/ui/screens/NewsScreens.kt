@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -30,7 +31,9 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.AlertDialog
@@ -102,12 +105,9 @@ private fun LocalThumbnail(
     cornerRadius: Dp = 14.dp
 ) {
     if (imageLocalPath.isNullOrBlank()) return
-    val bitmap = remember(imageLocalPath) {
-        runCatching {
-            val f = File(imageLocalPath)
-            if (f.exists()) BitmapFactory.decodeFile(f.absolutePath)?.asImageBitmap() else null
-        }.getOrNull()
-    } ?: return
+    val maxDim = if (cornerRadius == 0.dp) 960 else 256
+    val bitmap = dev.cpsaul.noticias.ui.components.rememberScaledFileBitmap(imageLocalPath, maxDimensionPx = maxDim)
+        ?: return
 
     Image(
         bitmap = bitmap,
@@ -413,6 +413,16 @@ fun FeedScreen(
                     onValueChange = onSearchChange,
                     placeholder = { Text(stringResource(R.string.feed_search_hint)) },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { onSearchChange("") }) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = stringResource(R.string.feed_search_clear)
+                                )
+                            }
+                        }
+                    },
                     singleLine = true,
                     shape = CircleShape,
                     modifier = Modifier.fillMaxWidth()
@@ -442,13 +452,28 @@ fun FeedScreen(
                 }
             }
 
-            items(articles, key = { it.id }) { article ->
-                ScandinavianArticleCard(
-                    article = article,
-                    sourceName = feedTitlesById[article.feedId] ?: article.author.orEmpty(),
-                    showExcerpt = true,
-                    onClick = { onSelectArticle(article) }
-                )
+            if (articles.isEmpty()) {
+                item {
+                    Text(
+                        text = if (searchQuery.isNotBlank() || selectedCategory != null) {
+                            stringResource(R.string.feed_search_empty)
+                        } else {
+                            stringResource(R.string.briefing_empty)
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 24.dp)
+                    )
+                }
+            } else {
+                items(articles, key = { it.id }) { article ->
+                    ScandinavianArticleCard(
+                        article = article,
+                        sourceName = feedTitlesById[article.feedId] ?: article.author.orEmpty(),
+                        showExcerpt = true,
+                        onClick = { onSelectArticle(article) }
+                    )
+                }
             }
         }
     }
@@ -485,12 +510,24 @@ fun SavedScreen(
     ) {
         if (articles.isEmpty()) {
             item {
-                Text(
-                    text = stringResource(R.string.briefing_empty),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 24.dp)
-                )
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 36.dp, horizontal = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.BookmarkBorder,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(36.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.saved_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                }
             }
         } else {
             items(articles, key = { it.id }) { article ->
@@ -524,6 +561,7 @@ fun ArticleDetailScreen(
     onStopAi: (String) -> Unit,
     onVerifyClaims: (String) -> Unit,
     onOpenUrl: (String) -> Unit,
+    onShareArticle: (ArticleEntity) -> Unit,
     onSelectRelatedArticle: (ArticleEntity) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -564,9 +602,14 @@ fun ArticleDetailScreen(
             }
         }
     ) { innerPadding ->
-        Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+        Box(
+            modifier = Modifier.fillMaxSize().padding(innerPadding),
+            contentAlignment = Alignment.TopCenter
+        ) {
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 680.dp),
                 contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 108.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
@@ -650,7 +693,10 @@ fun ArticleDetailScreen(
                     val summaryContent = aiState.summaryText
                         ?: article.summary
                         ?: ReadabilityMarkdownExtractor.extractLeadParagraph(article.contentMarkdown)
-                    val originLabel = when (aiState.summaryOrigin) {
+                    val persistedOrigin = remember(article.summaryOrigin) {
+                        article.summaryOrigin?.let { runCatching { ExecutionTarget.valueOf(it) }.getOrNull() }
+                    }
+                    val originLabel = when (aiState.summaryOrigin ?: persistedOrigin) {
                         ExecutionTarget.LOCAL_ONNX_GEMMA -> stringResource(R.string.ai_origin_on_device)
                         ExecutionTarget.CLOUD_GATEWAY -> stringResource(R.string.ai_origin_cloud)
                         ExecutionTarget.CHATGPT_OAUTH -> stringResource(R.string.ai_origin_chatgpt)
@@ -845,6 +891,12 @@ fun ArticleDetailScreen(
                         )
                     )
                 }
+                IconButton(onClick = { onShareArticle(article) }) {
+                    Icon(
+                        imageVector = Icons.Default.Share,
+                        contentDescription = stringResource(R.string.article_share)
+                    )
+                }
                 if (article.url.startsWith("http")) {
                     IconButton(onClick = { onOpenUrl(article.url) }) {
                         Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = stringResource(R.string.article_open_original))
@@ -945,7 +997,7 @@ private fun FactCheckSectionCard(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun AddFeedDialog(
     existingFeedUrls: Set<String>,
@@ -956,14 +1008,28 @@ fun AddFeedDialog(
     var name by remember { mutableStateOf("") }
     var url by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("") }
+    val sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    AlertDialog(
+    androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.feed_add_title)) },
-        text = {
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.feed_add_title),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold
+            )
             LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().weight(1f, fill = false)
             ) {
                 item {
                     OutlinedTextField(
@@ -1060,19 +1126,20 @@ fun AddFeedDialog(
                     }
                 }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = { onConfirm(name, url, category) },
-                enabled = url.trim().length >= 4 && !isAdding
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)
             ) {
-                Text(stringResource(R.string.action_save))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !isAdding) {
-                Text(stringResource(R.string.action_cancel))
+                TextButton(onClick = onDismiss, enabled = !isAdding) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+                Button(
+                    onClick = { onConfirm(name, url, category) },
+                    enabled = url.trim().length >= 4 && !isAdding
+                ) {
+                    Text(stringResource(R.string.action_save))
+                }
             }
         }
-    )
+    }
 }

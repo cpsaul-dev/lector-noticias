@@ -161,4 +161,30 @@
         <item quantity="other">%d informes</item>
     </plurals>
     <string name="reports_none">Ninguno</string>
+
+    <!-- Auditoría UX e i18n -->
+    <string name="saved_empty">Aún no has guardado artículos.\nToca el icono de marcador en cualquier lectura para verla aquí sin conexión.</string>
+    <string name="feed_search_clear">Limpiar búsqueda</string>
+    <string name="feed_search_empty">No hay artículos que coincidan con tu búsqueda.</string>
+    <string name="feed_delete_confirm_title">Eliminar fuente</string>
+    <string name="feed_delete_confirm_body">¿Eliminar «%1$s»? También se borrarán sus artículos guardados en el dispositivo.</string>
+    <string name="action_delete">Eliminar</string>
+    <string name="article_share">Compartir artículo</string>
+    <string name="settings_ai_status_ready">Motor activo</string>
+    <string name="settings_ai_status_fallback">Sin motor activo · modo determinista</string>
+    <string name="sync_done_ok">Sincronización completada (+%1$d)</string>
+    <string name="sync_done_warnings">Sincronizado (+%1$d), %2$d avisos</string>
+    <string name="sync_error">Error al sincronizar</string>
+    <string name="sync_feed_done">Fuente sincronizada (+%1$d)</string>
+    <string name="sync_feed_error">Error al sincronizar la fuente</string>
+    <string name="feed_deleted_msg">Fuente eliminada</string>
+    <string name="opml_imported_msg">OPML importado (%1$d)</string>
+    <string name="opml_read_error">No se pudo leer el archivo OPML</string>
+    <string name="cache_cleared_msg">Caché vaciada</string>
+    <string name="chatgpt_connected_msg">ChatGPT conectado</string>
+    <string name="chatgpt_disconnected_msg">ChatGPT desconectado</string>
+    <string name="ai_err_cloud_blocked">La inferencia en nube no está habilitada para esta tarea. Revísalo en AiHub o Ajustes.</string>
+    <string name="ai_err_offline_cloud">Esta acción requiere conexión y un motor de IA en nube activo (AiHub o ChatGPT).</string>
+    <string name="ai_err_no_engine">No hay motor de IA disponible o sin memoria suficiente. Activa AiHub o conecta ChatGPT en Ajustes.</string>
+    <string name="ai_err_timeout">La tarea de IA tardó demasiado en responder (%1$ds). Inténtalo de nuevo.</string>
 </resources>

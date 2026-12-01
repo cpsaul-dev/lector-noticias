@@ -13,6 +13,7 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.Upsert
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
@@ -52,6 +53,7 @@ data class ArticleEntity(
     val author: String? = null,
     @ColumnInfo(name = "content_markdown") val contentMarkdown: String,
     val summary: String? = null,
+    @ColumnInfo(name = "summary_origin") val summaryOrigin: String? = null,
     val url: String,
     @ColumnInfo(name = "image_local_path") val imageLocalPath: String? = null,
     @ColumnInfo(name = "published_at") val publishedAt: Long,
@@ -123,10 +125,10 @@ interface NewsDao {
     @Query("SELECT * FROM feeds ORDER BY category ASC, title ASC")
     suspend fun getAllFeeds(): List<FeedEntity>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertFeeds(feeds: List<FeedEntity>)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertFeed(feed: FeedEntity)
 
     @Query("DELETE FROM feeds WHERE id = :feedId")
@@ -164,7 +166,7 @@ interface NewsDao {
     @Query("SELECT id FROM articles")
     suspend fun getExistingArticleIds(): List<String>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertArticles(articles: List<ArticleEntity>)
 
     @Query("UPDATE articles SET is_read = :isRead WHERE id = :articleId")
@@ -173,8 +175,8 @@ interface NewsDao {
     @Query("UPDATE articles SET is_bookmarked = :isBookmarked WHERE id = :articleId")
     suspend fun setArticleBookmarked(articleId: String, isBookmarked: Boolean)
 
-    @Query("UPDATE articles SET summary = :summary WHERE id = :articleId")
-    suspend fun updateArticleSummary(articleId: String, summary: String)
+    @Query("UPDATE articles SET summary = :summary, summary_origin = :summaryOrigin WHERE id = :articleId")
+    suspend fun updateArticleSummary(articleId: String, summary: String, summaryOrigin: String)
 
     @Query("UPDATE articles SET rewritten_title = :rewrittenTitle WHERE id = :articleId")
     suspend fun updateArticleRewrittenTitle(articleId: String, rewrittenTitle: String)
@@ -221,7 +223,7 @@ interface NewsDao {
         QuickActionCacheEntity::class,
         ClaimReviewEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 abstract class NewsDatabase : RoomDatabase() {
@@ -252,6 +254,12 @@ abstract class NewsDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `articles` ADD COLUMN `summary_origin` TEXT")
+            }
+        }
+
         @Volatile
         private var instance: NewsDatabase? = null
 
@@ -262,7 +270,7 @@ abstract class NewsDatabase : RoomDatabase() {
                     NewsDatabase::class.java,
                     DATABASE_NAME
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                     .also { instance = it }
             }

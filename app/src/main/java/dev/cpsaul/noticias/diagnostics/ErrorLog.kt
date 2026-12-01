@@ -21,10 +21,13 @@ object ErrorLog {
     private const val REPORTS_SUBDIR = "error_reports"
     private val fileTimestampFormat = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")
 
+    private val handlerInstalled = java.util.concurrent.atomic.AtomicBoolean(false)
+
     @Volatile
     var isEnabled: Boolean = true
 
     fun installUncaughtHandler(context: Context) {
+        if (!handlerInstalled.compareAndSet(false, true)) return
         val appContext = context.applicationContext
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
