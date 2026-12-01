@@ -26,6 +26,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmark
@@ -268,10 +270,13 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                             Box(modifier = Modifier.weight(0.45f).fillMaxHeight()) {
                                 HomeTabScaffold(
                                     selectedTab = selectedTab,
+                                    onTabChange = { selectedTab = it },
                                     uiState = uiState,
                                     feedTitlesById = feedTitlesById,
                                     viewModel = viewModel,
                                     onSelectArticle = onSelectArticle,
+                                    onShareArticle = ::shareArticle,
+                                    onOpenUrl = ::openUrl,
                                     onProfileClick = { currentRoute = AppRoute.Profile },
                                     onSettingsClick = openSettingsDirect,
                                     bottomPadding = outerPadding
@@ -308,10 +313,13 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                         Box(modifier = Modifier.fillMaxSize()) {
                             HomeTabScaffold(
                                 selectedTab = selectedTab,
+                                onTabChange = { selectedTab = it },
                                 uiState = uiState,
                                 feedTitlesById = feedTitlesById,
                                 viewModel = viewModel,
                                 onSelectArticle = onSelectArticle,
+                                onShareArticle = ::shareArticle,
+                                onOpenUrl = ::openUrl,
                                 onProfileClick = { currentRoute = AppRoute.Profile },
                                 onSettingsClick = openSettingsDirect,
                                 bottomPadding = outerPadding
@@ -361,29 +369,54 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                 }
 
                 is AppRoute.ArticleDetail -> {
-                    val article = uiState.articles.firstOrNull { it.id == route.articleId }
-                    val feedTitlesById = remember(uiState.feeds) { uiState.feeds.associate { it.id to it.title } }
-                    if (article != null) {
-                        ArticleDetailScreen(
-                            article = article,
-                            sourceName = feedTitlesById[article.feedId] ?: article.author.orEmpty(),
-                            timelineArticles = uiState.timelineFor(article),
-                            aiState = uiState.articleAiStates[article.id] ?: ArticleAiState(),
-                            factCheckState = uiState.articleFactCheckStates[article.id] ?: ArticleFactCheckState(),
-                            cloudAllowed = uiState.cloudAllowedInAiHub || uiState.chatGptSession?.hasPlanUsagePermission == true,
-                            showBackButton = true,
-                            onBack = { currentRoute = AppRoute.Home },
-                            onToggleBookmark = { viewModel.toggleBookmark(article) },
-                            onSummarize = { viewModel.summarizeArticle(article) },
-                            onRewriteHeadline = { viewModel.rewriteHeadline(article) },
-                            onQuickAction = { viewModel.runQuickAction(article, it) },
-                            onAnalyzeCoverage = { viewModel.analyzeCoverageMatrix(article) },
-                            onStopAi = { viewModel.cancelActiveAiTask(article.id, it) },
-                            onVerifyClaims = { viewModel.verifyArticle(article, it) },
-                            onOpenUrl = ::openUrl,
-                            onShareArticle = ::shareArticle,
-                            onSelectRelatedArticle = { currentRoute = AppRoute.ArticleDetail(it.id) }
+                    val activeList = when (selectedTab) {
+                        0 -> uiState.briefingArticles
+                        1 -> uiState.filteredArticles()
+                        else -> uiState.bookmarkedArticles
+                    }
+                    val pagerArticles = remember(activeList, uiState.articles, route.articleId) {
+                        if (activeList.any { it.id == route.articleId }) activeList
+                        else uiState.articles
+                    }
+                    val initialIndex = pagerArticles.indexOfFirst { it.id == route.articleId }
+                    if (initialIndex >= 0) {
+                        val feedTitlesById = remember(uiState.feeds) { uiState.feeds.associate { it.id to it.title } }
+                        val articlePagerState = rememberPagerState(
+                            initialPage = initialIndex,
+                            pageCount = { pagerArticles.size }
                         )
+                        LaunchedEffect(articlePagerState.currentPage, pagerArticles) {
+                            pagerArticles.getOrNull(articlePagerState.currentPage)?.let { current ->
+                                viewModel.markArticleRead(current)
+                            }
+                        }
+                        HorizontalPager(
+                            state = articlePagerState,
+                            key = { pagerArticles[it].id },
+                            modifier = Modifier.fillMaxSize()
+                        ) { page ->
+                            val article = pagerArticles[page]
+                            ArticleDetailScreen(
+                                article = article,
+                                sourceName = feedTitlesById[article.feedId] ?: article.author.orEmpty(),
+                                timelineArticles = uiState.timelineFor(article),
+                                aiState = uiState.articleAiStates[article.id] ?: ArticleAiState(),
+                                factCheckState = uiState.articleFactCheckStates[article.id] ?: ArticleFactCheckState(),
+                                cloudAllowed = uiState.cloudAllowedInAiHub || uiState.chatGptSession?.hasPlanUsagePermission == true,
+                                showBackButton = true,
+                                onBack = { currentRoute = AppRoute.Home },
+                                onToggleBookmark = { viewModel.toggleBookmark(article) },
+                                onSummarize = { viewModel.summarizeArticle(article) },
+                                onRewriteHeadline = { viewModel.rewriteHeadline(article) },
+                                onQuickAction = { viewModel.runQuickAction(article, it) },
+                                onAnalyzeCoverage = { viewModel.analyzeCoverageMatrix(article) },
+                                onStopAi = { viewModel.cancelActiveAiTask(article.id, it) },
+                                onVerifyClaims = { viewModel.verifyArticle(article, it) },
+                                onOpenUrl = ::openUrl,
+                                onShareArticle = ::shareArticle,
+                                onSelectRelatedArticle = { currentRoute = AppRoute.ArticleDetail(it.id) }
+                            )
+                        }
                     } else {
                         LaunchedEffect(route.articleId) {
                             currentRoute = AppRoute.Home
@@ -445,23 +478,35 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
 @Composable
 private fun HomeTabScaffold(
     selectedTab: Int,
+    onTabChange: (Int) -> Unit,
     uiState: dev.cpsaul.noticias.ui.viewmodel.NewsUiState,
     feedTitlesById: Map<String, String>,
     viewModel: NewsViewModel,
     onSelectArticle: (String) -> Unit,
+    onShareArticle: (dev.cpsaul.noticias.data.local.ArticleEntity) -> Unit,
+    onOpenUrl: (String) -> Unit,
     onProfileClick: () -> Unit,
     onSettingsClick: () -> Unit,
     bottomPadding: PaddingValues
 ) {
-    val tabTitle = when (selectedTab) {
-        0 -> stringResource(R.string.app_name)
-        1 -> stringResource(R.string.nav_feed)
-        else -> stringResource(R.string.nav_saved)
-    }
     val existingFeedUrls = remember(uiState.feeds) { uiState.feeds.map { it.url }.toSet() }
-    val scrollableHeader: @Composable () -> Unit = {
+    val pagerState = rememberPagerState(initialPage = selectedTab, pageCount = { 3 })
+
+    LaunchedEffect(selectedTab) {
+        if (pagerState.currentPage != selectedTab) {
+            pagerState.animateScrollToPage(selectedTab)
+        }
+    }
+    LaunchedEffect(pagerState.currentPage) {
+        if (pagerState.currentPage != selectedTab) {
+            onTabChange(pagerState.currentPage)
+        }
+    }
+
+    @Composable
+    fun pageHeader(title: String) {
         MainHeader(
-            title = tabTitle,
+            title = title,
             profile = uiState.settings.userProfile,
             onProfileClick = onProfileClick,
             applyStatusBarsPadding = false,
@@ -480,54 +525,78 @@ private fun HomeTabScaffold(
         contentWindowInsets = WindowInsets.statusBars
     ) { innerPadding ->
         val contentModifier = Modifier.padding(top = innerPadding.calculateTopPadding())
-        when (selectedTab) {
-            0 -> BriefingScreen(
-                articles = uiState.briefingArticles,
-                feedTitlesById = feedTitlesById,
-                existingFeedUrls = existingFeedUrls,
-                isSyncing = uiState.isSyncing,
-                isAddingFeed = uiState.isAddingFeed,
-                onSelectArticle = { onSelectArticle(it.id) },
-                onSyncNow = viewModel::syncNow,
-                onAddFeed = viewModel::addFeed,
-                bottomPadding = bottomPadding,
-                modifier = contentModifier,
-                header = scrollableHeader
-            )
-            1 -> {
-                val filteredArticles = remember(
-                    uiState.articles,
-                    uiState.feeds,
-                    uiState.selectedCategory,
-                    uiState.searchQuery
-                ) { uiState.filteredArticles() }
-                FeedScreen(
-                    articles = filteredArticles,
-                    feedTitlesById = feedTitlesById,
-                    existingFeedUrls = existingFeedUrls,
-                    categories = uiState.categories,
-                    selectedCategory = uiState.selectedCategory,
-                    searchQuery = uiState.searchQuery,
-                    isSyncing = uiState.isSyncing,
-                    isAddingFeed = uiState.isAddingFeed,
-                    onSearchChange = viewModel::setSearchQuery,
-                    onSelectCategory = viewModel::selectCategory,
-                    onSelectArticle = { onSelectArticle(it.id) },
-                    onSyncNow = viewModel::syncNow,
-                    onAddFeed = viewModel::addFeed,
-                    bottomPadding = bottomPadding,
-                    modifier = contentModifier,
-                    header = scrollableHeader
-                )
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.fillMaxSize()
+        ) { page ->
+            when (page) {
+                0 -> {
+                    val title = stringResource(R.string.app_name)
+                    BriefingScreen(
+                        articles = uiState.briefingArticles,
+                        feedTitlesById = feedTitlesById,
+                        existingFeedUrls = existingFeedUrls,
+                        isSyncing = uiState.isSyncing,
+                        isAddingFeed = uiState.isAddingFeed,
+                        onSelectArticle = { onSelectArticle(it.id) },
+                        onToggleBookmark = viewModel::toggleBookmark,
+                        onToggleRead = viewModel::toggleArticleRead,
+                        onShareArticle = onShareArticle,
+                        onOpenUrl = onOpenUrl,
+                        onSyncNow = viewModel::syncNow,
+                        onAddFeed = viewModel::addFeed,
+                        bottomPadding = bottomPadding,
+                        modifier = contentModifier,
+                        header = { pageHeader(title) }
+                    )
+                }
+                1 -> {
+                    val title = stringResource(R.string.nav_feed)
+                    val filteredArticles = remember(
+                        uiState.articles,
+                        uiState.feeds,
+                        uiState.selectedCategory,
+                        uiState.searchQuery
+                    ) { uiState.filteredArticles() }
+                    FeedScreen(
+                        articles = filteredArticles,
+                        feedTitlesById = feedTitlesById,
+                        existingFeedUrls = existingFeedUrls,
+                        categories = uiState.categories,
+                        selectedCategory = uiState.selectedCategory,
+                        searchQuery = uiState.searchQuery,
+                        isSyncing = uiState.isSyncing,
+                        isAddingFeed = uiState.isAddingFeed,
+                        onSearchChange = viewModel::setSearchQuery,
+                        onSelectCategory = viewModel::selectCategory,
+                        onSelectArticle = { onSelectArticle(it.id) },
+                        onToggleBookmark = viewModel::toggleBookmark,
+                        onToggleRead = viewModel::toggleArticleRead,
+                        onShareArticle = onShareArticle,
+                        onOpenUrl = onOpenUrl,
+                        onSyncNow = viewModel::syncNow,
+                        onAddFeed = viewModel::addFeed,
+                        bottomPadding = bottomPadding,
+                        modifier = contentModifier,
+                        header = { pageHeader(title) }
+                    )
+                }
+                else -> {
+                    val title = stringResource(R.string.nav_saved)
+                    SavedScreen(
+                        articles = uiState.bookmarkedArticles,
+                        feedTitlesById = feedTitlesById,
+                        onSelectArticle = { onSelectArticle(it.id) },
+                        onToggleBookmark = viewModel::toggleBookmark,
+                        onToggleRead = viewModel::toggleArticleRead,
+                        onShareArticle = onShareArticle,
+                        onOpenUrl = onOpenUrl,
+                        bottomPadding = bottomPadding,
+                        modifier = contentModifier,
+                        header = { pageHeader(title) }
+                    )
+                }
             }
-            else -> SavedScreen(
-                articles = uiState.bookmarkedArticles,
-                feedTitlesById = feedTitlesById,
-                onSelectArticle = { onSelectArticle(it.id) },
-                bottomPadding = bottomPadding,
-                modifier = contentModifier,
-                header = scrollableHeader
-            )
         }
     }
 }

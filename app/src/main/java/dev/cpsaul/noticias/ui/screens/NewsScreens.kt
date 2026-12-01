@@ -1,8 +1,15 @@
 package dev.cpsaul.noticias.ui.screens
 
 import android.graphics.BitmapFactory
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,7 +28,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -32,6 +38,8 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.MarkEmailUnread
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Stop
@@ -41,9 +49,10 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalFloatingToolbar
@@ -59,22 +68,28 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -127,6 +142,10 @@ fun BriefingScreen(
     isSyncing: Boolean,
     isAddingFeed: Boolean,
     onSelectArticle: (ArticleEntity) -> Unit,
+    onToggleBookmark: (ArticleEntity) -> Unit,
+    onToggleRead: (ArticleEntity) -> Unit,
+    onShareArticle: (ArticleEntity) -> Unit,
+    onOpenUrl: (String) -> Unit,
     onSyncNow: () -> Unit,
     onAddFeed: (title: String, url: String, category: String, onDone: (Boolean) -> Unit) -> Unit,
     bottomPadding: PaddingValues,
@@ -134,9 +153,13 @@ fun BriefingScreen(
     header: @Composable () -> Unit = {}
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
+    var onlyUnread by rememberSaveable { mutableStateOf(false) }
     val totalCount = articles.size
     val readCount = articles.count { it.isRead }
     val progress = if (totalCount > 0) readCount.toFloat() / totalCount.toFloat() else 0f
+    val displayedArticles = remember(articles, onlyUnread) {
+        if (onlyUnread) articles.filter { !it.isRead } else articles
+    }
 
     PullToRefreshBox(
         isRefreshing = isSyncing,
@@ -155,12 +178,16 @@ fun BriefingScreen(
                 header()
             }
 
-            // Píldora nórdica de progreso diario anti-doomscrolling con LinearWavyProgressIndicator (§6.2)
+            // Píldora nórdica interactiva: tocar filtra solo las lecturas pendientes
             item {
                 Surface(
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                    color = if (onlyUnread) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .clip(CircleShape)
+                        .clickable(enabled = totalCount > 0) { onlyUnread = !onlyUnread }
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
@@ -168,13 +195,13 @@ fun BriefingScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text(
-                            text = if (totalCount > 0) {
-                                stringResource(R.string.briefing_progress, readCount, totalCount)
-                            } else {
-                                stringResource(R.string.briefing_title)
+                            text = when {
+                                onlyUnread -> stringResource(R.string.briefing_filter_unread)
+                                totalCount > 0 -> stringResource(R.string.briefing_progress, readCount, totalCount)
+                                else -> stringResource(R.string.briefing_title)
                             },
                             style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = if (onlyUnread) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
                         )
                         LinearWavyProgressIndicator(
                             progress = { progress },
@@ -199,50 +226,76 @@ fun BriefingScreen(
                 }
             }
 
-            if (articles.isEmpty()) {
+            if (displayedArticles.isEmpty()) {
                 item {
                     Column(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text(
-                            text = if (isSyncing) stringResource(R.string.sync_in_progress) else stringResource(R.string.briefing_empty),
+                            text = when {
+                                isSyncing -> stringResource(R.string.sync_in_progress)
+                                onlyUnread && articles.isNotEmpty() -> stringResource(R.string.briefing_progress, readCount, totalCount)
+                                else -> stringResource(R.string.briefing_empty)
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { showAddDialog = true }) {
-                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(stringResource(R.string.feed_add_title))
-                            }
-                            OutlinedButton(onClick = onSyncNow, enabled = !isSyncing) {
-                                Text(stringResource(R.string.action_sync_now))
+                        if (!onlyUnread) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(onClick = { showAddDialog = true }) {
+                                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(stringResource(R.string.feed_add_title))
+                                }
+                                OutlinedButton(onClick = onSyncNow, enabled = !isSyncing) {
+                                    Text(stringResource(R.string.action_sync_now))
+                                }
                             }
                         }
                     }
                 }
             } else {
                 // Primera noticia como Tarjeta Hero editorial (24 dp)
-                item(key = "hero-${articles.first().id}") {
-                    val hero = articles.first()
+                item(key = "hero-${displayedArticles.first().id}") {
+                    val hero = displayedArticles.first()
                     Box(modifier = Modifier.padding(horizontal = 16.dp)) {
-                        HeroArticleCard(
+                        SwipeableArticleWrapper(
                             article = hero,
-                            sourceName = feedTitlesById[hero.feedId] ?: hero.author.orEmpty(),
-                            onClick = { onSelectArticle(hero) }
-                        )
+                            cornerRadius = 24.dp,
+                            onSelect = { onSelectArticle(hero) },
+                            onToggleBookmark = { onToggleBookmark(hero) },
+                            onToggleRead = { onToggleRead(hero) },
+                            onShare = { onShareArticle(hero) },
+                            onOpenOriginal = { onOpenUrl(hero.url) }
+                        ) { cardModifier ->
+                            HeroArticleCard(
+                                article = hero,
+                                sourceName = feedTitlesById[hero.feedId] ?: hero.author.orEmpty(),
+                                modifier = cardModifier
+                            )
+                        }
                     }
                 }
                 // Resto de lecturas de la edición diaria en tarjetas horizontales con miniatura
-                items(articles.drop(1), key = { it.id }) { article ->
+                items(displayedArticles.drop(1), key = { it.id }) { article ->
                     Box(modifier = Modifier.padding(horizontal = 16.dp)) {
-                        ScandinavianArticleCard(
+                        SwipeableArticleWrapper(
                             article = article,
-                            sourceName = feedTitlesById[article.feedId] ?: article.author.orEmpty(),
-                            showExcerpt = false,
-                            onClick = { onSelectArticle(article) }
-                        )
+                            cornerRadius = 20.dp,
+                            onSelect = { onSelectArticle(article) },
+                            onToggleBookmark = { onToggleBookmark(article) },
+                            onToggleRead = { onToggleRead(article) },
+                            onShare = { onShareArticle(article) },
+                            onOpenOriginal = { onOpenUrl(article.url) }
+                        ) { cardModifier ->
+                            ScandinavianArticleCard(
+                                article = article,
+                                sourceName = feedTitlesById[article.feedId] ?: article.author.orEmpty(),
+                                showExcerpt = false,
+                                modifier = cardModifier
+                            )
+                        }
                     }
                 }
             }
@@ -261,11 +314,168 @@ fun BriefingScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@Composable
+private fun SwipeableArticleWrapper(
+    article: ArticleEntity,
+    cornerRadius: Dp,
+    onSelect: () -> Unit,
+    onToggleBookmark: () -> Unit,
+    onToggleRead: () -> Unit,
+    onShare: () -> Unit,
+    onOpenOriginal: () -> Unit,
+    content: @Composable (Modifier) -> Unit
+) {
+    val haptics = LocalHapticFeedback.current
+    var showMenu by remember { mutableStateOf(false) }
+
+    val dismissState = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            when (value) {
+                SwipeToDismissBoxValue.StartToEnd -> {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onToggleBookmark()
+                }
+                SwipeToDismissBoxValue.EndToStart -> {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onToggleRead()
+                }
+                SwipeToDismissBoxValue.Settled -> Unit
+            }
+            false
+        }
+    )
+
+    Box {
+        SwipeToDismissBox(
+            state = dismissState,
+            backgroundContent = {
+                val direction = dismissState.dismissDirection
+                val isBookmark = direction == SwipeToDismissBoxValue.StartToEnd
+                val bgColor = when (direction) {
+                    SwipeToDismissBoxValue.StartToEnd -> MaterialTheme.colorScheme.tertiary
+                    SwipeToDismissBoxValue.EndToStart -> MaterialTheme.colorScheme.primary
+                    SwipeToDismissBoxValue.Settled -> MaterialTheme.colorScheme.surfaceContainer
+                }
+                val contentColor = when (direction) {
+                    SwipeToDismissBoxValue.StartToEnd -> MaterialTheme.colorScheme.onTertiary
+                    SwipeToDismissBoxValue.EndToStart -> MaterialTheme.colorScheme.onPrimary
+                    SwipeToDismissBoxValue.Settled -> MaterialTheme.colorScheme.onSurfaceVariant
+                }
+                val align = if (isBookmark) Alignment.CenterStart else Alignment.CenterEnd
+                val icon = when {
+                    isBookmark && article.isBookmarked -> Icons.Default.BookmarkBorder
+                    isBookmark -> Icons.Default.Bookmark
+                    article.isRead -> Icons.Default.MarkEmailUnread
+                    else -> Icons.Default.DoneAll
+                }
+                val label = when {
+                    isBookmark && article.isBookmarked -> stringResource(R.string.action_swipe_unsave)
+                    isBookmark -> stringResource(R.string.action_swipe_save)
+                    article.isRead -> stringResource(R.string.action_swipe_unread)
+                    else -> stringResource(R.string.action_swipe_read)
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(cornerRadius))
+                        .background(bgColor)
+                        .padding(horizontal = 20.dp),
+                    contentAlignment = align
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(imageVector = icon, contentDescription = label, tint = contentColor)
+                        Text(text = label, style = MaterialTheme.typography.labelLarge, color = contentColor)
+                    }
+                }
+            }
+        ) {
+            content(
+                Modifier
+                    .clip(RoundedCornerShape(cornerRadius))
+                    .combinedClickable(
+                        onClick = onSelect,
+                        onLongClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            showMenu = true
+                        }
+                    )
+            )
+        }
+
+        DropdownMenu(
+            expanded = showMenu,
+            onDismissRequest = { showMenu = false }
+        ) {
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        stringResource(
+                            if (article.isBookmarked) R.string.action_swipe_unsave else R.string.article_bookmark
+                        )
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        if (article.isBookmarked) Icons.Default.BookmarkBorder else Icons.Default.Bookmark,
+                        contentDescription = null
+                    )
+                },
+                onClick = {
+                    showMenu = false
+                    onToggleBookmark()
+                }
+            )
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        stringResource(
+                            if (article.isRead) R.string.article_mark_unread else R.string.article_mark_read
+                        )
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        if (article.isRead) Icons.Default.MarkEmailUnread else Icons.Default.DoneAll,
+                        contentDescription = null
+                    )
+                },
+                onClick = {
+                    showMenu = false
+                    onToggleRead()
+                }
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.article_share)) },
+                leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) },
+                onClick = {
+                    showMenu = false
+                    onShare()
+                }
+            )
+            if (article.url.startsWith("http")) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.article_open_original)) },
+                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null) },
+                    onClick = {
+                        showMenu = false
+                        onOpenOriginal()
+                    }
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun HeroArticleCard(
     article: ArticleEntity,
     sourceName: String,
-    onClick: () -> Unit
+    modifier: Modifier = Modifier
 ) {
     val minutes = remember(article.id, article.contentMarkdown.length) {
         estimateReadingMinutes(article.contentMarkdown)
@@ -276,10 +486,9 @@ private fun HeroArticleCard(
     ).joinToString(" · ")
 
     Card(
-        onClick = onClick,
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        modifier = Modifier.fillMaxWidth()
+        modifier = modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             LocalThumbnail(
@@ -321,7 +530,7 @@ private fun ScandinavianArticleCard(
     article: ArticleEntity,
     sourceName: String,
     showExcerpt: Boolean,
-    onClick: () -> Unit
+    modifier: Modifier = Modifier
 ) {
     val minutes = remember(article.id, article.contentMarkdown.length) {
         estimateReadingMinutes(article.contentMarkdown)
@@ -333,10 +542,9 @@ private fun ScandinavianArticleCard(
 
     // §5.B: Interfaz editorial limpia sin semáforos invasivos
     Card(
-        onClick = onClick,
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        modifier = Modifier.fillMaxWidth()
+        modifier = modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier.padding(16.dp),
@@ -393,6 +601,10 @@ fun FeedScreen(
     onSearchChange: (String) -> Unit,
     onSelectCategory: (String?) -> Unit,
     onSelectArticle: (ArticleEntity) -> Unit,
+    onToggleBookmark: (ArticleEntity) -> Unit,
+    onToggleRead: (ArticleEntity) -> Unit,
+    onShareArticle: (ArticleEntity) -> Unit,
+    onOpenUrl: (String) -> Unit,
     onSyncNow: () -> Unit,
     onAddFeed: (title: String, url: String, category: String, onDone: (Boolean) -> Unit) -> Unit,
     bottomPadding: PaddingValues,
@@ -489,12 +701,22 @@ fun FeedScreen(
             } else {
                 items(articles, key = { it.id }) { article ->
                     Box(modifier = Modifier.padding(horizontal = 16.dp)) {
-                        ScandinavianArticleCard(
+                        SwipeableArticleWrapper(
                             article = article,
-                            sourceName = feedTitlesById[article.feedId] ?: article.author.orEmpty(),
-                            showExcerpt = true,
-                            onClick = { onSelectArticle(article) }
-                        )
+                            cornerRadius = 20.dp,
+                            onSelect = { onSelectArticle(article) },
+                            onToggleBookmark = { onToggleBookmark(article) },
+                            onToggleRead = { onToggleRead(article) },
+                            onShare = { onShareArticle(article) },
+                            onOpenOriginal = { onOpenUrl(article.url) }
+                        ) { cardModifier ->
+                            ScandinavianArticleCard(
+                                article = article,
+                                sourceName = feedTitlesById[article.feedId] ?: article.author.orEmpty(),
+                                showExcerpt = true,
+                                modifier = cardModifier
+                            )
+                        }
                     }
                 }
             }
@@ -518,6 +740,10 @@ fun SavedScreen(
     articles: List<ArticleEntity>,
     feedTitlesById: Map<String, String>,
     onSelectArticle: (ArticleEntity) -> Unit,
+    onToggleBookmark: (ArticleEntity) -> Unit,
+    onToggleRead: (ArticleEntity) -> Unit,
+    onShareArticle: (ArticleEntity) -> Unit,
+    onOpenUrl: (String) -> Unit,
     bottomPadding: PaddingValues,
     modifier: Modifier = Modifier,
     header: @Composable () -> Unit = {}
@@ -558,12 +784,22 @@ fun SavedScreen(
         } else {
             items(articles, key = { it.id }) { article ->
                 Box(modifier = Modifier.padding(horizontal = 16.dp)) {
-                    ScandinavianArticleCard(
+                    SwipeableArticleWrapper(
                         article = article,
-                        sourceName = feedTitlesById[article.feedId] ?: article.author.orEmpty(),
-                        showExcerpt = true,
-                        onClick = { onSelectArticle(article) }
-                    )
+                        cornerRadius = 20.dp,
+                        onSelect = { onSelectArticle(article) },
+                        onToggleBookmark = { onToggleBookmark(article) },
+                        onToggleRead = { onToggleRead(article) },
+                        onShare = { onShareArticle(article) },
+                        onOpenOriginal = { onOpenUrl(article.url) }
+                    ) { cardModifier ->
+                        ScandinavianArticleCard(
+                            article = article,
+                            sourceName = feedTitlesById[article.feedId] ?: article.author.orEmpty(),
+                            showExcerpt = true,
+                            modifier = cardModifier
+                        )
+                    }
                 }
             }
         }
@@ -600,6 +836,7 @@ fun ArticleDetailScreen(
     var showFactualHeadline by remember(article.id) { mutableStateOf(false) }
     var showAiSheet by remember(article.id) { mutableStateOf(false) }
     var showFactCheckSheet by remember(article.id) { mutableStateOf(false) }
+    var isZenMode by remember(article.id) { mutableStateOf(false) }
     val localeLang = LocalConfiguration.current.locales[0].language.ifBlank { "es" }
     val cancelledText = stringResource(R.string.ai_operation_cancelled)
     val effectiveRewrittenTitle = aiState.rewrittenTitle ?: article.rewrittenTitle
@@ -635,7 +872,7 @@ fun ArticleDetailScreen(
             .fillMaxSize()
             .nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            if (showBackButton) {
+            AnimatedVisibility(visible = showBackButton && !isZenMode, enter = fadeIn(), exit = fadeOut()) {
                 SubScreenTopAppBar(
                     title = "",
                     onBack = onBack,
@@ -653,7 +890,12 @@ fun ArticleDetailScreen(
         }
     ) { innerPadding ->
         Box(
-            modifier = Modifier.fillMaxSize().padding(innerPadding),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .pointerInput(article.id) {
+                    detectTapGestures(onDoubleTap = { isZenMode = !isZenMode })
+                },
             contentAlignment = Alignment.TopCenter
         ) {
             LazyColumn(
@@ -794,43 +1036,49 @@ fun ArticleDetailScreen(
                 }
             }
 
-            // §6.2 Barra flotante Material 3 Expressive en tono carbón nórdico
-            HorizontalFloatingToolbar(
-                expanded = true,
-                colors = FloatingToolbarDefaults.standardFloatingToolbarColors(
-                    toolbarContainerColor = MaterialTheme.colorScheme.inverseSurface,
-                    toolbarContentColor = MaterialTheme.colorScheme.inverseOnSurface
-                ),
+            // §6.2 Barra flotante Material 3 Expressive en tono carbón nórdico (oculta en Modo Zen)
+            AnimatedVisibility(
+                visible = !isZenMode,
+                enter = fadeIn(),
+                exit = fadeOut(),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 16.dp)
             ) {
-                IconButton(onClick = { showAiSheet = true }) {
-                    Icon(Icons.Default.AutoAwesome, contentDescription = stringResource(R.string.ai_sheet_title))
-                }
-                IconButton(onClick = {
-                    onVerifyClaims(localeLang)
-                    showFactCheckSheet = true
-                }) {
-                    Icon(Icons.AutoMirrored.Filled.FactCheck, contentDescription = stringResource(R.string.article_verify))
-                }
-                IconButton(onClick = onToggleBookmark) {
-                    Icon(
-                        imageVector = if (article.isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
-                        contentDescription = stringResource(
-                            if (article.isBookmarked) R.string.article_bookmarked else R.string.article_bookmark
+                HorizontalFloatingToolbar(
+                    expanded = true,
+                    colors = FloatingToolbarDefaults.standardFloatingToolbarColors(
+                        toolbarContainerColor = MaterialTheme.colorScheme.inverseSurface,
+                        toolbarContentColor = MaterialTheme.colorScheme.inverseOnSurface
+                    )
+                ) {
+                    IconButton(onClick = { showAiSheet = true }) {
+                        Icon(Icons.Default.AutoAwesome, contentDescription = stringResource(R.string.ai_sheet_title))
+                    }
+                    IconButton(onClick = {
+                        onVerifyClaims(localeLang)
+                        showFactCheckSheet = true
+                    }) {
+                        Icon(Icons.AutoMirrored.Filled.FactCheck, contentDescription = stringResource(R.string.article_verify))
+                    }
+                    IconButton(onClick = onToggleBookmark) {
+                        Icon(
+                            imageVector = if (article.isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                            contentDescription = stringResource(
+                                if (article.isBookmarked) R.string.article_bookmarked else R.string.article_bookmark
+                            )
                         )
-                    )
-                }
-                IconButton(onClick = { onShareArticle(article) }) {
-                    Icon(
-                        imageVector = Icons.Default.Share,
-                        contentDescription = stringResource(R.string.article_share)
-                    )
-                }
-                if (article.url.startsWith("http")) {
-                    IconButton(onClick = { onOpenUrl(article.url) }) {
-                        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = stringResource(R.string.article_open_original))
+                    }
+                    IconButton(onClick = { onShareArticle(article) }) {
+                        Icon(
+                            imageVector = Icons.Default.Share,
+                            contentDescription = stringResource(R.string.article_share)
+                        )
+                    }
+                    if (article.url.startsWith("http")) {
+                        IconButton(onClick = { onOpenUrl(article.url) }) {
+                            Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = stringResource(R.string.article_open_original))
+                        }
                     }
                 }
             }
