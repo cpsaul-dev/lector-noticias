@@ -26,12 +26,18 @@ class FactCheckRepository(
 ) {
     fun observeCatalog(): Flow<List<ClaimReviewEntity>> = dao.observeClaimReviews()
 
+    suspend fun purgeLegacySeedClaims() {
+        dao.deleteClaimReviewsByUrls(LEGACY_SEED_URLS)
+    }
+
     suspend fun ensureSeedCatalogLoaded(context: Context) = withContext(Dispatchers.IO) {
+        purgeLegacySeedClaims()
         if (dao.getClaimReviewCount() > 0) return@withContext
         val seedJson = runCatching {
             context.assets.open(SEED_ASSET_PATH).bufferedReader().use { it.readText() }
         }.getOrNull() ?: return@withContext
         val entries = ClaimReviewJsonLdParser.parse(seedJson, sourceProvider = "ClaimReview / Data Commons")
+            .filterNot { it.reviewUrl in LEGACY_SEED_URLS }
         if (entries.isNotEmpty()) {
             dao.upsertClaimReviews(entries)
         }
@@ -120,6 +126,12 @@ class FactCheckRepository(
 
     companion object {
         private const val SEED_ASSET_PATH = "factcheck/claim_review_seed.json"
-        private const val SEED_ONLY_THRESHOLD = 4
+        private const val SEED_ONLY_THRESHOLD = 0
+        val LEGACY_SEED_URLS = listOf(
+            "https://fullfact.org/health/hot-water-virus-claim/",
+            "https://datacommons.org/factcheck/renewable-grid-blackout-myth",
+            "https://fullfact.org/online/ai-watermark-law-eu/",
+            "https://datacommons.org/factcheck/5g-weather-satellites-interference"
+        )
     }
 }
