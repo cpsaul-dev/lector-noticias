@@ -33,11 +33,13 @@ data class DueReviewItem(
     val card: ReviewCardEntity
 )
 
-class LearningRepository(
-    private val appContext: Context,
-    private val db: LearningDatabase
+class LearningRepository internal constructor(
+    private val appContext: Context?,
+    private val dao: LearningDao,
+    private val db: LearningDatabase? = null
 ) {
-    private val dao = db.learningDao()
+    constructor(appContext: Context, db: LearningDatabase) : this(appContext, db.learningDao(), db)
+
     private val freqCache = ConcurrentHashMap<String, Set<String>>()
     private val seenParagraphsInSession = ConcurrentHashMap.newKeySet<String>()
 
@@ -124,7 +126,7 @@ class LearningRepository(
     suspend fun markDeclaredKnown(vocabId: String, known: Boolean, nowMillis: Long = System.currentTimeMillis()) =
         withContext(Dispatchers.IO) {
             val existing = dao.getVocabularyById(vocabId) ?: return@withContext
-            val nextState = if (known) VocabState.LEARNING.name else VocabState.ENCOUNTERED.name
+            val nextState = if (known) VocabState.CONSOLIDATED.name else VocabState.ENCOUNTERED.name
             dao.setDeclaredKnown(vocabId, known, nextState, nowMillis)
         }
 
@@ -296,28 +298,29 @@ class LearningRepository(
 
     private fun loadFrequencySet(lang: String): Set<String> = freqCache.getOrPut(lang.lowercase()) {
         runCatching {
-            appContext.assets.open("freq/${lang.lowercase()}.txt")
-                .bufferedReader()
-                .readLines()
-                .map { it.trim().lowercase() }
-                .filter { it.isNotBlank() }
-                .toSet()
+            appContext?.assets?.open("freq/${lang.lowercase()}.txt")
+                ?.bufferedReader()
+                ?.readLines()
+                ?.map { it.trim().lowercase() }
+                ?.filter { it.isNotBlank() }
+                ?.toSet()
+                ?: emptySet()
         }.getOrDefault(emptySet())
     }
 
     suspend fun exportJson(targetLang: String? = null): String = withContext(Dispatchers.IO) {
-        db.exportJson(targetLang)
+        db?.exportJson(targetLang) ?: "[]"
     }
 
     suspend fun exportCsv(targetLang: String? = null): String = withContext(Dispatchers.IO) {
-        db.exportCsv(targetLang)
+        db?.exportCsv(targetLang) ?: ""
     }
 
     suspend fun deleteLanguageData(targetLang: String) = withContext(Dispatchers.IO) {
-        db.deleteLanguageData(targetLang)
+        db?.deleteLanguageData(targetLang)
     }
 
     suspend fun deleteAllData() = withContext(Dispatchers.IO) {
-        db.deleteAllLearningData()
+        db?.deleteAllLearningData()
     }
 }
