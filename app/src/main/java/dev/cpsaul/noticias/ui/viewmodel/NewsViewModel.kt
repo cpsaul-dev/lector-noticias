@@ -425,9 +425,11 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun analyzeCoverageMatrix(article: ArticleEntity) {
+        val feedTitles = _uiState.value.feeds.associate { it.id to it.title }
         val cluster = _uiState.value.clusters.firstOrNull { c -> c.articles.any { it.id == article.id } }
-        val headlinesBySource = cluster?.articles?.associate { it.feedId to it.title }
-            ?: mapOf(article.feedId to article.title)
+        val headlinesBySource = cluster?.articles?.associate {
+            (feedTitles[it.feedId] ?: it.author ?: it.feedId) to it.title
+        } ?: mapOf((feedTitles[article.feedId] ?: article.author ?: article.feedId) to article.title)
         launchCancellableAiTask(article.id) {
             when (val res = repository.fetchCoverageMatrix(cluster?.clusterId ?: article.id, headlinesBySource)) {
                 is AIResult.Success -> updateArticleAi(article.id) {
