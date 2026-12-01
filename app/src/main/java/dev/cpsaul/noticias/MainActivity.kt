@@ -80,6 +80,7 @@ import dev.cpsaul.noticias.ui.screens.FeedScreen
 import dev.cpsaul.noticias.ui.screens.FeedsManageScreen
 import dev.cpsaul.noticias.ui.screens.ProfileScreen
 import dev.cpsaul.noticias.ui.screens.SavedScreen
+import dev.cpsaul.noticias.ui.screens.SearchScreen
 import dev.cpsaul.noticias.ui.screens.SettingsScreen
 import dev.cpsaul.noticias.ui.theme.PulsoTheme
 import dev.cpsaul.noticias.ui.viewmodel.ArticleAiState
@@ -90,6 +91,7 @@ private sealed interface AppRoute {
     data object Home : AppRoute
     data class ArticleDetail(val articleId: String) : AppRoute
     data object Profile : AppRoute
+    data object Saved : AppRoute
     data object Settings : AppRoute
     data object FeedsManage : AppRoute
     data object LearningVocab : AppRoute
@@ -132,6 +134,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     AppRoute.Home -> "home"
                     is AppRoute.ArticleDetail -> "detail:${route.articleId}"
                     AppRoute.Profile -> "profile"
+                    AppRoute.Saved -> "saved"
                     AppRoute.Settings -> "settings"
                     AppRoute.FeedsManage -> "feeds"
                     AppRoute.LearningVocab -> "learning_vocab"
@@ -142,6 +145,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                 when {
                     saved.startsWith("detail:") -> AppRoute.ArticleDetail(saved.removePrefix("detail:"))
                     saved == "profile" -> AppRoute.Profile
+                    saved == "saved" -> AppRoute.Saved
                     saved == "settings" -> AppRoute.Settings
                     saved == "feeds" -> AppRoute.FeedsManage
                     saved == "learning_vocab" -> AppRoute.LearningVocab
@@ -151,6 +155,13 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
             }
         )
     ) { mutableStateOf<AppRoute>(AppRoute.Home) }
+    // Desde dónde se abrió el artículo: "home", "profile" o "saved" (los Guardados viven en el Perfil)
+    var detailOrigin by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("home") }
+    val detailReturnRoute: AppRoute = when (detailOrigin) {
+        "profile" -> AppRoute.Profile
+        "saved" -> AppRoute.Saved
+        else -> AppRoute.Home
+    }
     var selectedArticleIdForWide by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
 
     val photoErrorText = stringResource(R.string.profile_photo_error)
@@ -201,7 +212,8 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
     BackHandler(enabled = currentRoute != AppRoute.Home) {
         currentRoute = when (currentRoute) {
             AppRoute.About -> AppRoute.Settings
-            AppRoute.Settings, AppRoute.FeedsManage, AppRoute.LearningVocab -> AppRoute.Profile
+            AppRoute.Settings, AppRoute.FeedsManage, AppRoute.LearningVocab, AppRoute.Saved -> AppRoute.Profile
+            is AppRoute.ArticleDetail -> detailReturnRoute
             else -> AppRoute.Home
         }
     }
@@ -210,7 +222,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
         listOf(
             NavDestination(0, R.string.nav_briefing, Icons.Default.Newspaper),
             NavDestination(1, R.string.nav_feed, Icons.Default.DynamicFeed),
-            NavDestination(2, R.string.nav_saved, Icons.Default.Bookmark)
+            NavDestination(2, R.string.nav_search, Icons.Default.Search)
         )
     }
 
@@ -253,6 +265,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                         if (isExpandedWidth) {
                             selectedArticleIdForWide = id
                         } else {
+                            detailOrigin = "home"
                             currentRoute = AppRoute.ArticleDetail(id)
                         }
                     }
@@ -313,14 +326,6 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                             }
                         }
                     } else {
-                        var isSearchOpen by rememberSaveable { mutableStateOf(false) }
-                        val searchFocusRequester = remember { androidx.compose.ui.focus.FocusRequester() }
-                        LaunchedEffect(isSearchOpen) {
-                            if (isSearchOpen) {
-                                kotlinx.coroutines.delay(100)
-                                runCatching { searchFocusRequester.requestFocus() }
-                            }
-                        }
                         Box(modifier = Modifier.fillMaxSize()) {
                             HomeTabScaffold(
                                 selectedTab = selectedTab,
@@ -334,94 +339,26 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                 onProfileClick = { currentRoute = AppRoute.Profile },
                                 bottomPadding = outerPadding
                             )
-                            if (isSearchOpen) {
-                                Surface(
-                                    shape = androidx.compose.foundation.shape.CircleShape,
-                                    tonalElevation = 6.dp,
-                                    shadowElevation = 10.dp,
-                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    modifier = Modifier
-                                        .align(Alignment.BottomCenter)
-                                        .imePadding()
-                                        .navigationBarsPadding()
-                                        .padding(horizontal = 16.dp, vertical = 12.dp)
-                                        .fillMaxWidth()
-                                ) {
-                                    OutlinedTextField(
-                                        value = uiState.searchQuery,
-                                        onValueChange = viewModel::setSearchQuery,
-                                        placeholder = { Text(stringResource(R.string.feed_search_hint)) },
-                                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                                        trailingIcon = {
-                                            IconButton(
-                                                onClick = {
-                                                    if (uiState.searchQuery.isNotEmpty()) {
-                                                        viewModel.setSearchQuery("")
-                                                    } else {
-                                                        isSearchOpen = false
-                                                    }
-                                                }
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.Close,
-                                                    contentDescription = stringResource(R.string.feed_search_clear)
-                                                )
-                                            }
-                                        },
-                                        singleLine = true,
-                                        shape = androidx.compose.foundation.shape.CircleShape,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .focusRequester(searchFocusRequester)
-                                    )
-                                }
-                            } else {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    modifier = Modifier
-                                        .align(Alignment.BottomCenter)
-                                        .navigationBarsPadding()
-                                        .padding(horizontal = 16.dp, vertical = 14.dp)
-                                ) {
-                                    PillNavigationBar(
-                                        destinations = destinations,
-                                        selectedIndex = selectedTab,
-                                        onSelect = { selectedTab = it }
-                                    )
-                                    Surface(
-                                        onClick = {
-                                            selectedTab = 1
-                                            isSearchOpen = true
-                                        },
-                                        shape = androidx.compose.foundation.shape.CircleShape,
-                                        tonalElevation = 3.dp,
-                                        shadowElevation = 8.dp,
-                                        color = if (uiState.searchQuery.isNotBlank()) {
-                                            MaterialTheme.colorScheme.primaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.surfaceContainerHigh
-                                        },
-                                        modifier = Modifier.size(56.dp)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = Icons.Default.Search,
-                                                contentDescription = stringResource(R.string.feed_search_hint)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
+                            // Fiordo: se mantiene la píldora flotante; Buscar es ahora su tercera pestaña
+                            PillNavigationBar(
+                                destinations = destinations,
+                                selectedIndex = selectedTab,
+                                onSelect = { selectedTab = it },
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .navigationBarsPadding()
+                                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                            )
                         }
                     }
                 }
 
                 is AppRoute.ArticleDetail -> {
-                    val activeList = when (selectedTab) {
-                        0 -> uiState.briefingArticles
-                        1 -> uiState.filteredArticles()
-                        else -> uiState.bookmarkedArticles
+                    val activeList = when {
+                        detailOrigin != "home" -> uiState.bookmarkedArticles
+                        selectedTab == 0 -> uiState.briefingArticles
+                        selectedTab == 1 -> uiState.filteredArticles()
+                        else -> uiState.articlesMatchingSearch()
                     }
                     val pagerArticles = remember(activeList, uiState.articles, route.articleId) {
                         if (activeList.any { it.id == route.articleId }) activeList
@@ -458,7 +395,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                     factCheckState = uiState.articleFactCheckStates[article.id] ?: ArticleFactCheckState(),
                                     cloudAllowed = uiState.cloudAllowedInAiHub || uiState.chatGptSession?.hasPlanUsagePermission == true,
                                     showBackButton = true,
-                                    onBack = { currentRoute = AppRoute.Home },
+                                    onBack = { currentRoute = detailReturnRoute },
                                     onToggleBookmark = { viewModel.toggleBookmark(article) },
                                     onSummarize = { viewModel.summarizeArticle(article) },
                                     onRewriteHeadline = { viewModel.rewriteHeadline(article) },
@@ -520,7 +457,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                         }
                     } else {
                         LaunchedEffect(route.articleId) {
-                            currentRoute = AppRoute.Home
+                            currentRoute = detailReturnRoute
                         }
                     }
                 }
@@ -542,8 +479,43 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     },
                     onSetName = viewModel::setDisplayName,
                     onSetPhoto = { uri -> viewModel.setProfilePhotoFromUri(uri, photoErrorText) },
-                    onRemovePhoto = viewModel::removeProfilePhoto
+                    onRemovePhoto = viewModel::removeProfilePhoto,
+                    savedArticles = uiState.bookmarkedArticles,
+                    feedTitlesById = remember(uiState.feeds) { uiState.feeds.associate { it.id to it.title } },
+                    onOpenSavedArticle = { article ->
+                        viewModel.markArticleRead(article)
+                        detailOrigin = "profile"
+                        currentRoute = AppRoute.ArticleDetail(article.id)
+                    },
+                    onOpenAllSaved = { currentRoute = AppRoute.Saved }
                 )
+
+                AppRoute.Saved -> {
+                    val savedTitles = remember(uiState.feeds) { uiState.feeds.associate { it.id to it.title } }
+                    Scaffold { innerPadding ->
+                        SavedScreen(
+                            articles = uiState.bookmarkedArticles,
+                            feedTitlesById = savedTitles,
+                            onSelectArticle = { article ->
+                                viewModel.markArticleRead(article)
+                                detailOrigin = "saved"
+                                currentRoute = AppRoute.ArticleDetail(article.id)
+                            },
+                            onToggleBookmark = viewModel::toggleBookmark,
+                            onToggleRead = viewModel::toggleArticleRead,
+                            onShareArticle = ::shareArticle,
+                            onOpenUrl = ::openUrl,
+                            bottomPadding = innerPadding,
+                            header = {
+                                dev.cpsaul.noticias.ui.components.SubScreenTopAppBar(
+                                    title = stringResource(R.string.nav_saved),
+                                    onBack = { currentRoute = AppRoute.Profile }
+                                )
+                            },
+                            onDeleteArticle = viewModel::deleteArticle
+                        )
+                    }
+                }
 
                 AppRoute.Settings -> SettingsScreen(
                     uiState = uiState,
@@ -673,18 +645,13 @@ private fun HomeTabScaffold(
                 1 -> {
                     val title = stringResource(R.string.nav_feed)
                     val feedCategoriesById = remember(uiState.feeds) { uiState.feeds.associate { it.id to it.category } }
-                    val searchArticles = remember(
-                        uiState.articles,
-                        uiState.searchQuery,
-                        uiState.ftsMatchedIds
-                    ) { uiState.articlesMatchingSearch() }
                     FeedScreen(
-                        articles = searchArticles,
+                        articles = uiState.articles,
                         feedTitlesById = feedTitlesById,
                         existingFeedUrls = existingFeedUrls,
                         categories = uiState.categories,
                         selectedCategory = uiState.selectedCategory,
-                        searchQuery = uiState.searchQuery,
+                        searchQuery = "",
                         isSyncing = uiState.isSyncing,
                         isAddingFeed = uiState.isAddingFeed,
                         onSearchChange = viewModel::setSearchQuery,
@@ -704,10 +671,18 @@ private fun HomeTabScaffold(
                     )
                 }
                 else -> {
-                    val title = stringResource(R.string.nav_saved)
-                    SavedScreen(
-                        articles = uiState.bookmarkedArticles,
+                    val title = stringResource(R.string.nav_search)
+                    val searchResults = remember(
+                        uiState.articles,
+                        uiState.searchQuery,
+                        uiState.ftsMatchedIds
+                    ) { uiState.articlesMatchingSearch() }
+                    SearchScreen(
+                        query = uiState.searchQuery,
+                        results = searchResults,
                         feedTitlesById = feedTitlesById,
+                        isActive = selectedTab == 2,
+                        onQueryChange = viewModel::setSearchQuery,
                         onSelectArticle = { onSelectArticle(it.id) },
                         onToggleBookmark = viewModel::toggleBookmark,
                         onToggleRead = viewModel::toggleArticleRead,

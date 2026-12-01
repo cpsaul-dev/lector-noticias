@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -80,6 +81,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.core.os.LocaleListCompat
 import dev.cpsaul.noticias.BuildConfig
 import dev.cpsaul.noticias.R
@@ -113,7 +116,11 @@ fun ProfileScreen(
     onOpenSettings: () -> Unit,
     onSetName: (String) -> Unit,
     onSetPhoto: (Uri) -> Unit,
-    onRemovePhoto: () -> Unit
+    onRemovePhoto: () -> Unit,
+    savedArticles: List<dev.cpsaul.noticias.data.local.ArticleEntity> = emptyList(),
+    feedTitlesById: Map<String, String> = emptyMap(),
+    onOpenSavedArticle: (dev.cpsaul.noticias.data.local.ArticleEntity) -> Unit = {},
+    onOpenAllSaved: () -> Unit = {}
 ) {
     var showNameDialog by remember { mutableStateOf(false) }
     var showPhotoDialog by remember { mutableStateOf(false) }
@@ -175,10 +182,99 @@ fun ProfileScreen(
                     text = profile.displayName.ifBlank { stringResource(R.string.profile_default_title) },
                     style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp, fontWeight = FontWeight.Normal)
                 )
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+
+            // Fiordo: los Guardados viven en el Perfil (la píldora de navegación muestra Buscar)
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 28.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.nav_saved).uppercase(),
+                        style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 1.sp),
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (savedArticles.isNotEmpty()) {
+                        TextButton(onClick = onOpenAllSaved) {
+                            Text(stringResource(R.string.profile_saved_see_all) + " (${savedArticles.size})")
+                        }
+                    }
+                }
+                SettingsGroup {
+                    if (savedArticles.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.saved_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(16.dp)
+                        )
+                    } else {
+                        savedArticles.take(3).forEachIndexed { index, article ->
+                            if (index > 0) SettingsDivider()
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable(role = Role.Button) { onOpenSavedArticle(article) }
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                if (!article.imageLocalPath.isNullOrBlank()) {
+                                    LocalThumbnail(
+                                        imageLocalPath = article.imageLocalPath,
+                                        cornerRadius = 6.dp,
+                                        modifier = Modifier.size(48.dp)
+                                    )
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Bookmark,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    val source = feedTitlesById[article.feedId] ?: article.author.orEmpty()
+                                    if (source.isNotBlank()) {
+                                        Text(
+                                            text = source.uppercase(),
+                                            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp),
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Text(
+                                        text = article.title,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             item {
+                SettingsSectionLabel(stringResource(R.string.profile_section_reading))
                 SettingsGroup {
                     SettingsRow(
                         icon = Icons.Default.Person,
@@ -335,7 +431,7 @@ fun SettingsScreen(
         ) {
             // 1. CUENTA Y CONEXIONES (Sign in with ChatGPT Open Source OAuth)
             item {
-                SettingsSectionLabel(stringResource(R.string.settings_section_account))
+                SettingsSectionLabel(stringResource(R.string.settings_section_ai))
                 SettingsGroup {
                     val session = uiState.chatGptSession
                     SettingsRow(
@@ -361,7 +457,7 @@ fun SettingsScreen(
 
             // 2. INTELIGENCIA ARTIFICIAL (control segmentado 1-toque §3.4)
             item {
-                SettingsSectionLabel(stringResource(R.string.settings_section_ai))
+                Spacer(modifier = Modifier.height(10.dp))
                 SettingsGroup {
                     val aiStatusSubtitle = if (uiState.settings.aiSourceMode == AiSourceMode.DISABLED) {
                         stringResource(R.string.settings_ai_source_disabled)
@@ -461,7 +557,7 @@ fun SettingsScreen(
             // 3. VERIFICACIÓN DE NOTICIAS (ClaimReview / Data Commons + Full Fact + Google Fact Check)
             item {
                 val fc = uiState.settings.factCheckConfig
-                SettingsSectionLabel(stringResource(R.string.settings_section_factcheck))
+                SettingsSectionLabel(stringResource(R.string.settings_section_reading))
                 SettingsGroup {
                     SettingsRow(
                         icon = Icons.AutoMirrored.Filled.FactCheck,
@@ -516,165 +612,10 @@ fun SettingsScreen(
                 }
             }
 
-            // 4. APARIENCIA (Tema segmentado a ancho completo + Idioma ES/EN)
-            item {
-                SettingsSectionLabel(stringResource(R.string.settings_section_appearance))
-                SettingsGroup {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        SettingsRow(
-                            icon = Icons.Default.Palette,
-                            iconContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            iconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            title = stringResource(R.string.settings_theme)
-                        )
-                        SingleChoiceSegmentedButtonRow(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
-                        ) {
-                            val options = listOf(
-                                ThemeMode.SYSTEM to R.string.settings_theme_system,
-                                ThemeMode.LIGHT to R.string.settings_theme_light,
-                                ThemeMode.DARK to R.string.settings_theme_dark
-                            )
-                            options.forEachIndexed { idx, (mode, labelRes) ->
-                                SegmentedButton(
-                                    selected = uiState.settings.themeMode == mode,
-                                    onClick = { onSelectTheme(mode) },
-                                    shape = SegmentedButtonDefaults.itemShape(idx, options.size),
-                                    icon = {}
-                                ) {
-                                    Text(stringResource(labelRes), maxLines = 1)
-                                }
-                            }
-                        }
-                    }
-                    SettingsDivider()
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        SettingsRow(
-                            icon = Icons.Default.Language,
-                            iconContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            iconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            title = stringResource(R.string.settings_language)
-                        )
-                        SingleChoiceSegmentedButtonRow(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
-                        ) {
-                            val langOptions = listOf(
-                                null to stringResource(R.string.settings_language_system),
-                                "es" to "Español",
-                                "en" to "English"
-                            )
-                            langOptions.forEachIndexed { idx, (tag, label) ->
-                                val isSelected = when (tag) {
-                                    null -> currentLocaleTag.isBlank()
-                                    else -> currentLocaleTag.startsWith(tag)
-                                }
-                                SegmentedButton(
-                                    selected = isSelected,
-                                    onClick = {
-                                        val locales = if (tag == null) {
-                                            LocaleListCompat.getEmptyLocaleList()
-                                        } else {
-                                            LocaleListCompat.forLanguageTags(tag)
-                                        }
-                                        AppCompatDelegate.setApplicationLocales(locales)
-                                    },
-                                    shape = SegmentedButtonDefaults.itemShape(idx, langOptions.size),
-                                    icon = {}
-                                ) {
-                                    Text(label, maxLines = 1)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 5. PRIVACIDAD (Fila Nube de solo lectura + Informes de errores)
-            item {
-                SettingsSectionLabel(stringResource(R.string.settings_section_privacy))
-                SettingsGroup {
-                    SettingsRow(
-                        icon = Icons.Default.Cloud,
-                        iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        title = stringResource(R.string.settings_ai_cloud_row),
-                        subtitle = stringResource(R.string.settings_ai_cloud_configure),
-                        value = if (uiState.cloudAllowedInAiHub) {
-                            stringResource(R.string.settings_ai_cloud_allowed)
-                        } else {
-                            stringResource(R.string.settings_ai_cloud_disallowed)
-                        }
-                    )
-                    SettingsDivider()
-                    SettingsRow(
-                        icon = Icons.Default.BugReport,
-                        iconContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                        iconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        title = stringResource(R.string.settings_error_reports),
-                        subtitle = stringResource(R.string.settings_error_reports_sub),
-                        trailing = {
-                            Switch(
-                                checked = uiState.settings.saveErrorReports,
-                                onCheckedChange = onSetSaveErrorReports
-                            )
-                        }
-                    )
-                }
-            }
-
-            // 6. DATOS
-            item {
-                SettingsSectionLabel(stringResource(R.string.settings_section_data))
-                SettingsGroup {
-                    SettingsRow(
-                        icon = Icons.Default.Sync,
-                        iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        title = stringResource(R.string.settings_sync_title),
-                        subtitle = stringResource(R.string.settings_sync_sub),
-                        trailing = {
-                            TextButton(onClick = onSyncNow) {
-                                Text(stringResource(R.string.action_sync_short))
-                            }
-                        }
-                    )
-                    SettingsDivider()
-                    SettingsRow(
-                        icon = Icons.Default.Storage,
-                        iconContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                        iconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        title = stringResource(R.string.settings_cache_title),
-                        subtitle = "${stringResource(R.string.settings_cache_sub)} · $cacheMb",
-                        trailing = {
-                            TextButton(onClick = onClearCaches) {
-                                Text(stringResource(R.string.settings_clear_action))
-                            }
-                        }
-                    )
-                    SettingsDivider()
-                    SettingsRow(
-                        icon = Icons.Default.Folder,
-                        iconContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                        iconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        title = stringResource(R.string.settings_saved_reports),
-                        subtitle = reportsValue,
-                        trailing = {
-                            TextButton(onClick = onClearErrorReports) {
-                                Text(stringResource(R.string.settings_clear_action))
-                            }
-                        }
-                    )
-                }
-            }
-
             // 6b. APRENDER IDIOMAS (§2, §19)
             item {
                 val lp = uiState.settings.learning
-                SettingsSectionLabel(stringResource(R.string.learning_section_title))
+                Spacer(modifier = Modifier.height(10.dp))
                 SettingsGroup {
                     SettingsRow(
                         icon = Icons.Default.School,
@@ -768,6 +709,161 @@ fun SettingsScreen(
                             onClick = onDeleteLearningData
                         )
                     }
+                }
+            }
+
+            // 4. APARIENCIA (Tema segmentado a ancho completo + Idioma ES/EN)
+            item {
+                SettingsSectionLabel(stringResource(R.string.settings_section_appearance))
+                SettingsGroup {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        SettingsRow(
+                            icon = Icons.Default.Palette,
+                            iconContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            iconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            title = stringResource(R.string.settings_theme)
+                        )
+                        SingleChoiceSegmentedButtonRow(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
+                        ) {
+                            val options = listOf(
+                                ThemeMode.SYSTEM to R.string.settings_theme_system,
+                                ThemeMode.LIGHT to R.string.settings_theme_light,
+                                ThemeMode.DARK to R.string.settings_theme_dark
+                            )
+                            options.forEachIndexed { idx, (mode, labelRes) ->
+                                SegmentedButton(
+                                    selected = uiState.settings.themeMode == mode,
+                                    onClick = { onSelectTheme(mode) },
+                                    shape = SegmentedButtonDefaults.itemShape(idx, options.size),
+                                    icon = {}
+                                ) {
+                                    Text(stringResource(labelRes), maxLines = 1)
+                                }
+                            }
+                        }
+                    }
+                    SettingsDivider()
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        SettingsRow(
+                            icon = Icons.Default.Language,
+                            iconContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            iconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            title = stringResource(R.string.settings_language)
+                        )
+                        SingleChoiceSegmentedButtonRow(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
+                        ) {
+                            val langOptions = listOf(
+                                null to stringResource(R.string.settings_language_system),
+                                "es" to "Español",
+                                "en" to "English"
+                            )
+                            langOptions.forEachIndexed { idx, (tag, label) ->
+                                val isSelected = when (tag) {
+                                    null -> currentLocaleTag.isBlank()
+                                    else -> currentLocaleTag.startsWith(tag)
+                                }
+                                SegmentedButton(
+                                    selected = isSelected,
+                                    onClick = {
+                                        val locales = if (tag == null) {
+                                            LocaleListCompat.getEmptyLocaleList()
+                                        } else {
+                                            LocaleListCompat.forLanguageTags(tag)
+                                        }
+                                        AppCompatDelegate.setApplicationLocales(locales)
+                                    },
+                                    shape = SegmentedButtonDefaults.itemShape(idx, langOptions.size),
+                                    icon = {}
+                                ) {
+                                    Text(label, maxLines = 1)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 5. PRIVACIDAD (Fila Nube de solo lectura + Informes de errores)
+            item {
+                SettingsSectionLabel(stringResource(R.string.settings_section_privacy_data))
+                SettingsGroup {
+                    SettingsRow(
+                        icon = Icons.Default.Cloud,
+                        iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        title = stringResource(R.string.settings_ai_cloud_row),
+                        subtitle = stringResource(R.string.settings_ai_cloud_configure),
+                        value = if (uiState.cloudAllowedInAiHub) {
+                            stringResource(R.string.settings_ai_cloud_allowed)
+                        } else {
+                            stringResource(R.string.settings_ai_cloud_disallowed)
+                        }
+                    )
+                    SettingsDivider()
+                    SettingsRow(
+                        icon = Icons.Default.BugReport,
+                        iconContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        iconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        title = stringResource(R.string.settings_error_reports),
+                        subtitle = stringResource(R.string.settings_error_reports_sub),
+                        trailing = {
+                            Switch(
+                                checked = uiState.settings.saveErrorReports,
+                                onCheckedChange = onSetSaveErrorReports
+                            )
+                        }
+                    )
+                }
+            }
+
+            // 6. DATOS
+            item {
+                Spacer(modifier = Modifier.height(10.dp))
+                SettingsGroup {
+                    SettingsRow(
+                        icon = Icons.Default.Sync,
+                        iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        title = stringResource(R.string.settings_sync_title),
+                        subtitle = stringResource(R.string.settings_sync_sub),
+                        trailing = {
+                            TextButton(onClick = onSyncNow) {
+                                Text(stringResource(R.string.action_sync_short))
+                            }
+                        }
+                    )
+                    SettingsDivider()
+                    SettingsRow(
+                        icon = Icons.Default.Storage,
+                        iconContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        iconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        title = stringResource(R.string.settings_cache_title),
+                        subtitle = "${stringResource(R.string.settings_cache_sub)} · $cacheMb",
+                        trailing = {
+                            TextButton(onClick = onClearCaches) {
+                                Text(stringResource(R.string.settings_clear_action))
+                            }
+                        }
+                    )
+                    SettingsDivider()
+                    SettingsRow(
+                        icon = Icons.Default.Folder,
+                        iconContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        iconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        title = stringResource(R.string.settings_saved_reports),
+                        subtitle = reportsValue,
+                        trailing = {
+                            TextButton(onClick = onClearErrorReports) {
+                                Text(stringResource(R.string.settings_clear_action))
+                            }
+                        }
+                    )
                 }
             }
 
