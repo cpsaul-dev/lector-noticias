@@ -663,7 +663,11 @@ private fun HomeTabScaffold(
                         bottomPadding = bottomPadding,
                         modifier = contentModifier,
                         header = { pageHeader(title) },
-                        onDeleteArticle = viewModel::deleteArticle
+                        onDeleteArticle = viewModel::deleteArticle,
+                        stories = uiState.briefingStories,
+                        storySummaries = uiState.storySummaries,
+                        onSummarizeStory = viewModel::summarizeStory,
+                        compareStory = viewModel::compareStory
                     )
                 }
                 1 -> {

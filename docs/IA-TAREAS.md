@@ -20,6 +20,7 @@ Cada tarea declarada por el Lector de Noticias a **Núcleo IA** mediante `setRul
 | `accion_rapida_fuentes` (`QuickAction: SOURCE_AUDIT`) | `LOCAL` | `LOCAL_ONLY` | `30_000` | Se informa del estado de disponibilidad de IA sin bloquear el lector. |
 | `accion_rapida_contexto` (`QuickAction: BACKGROUND_CONTEXT`) | `LOCAL` | `LOCAL_ONLY` | `30_000` | Se informa del estado de disponibilidad de IA sin bloquear el lector. |
 | `matriz_cobertura` (`FetchCoverageMatrix`) | `COMPLEX` | `ALLOW_CLOUD` | `60_000` | Ocultación total: el componente `CoverageMatrixCard` no se renderiza si `CloudPolicyBlocked` o sin nube autorizada en Núcleo IA. |
+| `resumen_combinado_fuentes` (`SummarizeStory`) | `COMPLEX` | `ALLOW_CLOUD` (la app la pide como `PREFER_LOCAL`: solo titulares y entradillas) | `60_000` | La vista de historia de la Edición muestra la comparación determinista de `ClusterComparator` (términos comunes y propios de cada medio) y la lista de fuentes. |
 | `aprender_palabra` / `aprender_frase` | `LOCAL` | `ALLOW_CLOUD` | `30_000` | Búsqueda en diccionario/vocabulario FSRS local; error tipado si requiere IA. |
 | `aprender_traducir` / `aprender_adaptar` | `COMPLEX` | `ALLOW_CLOUD` | `120_000` | Se conserva el texto original del artículo sin bloqueo. |
 | `aprender_ejercicio` / `aprender_preguntas` | `LOCAL` | `ALLOW_CLOUD` | `60_000` | Repaso FSRS determinista offline con tarjetas guardadas. |
