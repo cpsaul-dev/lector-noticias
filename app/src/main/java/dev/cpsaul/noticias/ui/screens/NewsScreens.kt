@@ -602,12 +602,16 @@ fun FeedScreen(
 
     LaunchedEffect(selectedCategory, sections) {
         val idx = sections.indexOf(selectedCategory).coerceAtLeast(0)
+        // While the pager is already heading to a page (chip tap or swipe), don't restart the animation.
+        if (sectionPagerState.isScrollInProgress) return@LaunchedEffect
         if (sectionPagerState.currentPage != idx) {
             sectionPagerState.animateScrollToPage(idx)
         }
     }
-    LaunchedEffect(sectionPagerState.currentPage, sections) {
-        val cat = sections.getOrNull(sectionPagerState.currentPage)
+    // Sync the selected section only once the pager settles; reacting to currentPage would
+    // select every intermediate section and cancel the animation halfway.
+    LaunchedEffect(sectionPagerState.settledPage, sections) {
+        val cat = sections.getOrNull(sectionPagerState.settledPage)
         if (cat != selectedCategory) {
             onSelectCategory(cat)
         }
