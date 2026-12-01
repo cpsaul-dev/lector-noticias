@@ -152,7 +152,7 @@ class FeedNetworkFetcher(
                     feedId = feed.id,
                     title = item.title,
                     author = item.author,
-                    contentMarkdown = markdown.ifBlank { item.title },
+                    contentMarkdown = markdown.ifBlank { item.title }.take(MAX_MARKDOWN_CHARS),
                     url = item.url,
                     imageLocalPath = localImage,
                     publishedAt = item.publishedAt,
@@ -265,7 +265,7 @@ class FeedNetworkFetcher(
         source.request(MAX_TEXT_BYTES.toLong() + 1L)
         val buffer = source.buffer
         val bytesToRead = minOf(buffer.size, MAX_TEXT_BYTES.toLong()).toInt()
-        return buffer.clone().readByteArray(bytesToRead.toLong()).toString(Charsets.UTF_8)
+        return buffer.readByteArray(bytesToRead.toLong()).toString(Charsets.UTF_8)
     }
 
     private fun downloadImageToCache(imageUrl: String): String? {
@@ -275,8 +275,11 @@ class FeedNetworkFetcher(
             val req = Request.Builder().url(imageUrl).header("User-Agent", USER_AGENT).build()
             httpClient.newCall(req).execute().use { res ->
                 if (!res.isSuccessful) return@use null
-                val bytes = res.body.bytes()
-                if (bytes.size > MAX_IMAGE_BYTES) return@use null
+                // Check the size before reading: bytes() would load any size into memory.
+                if (res.body.contentLength() > MAX_IMAGE_BYTES) return@use null
+                val source = res.body.source()
+                if (source.request(MAX_IMAGE_BYTES.toLong() + 1L)) return@use null
+                val bytes = source.buffer.readByteArray()
                 cache.put(imageUrl, bytes)
             }
         }.getOrNull()
@@ -295,6 +298,8 @@ class FeedNetworkFetcher(
         private const val USER_AGENT = "PulsoNewsReader/1.0 (+https://github.com/cpsaul-dev/lector-noticias)"
         private const val MAX_IMAGE_BYTES = 5 * 1024 * 1024
         private const val MAX_TEXT_BYTES = 2 * 1024 * 1024
+        /** Longest article body stored; longer extractions are page boilerplate, not the story. */
+        const val MAX_MARKDOWN_CHARS = 40_000
         private const val BASE_BACKOFF_MS = 60_000L
         private const val MAX_BACKOFF_MS = 24 * 60 * 60_000L
         private val PAYWALL_MARKERS = listOf(

@@ -265,4 +265,20 @@
     <string name="settings_chatgpt_consent_sub">Autorizar envío de fragmentos redactados (store: false)</string>
     <string name="settings_chatgpt_model">Modelo de ChatGPT</string>
     <string name="action_delete_article">Eliminar noticia</string>
+    <string name="nav_search">Buscar</string>
+    <string name="settings_section_reading">LECTURA</string>
+    <string name="settings_section_privacy_data">PRIVACIDAD Y DATOS</string>
+    <string name="profile_saved_see_all">Ver todos</string>
+    <string name="search_idle_hint">Busca por palabra o tema en todos tus artículos descargados.</string>
+    <string name="profile_section_reading">TU LECTURA</string>
+    <string name="story_sources_count">%1$d fuentes</string>
+    <string name="story_sheet_subtitle">Contada por %1$d medios</string>
+    <string name="story_combined_summary">Resumen combinado</string>
+    <string name="story_ai_label">Generado con IA · %1$s</string>
+    <string name="story_summary_loading">Resumiendo lo que cuentan las fuentes…</string>
+    <string name="story_summary_unavailable">No hay IA disponible ahora. Abajo tienes lo que comparten las fuentes.</string>
+    <string name="story_summary_retry">Reintentar</string>
+    <string name="story_shared_terms">En común</string>
+    <string name="story_unique_terms">Propio de cada medio</string>
+    <string name="story_sources_title">Fuentes</string>
 </resources>
