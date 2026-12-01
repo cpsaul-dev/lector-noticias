@@ -9,6 +9,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -38,6 +40,7 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.RssFeed
+import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Sync
@@ -46,6 +49,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
@@ -101,8 +105,11 @@ import dev.cpsaul.noticias.ui.viewmodel.NewsUiState
 fun ProfileScreen(
     profile: UserProfile,
     feedsCount: Int,
+    learningEnabled: Boolean = false,
+    dueReviewCount: Int = 0,
     onBack: () -> Unit,
     onOpenFeedsManage: () -> Unit,
+    onOpenVocabulary: () -> Unit = {},
     onOpenSettings: () -> Unit,
     onSetName: (String) -> Unit,
     onSetPhoto: (Uri) -> Unit,
@@ -192,6 +199,18 @@ fun ProfileScreen(
                         showChevron = true,
                         onClick = onOpenFeedsManage
                     )
+                    if (learningEnabled) {
+                        SettingsDivider()
+                        SettingsRow(
+                            icon = Icons.Default.School,
+                            iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                            iconContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                            title = stringResource(R.string.learning_vocab_and_progress),
+                            value = if (dueReviewCount > 0) stringResource(R.string.learning_review_start, dueReviewCount) else "",
+                            showChevron = true,
+                            onClick = onOpenVocabulary
+                        )
+                    }
                     SettingsDivider()
                     SettingsRow(
                         icon = Icons.Default.Settings,
@@ -264,7 +283,7 @@ fun ProfileScreen(
  * §3 Pantalla de Ajustes según ESTANDAR_DISENO.md:
  * Cuenta/ChatGPT OAuth → Fuentes/OPML → IA → Verificación → Apariencia (Tema + Idioma) → Privacidad → Datos → Acerca de.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     uiState: NewsUiState,
@@ -278,9 +297,15 @@ fun SettingsScreen(
     onSetSaveErrorReports: (Boolean) -> Unit,
     onClearErrorReports: () -> Unit,
     onClearCaches: () -> Unit,
-    onSyncNow: () -> Unit
+    onSyncNow: () -> Unit,
+    onUpdateLearning: ((dev.cpsaul.noticias.data.local.LearningPreferences) -> dev.cpsaul.noticias.data.local.LearningPreferences) -> Unit = {},
+    onDeleteLearningData: () -> Unit = {},
+    onSetChatGptEnabled: (Boolean) -> Unit = {},
+    onSetChatGptConsent: (Boolean) -> Unit = {},
+    onSelectChatGptModel: (String) -> Unit = {}
 ) {
     var showFactCheckDialog by remember { mutableStateOf(false) }
+    var showLearningPrivacyDialog by remember { mutableStateOf(false) }
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
 
     val currentLocaleTag = AppCompatDelegate.getApplicationLocales().toLanguageTags()
@@ -371,6 +396,61 @@ fun SettingsScreen(
                                     icon = {}
                                 ) {
                                     Text(stringResource(labelRes), maxLines = 1)
+                                }
+                            }
+                        }
+                        if (uiState.settings.aiSourceMode == AiSourceMode.CHATGPT_OAUTH) {
+                            SettingsDivider()
+                            SettingsRow(
+                                icon = Icons.Default.AutoAwesome,
+                                iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                title = stringResource(R.string.settings_chatgpt_local_toggle),
+                                subtitle = stringResource(R.string.settings_chatgpt_local_toggle_sub),
+                                trailing = {
+                                    Switch(
+                                        checked = uiState.settings.chatGptEnabled,
+                                        onCheckedChange = onSetChatGptEnabled
+                                    )
+                                }
+                            )
+                            SettingsDivider()
+                            SettingsRow(
+                                icon = Icons.Default.AutoAwesome,
+                                iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                title = stringResource(R.string.settings_chatgpt_consent),
+                                subtitle = stringResource(R.string.settings_chatgpt_consent_sub),
+                                trailing = {
+                                    Switch(
+                                        checked = uiState.settings.chatGptConsentAccepted,
+                                        onCheckedChange = onSetChatGptConsent
+                                    )
+                                }
+                            )
+                            SettingsDivider()
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.settings_chatgpt_model),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    listOf("gpt-5.3-codex", "gpt-5.2-codex", "gpt-5.1-codex", "gpt-5-codex").forEach { modelId ->
+                                        FilterChip(
+                                            selected = uiState.settings.chatGptModel == modelId,
+                                            onClick = { onSelectChatGptModel(modelId) },
+                                            label = { Text(modelId) }
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -591,6 +671,106 @@ fun SettingsScreen(
                 }
             }
 
+            // 6b. APRENDER IDIOMAS (§2, §19)
+            item {
+                val lp = uiState.settings.learning
+                SettingsSectionLabel(stringResource(R.string.learning_section_title))
+                SettingsGroup {
+                    SettingsRow(
+                        icon = Icons.Default.School,
+                        iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                        iconContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                        title = stringResource(R.string.learning_enable_title),
+                        subtitle = stringResource(R.string.learning_enable_sub),
+                        trailing = {
+                            Switch(
+                                checked = lp.enabled,
+                                onCheckedChange = { wantEnable ->
+                                    if (wantEnable && !lp.privacyNoticeAccepted) {
+                                        showLearningPrivacyDialog = true
+                                    } else {
+                                        onUpdateLearning { it.copy(enabled = wantEnable) }
+                                    }
+                                }
+                            )
+                        }
+                    )
+                    if (lp.enabled) {
+                        SettingsDivider()
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.learning_target_lang),
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf("de" to "Deutsch", "en" to "English", "es" to "Español", "fr" to "Français").forEach { (code, name) ->
+                                    FilterChip(
+                                        selected = lp.targetLanguage == code,
+                                        onClick = { onUpdateLearning { it.copy(targetLanguage = code) } },
+                                        label = { Text(name) }
+                                    )
+                                }
+                            }
+                            Text(
+                                text = stringResource(R.string.learning_explain_lang),
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf("es" to "Español", "en" to "English", "de" to "Deutsch", "fr" to "Français").forEach { (code, name) ->
+                                    FilterChip(
+                                        selected = lp.explanationLanguage == code,
+                                        onClick = { onUpdateLearning { it.copy(explanationLanguage = code) } },
+                                        label = { Text(name) }
+                                    )
+                                }
+                            }
+                            Text(
+                                text = stringResource(R.string.learning_cefr_level),
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf("A1", "A2", "B1", "B2", "C1", "C2").forEach { level ->
+                                    FilterChip(
+                                        selected = lp.cefrLevel == level,
+                                        onClick = { onUpdateLearning { it.copy(cefrLevel = level) } },
+                                        label = { Text(level) }
+                                    )
+                                }
+                            }
+                        }
+                        SettingsDivider()
+                        SettingsRow(
+                            icon = Icons.Default.Language,
+                            iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            title = stringResource(R.string.learning_recs_title),
+                            subtitle = stringResource(R.string.learning_recs_sub),
+                            trailing = {
+                                Switch(
+                                    checked = lp.learningAwareRecommendations,
+                                    onCheckedChange = { enabled ->
+                                        onUpdateLearning { it.copy(learningAwareRecommendations = enabled) }
+                                    }
+                                )
+                            }
+                        )
+                        SettingsDivider()
+                        SettingsRow(
+                            icon = Icons.Default.Delete,
+                            iconContainerColor = MaterialTheme.colorScheme.errorContainer,
+                            iconContentColor = MaterialTheme.colorScheme.onErrorContainer,
+                            title = stringResource(R.string.learning_delete_data),
+                            onClick = onDeleteLearningData
+                        )
+                    }
+                }
+            }
+
             // 7. ACERCA DE (siempre última §3.2 y §3.6)
             item {
                 SettingsSectionLabel(stringResource(R.string.settings_section_about))
@@ -607,6 +787,27 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    if (showLearningPrivacyDialog) {
+        AlertDialog(
+            onDismissRequest = { showLearningPrivacyDialog = false },
+            title = { Text(stringResource(R.string.learning_privacy_title)) },
+            text = { Text(stringResource(R.string.learning_privacy_body)) },
+            confirmButton = {
+                Button(onClick = {
+                    showLearningPrivacyDialog = false
+                    onUpdateLearning { it.copy(enabled = true, privacyNoticeAccepted = true) }
+                }) {
+                    Text(stringResource(R.string.learning_privacy_accept))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLearningPrivacyDialog = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
     }
 
     if (showFactCheckDialog) {

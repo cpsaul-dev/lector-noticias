@@ -109,6 +109,12 @@ object NewsAiRules {
     const val TASK_QUICK_SOURCE_AUDIT = "accion_rapida_fuentes"
     const val TASK_QUICK_CONTEXT = "accion_rapida_contexto"
     const val TASK_COVERAGE_MATRIX = "matriz_cobertura"
+    const val TASK_LEARN_WORD = "aprender_palabra"
+    const val TASK_LEARN_SENTENCE = "aprender_frase"
+    const val TASK_LEARN_TRANSLATE = "aprender_traducir"
+    const val TASK_LEARN_ADAPT = "aprender_adaptar"
+    const val TASK_LEARN_EXERCISE = "aprender_ejercicio"
+    const val TASK_LEARN_QUESTIONS = "aprender_preguntas"
 
     fun appRules(): AppRules = AppRules(
         listOf(
@@ -119,7 +125,13 @@ object NewsAiRules {
             TaskRule(TASK_QUICK_TRANSLATE, AiOption.LOCAL, Privacy.LOCAL_ONLY, maxWaitMillis = 25_000L),
             TaskRule(TASK_QUICK_SOURCE_AUDIT, AiOption.LOCAL, Privacy.LOCAL_ONLY, maxWaitMillis = 30_000L),
             TaskRule(TASK_QUICK_CONTEXT, AiOption.LOCAL, Privacy.LOCAL_ONLY, maxWaitMillis = 30_000L),
-            TaskRule(TASK_COVERAGE_MATRIX, AiOption.COMPLEX, Privacy.ALLOW_CLOUD, maxWaitMillis = 60_000L)
+            TaskRule(TASK_COVERAGE_MATRIX, AiOption.COMPLEX, Privacy.ALLOW_CLOUD, maxWaitMillis = 60_000L),
+            TaskRule(TASK_LEARN_WORD, AiOption.LOCAL, Privacy.ALLOW_CLOUD, maxWaitMillis = 30_000L),
+            TaskRule(TASK_LEARN_SENTENCE, AiOption.LOCAL, Privacy.ALLOW_CLOUD, maxWaitMillis = 30_000L),
+            TaskRule(TASK_LEARN_TRANSLATE, AiOption.COMPLEX, Privacy.ALLOW_CLOUD, maxWaitMillis = 120_000L),
+            TaskRule(TASK_LEARN_ADAPT, AiOption.COMPLEX, Privacy.ALLOW_CLOUD, maxWaitMillis = 120_000L),
+            TaskRule(TASK_LEARN_EXERCISE, AiOption.LOCAL, Privacy.ALLOW_CLOUD, maxWaitMillis = 60_000L),
+            TaskRule(TASK_LEARN_QUESTIONS, AiOption.LOCAL, Privacy.ALLOW_CLOUD, maxWaitMillis = 60_000L)
         )
     )
 }
@@ -132,6 +144,9 @@ class DefaultAiHubConnector(
     private val client: NucleoIaClient,
     private val userAllowsCloud: () -> Boolean = { true }
 ) : AIHubConnector {
+
+    internal val nucleoClient: NucleoIaClient
+        get() = client
 
     init {
         client.setRules(NewsAiRules.appRules())
@@ -183,9 +198,24 @@ class DefaultAiHubConnector(
         } catch (ce: kotlinx.coroutines.CancellationException) {
             throw ce
         } catch (e: NucleoIaException) {
-            DeterministicAiFallback.resolve(task, effectivePref, cloudPolicyBlocked = !userAllowsCloud())
-        } catch (_: Exception) {
-            DeterministicAiFallback.resolve(task, effectivePref, cloudPolicyBlocked = !userAllowsCloud())
+            val detail = e.message.orEmpty()
+            when {
+                detail.contains("cloud", ignoreCase = true) &&
+                    (detail.contains("disabled", ignoreCase = true) ||
+                        detail.contains("blocked", ignoreCase = true) ||
+                        detail.contains("grant", ignoreCase = true)) ->
+                    AIResult.Error(AIException.CloudPolicyBlocked)
+                task is AITaskType.Summarize && effectivePref == AIExecutionPreference.PREFER_LOCAL ->
+                    DeterministicAiFallback.resolve(task, effectivePref, cloudPolicyBlocked = !userAllowsCloud())
+                else ->
+                    AIResult.Error(AIException.RemoteError(detail.ifBlank { e::class.java.simpleName }))
+            }
+        } catch (e: Exception) {
+            if (task is AITaskType.Summarize && effectivePref == AIExecutionPreference.PREFER_LOCAL) {
+                DeterministicAiFallback.resolve(task, effectivePref, cloudPolicyBlocked = !userAllowsCloud())
+            } else {
+                AIResult.Error(AIException.RemoteError(e.message ?: e::class.java.simpleName))
+            }
         }
     }
 
@@ -195,7 +225,6 @@ class DefaultAiHubConnector(
         val privacy = if (allowCloud) Privacy.ALLOW_CLOUD else Privacy.LOCAL_ONLY
         val option = when (task) {
             is AITaskType.FetchCoverageMatrix -> AiOption.COMPLEX
-            is AITaskType.Summarize -> if (task.content.length > 6_000 && preference != AIExecutionPreference.LOCAL_ONLY) AiOption.COMPLEX else AiOption.LOCAL
             else -> AiOption.LOCAL
         }
         return ChatRequest(
@@ -213,30 +242,26 @@ class DefaultAiHubConnector(
     }
 
     companion object {
-        fun create(context: Context): DefaultAiHubConnector {
+        fun create(
+            context: Context,
+            userAllowsCloud: () -> Boolean = { true }
+        ): DefaultAiHubConnector {
             val appCtx = context.applicationContext
-            val target = resolveInstalledTarget(appCtx)
+            val target = resolveTargetFromBuild(appCtx.packageName)
             val client = ConectorIa.client(appCtx, target)
-            return DefaultAiHubConnector(client)
+            return DefaultAiHubConnector(client, userAllowsCloud = userAllowsCloud)
         }
 
-        private fun resolveInstalledTarget(context: Context): NucleoTarget {
-            val preferred = when {
-                BuildConfig.DEBUG -> listOf(NucleoTarget.DEBUG, NucleoTarget.ALPHA, NucleoTarget.RELEASE)
-                BuildConfig.STAGE == "alpha" -> listOf(NucleoTarget.ALPHA, NucleoTarget.RELEASE, NucleoTarget.DEBUG)
-                else -> listOf(NucleoTarget.RELEASE, NucleoTarget.ALPHA, NucleoTarget.DEBUG)
-            }
-            val pm = context.packageManager
-            for (candidate in preferred) {
-                val pkg = when (candidate) {
-                    NucleoTarget.RELEASE -> "dev.cpsaul.aihub"
-                    NucleoTarget.ALPHA -> "dev.cpsaul.aihub.alpha"
-                    NucleoTarget.DEBUG -> "dev.cpsaul.aihub.debug"
-                }
-                val installed = runCatching { pm.getPackageInfo(pkg, 0) }.isSuccess
-                if (installed) return candidate
-            }
-            return preferred.first()
+        internal fun resolveTargetFromBuild(
+            packageName: String = "",
+            isDebug: Boolean = BuildConfig.DEBUG,
+            stage: String = BuildConfig.STAGE
+        ): NucleoTarget = when {
+            packageName.endsWith(".debug") -> NucleoTarget.DEBUG
+            packageName.endsWith(".alpha") -> NucleoTarget.ALPHA
+            isDebug -> NucleoTarget.DEBUG
+            stage == "alpha" -> NucleoTarget.ALPHA
+            else -> NucleoTarget.RELEASE
         }
     }
 }

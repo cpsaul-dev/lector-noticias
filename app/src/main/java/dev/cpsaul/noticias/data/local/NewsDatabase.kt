@@ -6,6 +6,7 @@ import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
 import androidx.room.ForeignKey
+import androidx.room.Fts4
 import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
@@ -25,7 +26,11 @@ data class FeedEntity(
     val url: String,
     val category: String,
     @ColumnInfo(name = "icon_url") val iconUrl: String? = null,
-    @ColumnInfo(name = "last_synced_at") val lastSyncedAt: Long
+    @ColumnInfo(name = "last_synced_at") val lastSyncedAt: Long,
+    @ColumnInfo(name = "etag") val etag: String? = null,
+    @ColumnInfo(name = "last_modified") val lastModified: String? = null,
+    @ColumnInfo(name = "consecutive_failures", defaultValue = "0") val consecutiveFailures: Int = 0,
+    @ColumnInfo(name = "backoff_until", defaultValue = "0") val backoffUntil: Long = 0L
 )
 
 @Entity(
@@ -58,7 +63,15 @@ data class ArticleEntity(
     @ColumnInfo(name = "image_local_path") val imageLocalPath: String? = null,
     @ColumnInfo(name = "published_at") val publishedAt: Long,
     @ColumnInfo(name = "is_read", defaultValue = "0") val isRead: Boolean = false,
-    @ColumnInfo(name = "is_bookmarked", defaultValue = "0") val isBookmarked: Boolean = false
+    @ColumnInfo(name = "is_bookmarked", defaultValue = "0") val isBookmarked: Boolean = false,
+    @ColumnInfo(name = "is_truncated", defaultValue = "0") val isTruncated: Boolean = false
+)
+
+@Fts4(contentEntity = ArticleEntity::class)
+@Entity(tableName = "articles_fts")
+data class ArticleFtsEntity(
+    val title: String,
+    @ColumnInfo(name = "content_markdown") val contentMarkdown: String
 )
 
 @Entity(tableName = "article_timelines")
@@ -115,6 +128,75 @@ data class ClaimReviewEntity(
     @ColumnInfo(name = "source_provider") val sourceProvider: String,
     @ColumnInfo(name = "published_date") val publishedDate: String? = null,
     @ColumnInfo(name = "synced_at") val syncedAt: Long
+)
+
+@Entity(
+    tableName = "article_variants",
+    indices = [
+        Index(
+            value = ["article_id", "source_hash", "target_lang", "cefr_level", "version_type", "prompt_version", "model_marker"],
+            name = "idx_variant_lookup",
+            unique = true
+        )
+    ]
+)
+data class ArticleVariantEntity(
+    @PrimaryKey val id: String,
+    @ColumnInfo(name = "article_id") val articleId: String,
+    @ColumnInfo(name = "source_hash") val sourceHash: String,
+    @ColumnInfo(name = "target_lang") val targetLang: String,
+    @ColumnInfo(name = "cefr_level") val cefrLevel: String,
+    @ColumnInfo(name = "version_type") val versionType: String,
+    @ColumnInfo(name = "prompt_version") val promptVersion: String,
+    @ColumnInfo(name = "model_marker") val modelMarker: String,
+    val origin: String,
+    @ColumnInfo(name = "variant_json") val variantJson: String,
+    @ColumnInfo(name = "created_at") val createdAt: Long
+)
+
+@Entity(
+    tableName = "lexical_request_cache",
+    indices = [
+        Index(value = ["request_key"], name = "idx_lexical_req_key", unique = true)
+    ]
+)
+data class LexicalRequestCacheEntity(
+    @PrimaryKey val id: String,
+    @ColumnInfo(name = "request_key") val requestKey: String,
+    @ColumnInfo(name = "response_json") val responseJson: String,
+    @ColumnInfo(name = "model_marker") val modelMarker: String,
+    val origin: String,
+    @ColumnInfo(name = "created_at") val createdAt: Long
+)
+
+@Entity(
+    tableName = "lexical_entries",
+    indices = [
+        Index(value = ["source_lang", "target_lang", "lemma", "sense_key"], name = "idx_lexical_sense", unique = true)
+    ]
+)
+data class LexicalEntryEntity(
+    @PrimaryKey val id: String,
+    @ColumnInfo(name = "source_lang") val sourceLang: String,
+    @ColumnInfo(name = "target_lang") val targetLang: String,
+    val lemma: String,
+    @ColumnInfo(name = "sense_key") val senseKey: String,
+    @ColumnInfo(name = "entry_json") val entryJson: String,
+    @ColumnInfo(name = "updated_at") val updatedAt: Long
+)
+
+@Entity(
+    tableName = "audio_cache_index",
+    indices = [
+        Index(value = ["cache_key"], name = "idx_audio_cache_key", unique = true)
+    ]
+)
+data class AudioCacheIndexEntity(
+    @PrimaryKey val id: String,
+    @ColumnInfo(name = "cache_key") val cacheKey: String,
+    @ColumnInfo(name = "file_path") val filePath: String,
+    @ColumnInfo(name = "size_bytes") val sizeBytes: Long,
+    @ColumnInfo(name = "last_accessed_at") val lastAccessedAt: Long
 )
 
 @Dao
@@ -175,6 +257,12 @@ interface NewsDao {
     @Query("UPDATE articles SET is_bookmarked = :isBookmarked WHERE id = :articleId")
     suspend fun setArticleBookmarked(articleId: String, isBookmarked: Boolean)
 
+    @Query("SELECT COUNT(*) FROM articles WHERE is_bookmarked = 0 AND is_read = 0 AND published_at < :olderThanMs")
+    suspend fun countPurgeCandidates(olderThanMs: Long): Int
+
+    @Query("DELETE FROM articles WHERE is_bookmarked = 0 AND is_read = 0 AND published_at < :olderThanMs")
+    suspend fun purgeOldUnreadArticles(olderThanMs: Long): Int
+
     @Query("UPDATE articles SET summary = :summary, summary_origin = :summaryOrigin WHERE id = :articleId")
     suspend fun updateArticleSummary(articleId: String, summary: String, summaryOrigin: String)
 
@@ -213,17 +301,74 @@ interface NewsDao {
 
     @Query("DELETE FROM claim_reviews")
     suspend fun clearClaimReviews()
+
+    @Query(
+        """
+        SELECT * FROM article_variants
+        WHERE article_id = :articleId AND source_hash = :sourceHash AND target_lang = :targetLang
+          AND cefr_level = :cefrLevel AND version_type = :versionType AND prompt_version = :promptVersion
+        ORDER BY created_at DESC LIMIT 1
+        """
+    )
+    suspend fun getArticleVariant(
+        articleId: String,
+        sourceHash: String,
+        targetLang: String,
+        cefrLevel: String,
+        versionType: String,
+        promptVersion: String
+    ): ArticleVariantEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertArticleVariant(variant: ArticleVariantEntity)
+
+    @Query("DELETE FROM article_variants")
+    suspend fun clearArticleVariants()
+
+    @Query("SELECT * FROM lexical_request_cache WHERE request_key = :requestKey LIMIT 1")
+    suspend fun getLexicalRequestCache(requestKey: String): LexicalRequestCacheEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertLexicalRequestCache(entry: LexicalRequestCacheEntity)
+
+    @Query("DELETE FROM lexical_request_cache")
+    suspend fun clearLexicalRequestCache()
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertLexicalEntry(entry: LexicalEntryEntity)
+
+    @Query("SELECT * FROM lexical_entries WHERE source_lang = :sourceLang AND target_lang = :targetLang AND lemma = :lemma AND sense_key = :senseKey LIMIT 1")
+    suspend fun getLexicalEntry(sourceLang: String, targetLang: String, lemma: String, senseKey: String): LexicalEntryEntity?
+
+    @Query("DELETE FROM lexical_entries")
+    suspend fun clearLexicalEntries()
+
+    @Query(
+        """
+        SELECT articles.id FROM articles
+        JOIN articles_fts ON articles.rowid = articles_fts.docid
+        WHERE articles_fts MATCH :ftsQuery
+        ORDER BY articles.published_at DESC
+        LIMIT :limit
+        """
+    )
+    suspend fun searchArticleIdsFts(ftsQuery: String, limit: Int = 250): List<String>
 }
 
 @Database(
     entities = [
         FeedEntity::class,
         ArticleEntity::class,
+        ArticleFtsEntity::class,
         ArticleTimelineEntity::class,
         QuickActionCacheEntity::class,
-        ClaimReviewEntity::class
+        ClaimReviewEntity::class,
+        ArticleVariantEntity::class,
+        LexicalRequestCacheEntity::class,
+        LexicalEntryEntity::class,
+        AudioCacheIndexEntity::class
     ],
-    version = 3,
+    version = 5,
     exportSchema = true
 )
 abstract class NewsDatabase : RoomDatabase() {
@@ -260,6 +405,88 @@ abstract class NewsDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `article_variants` (
+                        `id` TEXT NOT NULL,
+                        `article_id` TEXT NOT NULL,
+                        `source_hash` TEXT NOT NULL,
+                        `target_lang` TEXT NOT NULL,
+                        `cefr_level` TEXT NOT NULL,
+                        `version_type` TEXT NOT NULL,
+                        `prompt_version` TEXT NOT NULL,
+                        `model_marker` TEXT NOT NULL,
+                        `origin` TEXT NOT NULL,
+                        `variant_json` TEXT NOT NULL,
+                        `created_at` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `idx_variant_lookup` ON `article_variants` (`article_id`, `source_hash`, `target_lang`, `cefr_level`, `version_type`, `prompt_version`, `model_marker`)")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `lexical_request_cache` (
+                        `id` TEXT NOT NULL,
+                        `request_key` TEXT NOT NULL,
+                        `response_json` TEXT NOT NULL,
+                        `model_marker` TEXT NOT NULL,
+                        `origin` TEXT NOT NULL,
+                        `created_at` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `idx_lexical_req_key` ON `lexical_request_cache` (`request_key`)")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `lexical_entries` (
+                        `id` TEXT NOT NULL,
+                        `source_lang` TEXT NOT NULL,
+                        `target_lang` TEXT NOT NULL,
+                        `lemma` TEXT NOT NULL,
+                        `sense_key` TEXT NOT NULL,
+                        `entry_json` TEXT NOT NULL,
+                        `updated_at` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `idx_lexical_sense` ON `lexical_entries` (`source_lang`, `target_lang`, `lemma`, `sense_key`)")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `audio_cache_index` (
+                        `id` TEXT NOT NULL,
+                        `cache_key` TEXT NOT NULL,
+                        `file_path` TEXT NOT NULL,
+                        `size_bytes` INTEGER NOT NULL,
+                        `last_accessed_at` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `idx_audio_cache_key` ON `audio_cache_index` (`cache_key`)")
+            }
+        }
+
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `feeds` ADD COLUMN `etag` TEXT")
+                db.execSQL("ALTER TABLE `feeds` ADD COLUMN `last_modified` TEXT")
+                db.execSQL("ALTER TABLE `feeds` ADD COLUMN `consecutive_failures` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `feeds` ADD COLUMN `backoff_until` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `articles` ADD COLUMN `is_truncated` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("CREATE VIRTUAL TABLE IF NOT EXISTS `articles_fts` USING FTS4(`title` TEXT NOT NULL, `content_markdown` TEXT NOT NULL, content=`articles`)")
+                db.execSQL("CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_articles_fts_BEFORE_UPDATE BEFORE UPDATE ON `articles` BEGIN DELETE FROM `articles_fts` WHERE `docid`=OLD.`rowid`; END")
+                db.execSQL("CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_articles_fts_BEFORE_DELETE BEFORE DELETE ON `articles` BEGIN DELETE FROM `articles_fts` WHERE `docid`=OLD.`rowid`; END")
+                db.execSQL("CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_articles_fts_AFTER_UPDATE AFTER UPDATE ON `articles` BEGIN INSERT INTO `articles_fts`(`docid`, `title`, `content_markdown`) VALUES (NEW.`rowid`, NEW.`title`, NEW.`content_markdown`); END")
+                db.execSQL("CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_articles_fts_AFTER_INSERT AFTER INSERT ON `articles` BEGIN INSERT INTO `articles_fts`(`docid`, `title`, `content_markdown`) VALUES (NEW.`rowid`, NEW.`title`, NEW.`content_markdown`); END")
+                db.execSQL("INSERT INTO `articles_fts`(`articles_fts`) VALUES('rebuild')")
+            }
+        }
+
         @Volatile
         private var instance: NewsDatabase? = null
 
@@ -270,7 +497,7 @@ abstract class NewsDatabase : RoomDatabase() {
                     NewsDatabase::class.java,
                     DATABASE_NAME
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .build()
                     .also { instance = it }
             }

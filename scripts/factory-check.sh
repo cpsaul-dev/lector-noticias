@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Layer 5 Unified Verification Gate para Gizmail (Android / Gradle / Kotlin)
+# Layer 5 Unified Verification Gate para Lector de Noticias — Pulse (Android / Gradle / Kotlin)
 # Soporta:
 #   --quick          Ejecuta compilación Kotlin/test rápida en lugar de lint completo
 #   --compact        Suprime logs exitosos y muestra solo las últimas 40 líneas en caso de fallo (Tetrate Token Optimization)
@@ -69,6 +69,33 @@ if command -v git >/dev/null 2>&1 && git rev-parse --is-inside-work-tree >/dev/n
     echo "  [OK] Escaneo de secretos superado."
   else
     echo "  [FAIL] ¡Posible secreto o clave detectada en git diff --cached!" >&2
+    exit 1
+  fi
+fi
+
+# 1b. Verificación de paridad i18n ES/EN (values/strings.xml vs values-en/strings.xml)
+if [[ -f "app/src/main/res/values/strings.xml" && -f "app/src/main/res/values-en/strings.xml" ]] && command -v python3 >/dev/null 2>&1; then
+  if python3 - <<'PY'
+import sys, xml.etree.ElementTree as ET
+def keys(path):
+    return {
+        el.attrib["name"]
+        for el in ET.parse(path).getroot().findall("string")
+        if "name" in el.attrib and el.attrib.get("translatable") != "false"
+    }
+es = keys("app/src/main/res/values/strings.xml")
+en = keys("app/src/main/res/values-en/strings.xml")
+missing_en = sorted(es - en)
+missing_es = sorted(en - es)
+if missing_en or missing_es:
+    if missing_en: print("Faltan en values-en:", missing_en, file=sys.stderr)
+    if missing_es: print("Faltan en values:", missing_es, file=sys.stderr)
+    sys.exit(1)
+PY
+  then
+    echo "  [OK] Paridad i18n ES/EN superada."
+  else
+    echo "  [FAIL] Desajuste de claves i18n entre values/strings.xml y values-en/strings.xml." >&2
     exit 1
   fi
 fi

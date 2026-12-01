@@ -8,20 +8,26 @@
 
 ---
 
-Cada tarea declarada por el Lector de Noticias a **Núcleo IA** mediante `setRules(AppRules(...))` en `dev.cpsaul.conectoria:client:1.5.0`:
+Cada tarea declarada por el Lector de Noticias a **Núcleo IA** mediante `setRules(AppRules(...))` en `dev.cpsaul.conectoria:client:1.9.0`:
 
 | ID de tarea (`task`) | Opción (`option`) | Privacidad (`privacy`) | Tiempo máx. (`maxWaitMillis`) | Política de Degradación Offline (§4 Manifiesto) |
 |---|---|---|---|---|
-| `resumen_ejecutivo` (`Summarize`) | `LOCAL` (`COMPLEX` si > 6.000 caracteres) | `ALLOW_CLOUD` (solo si el permiso de Núcleo lo autoriza; por defecto ejecuta en local) | `45_000` (local) / `60_000` (complex) | Fallback determinista al primer párrafo extraído (*lead*) sin bloquear la UI. |
+| `resumen_ejecutivo` (`Summarize`) | `LOCAL` | `ALLOW_CLOUD` (solo si el permiso de Núcleo lo autoriza; por defecto ejecuta en local) | `45_000` | Fallback determinista al primer párrafo extraído (*lead*) sin bloquear la UI. |
 | `reescribir_titular` (`RewriteHeadline`) | `LOCAL` | `LOCAL_ONLY` | `20_000` | Se muestra únicamente el titular original firmado por el medio. |
 | `accion_rapida_explicar` (`QuickAction: EXPLAIN_CONCEPT`) | `LOCAL` | `LOCAL_ONLY` | `25_000` | Se inhabilita la acción e informa del estado `aiUnavailable` (§8.4). |
 | `accion_rapida_datos` (`QuickAction: EXTRACTION_FACTS`) | `LOCAL` | `LOCAL_ONLY` | `25_000` | Extracción determinista local de cifras y porcentajes del texto Markdown. |
 | `accion_rapida_traducir` (`QuickAction: TRANSLATE`) | `LOCAL` | `LOCAL_ONLY` | `25_000` | Glosario/diccionario local determinista offline. |
+| `accion_rapida_fuentes` (`QuickAction: SOURCE_AUDIT`) | `LOCAL` | `LOCAL_ONLY` | `30_000` | Se informa del estado de disponibilidad de IA sin bloquear el lector. |
+| `accion_rapida_contexto` (`QuickAction: BACKGROUND_CONTEXT`) | `LOCAL` | `LOCAL_ONLY` | `30_000` | Se informa del estado de disponibilidad de IA sin bloquear el lector. |
 | `matriz_cobertura` (`FetchCoverageMatrix`) | `COMPLEX` | `ALLOW_CLOUD` | `60_000` | Ocultación total: el componente `CoverageMatrixCard` no se renderiza si `CloudPolicyBlocked` o sin nube autorizada en Núcleo IA. |
+| `aprender_palabra` / `aprender_frase` | `LOCAL` | `ALLOW_CLOUD` | `30_000` | Búsqueda en diccionario/vocabulario FSRS local; error tipado si requiere IA. |
+| `aprender_traducir` / `aprender_adaptar` | `COMPLEX` | `ALLOW_CLOUD` | `120_000` | Se conserva el texto original del artículo sin bloqueo. |
+| `aprender_ejercicio` / `aprender_preguntas` | `LOCAL` | `ALLOW_CLOUD` | `60_000` | Repaso FSRS determinista offline con tarjetas guardadas. |
 
 ---
 
-### Proveedor Alternativo Open Source: Sign in with ChatGPT (OAuth 2.0 + PKCE)
+### Aislamiento de Datos No Fiables y Proveedor Alternativo (ChatGPT OAuth 2.0 + PKCE)
+- Todo contenido externo (titulares, cuerpos HTML/Markdown, fragmentos) se encapsula con `PromptData.wrapUntrusted` (delimitadores `<<<DATO-{nonce}>>> ... <<<FIN-{nonce}>>>` y truncado consciente de límites de párrafo/oración).
 - Además de **AiHub (Núcleo IA)**, la aplicación admite autenticación oficial **Sign in with ChatGPT** para proyectos de código abierto (`ChatGptOAuthManager` + `ChatGptResponsesConnector`), utilizando `client_id=dynamic_agent_client` en el primer registro, PKCE S256, loopback local en `127.0.0.1` y almacenamiento cifrado en Android Keystore.
 - Las inferencias se ejecutan sobre `https://api.openai.com/v1/responses` con `store: false` y `stream: true`, redactando PII (`PayloadRedactor`) y soportando cancelación inmediata mediante el botón **Detener / Stop** (§7).
 

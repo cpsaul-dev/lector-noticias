@@ -1,0 +1,313 @@
+package dev.cpsaul.noticias.learning.audio
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.os.Binder
+import android.os.Build
+import android.os.IBinder
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import dev.cpsaul.noticias.R
+import dev.cpsaul.noticias.learning.model.AlignedSentence
+import dev.cpsaul.noticias.learning.model.BimodalMode
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import java.util.Locale
+
+data class BilingualPlaylistItem(
+    val sentenceId: String,
+    val l2Text: String,
+    val l1Text: String? = null
+)
+
+data class PlaybackUiState(
+    val isPlaying: Boolean = false,
+    val isTtsReady: Boolean = false,
+    val currentIndex: Int = 0,
+    val currentSentenceId: String? = null,
+    val activeL2Text: String = "",
+    val activeL1Subtitle: String? = null,
+    val bimodalMode: BimodalMode = BimodalMode.OFF,
+    val speechRate: Float = 1.0f,
+    val totalItems: Int = 0,
+    val variantHash: String = ""
+)
+
+/**
+ * Controlador de síntesis de voz 100 % offline con Android System TTS (sin tokens IA ni TTS en nube)
+ * y soporte para el modo bimodal M1–M5 (§13, §13b).
+ * Nunca realiza llamadas a la IA desde el reproductor.
+ */
+class LearningAudioController(context: Context) {
+    private val appContext = context.applicationContext
+    private val _state = MutableStateFlow(PlaybackUiState())
+    val state: StateFlow<PlaybackUiState> = _state.asStateFlow()
+
+    private var tts: TextToSpeech? = null
+    private var playlist: List<BilingualPlaylistItem> = emptyList()
+    private var l2Lang: String = "de"
+    private var l1Lang: String = "es"
+    private var alternatingStep: Int = 0 // 0 = L2, 1 = L1 en M5
+
+    init {
+        tts = TextToSpeech(appContext) { status ->
+            val ready = status == TextToSpeech.SUCCESS
+            _state.update { it.copy(isTtsReady = ready) }
+            if (ready) {
+                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) {}
+                    override fun onDone(utteranceId: String?) {
+                        advanceAfterUtterance()
+                    }
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(utteranceId: String?) {
+                        advanceAfterUtterance()
+                    }
+                })
+            }
+        }
+    }
+
+    fun loadPlaylist(
+        items: List<BilingualPlaylistItem>,
+        l2Lang: String,
+        l1Lang: String,
+        bimodalMode: BimodalMode,
+        variantHash: String,
+        startIndex: Int = 0
+    ) {
+        this.playlist = items
+        this.l2Lang = l2Lang
+        this.l1Lang = l1Lang
+        val safeIdx = startIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0))
+        val effectiveMode = resolveEffectiveMode(bimodalMode, items)
+        val item = items.getOrNull(safeIdx)
+        _state.update {
+            it.copy(
+                isPlaying = false,
+                currentIndex = safeIdx,
+                currentSentenceId = item?.sentenceId,
+                activeL2Text = item?.l2Text.orEmpty(),
+                activeL1Subtitle = subtitleForMode(effectiveMode, item),
+                bimodalMode = effectiveMode,
+                totalItems = items.size,
+                variantHash = variantHash
+            )
+        }
+    }
+
+    fun setBimodalMode(mode: BimodalMode) {
+        val currentIdx = _state.value.currentIndex
+        val item = playlist.getOrNull(currentIdx)
+        val effectiveMode = resolveEffectiveMode(mode, playlist)
+        alternatingStep = 0
+        _state.update {
+            it.copy(
+                bimodalMode = effectiveMode,
+                activeL1Subtitle = subtitleForMode(effectiveMode, item)
+            )
+        }
+        if (_state.value.isPlaying) {
+            speakCurrent()
+        }
+    }
+
+    fun setSpeechRate(rate: Float) {
+        val clamped = rate.coerceIn(0.6f, 1.6f)
+        _state.update { it.copy(speechRate = clamped) }
+        tts?.setSpeechRate(clamped)
+    }
+
+    fun speakSingleWord(word: String, langCode: String) {
+        if (!_state.value.isTtsReady || word.isBlank()) return
+        val engine = tts ?: return
+        engine.language = Locale.forLanguageTag(langCode)
+        engine.setSpeechRate(_state.value.speechRate)
+        engine.speak(word, TextToSpeech.QUEUE_FLUSH, null, "word_${System.currentTimeMillis()}")
+    }
+
+    fun play() {
+        if (playlist.isEmpty() || !_state.value.isTtsReady) return
+        alternatingStep = 0
+        _state.update { it.copy(isPlaying = true) }
+        speakCurrent()
+    }
+
+    fun pause() {
+        tts?.stop()
+        _state.update { it.copy(isPlaying = false) }
+    }
+
+    fun nextSentence() {
+        val next = _state.value.currentIndex + 1
+        if (next >= playlist.size) {
+            pause()
+            return
+        }
+        alternatingStep = 0
+        jumpTo(next)
+    }
+
+    fun previousSentence() {
+        val prev = (_state.value.currentIndex - 1).coerceAtLeast(0)
+        alternatingStep = 0
+        jumpTo(prev)
+    }
+
+    private fun jumpTo(index: Int) {
+        val item = playlist.getOrNull(index) ?: return
+        val mode = _state.value.bimodalMode
+        _state.update {
+            it.copy(
+                currentIndex = index,
+                currentSentenceId = item.sentenceId,
+                activeL2Text = item.l2Text,
+                activeL1Subtitle = subtitleForMode(mode, item)
+            )
+        }
+        if (_state.value.isPlaying) {
+            speakCurrent()
+        }
+    }
+
+    private fun speakCurrent() {
+        val engine = tts ?: return
+        val st = _state.value
+        val item = playlist.getOrNull(st.currentIndex) ?: return
+        val (textToSpeak, lang) = when (st.bimodalMode) {
+            BimodalMode.M3_REVERSED -> (item.l1Text ?: item.l2Text) to (if (item.l1Text != null) l1Lang else l2Lang)
+            BimodalMode.M5_ALTERNATING -> {
+                if (alternatingStep == 0 || item.l1Text.isNullOrBlank()) {
+                    item.l2Text to l2Lang
+                } else {
+                    item.l1Text to l1Lang
+                }
+            }
+            else -> item.l2Text to l2Lang
+        }
+        engine.language = Locale.forLanguageTag(lang)
+        engine.setSpeechRate(st.speechRate)
+        engine.speak(textToSpeak, TextToSpeech.QUEUE_FLUSH, null, "sent_${st.currentIndex}_$alternatingStep")
+    }
+
+    private fun advanceAfterUtterance() {
+        val st = _state.value
+        if (!st.isPlaying) return
+        val item = playlist.getOrNull(st.currentIndex)
+        if (st.bimodalMode == BimodalMode.M5_ALTERNATING && alternatingStep == 0 && !item?.l1Text.isNullOrBlank()) {
+            alternatingStep = 1
+            speakCurrent()
+            return
+        }
+        alternatingStep = 0
+        if (st.currentIndex + 1 < playlist.size) {
+            jumpTo(st.currentIndex + 1)
+        } else {
+            _state.update { it.copy(isPlaying = false) }
+        }
+    }
+
+    fun release() {
+        tts?.stop()
+        tts?.shutdown()
+        tts = null
+    }
+
+    companion object {
+        /**
+         * Regla §13b: en segundo plano o sin líneas L1 pre-cacheadas, degrada a M2_CAPTIONED.
+         */
+        internal fun resolveEffectiveMode(requested: BimodalMode, items: List<BilingualPlaylistItem>): BimodalMode {
+            if (requested == BimodalMode.OFF || requested == BimodalMode.M2_CAPTIONED) return requested
+            val hasL1 = items.any { !it.l1Text.isNullOrBlank() }
+            return if (hasL1) requested else BimodalMode.M2_CAPTIONED
+        }
+
+        internal fun subtitleForMode(mode: BimodalMode, item: BilingualPlaylistItem?): String? = when (mode) {
+            BimodalMode.M1_SUBTITLED, BimodalMode.M4_BOTH, BimodalMode.M5_ALTERNATING -> item?.l1Text
+            else -> null
+        }
+
+        fun buildPlaylist(
+            l2Sentences: List<AlignedSentence>,
+            l1BySentenceId: Map<String, String>
+        ): List<BilingualPlaylistItem> = l2Sentences.map { s ->
+            BilingualPlaylistItem(
+                sentenceId = s.id,
+                l2Text = s.text,
+                l1Text = l1BySentenceId[s.id]
+            )
+        }
+    }
+}
+
+/**
+ * Servicio en primer plano `mediaPlayback` para reproducción continua de artículos offline (§13).
+ */
+class LearningPlaybackService : Service() {
+    private val binder = LocalBinder()
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    inner class LocalBinder : Binder() {
+        fun service(): LearningPlaybackService = this@LearningPlaybackService
+    }
+
+    override fun onBind(intent: Intent?): IBinder = binder
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        ensureNotificationChannel()
+        val notification = buildNotification()
+        startForeground(NOTIFICATION_ID, notification)
+        return START_NOT_STICKY
+    }
+
+    private fun ensureNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val nm = getSystemService(NotificationManager::class.java)
+            if (nm.getNotificationChannel(CHANNEL_ID) == null) {
+                nm.createNotificationChannel(
+                    NotificationChannel(
+                        CHANNEL_ID,
+                        getString(R.string.learning_audio_channel),
+                        NotificationManager.IMPORTANCE_LOW
+                    )
+                )
+            }
+        }
+    }
+
+    private fun buildNotification(): Notification {
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, CHANNEL_ID)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }
+        return builder
+            .setContentTitle(getString(R.string.app_name))
+            .setContentText(getString(R.string.learning_audio_playing))
+            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setOngoing(true)
+            .build()
+    }
+
+    override fun onDestroy() {
+        serviceScope.cancel()
+        super.onDestroy()
+    }
+
+    companion object {
+        private const val CHANNEL_ID = "pulse_learning_playback"
+        private const val NOTIFICATION_ID = 4201
+    }
+}

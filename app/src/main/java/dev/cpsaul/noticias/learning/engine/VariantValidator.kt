@@ -1,0 +1,204 @@
+package dev.cpsaul.noticias.learning.engine
+
+import dev.cpsaul.conectoria.Origin
+import dev.cpsaul.noticias.learning.model.AlignedSentence
+import dev.cpsaul.noticias.learning.model.ArticleVariantContent
+import dev.cpsaul.noticias.learning.model.ArticleVersionType
+import dev.cpsaul.noticias.learning.model.ComprehensionQuestion
+import dev.cpsaul.noticias.learning.model.VariantParagraph
+import org.json.JSONObject
+import java.text.Normalizer
+import java.util.Locale
+
+sealed class VariantValidationResult {
+    data class Valid(val content: ArticleVariantContent) : VariantValidationResult()
+    data class Invalid(val reason: String) : VariantValidationResult()
+}
+
+/**
+ * Validación determinista previa a mostrar variantes traducidas/adaptadas y preguntas de comprensión (§4, §13b, §14).
+ */
+object VariantValidator {
+    private val allowedRootKeys = setOf("title", "estimatedCefr", "sentences", "paragraphs")
+    private val allowedSentenceKeys = setOf("id", "text", "sourceRefs")
+    private val allowedParagraphKeys = setOf("id", "text", "sourceParagraphIndices")
+    private val numericRegex = Regex("""\d+(?:[.,]\d+)?%?""")
+
+    fun parseAndValidateVariant(
+        rawJson: String,
+        sourceParagraphs: List<String>,
+        sourceSentenceIds: List<String>,
+        targetLanguage: String,
+        versionType: ArticleVersionType,
+        modelId: String?,
+        origin: Origin
+    ): VariantValidationResult {
+        val json = runCatching { JSONObject(extractJsonObject(rawJson)) }.getOrNull()
+            ?: return VariantValidationResult.Invalid("JSON inválido")
+
+        val unknownRoot = json.keys().asSequence().filter { it !in allowedRootKeys }.toList()
+        if (unknownRoot.isNotEmpty()) {
+            return VariantValidationResult.Invalid("Campos no permitidos: ${unknownRoot.joinToString()}")
+        }
+
+        val title = json.optString("title").trim()
+        if (title.isBlank()) return VariantValidationResult.Invalid("Falta el título")
+        val estimatedCefr = json.optString("estimatedCefr", "B1").trim().ifBlank { "B1" }
+
+        val sentencesArr = json.optJSONArray("sentences")
+            ?: return VariantValidationResult.Invalid("Falta sentences[]")
+        val sentences = mutableListOf<AlignedSentence>()
+        val coveredSourceSentences = mutableSetOf<String>()
+        for (i in 0 until sentencesArr.length()) {
+            val obj = sentencesArr.optJSONObject(i)
+                ?: return VariantValidationResult.Invalid("Elemento inválido en sentences[$i]")
+            val unknownS = obj.keys().asSequence().filter { it !in allowedSentenceKeys }.toList()
+            if (unknownS.isNotEmpty()) {
+                return VariantValidationResult.Invalid("Campos extra en sentences[$i]")
+            }
+            val id = obj.optString("id").trim()
+            val text = obj.optString("text").trim()
+            val refsArr = obj.optJSONArray("sourceRefs")
+            if (id.isBlank() || text.isBlank() || refsArr == null || refsArr.length() == 0) {
+                return VariantValidationResult.Invalid("Alineación incompleta en sentences[$i]")
+            }
+            val refs = (0 until refsArr.length()).mapNotNull { j ->
+                refsArr.optString(j).takeIf { it.isNotBlank() }
+            }
+            if (refs.isEmpty()) {
+                return VariantValidationResult.Invalid("sourceRefs vacío en sentences[$i]")
+            }
+            coveredSourceSentences.addAll(refs)
+            sentences += AlignedSentence(id = id, text = text, sourceRefs = refs)
+        }
+        if (sentences.isEmpty()) {
+            return VariantValidationResult.Invalid("sentences[] vacío")
+        }
+        if (sourceSentenceIds.isNotEmpty() && !sourceSentenceIds.all { it in coveredSourceSentences }) {
+            return VariantValidationResult.Invalid("Faltan frases fuente en la alineación")
+        }
+
+        val paragraphsArr = json.optJSONArray("paragraphs")
+            ?: return VariantValidationResult.Invalid("Falta paragraphs[]")
+        val paragraphs = mutableListOf<VariantParagraph>()
+        val coveredParagraphs = mutableSetOf<Int>()
+        for (i in 0 until paragraphsArr.length()) {
+            val obj = paragraphsArr.optJSONObject(i)
+                ?: return VariantValidationResult.Invalid("Elemento inválido en paragraphs[$i]")
+            val unknownP = obj.keys().asSequence().filter { it !in allowedParagraphKeys }.toList()
+            if (unknownP.isNotEmpty()) {
+                return VariantValidationResult.Invalid("Campos extra en paragraphs[$i]")
+            }
+            val id = obj.optString("id").trim()
+            val text = obj.optString("text").trim()
+            val idxArr = obj.optJSONArray("sourceParagraphIndices")
+            if (id.isBlank() || text.isBlank() || idxArr == null || idxArr.length() == 0) {
+                return VariantValidationResult.Invalid("Referencia de párrafo faltante en paragraphs[$i]")
+            }
+            val indices = (0 until idxArr.length()).map { idxArr.getInt(it) }
+            if (indices.any { it < 0 || it >= sourceParagraphs.size }) {
+                return VariantValidationResult.Invalid("Índice de párrafo fuera de rango")
+            }
+            coveredParagraphs.addAll(indices)
+            paragraphs += VariantParagraph(id = id, text = text, sourceParagraphIndices = indices)
+        }
+        if (paragraphs.isEmpty() || coveredParagraphs.size < sourceParagraphs.size) {
+            return VariantValidationResult.Invalid("Faltan párrafos de la fuente")
+        }
+
+        val sourceFull = sourceParagraphs.joinToString("\n")
+        val outputFull = paragraphs.joinToString("\n") { it.text }
+
+        // Preservación de cifras, fechas y porcentajes
+        val sourceNumbers = extractNormalizedNumbers(sourceFull)
+        val outputNumbers = extractNormalizedNumbers(outputFull)
+        if (!sourceNumbers.all { it in outputNumbers }) {
+            return VariantValidationResult.Invalid("Faltan cifras numéricas de la fuente")
+        }
+
+        // Límites de proporción de longitud
+        val ratio = outputFull.length.toDouble() / sourceFull.length.coerceAtLeast(1).toDouble()
+        if (ratio < 0.30 || ratio > 3.2) {
+            return VariantValidationResult.Invalid("Proporción de longitud anómala ($ratio)")
+        }
+
+        // Idioma detectado debe coincidir con targetLanguage (cuando el detector tiene suficiente señal)
+        val detected = UnicodeTextTokenizer.detectLanguage(outputFull)
+        if (detected != "unknown" && !detected.equals(targetLanguage, ignoreCase = true)) {
+            return VariantValidationResult.Invalid("Idioma de salida ($detected) distinto al objetivo ($targetLanguage)")
+        }
+
+        return VariantValidationResult.Valid(
+            ArticleVariantContent(
+                title = title,
+                estimatedCefr = estimatedCefr,
+                targetLanguage = targetLanguage,
+                versionType = versionType,
+                sentences = sentences,
+                paragraphs = paragraphs,
+                modelId = modelId,
+                origin = origin
+            )
+        )
+    }
+
+    fun verifyComprehensionQuestion(question: ComprehensionQuestion, sourceArticleText: String): Boolean {
+        val span = question.evidenceSpan.trim()
+        if (span.length < 12 || question.options.size < 2 || question.correctIndex !in question.options.indices) {
+            return false
+        }
+        val cleanSource = sourceArticleText.replace(Regex("""\s+"""), " ")
+        val cleanSpan = span.replace(Regex("""\s+"""), " ")
+        return cleanSource.contains(cleanSpan, ignoreCase = false)
+    }
+
+    fun extractNormalizedNumbers(text: String): Set<String> =
+        numericRegex.findAll(text)
+            .map { it.value.replace(',', '.').removeSuffix("%") }
+            .toSet()
+
+    fun generateDeterministicCloze(sentence: String, targetWord: String): String {
+        val regex = Regex("""\b${Regex.escape(targetWord)}\b""", RegexOption.IGNORE_CASE)
+        return if (regex.containsMatchIn(sentence)) {
+            sentence.replaceFirst(regex, "_____")
+        } else {
+            val idx = sentence.indexOf(targetWord, ignoreCase = true)
+            if (idx >= 0) sentence.replaceRange(idx, idx + targetWord.length, "_____") else "$sentence (_____)"
+        }
+    }
+
+    fun isAnswerEquivalent(expected: String, actual: String): Boolean {
+        val a = normalizeAnswer(expected)
+        val b = normalizeAnswer(actual)
+        if (a.isEmpty() || b.isEmpty()) return false
+        if (a == b) return true
+        return a.length >= 5 && levenshtein(a, b) <= 1
+    }
+
+    private fun normalizeAnswer(raw: String): String =
+        Normalizer.normalize(raw.trim().lowercase(Locale.ROOT), Normalizer.Form.NFD)
+            .replace(Regex("""\p{InCombiningDiacriticalMarks}+"""), "")
+            .replace(Regex("""\s+"""), " ")
+
+    private fun levenshtein(a: String, b: String): Int {
+        val dp = IntArray(b.length + 1) { it }
+        for (i in 1..a.length) {
+            var prev = dp[0]
+            dp[0] = i
+            for (j in 1..b.length) {
+                val temp = dp[j]
+                val cost = if (a[i - 1] == b[j - 1]) 0 else 1
+                dp[j] = minOf(dp[j] + 1, dp[j - 1] + 1, prev + cost)
+                prev = temp
+            }
+        }
+        return dp[b.length]
+    }
+
+    private fun extractJsonObject(raw: String): String {
+        val trimmed = raw.trim()
+        val start = trimmed.indexOf('{')
+        val end = trimmed.lastIndexOf('}')
+        return if (start >= 0 && end > start) trimmed.substring(start, end + 1) else trimmed
+    }
+}

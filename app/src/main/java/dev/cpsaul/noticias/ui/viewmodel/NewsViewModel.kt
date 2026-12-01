@@ -37,6 +37,27 @@ import dev.cpsaul.noticias.domain.engine.DailyBriefingSelector
 import dev.cpsaul.noticias.domain.engine.StoryCluster
 import dev.cpsaul.noticias.domain.engine.TimelineReconstructor
 import dev.cpsaul.noticias.domain.engine.VisualStoryClusterer
+import dev.cpsaul.noticias.learning.ai.AiHubLinguisticConnector
+import dev.cpsaul.noticias.learning.ai.ChatGptLinguisticConnector
+import dev.cpsaul.noticias.learning.ai.CompositeLinguisticConnector
+import dev.cpsaul.noticias.learning.ai.LinguisticService
+import dev.cpsaul.noticias.learning.audio.LearningAudioController
+import dev.cpsaul.noticias.learning.audio.PlaybackUiState
+import dev.cpsaul.noticias.learning.data.DueReviewItem
+import dev.cpsaul.noticias.learning.data.LearningDatabase
+import dev.cpsaul.noticias.learning.data.LearningProgressSummary
+import dev.cpsaul.noticias.learning.data.LearningRepository
+import dev.cpsaul.noticias.learning.data.VocabularyKnowledgeEntity
+import dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer
+import dev.cpsaul.noticias.learning.model.ArticleVariantContent
+import dev.cpsaul.noticias.learning.model.ArticleVersionType
+import dev.cpsaul.noticias.learning.model.BimodalMode
+import dev.cpsaul.noticias.learning.model.CefrLevel
+import dev.cpsaul.noticias.learning.model.ComprehensionQuestion
+import dev.cpsaul.noticias.learning.model.FsrsRating
+import dev.cpsaul.noticias.learning.model.LexicalCoverageEstimate
+import dev.cpsaul.noticias.learning.model.LexicalLookupResult
+import dev.cpsaul.noticias.learning.model.SentenceAnalysisResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -67,6 +88,23 @@ data class ArticleFactCheckState(
     val checkedOnce: Boolean = false
 )
 
+data class ArticleLearningState(
+    val activeVersion: ArticleVersionType = ArticleVersionType.ORIGINAL,
+    val isVariantLoading: Boolean = false,
+    val variant: ArticleVariantContent? = null,
+    val l1Variant: ArticleVariantContent? = null,
+    val isLookupLoading: Boolean = false,
+    val activeLookup: LexicalLookupResult? = null,
+    val activeLookupVocabId: String? = null,
+    val activeLookupSaved: Boolean = false,
+    val isSentenceLoading: Boolean = false,
+    val activeSentenceAnalysis: SentenceAnalysisResult? = null,
+    val coverageEstimate: LexicalCoverageEstimate? = null,
+    val isQuestionsLoading: Boolean = false,
+    val comprehensionQuestions: List<ComprehensionQuestion> = emptyList(),
+    val errorMessage: String? = null
+)
+
 data class NewsUiState(
     val feeds: List<FeedEntity> = emptyList(),
     val articles: List<ArticleEntity> = emptyList(),
@@ -86,7 +124,14 @@ data class NewsUiState(
     val savedErrorReportsCount: Int = 0,
     val cacheSizeBytes: Long = 0L,
     val articleAiStates: Map<String, ArticleAiState> = emptyMap(),
-    val articleFactCheckStates: Map<String, ArticleFactCheckState> = emptyMap()
+    val articleFactCheckStates: Map<String, ArticleFactCheckState> = emptyMap(),
+    val articleLearningStates: Map<String, ArticleLearningState> = emptyMap(),
+    val learningProgress: LearningProgressSummary? = null,
+    val learningVocabulary: List<VocabularyKnowledgeEntity> = emptyList(),
+    val dueReviewItems: List<DueReviewItem> = emptyList(),
+    val playbackState: PlaybackUiState = PlaybackUiState(),
+    val ftsMatchedIds: Set<String>? = null,
+    val visibleFeedLimit: Int = 80
 ) {
     val categories: List<String>
         get() = feeds.map { it.category }.distinct().sorted()
@@ -94,13 +139,21 @@ data class NewsUiState(
     fun filteredArticles(): List<ArticleEntity> {
         val feedCategoryMap = feeds.associate { it.id to it.category }
         val q = searchQuery.trim().lowercase()
-        return articles.filter { article ->
+        val filtered = articles.filter { article ->
             val matchesCat = selectedCategory == null || feedCategoryMap[article.feedId] == selectedCategory
-            val matchesQuery = q.isBlank() ||
-                article.title.lowercase().contains(q) ||
-                article.contentMarkdown.lowercase().contains(q) ||
-                (article.summary?.lowercase()?.contains(q) == true)
+            val matchesQuery = when {
+                q.isBlank() -> true
+                ftsMatchedIds != null -> article.id in ftsMatchedIds
+                else -> article.title.lowercase().contains(q) ||
+                    article.contentMarkdown.lowercase().contains(q) ||
+                    (article.summary?.lowercase()?.contains(q) == true)
+            }
             matchesCat && matchesQuery
+        }
+        return if (q.isBlank() && filtered.size > visibleFeedLimit) {
+            filtered.take(visibleFeedLimit)
+        } else {
+            filtered
         }
     }
 
@@ -119,8 +172,15 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     private val chatGptStore = AndroidKeystoreChatGptSessionStore(appContext)
     val chatGptOAuthManager = ChatGptOAuthManager(chatGptStore)
 
-    private val aiHubConnector = DefaultAiHubConnector.create(appContext)
-    private val chatGptConnector = ChatGptResponsesConnector(chatGptOAuthManager)
+    private val aiHubConnector = DefaultAiHubConnector.create(appContext) {
+        preferences.state.value.aiSourceMode != AiSourceMode.DISABLED
+    }
+    private val chatGptConnector = ChatGptResponsesConnector(
+        oauthManager = chatGptOAuthManager,
+        isEnabled = { preferences.state.value.chatGptEnabled },
+        hasConsent = { preferences.state.value.chatGptConsentAccepted },
+        selectedModelProvider = { preferences.state.value.chatGptModel }
+    )
     private val compositeAiConnector = CompositeAiConnector(
         aiHubConnector = aiHubConnector,
         chatGptConnector = chatGptConnector,
@@ -135,16 +195,41 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         aiConnector = compositeAiConnector
     )
 
+    private val learningDatabase = LearningDatabase.getInstance(appContext)
+    private val learningRepository = LearningRepository(appContext, learningDatabase)
+    private val compositeLinguisticConnector = CompositeLinguisticConnector(
+        aiHubConnector = AiHubLinguisticConnector(aiHubConnector.nucleoClient),
+        chatGptConnector = ChatGptLinguisticConnector(chatGptOAuthManager),
+        activeSourceProvider = { preferences.state.value.aiSourceMode }
+    )
+    private val linguisticService = LinguisticService(
+        connector = compositeLinguisticConnector,
+        newsDao = database.newsDao()
+    )
+    private val audioController = LearningAudioController(appContext)
+
     private val _uiState = MutableStateFlow(NewsUiState())
     val uiState: StateFlow<NewsUiState> = _uiState.asStateFlow()
 
     private var activeAiJob: Job? = null
+    private var activeLearningJob: Job? = null
 
     init {
         ErrorLog.isEnabled = preferences.state.value.saveErrorReports
         viewModelScope.launch {
+            audioController.state.collect { playback ->
+                _uiState.update { it.copy(playbackState = playback) }
+            }
+        }
+        viewModelScope.launch {
             aiHubConnector.availabilityFlow.collect {
                 refreshDiagnosticsAndCloudState()
+            }
+        }
+        viewModelScope.launch {
+            learningRepository.observeVocabulary(preferences.state.value.learning.targetLanguage).collect { vocab ->
+                _uiState.update { it.copy(learningVocabulary = vocab) }
+                refreshLearningStats()
             }
         }
         viewModelScope.launch {
@@ -213,8 +298,26 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(snackbarMessage = null) }
     }
 
+    private var searchJob: kotlinx.coroutines.Job? = null
+
     fun setSearchQuery(query: String) {
-        _uiState.update { it.copy(searchQuery = query) }
+        _uiState.update { it.copy(searchQuery = query, ftsMatchedIds = if (query.isBlank()) null else it.ftsMatchedIds) }
+        searchJob?.cancel()
+        val cleanTokens = Regex("""[\p{L}\p{N}]+""").findAll(query.trim()).map { "${it.value}*" }.toList()
+        if (cleanTokens.isEmpty()) {
+            _uiState.update { it.copy(ftsMatchedIds = null) }
+            return
+        }
+        val ftsQuery = cleanTokens.joinToString(" ")
+        searchJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            kotlinx.coroutines.delay(250L)
+            val ids = runCatching { database.newsDao().searchArticleIdsFts(ftsQuery) }.getOrNull()?.toSet()
+            _uiState.update { it.copy(ftsMatchedIds = ids) }
+        }
+    }
+
+    fun loadMoreFeedArticles() {
+        _uiState.update { it.copy(visibleFeedLimit = it.visibleFeedLimit + 80) }
     }
 
     fun selectCategory(category: String?) {
@@ -502,6 +605,55 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         refreshDiagnosticsAndCloudState()
     }
 
+    fun setChatGptEnabled(enabled: Boolean) {
+        preferences.setChatGptEnabled(enabled)
+        refreshDiagnosticsAndCloudState()
+    }
+
+    fun setChatGptConsentAccepted(accepted: Boolean) {
+        preferences.setChatGptConsentAccepted(accepted)
+        refreshDiagnosticsAndCloudState()
+    }
+
+    fun setChatGptModel(model: String) {
+        preferences.setChatGptModel(model)
+    }
+
+    fun exportArticleMarkdown(article: ArticleEntity): String {
+        val feedTitle = _uiState.value.feeds.firstOrNull { it.id == article.feedId }?.title ?: article.feedId
+        return dev.cpsaul.noticias.domain.engine.MarkdownExporter.exportArticle(article, feedTitle)
+    }
+
+    fun compareCluster(cluster: StoryCluster): dev.cpsaul.noticias.domain.engine.ClusterComparison {
+        val feedTitles = _uiState.value.feeds.associate { it.id to it.title }
+        return dev.cpsaul.noticias.domain.engine.ClusterComparator.compare(cluster, feedTitles)
+    }
+
+    fun verifyArticleQuestion(question: String, article: ArticleEntity): dev.cpsaul.noticias.domain.engine.VerifiedQaResult =
+        dev.cpsaul.noticias.domain.engine.VerifiedCitationMatcher.findSupportingParagraph(question, article.contentMarkdown)
+
+    suspend fun previewPurge(maxAgeDays: Int): Int = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val cutoff = System.currentTimeMillis() - maxAgeDays.coerceAtLeast(1) * 24L * 60L * 60_000L
+        database.newsDao().countPurgeCandidates(cutoff)
+    }
+
+    fun executePurge(maxAgeDays: Int) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val cutoff = System.currentTimeMillis() - maxAgeDays.coerceAtLeast(1) * 24L * 60L * 60_000L
+            database.newsDao().purgeOldUnreadArticles(cutoff)
+        }
+    }
+
+    fun buildAllowlistedDiagnosticReport(): String =
+        dev.cpsaul.noticias.domain.engine.DiagnosticReportBuilder.buildAllowlistedReport(
+            appVersion = dev.cpsaul.noticias.BuildConfig.VERSION_NAME,
+            feeds = _uiState.value.feeds,
+            articleCount = _uiState.value.articles.size,
+            aiSourceMode = _uiState.value.settings.aiSourceMode,
+            aiReady = _uiState.value.isAiReady,
+            cloudGranted = _uiState.value.cloudAllowedInAiHub
+        )
+
     private fun formatAiError(exception: AIException): String = when (exception) {
         is AIException.CloudPolicyBlocked ->
             appContext.getString(R.string.ai_err_cloud_blocked)
@@ -601,6 +753,267 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             val current = state.articleFactCheckStates[articleId] ?: ArticleFactCheckState()
             state.copy(articleFactCheckStates = state.articleFactCheckStates + (articleId to transform(current)))
         }
+    }
+
+    private fun updateArticleLearning(articleId: String, transform: (ArticleLearningState) -> ArticleLearningState) {
+        _uiState.update { state ->
+            val current = state.articleLearningStates[articleId] ?: ArticleLearningState()
+            state.copy(articleLearningStates = state.articleLearningStates + (articleId to transform(current)))
+        }
+    }
+
+    fun updateLearningPreferences(transform: (dev.cpsaul.noticias.data.local.LearningPreferences) -> dev.cpsaul.noticias.data.local.LearningPreferences) {
+        val prevLang = preferences.state.value.learning.targetLanguage
+        preferences.updateLearningPreferences(transform)
+        val newLang = preferences.state.value.learning.targetLanguage
+        if (prevLang != newLang) {
+            viewModelScope.launch {
+                val vocab = learningRepository.getDueReviewItems(newLang)
+                _uiState.update { it.copy(dueReviewItems = vocab) }
+                refreshLearningStats()
+            }
+        }
+    }
+
+    fun refreshLearningStats() {
+        viewModelScope.launch {
+            val lang = preferences.state.value.learning.targetLanguage
+            val summary = learningRepository.getProgressSummary(lang)
+            val due = learningRepository.getDueReviewItems(lang, limit = 5)
+            _uiState.update { it.copy(learningProgress = summary, dueReviewItems = due) }
+        }
+    }
+
+    fun selectOriginalVersion(articleId: String) {
+        updateArticleLearning(articleId) { it.copy(activeVersion = ArticleVersionType.ORIGINAL, errorMessage = null) }
+    }
+
+    fun requestArticleVariant(article: ArticleEntity, versionType: ArticleVersionType, cefrOverride: CefrLevel? = null) {
+        if (versionType == ArticleVersionType.ORIGINAL) {
+            selectOriginalVersion(article.id)
+            return
+        }
+        val learnPrefs = preferences.state.value.learning
+        val level = cefrOverride ?: runCatching { CefrLevel.valueOf(learnPrefs.cefrLevel) }.getOrDefault(CefrLevel.B1)
+        activeLearningJob?.cancel()
+        updateArticleLearning(article.id) { it.copy(isVariantLoading = true, errorMessage = null) }
+        activeLearningJob = viewModelScope.launch {
+            try {
+                val variant = linguisticService.generateVariant(
+                    article = article,
+                    targetLang = learnPrefs.targetLanguage,
+                    cefrLevel = level,
+                    versionType = versionType
+                )
+                updateArticleLearning(article.id) {
+                    it.copy(
+                        isVariantLoading = false,
+                        activeVersion = versionType,
+                        variant = variant,
+                        errorMessage = null
+                    )
+                }
+            } catch (_: CancellationException) {
+                updateArticleLearning(article.id) { it.copy(isVariantLoading = false) }
+            } catch (e: Exception) {
+                updateArticleLearning(article.id) {
+                    it.copy(isVariantLoading = false, errorMessage = e.message ?: "Error al generar variante")
+                }
+            }
+        }
+    }
+
+    fun lookupWordInArticle(
+        article: ArticleEntity,
+        selectedText: String,
+        spanStart: Int,
+        spanEnd: Int,
+        sentence: String
+    ) {
+        val learnPrefs = preferences.state.value.learning
+        val detected = UnicodeTextTokenizer.detectLanguage(article.contentMarkdown)
+        val sourceLang = if (detected != "unknown") detected else learnPrefs.targetLanguage
+        activeLearningJob?.cancel()
+        updateArticleLearning(article.id) {
+            it.copy(isLookupLoading = true, activeLookup = null, errorMessage = null)
+        }
+        activeLearningJob = viewModelScope.launch {
+            try {
+                val level = runCatching { CefrLevel.valueOf(learnPrefs.cefrLevel) }.getOrDefault(CefrLevel.B1)
+                val res = linguisticService.lookupWord(
+                    selectedText = selectedText,
+                    spanStart = spanStart,
+                    spanEnd = spanEnd,
+                    sentence = sentence,
+                    sourceLang = sourceLang,
+                    explanationLang = learnPrefs.explanationLanguage,
+                    cefrLevel = level
+                )
+                val savedEntity = learningRepository.recordLookup(
+                    lookup = res,
+                    sentence = sentence,
+                    articleId = article.id,
+                    targetLang = sourceLang,
+                    explanationLang = learnPrefs.explanationLanguage
+                )
+                updateArticleLearning(article.id) {
+                    it.copy(
+                        isLookupLoading = false,
+                        activeLookup = res,
+                        activeLookupVocabId = savedEntity.id,
+                        activeLookupSaved = savedEntity.isSaved
+                    )
+                }
+                refreshLearningStats()
+            } catch (_: CancellationException) {
+                updateArticleLearning(article.id) { it.copy(isLookupLoading = false) }
+            } catch (e: Exception) {
+                updateArticleLearning(article.id) {
+                    it.copy(isLookupLoading = false, errorMessage = e.message)
+                }
+            }
+        }
+    }
+
+    fun analyzeSentenceInArticle(article: ArticleEntity, sentence: String, surroundingContext: String) {
+        val learnPrefs = preferences.state.value.learning
+        val detected = UnicodeTextTokenizer.detectLanguage(article.contentMarkdown)
+        val sourceLang = if (detected != "unknown") detected else learnPrefs.targetLanguage
+        activeLearningJob?.cancel()
+        updateArticleLearning(article.id) {
+            it.copy(isSentenceLoading = true, activeSentenceAnalysis = null, errorMessage = null)
+        }
+        activeLearningJob = viewModelScope.launch {
+            try {
+                val level = runCatching { CefrLevel.valueOf(learnPrefs.cefrLevel) }.getOrDefault(CefrLevel.B1)
+                val res = linguisticService.analyzeSentence(
+                    sentence = sentence,
+                    surroundingContext = surroundingContext,
+                    sourceLang = sourceLang,
+                    explanationLang = learnPrefs.explanationLanguage,
+                    cefrLevel = level
+                )
+                updateArticleLearning(article.id) {
+                    it.copy(isSentenceLoading = false, activeSentenceAnalysis = res)
+                }
+            } catch (_: CancellationException) {
+                updateArticleLearning(article.id) { it.copy(isSentenceLoading = false) }
+            } catch (e: Exception) {
+                updateArticleLearning(article.id) {
+                    it.copy(isSentenceLoading = false, errorMessage = e.message)
+                }
+            }
+        }
+    }
+
+    fun dismissLookupAndSentence(articleId: String) {
+        updateArticleLearning(articleId) {
+            it.copy(activeLookup = null, activeSentenceAnalysis = null, isLookupLoading = false, isSentenceLoading = false)
+        }
+    }
+
+    fun toggleSaveLookupWord(articleId: String, vocabId: String, save: Boolean) {
+        viewModelScope.launch {
+            learningRepository.toggleSaveVocabulary(vocabId, save)
+            updateArticleLearning(articleId) { it.copy(activeLookupSaved = save) }
+            refreshLearningStats()
+        }
+    }
+
+    fun markVocabularyKnown(vocabId: String, known: Boolean) {
+        viewModelScope.launch {
+            learningRepository.markDeclaredKnown(vocabId, known)
+            refreshLearningStats()
+        }
+    }
+
+    fun deleteVocabulary(vocabId: String) {
+        viewModelScope.launch {
+            learningRepository.deleteVocabulary(vocabId)
+            refreshLearningStats()
+        }
+    }
+
+    fun submitReview(vocabId: String, rating: FsrsRating) {
+        viewModelScope.launch {
+            val retention = preferences.state.value.learning.desiredRetention
+            learningRepository.submitReview(vocabId, rating, desiredRetention = retention)
+            refreshLearningStats()
+        }
+    }
+
+    fun estimateCoverageForArticle(article: ArticleEntity) {
+        val lang = preferences.state.value.learning.targetLanguage
+        viewModelScope.launch {
+            val est = learningRepository.estimateCoverage(article.contentMarkdown, lang)
+            updateArticleLearning(article.id) { it.copy(coverageEstimate = est) }
+        }
+    }
+
+    fun loadComprehensionQuestions(article: ArticleEntity) {
+        val learnPrefs = preferences.state.value.learning
+        val level = runCatching { CefrLevel.valueOf(learnPrefs.cefrLevel) }.getOrDefault(CefrLevel.B1)
+        updateArticleLearning(article.id) { it.copy(isQuestionsLoading = true) }
+        viewModelScope.launch {
+            try {
+                val qs = linguisticService.generateComprehensionQuestions(article, learnPrefs.targetLanguage, level)
+                updateArticleLearning(article.id) { it.copy(isQuestionsLoading = false, comprehensionQuestions = qs) }
+            } catch (e: Exception) {
+                updateArticleLearning(article.id) { it.copy(isQuestionsLoading = false, errorMessage = e.message) }
+            }
+        }
+    }
+
+    fun playArticleAudio(article: ArticleEntity) {
+        val st = _uiState.value.articleLearningStates[article.id]
+        val variant = st?.variant
+        val learnPrefs = preferences.state.value.learning
+        val mode = runCatching { BimodalMode.valueOf(learnPrefs.bimodalMode) }.getOrDefault(BimodalMode.OFF)
+        val l2Sentences = variant?.sentences ?: UnicodeTextTokenizer.splitSentences(article.contentMarkdown).mapIndexed { idx, s ->
+            dev.cpsaul.noticias.learning.model.AlignedSentence("s_$idx", s.text, emptyList())
+        }
+        val l1Map = st?.l1Variant?.sentences?.associate { it.id to it.text }.orEmpty()
+        val playlist = LearningAudioController.buildPlaylist(l2Sentences, l1Map)
+        val detected = UnicodeTextTokenizer.detectLanguage(article.contentMarkdown)
+        val l2Lang = variant?.targetLanguage ?: if (detected != "unknown") detected else learnPrefs.targetLanguage
+        audioController.loadPlaylist(
+            items = playlist,
+            l2Lang = l2Lang,
+            l1Lang = learnPrefs.explanationLanguage,
+            bimodalMode = mode,
+            variantHash = LinguisticService.sha256(article.id + l2Lang)
+        )
+        audioController.play()
+    }
+
+    fun pauseArticleAudio() = audioController.pause()
+    fun nextAudioSentence() = audioController.nextSentence()
+    fun previousAudioSentence() = audioController.previousSentence()
+    fun setBimodalMode(mode: BimodalMode) {
+        updateLearningPreferences { it.copy(bimodalMode = mode.name) }
+        audioController.setBimodalMode(mode)
+    }
+    fun setAudioSpeed(rate: Float) = audioController.setSpeechRate(rate)
+    fun speakWord(word: String, lang: String) = audioController.speakSingleWord(word, lang)
+
+    fun exportLearningData(asJson: Boolean, onShare: (String) -> Unit) {
+        viewModelScope.launch {
+            val data = if (asJson) learningRepository.exportJson() else learningRepository.exportCsv()
+            onShare(data)
+        }
+    }
+
+    fun deleteAllLearningData() {
+        viewModelScope.launch {
+            learningRepository.deleteAllData()
+            refreshLearningStats()
+            _uiState.update { it.copy(snackbarMessage = appContext.getString(R.string.learning_data_deleted)) }
+        }
+    }
+
+    override fun onCleared() {
+        audioController.release()
+        super.onCleared()
     }
 
     private data class Tuple5<A, B, C, D, E>(val a: A, val b: B, val c: C, val d: D, val e: E)

@@ -53,6 +53,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MarkEmailUnread
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Stop
@@ -868,11 +869,30 @@ fun ArticleDetailScreen(
     onOpenUrl: (String) -> Unit,
     onShareArticle: (ArticleEntity) -> Unit,
     onSelectRelatedArticle: (ArticleEntity) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    learningPrefs: dev.cpsaul.noticias.data.local.LearningPreferences = dev.cpsaul.noticias.data.local.LearningPreferences(),
+    learningState: dev.cpsaul.noticias.ui.viewmodel.ArticleLearningState = dev.cpsaul.noticias.ui.viewmodel.ArticleLearningState(),
+    playbackState: dev.cpsaul.noticias.learning.audio.PlaybackUiState = dev.cpsaul.noticias.learning.audio.PlaybackUiState(),
+    onSelectVersion: (dev.cpsaul.noticias.learning.model.ArticleVersionType, dev.cpsaul.noticias.learning.model.CefrLevel?) -> Unit = { _, _ -> },
+    onTapWord: (word: String, spanStart: Int, spanEnd: Int, sentence: String) -> Unit = { _, _, _, _ -> },
+    onLongPressSentence: (sentence: String, surrounding: String) -> Unit = { _, _ -> },
+    onDismissLookup: () -> Unit = {},
+    onToggleSaveWord: (String, Boolean) -> Unit = { _, _ -> },
+    onSpeakWord: (String, String) -> Unit = { _, _ -> },
+    onPlayAudio: () -> Unit = {},
+    onPauseAudio: () -> Unit = {},
+    onNextSentence: () -> Unit = {},
+    onPrevSentence: () -> Unit = {},
+    onSelectBimodal: (dev.cpsaul.noticias.learning.model.BimodalMode) -> Unit = {},
+    onGenerateComprehension: () -> Unit = {},
+    onEstimateCoverage: () -> Unit = {}
 ) {
     var showFactualHeadline by remember(article.id) { mutableStateOf(false) }
     var showAiMenu by remember(article.id) { mutableStateOf(false) }
     var showFactCheckSheet by remember(article.id) { mutableStateOf(false) }
+    var showLearningSheet by remember(article.id) { mutableStateOf(false) }
+    var tappedWordPreview by remember(article.id) { mutableStateOf("") }
+    var tappedSentenceContext by remember(article.id) { mutableStateOf("") }
     var isZenMode by remember(article.id) { mutableStateOf(false) }
     val localeLang = LocalConfiguration.current.locales[0].language.ifBlank { "es" }
     val cancelledText = stringResource(R.string.ai_operation_cancelled)
@@ -1169,12 +1189,104 @@ fun ArticleDetailScreen(
                     }
                 }
 
-                // Cuerpo Markdown offline completo como protagonista absoluto (§2 10.A)
-                item {
-                    MarkdownArticleBody(
-                        markdown = article.contentMarkdown,
-                        imageLocalPath = article.imageLocalPath
-                    )
+                // Cuerpo del artículo: modo interactivo por párrafo si Aprender Idiomas está activo; Markdown estándar si no
+                val activeVariant = if (learningPrefs.enabled &&
+                    learningState.activeVersion != dev.cpsaul.noticias.learning.model.ArticleVersionType.ORIGINAL
+                ) {
+                    learningState.variant
+                } else null
+
+                if (learningPrefs.enabled && activeVariant != null) {
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.secondaryContainer
+                            ) {
+                                Text(
+                                    text = "${stringResource(R.string.learning_variant_label)} · ${activeVariant.estimatedCefr}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                            TextButton(
+                                onClick = {
+                                    onSelectVersion(dev.cpsaul.noticias.learning.model.ArticleVersionType.ORIGINAL, null)
+                                }
+                            ) {
+                                Text(stringResource(R.string.learning_version_original))
+                            }
+                        }
+                    }
+                    items(activeVariant.paragraphs, key = { it.id }) { p ->
+                        InteractiveLearningParagraph(
+                            text = p.text,
+                            targetLang = activeVariant.targetLanguage,
+                            isActiveAudioSentence = playbackState.isPlaying &&
+                                playbackState.activeL2Text.isNotBlank() &&
+                                p.text.contains(playbackState.activeL2Text),
+                            onTapWord = { word, start, end, sentence ->
+                                tappedWordPreview = word
+                                tappedSentenceContext = sentence
+                                onTapWord(word, start, end, sentence)
+                            },
+                            onLongPressSentence = { sentence, surrounding ->
+                                onLongPressSentence(sentence, surrounding)
+                            }
+                        )
+                    }
+                } else if (learningPrefs.enabled) {
+                    val rawParagraphs = article.contentMarkdown
+                        .split(Regex("""\n{2,}"""))
+                        .map { it.trim() }
+                        .filter { it.isNotBlank() && !it.startsWith("![") }
+                    item {
+                        MarkdownArticleBody(
+                            markdown = "",
+                            imageLocalPath = article.imageLocalPath
+                        )
+                    }
+                    items(rawParagraphs.indices.toList(), key = { "lp_$it" }) { idx ->
+                        val pText = rawParagraphs[idx]
+                        InteractiveLearningParagraph(
+                            text = pText,
+                            targetLang = learningPrefs.targetLanguage,
+                            isActiveAudioSentence = playbackState.isPlaying &&
+                                playbackState.activeL2Text.isNotBlank() &&
+                                pText.contains(playbackState.activeL2Text),
+                            onTapWord = { word, start, end, sentence ->
+                                tappedWordPreview = word
+                                tappedSentenceContext = sentence
+                                onTapWord(word, start, end, sentence)
+                            },
+                            onLongPressSentence = { sentence, surrounding ->
+                                onLongPressSentence(sentence, surrounding)
+                            }
+                        )
+                    }
+                } else {
+                    // Cuerpo Markdown offline completo como protagonista absoluto (§2 10.A)
+                    item {
+                        MarkdownArticleBody(
+                            markdown = article.contentMarkdown,
+                            imageLocalPath = article.imageLocalPath
+                        )
+                    }
+                }
+
+                if (learningPrefs.enabled) {
+                    item {
+                        ComprehensionSectionCard(
+                            questions = learningState.comprehensionQuestions,
+                            isLoading = learningState.isQuestionsLoading,
+                            onGenerate = onGenerateComprehension
+                        )
+                    }
                 }
 
                 // Verificación inline solo si se encontraron coincidencias reales
@@ -1289,18 +1401,20 @@ fun ArticleDetailScreen(
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
                             tonalElevation = 4.dp,
                             shadowElevation = 8.dp,
-                            modifier = Modifier.height(60.dp)
+                            modifier = Modifier
+                                .height(60.dp)
+                                .clip(CircleShape)
                         ) {
                             Row(
                                 modifier = Modifier
                                     .horizontalScroll(rememberScrollState())
-                                    .padding(horizontal = 8.dp),
+                                    .padding(horizontal = 10.dp),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 FloatingAiPill(
                                     icon = Icons.Default.AutoAwesome,
-                                    label = stringResource(R.string.ai_summary_3_keys),
+                                    label = stringResource(R.string.summary_title),
                                     isPrimary = true,
                                     onClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -1362,11 +1476,23 @@ fun ArticleDetailScreen(
                                         onAnalyzeCoverage()
                                     }
                                 )
+                                if (learningPrefs.enabled) {
+                                    FloatingAiPill(
+                                        icon = Icons.Default.School,
+                                        label = stringResource(R.string.learning_action_pill),
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            showAiMenu = false
+                                            onEstimateCoverage()
+                                            showLearningSheet = true
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
 
-                    // Botón único de IA (pastilla de 60 dp)
+                    // Botón único de IA circular solo con icono (60 dp)
                     Surface(
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -1377,30 +1503,83 @@ fun ArticleDetailScreen(
                         contentColor = MaterialTheme.colorScheme.inverseOnSurface,
                         tonalElevation = 4.dp,
                         shadowElevation = 8.dp,
-                        modifier = Modifier.height(60.dp)
+                        modifier = Modifier.size(60.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 20.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
+                        Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = if (showAiMenu) Icons.Default.Close else Icons.Default.AutoAwesome,
                                 contentDescription = stringResource(R.string.ai_sheet_title),
-                                modifier = Modifier.size(22.dp)
+                                modifier = Modifier.size(24.dp)
                             )
-                            if (!showAiMenu && !aiState.isLoading) {
-                                Text(
-                                    text = stringResource(R.string.ai_sheet_title),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
                         }
                     }
                 }
             }
+
+            if (learningPrefs.enabled && playbackState.totalItems > 0 && playbackState.isPlaying && !isZenMode) {
+                BimodalMiniPlayerStrip(
+                    playback = playbackState,
+                    onTogglePlayPause = {
+                        if (playbackState.isPlaying) onPauseAudio() else onPlayAudio()
+                    },
+                    onPrev = onPrevSentence,
+                    onNext = onNextSentence,
+                    onClose = onPauseAudio,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(bottom = 84.dp)
+                )
+            }
         }
+    }
+
+    if (learningPrefs.enabled && (learningState.isLookupLoading || learningState.activeLookup != null)) {
+        WordLookupBottomSheet(
+            wordLabel = tappedWordPreview,
+            isLoading = learningState.isLookupLoading,
+            result = learningState.activeLookup,
+            isSaved = learningState.activeLookupSaved,
+            vocabId = learningState.activeLookupVocabId,
+            errorMessage = learningState.errorMessage,
+            onSpeakWord = { w -> onSpeakWord(w, learningPrefs.targetLanguage) },
+            onToggleSave = onToggleSaveWord,
+            onExplainSentence = if (tappedSentenceContext.isNotBlank()) {
+                { onLongPressSentence(tappedSentenceContext, article.contentMarkdown.take(600)) }
+            } else null,
+            onDismiss = onDismissLookup
+        )
+    }
+
+    if (learningPrefs.enabled && (learningState.isSentenceLoading || learningState.activeSentenceAnalysis != null)) {
+        SentenceAnalysisBottomSheet(
+            isLoading = learningState.isSentenceLoading,
+            result = learningState.activeSentenceAnalysis,
+            errorMessage = learningState.errorMessage,
+            onDismiss = onDismissLookup
+        )
+    }
+
+    if (learningPrefs.enabled && showLearningSheet) {
+        val level = runCatching { dev.cpsaul.noticias.learning.model.CefrLevel.valueOf(learningPrefs.cefrLevel) }
+            .getOrDefault(dev.cpsaul.noticias.learning.model.CefrLevel.B1)
+        val bimodal = runCatching { dev.cpsaul.noticias.learning.model.BimodalMode.valueOf(learningPrefs.bimodalMode) }
+            .getOrDefault(dev.cpsaul.noticias.learning.model.BimodalMode.OFF)
+        LearningOptionsBottomSheet(
+            learningState = learningState,
+            cefrLevel = level,
+            bimodalMode = bimodal,
+            playbackState = playbackState,
+            coverageEstimate = learningState.coverageEstimate,
+            onSelectVersion = { v, c ->
+                showLearningSheet = false
+                onSelectVersion(v, c)
+            },
+            onSelectBimodal = onSelectBimodal,
+            onPlayAudio = onPlayAudio,
+            onPauseAudio = onPauseAudio,
+            onDismiss = { showLearningSheet = false }
+        )
     }
 
     if (showFactCheckSheet) {
@@ -1481,9 +1660,11 @@ private fun FactCheckSectionCard(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurface
                         )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            itemVerticalAlignment = Alignment.CenterVertically
                         ) {
                             Surface(
                                 shape = CircleShape,
@@ -1493,17 +1674,24 @@ private fun FactCheckSectionCard(
                                     text = entry.ratingLabel,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onTertiary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                 )
                             }
                             Text(
                                 text = entry.publisherName,
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.weight(1f)
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             if (entry.reviewUrl.startsWith("http")) {
-                                TextButton(onClick = { onOpenSource(entry.reviewUrl) }) {
+                                TextButton(
+                                    onClick = { onOpenSource(entry.reviewUrl) },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                                ) {
                                     Text(stringResource(R.string.factcheck_open_source))
                                 }
                             }

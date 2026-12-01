@@ -1,18 +1,11 @@
 package dev.cpsaul.noticias.data.local
 
 import android.content.Context
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
-import android.util.Base64
+import dev.cpsaul.noticias.data.security.SecretStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
-import java.security.KeyStore
-import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
-import javax.crypto.SecretKey
-import javax.crypto.spec.GCMParameterSpec
 
 enum class ThemeMode {
     SYSTEM,
@@ -53,18 +46,34 @@ data class UserProfile(
     }
 }
 
+data class LearningPreferences(
+    val enabled: Boolean = false,
+    val targetLanguage: String = "de",
+    val explanationLanguage: String = "es",
+    val cefrLevel: String = "B1",
+    val bimodalMode: String = "OFF",
+    val privacyNoticeAccepted: Boolean = false,
+    val learningAwareRecommendations: Boolean = false,
+    val desiredRetention: Double = 0.90
+)
+
 data class AppSettingsState(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val aiSourceMode: AiSourceMode = AiSourceMode.AIHUB,
+    val chatGptEnabled: Boolean = true,
+    val chatGptConsentAccepted: Boolean = false,
+    val chatGptModel: String = "gpt-5.3-codex",
     val factCheckConfig: FactCheckConfig = FactCheckConfig(),
     val saveErrorReports: Boolean = true,
-    val userProfile: UserProfile = UserProfile()
+    val userProfile: UserProfile = UserProfile(),
+    val learning: LearningPreferences = LearningPreferences()
 )
 
 class AppPreferences(context: Context) {
     private val appContext = context.applicationContext
     private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val avatarFile = File(appContext.filesDir, AVATAR_FILE_NAME)
+    private val secretStore = SecretStore(KEYSTORE_ALIAS)
 
     private val _state = MutableStateFlow(loadState())
     val state: StateFlow<AppSettingsState> = _state.asStateFlow()
@@ -79,9 +88,40 @@ class AppPreferences(context: Context) {
         _state.value = _state.value.copy(aiSourceMode = mode)
     }
 
+    fun setChatGptEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_CHATGPT_ENABLED, enabled).apply()
+        _state.value = _state.value.copy(chatGptEnabled = enabled)
+    }
+
+    fun setChatGptConsentAccepted(accepted: Boolean) {
+        prefs.edit().putBoolean(KEY_CHATGPT_CONSENT, accepted).apply()
+        _state.value = _state.value.copy(chatGptConsentAccepted = accepted)
+    }
+
+    fun setChatGptModel(model: String) {
+        val clean = model.trim().ifBlank { "gpt-5.3-codex" }
+        prefs.edit().putString(KEY_CHATGPT_MODEL, clean).apply()
+        _state.value = _state.value.copy(chatGptModel = clean)
+    }
+
     fun setSaveErrorReports(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_ERROR_REPORTS, enabled).apply()
         _state.value = _state.value.copy(saveErrorReports = enabled)
+    }
+
+    fun updateLearningPreferences(transform: (LearningPreferences) -> LearningPreferences) {
+        val updated = transform(_state.value.learning)
+        prefs.edit()
+            .putBoolean(KEY_LEARN_ENABLED, updated.enabled)
+            .putString(KEY_LEARN_TARGET_LANG, updated.targetLanguage)
+            .putString(KEY_LEARN_EXPLAIN_LANG, updated.explanationLanguage)
+            .putString(KEY_LEARN_CEFR, updated.cefrLevel)
+            .putString(KEY_LEARN_BIMODAL, updated.bimodalMode)
+            .putBoolean(KEY_LEARN_PRIVACY_ACCEPTED, updated.privacyNoticeAccepted)
+            .putBoolean(KEY_LEARN_RECS, updated.learningAwareRecommendations)
+            .putFloat(KEY_LEARN_RETENTION, updated.desiredRetention.toFloat())
+            .apply()
+        _state.value = _state.value.copy(learning = updated)
     }
 
     fun updateFactCheckConfig(transform: (FactCheckConfig) -> FactCheckConfig) {
@@ -128,6 +168,9 @@ class AppPreferences(context: Context) {
         return AppSettingsState(
             themeMode = theme,
             aiSourceMode = aiSource,
+            chatGptEnabled = prefs.getBoolean(KEY_CHATGPT_ENABLED, true),
+            chatGptConsentAccepted = prefs.getBoolean(KEY_CHATGPT_CONSENT, false),
+            chatGptModel = prefs.getString(KEY_CHATGPT_MODEL, "gpt-5.3-codex").orEmpty().ifBlank { "gpt-5.3-codex" },
             factCheckConfig = FactCheckConfig(
                 offlineCatalogEnabled = prefs.getBoolean(KEY_FC_OFFLINE, true),
                 fullFactEnabled = prefs.getBoolean(KEY_FC_FULLFACT_ENABLED, false),
@@ -142,59 +185,36 @@ class AppPreferences(context: Context) {
             userProfile = UserProfile(
                 displayName = prefs.getString(KEY_PROFILE_NAME, "").orEmpty(),
                 photoBytes = photo
+            ),
+            learning = LearningPreferences(
+                enabled = prefs.getBoolean(KEY_LEARN_ENABLED, false),
+                targetLanguage = prefs.getString(KEY_LEARN_TARGET_LANG, "de").orEmpty().ifBlank { "de" },
+                explanationLanguage = prefs.getString(KEY_LEARN_EXPLAIN_LANG, "es").orEmpty().ifBlank { "es" },
+                cefrLevel = prefs.getString(KEY_LEARN_CEFR, "B1").orEmpty().ifBlank { "B1" },
+                bimodalMode = prefs.getString(KEY_LEARN_BIMODAL, "OFF").orEmpty().ifBlank { "OFF" },
+                privacyNoticeAccepted = prefs.getBoolean(KEY_LEARN_PRIVACY_ACCEPTED, false),
+                learningAwareRecommendations = prefs.getBoolean(KEY_LEARN_RECS, false),
+                desiredRetention = prefs.getFloat(KEY_LEARN_RETENTION, 0.90f).toDouble().coerceIn(0.75, 0.97)
             )
         )
     }
 
-    private fun encryptSecret(plain: String): String {
-        if (plain.isBlank()) return ""
-        return runCatching {
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.ENCRYPT_MODE, getOrCreateSecretKey())
-            val iv = cipher.iv
-            val ct = cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
-            ENC_PREFIX + Base64.encodeToString(iv + ct, Base64.NO_WRAP)
-        }.getOrDefault(plain)
-    }
+    private fun encryptSecret(plain: String): String =
+        secretStore.encryptString(plain, ENC_PREFIX)
 
-    private fun decryptSecret(stored: String): String {
-        if (stored.isBlank()) return ""
-        if (!stored.startsWith(ENC_PREFIX)) return stored
-        return runCatching {
-            val raw = Base64.decode(stored.removePrefix(ENC_PREFIX), Base64.NO_WRAP)
-            if (raw.size < 13) return ""
-            val iv = raw.copyOfRange(0, 12)
-            val ct = raw.copyOfRange(12, raw.size)
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.DECRYPT_MODE, getOrCreateSecretKey(), GCMParameterSpec(128, iv))
-            cipher.doFinal(ct).toString(Charsets.UTF_8)
-        }.getOrDefault("")
-    }
-
-    private fun getOrCreateSecretKey(): SecretKey {
-        val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-        (ks.getKey(KEYSTORE_ALIAS, null) as? SecretKey)?.let { return it }
-        val keyGen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
-        val spec = KeyGenParameterSpec.Builder(
-            KEYSTORE_ALIAS,
-            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
-        )
-            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-            .setKeySize(256)
-            .build()
-        keyGen.init(spec)
-        return keyGen.generateKey()
-    }
+    private fun decryptSecret(stored: String): String =
+        secretStore.decryptString(stored, ENC_PREFIX)
 
     companion object {
         private const val PREFS_NAME = "pulso_app_prefs"
         private const val AVATAR_FILE_NAME = "profile_avatar.jpg"
-        private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val KEYSTORE_ALIAS = "pulso_app_secrets_aes"
-        private const val ENC_PREFIX = "enc_v1:"
+        private const val ENC_PREFIX = SecretStore.DEFAULT_ENC_PREFIX
         private const val KEY_THEME = "theme_mode"
         private const val KEY_AI_SOURCE = "ai_source_mode"
+        private const val KEY_CHATGPT_ENABLED = "chatgpt_enabled"
+        private const val KEY_CHATGPT_CONSENT = "chatgpt_consent_accepted"
+        private const val KEY_CHATGPT_MODEL = "chatgpt_model"
         private const val KEY_ERROR_REPORTS = "save_error_reports"
         private const val KEY_PROFILE_NAME = "profile_display_name"
         private const val KEY_FC_OFFLINE = "fc_offline_enabled"
@@ -205,5 +225,13 @@ class AppPreferences(context: Context) {
         private const val KEY_FC_GOOGLE_KEY = "fc_google_key"
         private const val KEY_FC_DUMP_URL = "fc_dump_url"
         private const val LEGACY_DEAD_FULLFACT_ENDPOINT = "https://fullfact.org/api/v1/claims/search"
+        private const val KEY_LEARN_ENABLED = "learn_enabled"
+        private const val KEY_LEARN_TARGET_LANG = "learn_target_lang"
+        private const val KEY_LEARN_EXPLAIN_LANG = "learn_explain_lang"
+        private const val KEY_LEARN_CEFR = "learn_cefr_level"
+        private const val KEY_LEARN_BIMODAL = "learn_bimodal_mode"
+        private const val KEY_LEARN_PRIVACY_ACCEPTED = "learn_privacy_accepted"
+        private const val KEY_LEARN_RECS = "learn_aware_recs"
+        private const val KEY_LEARN_RETENTION = "learn_desired_retention"
     }
 }

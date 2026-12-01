@@ -28,12 +28,19 @@ class ChatGptResponsesConnector(
     private val oauthManager: ChatGptOAuthManager,
     private val httpClient: OkHttpClient = defaultInferenceClient(),
     private val responsesEndpoint: String = DEFAULT_RESPONSES_ENDPOINT,
-    private val defaultModel: String = DEFAULT_MODEL
+    private val defaultModel: String = DEFAULT_MODEL,
+    private val isEnabled: () -> Boolean = { true },
+    private val hasConsent: () -> Boolean = { true },
+    private val selectedModelProvider: () -> String = { defaultModel }
 ) : AIHubConnector {
 
-    override suspend fun checkHealth(): Boolean = isCloudGranted()
+    @Volatile
+    private var activeModel: String = defaultModel
+
+    override suspend fun checkHealth(): Boolean = isEnabled() && hasConsent() && isCloudGranted()
 
     override suspend fun isCloudGranted(): Boolean {
+        if (!isEnabled() || !hasConsent()) return false
         val session = oauthManager.session.value ?: return false
         return session.hasPlanUsagePermission
     }
@@ -42,6 +49,9 @@ class ChatGptResponsesConnector(
         task: AITaskType,
         preference: AIExecutionPreference
     ): AIResult<String> {
+        if (!isEnabled() || !hasConsent()) {
+            return AIResult.Error(AIException.CloudPolicyBlocked)
+        }
         if (preference == AIExecutionPreference.LOCAL_ONLY) {
             return DeterministicAiFallback.resolve(task, preference)
         }
@@ -55,39 +65,56 @@ class ChatGptResponsesConnector(
         }
 
         val prompt = AiPromptBuilder.build(task, redactForCloud = true)
-
-        val payload = JSONObject()
-            .put("model", defaultModel)
-            .put("store", false)
-            .put("stream", true)
-            .put("max_output_tokens", prompt.maxOutputTokens)
-            .put("instructions", prompt.systemPrompt)
-            .put("input", prompt.userPrompt)
-
-        val request = Request.Builder()
-            .url(responsesEndpoint)
-            .header("Authorization", "Bearer $token")
-            .header("Content-Type", "application/json")
-            .header("Accept", "application/json, text/event-stream")
-            .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
-            .build()
-
-        return try {
-            val output = withTimeoutOrNull(45_000L) {
-                executeCancellableRequest(request)
-            } ?: return AIResult.Error(AIException.ExecutionTimeout(45_000L))
-            if (output.isBlank()) {
-                AIResult.Error(AIException.RemoteError("ChatGPT devolvió una respuesta vacía."))
-            } else {
-                AIResult.Success(output.trim(), ExecutionTarget.CHATGPT_OAUTH)
-            }
-        } catch (ce: CancellationException) {
-            throw ce
-        } catch (e: IOException) {
-            AIResult.Error(AIException.RemoteError(e.message ?: "Error de conexión con ChatGPT"))
-        } catch (e: Exception) {
-            AIResult.Error(AIException.RemoteError(e.message ?: e::class.java.simpleName))
+        val preferred = selectedModelProvider().ifBlank { activeModel }
+        val candidates = if (defaultModel == DEFAULT_MODEL) {
+            (listOf(preferred, activeModel) + FALLBACK_MODELS).distinct()
+        } else {
+            listOf(defaultModel)
         }
+
+        var lastError: AIException.RemoteError? = null
+        for (model in candidates) {
+            val payload = JSONObject()
+                .put("model", model)
+                .put("store", false)
+                .put("stream", true)
+                .put("max_output_tokens", prompt.maxOutputTokens)
+                .put("instructions", prompt.systemPrompt)
+                .put("input", prompt.userPrompt)
+
+            val request = Request.Builder()
+                .url(responsesEndpoint)
+                .header("Authorization", "Bearer $token")
+                .header("Content-Type", "application/json")
+                .header("Accept", "application/json, text/event-stream")
+                .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
+                .build()
+
+            try {
+                val output = withTimeoutOrNull(45_000L) {
+                    executeCancellableRequest(request)
+                } ?: return AIResult.Error(AIException.ExecutionTimeout(45_000L))
+                if (output.isBlank()) {
+                    lastError = AIException.RemoteError("ChatGPT devolvió una respuesta vacía.")
+                    continue
+                }
+                activeModel = model
+                return AIResult.Success(output.trim(), ExecutionTarget.CHATGPT_OAUTH)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: IOException) {
+                val msg = e.message ?: "Error de conexión con ChatGPT"
+                lastError = AIException.RemoteError(msg)
+                val isModelUnsupported = msg.contains("not supported", ignoreCase = true) ||
+                    msg.contains("model_not_found", ignoreCase = true)
+                if (!isModelUnsupported) {
+                    return AIResult.Error(lastError)
+                }
+            } catch (e: Exception) {
+                return AIResult.Error(AIException.RemoteError(e.message ?: e::class.java.simpleName))
+            }
+        }
+        return AIResult.Error(lastError ?: AIException.RemoteError("No hay ningún modelo compatible disponible en tu cuenta de ChatGPT."))
     }
 
     private suspend fun executeCancellableRequest(request: Request): String? = withContext(Dispatchers.IO) {
@@ -104,7 +131,10 @@ class ChatGptResponsesConnector(
                         if (!res.isSuccessful) {
                             val errBody = runCatching { res.body.string() }.getOrDefault("")
                             val errMsg = runCatching {
-                                JSONObject(errBody).optJSONObject("error")?.optString("message")
+                                val json = JSONObject(errBody)
+                                json.optJSONObject("error")?.optString("message")
+                                    ?.takeIf { it.isNotBlank() }
+                                    ?: json.optString("detail")
                             }.getOrNull().orEmpty()
                             if (cont.isActive) {
                                 cont.resumeWithException(
@@ -129,7 +159,14 @@ class ChatGptResponsesConnector(
 
     companion object {
         const val DEFAULT_RESPONSES_ENDPOINT = "https://api.openai.com/v1/responses"
-        const val DEFAULT_MODEL = "gpt-4o-mini"
+        const val DEFAULT_MODEL = "gpt-6-luna"
+        private val FALLBACK_MODELS = listOf(
+            "gpt-6-luna",
+            "gpt-5.6-luna",
+            "gpt-6.1-sol",
+            "gpt-5.4-mini",
+            "gpt-5-mini"
+        )
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
         internal fun parseSseResponsesStream(ssePayload: String): String {
