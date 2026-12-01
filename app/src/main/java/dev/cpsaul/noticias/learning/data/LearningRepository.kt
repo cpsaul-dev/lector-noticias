@@ -33,11 +33,13 @@ data class DueReviewItem(
     val card: ReviewCardEntity
 )
 
-class LearningRepository(
-    private val appContext: Context,
-    private val db: LearningDatabase
+class LearningRepository internal constructor(
+    private val appContext: Context?,
+    private val dao: LearningDao,
+    private val db: LearningDatabase? = null
 ) {
-    private val dao = db.learningDao()
+    constructor(appContext: Context, db: LearningDatabase) : this(appContext, db.learningDao(), db)
+
     private val freqCache = ConcurrentHashMap<String, Set<String>>()
     private val seenParagraphsInSession = ConcurrentHashMap.newKeySet<String>()
 
@@ -225,6 +227,47 @@ class LearningRepository(
         dao.upsertReadingSession(session)
     }
 
+    suspend fun recordPlausibleParagraphExposure(
+        articleId: String,
+        paragraphIndex: Int,
+        paragraphText: String,
+        targetLang: String,
+        dwellMillis: Long,
+        visibleFraction: Float,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Boolean = withContext(Dispatchers.IO) {
+        val locale = java.util.Locale.forLanguageTag(targetLang.ifBlank { "de" })
+        val tokens = UnicodeTextTokenizer.tokenizeWords(paragraphText, locale)
+        val wordCount = tokens.size
+        if (!isPlausibleParagraphRead("$articleId#$paragraphIndex", wordCount, dwellMillis, visibleFraction)) {
+            return@withContext false
+        }
+
+        val tokenSet = tokens.map { it.text.lowercase(locale) }.toSet()
+        if (tokenSet.isNotEmpty()) {
+            val vocab = dao.getVocabulary(targetLang)
+            vocab.forEach { entry ->
+                val lemmaLower = entry.lemma.lowercase(locale)
+                val surfaceLower = entry.surfaceForm.lowercase(locale)
+                if (lemmaLower in tokenSet || surfaceLower in tokenSet) {
+                    dao.incrementExposureCount(entry.id, nowMillis)
+                }
+            }
+        }
+
+        dao.upsertReadingSession(
+            ReadingSessionEntity(
+                id = UUID.randomUUID().toString(),
+                articleId = articleId,
+                targetLang = targetLang,
+                activeMillis = dwellMillis,
+                wordsRead = wordCount,
+                startedAtMillis = (nowMillis - dwellMillis).coerceAtLeast(0L)
+            )
+        )
+        true
+    }
+
     suspend fun getProgressSummary(
         targetLang: String,
         nowMillis: Long = System.currentTimeMillis()
@@ -296,28 +339,29 @@ class LearningRepository(
 
     private fun loadFrequencySet(lang: String): Set<String> = freqCache.getOrPut(lang.lowercase()) {
         runCatching {
-            appContext.assets.open("freq/${lang.lowercase()}.txt")
-                .bufferedReader()
-                .readLines()
-                .map { it.trim().lowercase() }
-                .filter { it.isNotBlank() }
-                .toSet()
+            appContext?.assets?.open("freq/${lang.lowercase()}.txt")
+                ?.bufferedReader()
+                ?.readLines()
+                ?.map { it.trim().lowercase() }
+                ?.filter { it.isNotBlank() }
+                ?.toSet()
+                ?: emptySet()
         }.getOrDefault(emptySet())
     }
 
     suspend fun exportJson(targetLang: String? = null): String = withContext(Dispatchers.IO) {
-        db.exportJson(targetLang)
+        db?.exportJson(targetLang) ?: "[]"
     }
 
     suspend fun exportCsv(targetLang: String? = null): String = withContext(Dispatchers.IO) {
-        db.exportCsv(targetLang)
+        db?.exportCsv(targetLang) ?: ""
     }
 
     suspend fun deleteLanguageData(targetLang: String) = withContext(Dispatchers.IO) {
-        db.deleteLanguageData(targetLang)
+        db?.deleteLanguageData(targetLang)
     }
 
     suspend fun deleteAllData() = withContext(Dispatchers.IO) {
-        db.deleteAllLearningData()
+        db?.deleteAllLearningData()
     }
 }

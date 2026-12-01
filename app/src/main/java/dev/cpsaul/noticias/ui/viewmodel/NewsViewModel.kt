@@ -884,6 +884,17 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                         activeLookupSaved = savedEntity.isSaved
                     )
                 }
+                learningRepository.recordReadingSession(
+                    dev.cpsaul.noticias.learning.data.ReadingSessionEntity(
+                        id = java.util.UUID.randomUUID().toString(),
+                        articleId = article.id,
+                        targetLang = sourceLang,
+                        activeMillis = 0L,
+                        lookupsCount = 1,
+                        wordsRead = 0,
+                        startedAtMillis = System.currentTimeMillis()
+                    )
+                )
                 refreshLearningStats()
             } catch (_: CancellationException) {
                 updateArticleLearning(article.id) { it.copy(isLookupLoading = false) }
@@ -929,6 +940,28 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     fun dismissLookupAndSentence(articleId: String) {
         updateArticleLearning(articleId) {
             it.copy(activeLookup = null, activeSentenceAnalysis = null, isLookupLoading = false, isSentenceLoading = false)
+        }
+    }
+
+    fun onLearningParagraphRead(
+        article: ArticleEntity,
+        paragraphIndex: Int,
+        paragraphText: String,
+        dwellMillis: Long,
+        visibleFraction: Float = 1.0f
+    ) {
+        val detected = UnicodeTextTokenizer.detectLanguage(paragraphText)
+        val targetLang = if (detected != "unknown") detected else preferences.state.value.learning.targetLanguage
+        viewModelScope.launch {
+            val recorded = learningRepository.recordPlausibleParagraphExposure(
+                articleId = article.id,
+                paragraphIndex = paragraphIndex,
+                paragraphText = paragraphText,
+                targetLang = targetLang,
+                dwellMillis = dwellMillis,
+                visibleFraction = visibleFraction
+            )
+            if (recorded) refreshLearningStats()
         }
     }
 

@@ -176,6 +176,9 @@ interface LearningDao {
     @Query("UPDATE vocabulary_knowledge SET declared_known = :known, state = :state, updated_at = :now WHERE id = :id")
     suspend fun setDeclaredKnown(id: String, known: Boolean, state: String, now: Long)
 
+    @Query("UPDATE vocabulary_knowledge SET exposure_count = exposure_count + 1, updated_at = :now WHERE id = :id")
+    suspend fun incrementExposureCount(id: String, now: Long)
+
     @Query("DELETE FROM vocabulary_knowledge WHERE id = :id")
     suspend fun deleteVocabularyById(id: String)
 
