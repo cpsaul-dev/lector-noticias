@@ -374,11 +374,14 @@ class LinguisticService(
             val q = arr.optJSONObject(i) ?: continue
             val optsArr = q.optJSONArray("options") ?: continue
             val options = (0 until optsArr.length()).mapNotNull { optsArr.optString(it).takeIf { s -> s.isNotBlank() } }
+            val paragraphRef = q.optString("paragraphRef").takeIf { it.isNotBlank() }
+                ?: q.optString("paragraphIndex").takeIf { it.isNotBlank() }
             val item = ComprehensionQuestion(
                 question = q.optString("question"),
                 options = options,
                 correctIndex = q.optInt("correctIndex", -1),
-                evidenceSpan = q.optString("evidenceSpan")
+                evidenceSpan = q.optString("evidenceSpan"),
+                paragraphRef = paragraphRef
             )
             if (VariantValidator.verifyComprehensionQuestion(item, sourceArticleText)) {
                 verified += item

@@ -88,7 +88,8 @@ data class ComprehensionQuestion(
     val question: String,
     val options: List<String>,
     val correctIndex: Int,
-    val evidenceSpan: String
+    val evidenceSpan: String,
+    val paragraphRef: String? = null
 )
 
 data class TextSpan(
