@@ -143,6 +143,11 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     init {
         ErrorLog.isEnabled = preferences.state.value.saveErrorReports
         viewModelScope.launch {
+            aiHubConnector.availabilityFlow.collect {
+                refreshDiagnosticsAndCloudState()
+            }
+        }
+        viewModelScope.launch {
             repository.ensureSeedData(appContext)
             refreshDiagnosticsAndCloudState()
             if (!repository.hasAnyArticles()) {
@@ -343,6 +348,12 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         if (article.isRead) return
         viewModelScope.launch {
             repository.markRead(article.id, true)
+        }
+    }
+
+    fun toggleArticleRead(article: ArticleEntity) {
+        viewModelScope.launch {
+            repository.markRead(article.id, !article.isRead)
         }
     }
 

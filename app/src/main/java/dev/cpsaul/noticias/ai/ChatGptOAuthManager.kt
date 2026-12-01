@@ -45,7 +45,11 @@ data class ChatGptOAuthSession(
     val scopes: Set<String>
 ) {
     val hasPlanUsagePermission: Boolean
-        get() = ChatGptOAuthConfig.SCOPE_DIRECT_TOKENS in scopes
+        get() = accessToken.isNotBlank() && (
+            scopes.isEmpty() ||
+                ChatGptOAuthConfig.SCOPE_DIRECT_TOKENS in scopes ||
+                "resource.invoke" in scopes
+            )
 
     fun isExpired(nowMillis: Long = System.currentTimeMillis()): Boolean =
         nowMillis >= (expiresAtMillis - 60_000L)
@@ -65,7 +69,7 @@ object ChatGptOAuthConfig {
     const val JWKS_ENDPOINT = "https://auth.openai.com/.well-known/jwks.json"
     const val RESOURCE_API_V1 = "https://api.openai.com/v1"
     const val DYNAMIC_CLIENT_ID = "dynamic_agent_client"
-    const val AGENT_NAME_HINT = "Pulso"
+    const val AGENT_NAME_HINT = "Pulse"
     const val CALLBACK_PATH = "/auth/callback"
     const val SCOPE_DIRECT_TOKENS = "chatgpt.tokens.use.direct"
     val DEFAULT_SCOPES = listOf(
@@ -275,7 +279,7 @@ class ChatGptOAuthManager(
         val nonce = PkceHelper.generateRandomToken(24)
         val existing = _session.value
 
-        ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { server ->
+        ServerSocket(0, 5, InetAddress.getByName("127.0.0.1")).use { server ->
             server.soTimeout = timeoutMillis
             val cancellationHandle = kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]
                 ?.invokeOnCompletion { runCatching { server.close() } }
@@ -284,28 +288,46 @@ class ChatGptOAuthManager(
                 val authUrl = buildAuthorizationUrl(redirectUri, state, nonce, challenge, existing)
                 onLaunchBrowser(authUrl)
 
-                val socket = try {
-                    server.accept()
-                } catch (e: Exception) {
-                    if (kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]?.isCancelled == true) {
-                        return@withContext ChatGptAuthResult.Error("Inicio de sesión cancelado")
+                var callbackParams: Map<String, String>? = null
+                val deadline = System.currentTimeMillis() + timeoutMillis
+                while (callbackParams == null) {
+                    val remaining = (deadline - System.currentTimeMillis()).toInt()
+                    if (remaining <= 0) {
+                        return@withContext ChatGptAuthResult.Error("Tiempo de espera agotado al iniciar sesión con ChatGPT")
                     }
-                    return@withContext ChatGptAuthResult.Error("Tiempo de espera agotado al iniciar sesión con ChatGPT")
-                }
+                    server.soTimeout = remaining
+                    val socket = try {
+                        server.accept()
+                    } catch (e: Exception) {
+                        if (kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]?.isCancelled == true) {
+                            return@withContext ChatGptAuthResult.Error("Inicio de sesión cancelado")
+                        }
+                        return@withContext ChatGptAuthResult.Error("Tiempo de espera agotado al iniciar sesión con ChatGPT")
+                    }
 
-                val queryParams = socket.use { client ->
-                    val reader = BufferedReader(InputStreamReader(client.getInputStream()))
-                    val requestLine = reader.readLine().orEmpty()
-                    val htmlResponse = """
-                        <html><body style="font-family:sans-serif;text-align:center;padding:40px">
-                        <h2>Pulso</h2><p>Autenticación recibida. Puedes volver a la aplicación.</p>
-                        </body></html>
-                    """.trimIndent()
-                    val httpResp = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: ${htmlResponse.toByteArray().size}\r\nConnection: close\r\n\r\n$htmlResponse"
-                    client.getOutputStream().write(httpResp.toByteArray(Charsets.UTF_8))
-                    client.getOutputStream().flush()
-                    parseQueryFromHttpRequestLine(requestLine)
+                    callbackParams = socket.use { client ->
+                        val reader = BufferedReader(InputStreamReader(client.getInputStream()))
+                        val requestLine = reader.readLine().orEmpty()
+                        val path = requestLine.split(" ").getOrNull(1).orEmpty()
+                        if (!path.startsWith(ChatGptOAuthConfig.CALLBACK_PATH)) {
+                            val notFound = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                            client.getOutputStream().write(notFound.toByteArray(Charsets.UTF_8))
+                            client.getOutputStream().flush()
+                            null
+                        } else {
+                            val htmlResponse = """
+                                <html><body style="font-family:sans-serif;text-align:center;padding:40px">
+                                <h2>Pulse</h2><p>Autenticación recibida. Puedes volver a la aplicación.</p>
+                                </body></html>
+                            """.trimIndent()
+                            val httpResp = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: ${htmlResponse.toByteArray().size}\r\nConnection: close\r\n\r\n$htmlResponse"
+                            client.getOutputStream().write(httpResp.toByteArray(Charsets.UTF_8))
+                            client.getOutputStream().flush()
+                            parseQueryFromHttpRequestLine(requestLine)
+                        }
+                    }
                 }
+                val queryParams = callbackParams
 
                 if (queryParams["state"] != state) {
                     return@withContext ChatGptAuthResult.Error("Estado OAuth inválido (posible CSRF)")

@@ -81,6 +81,8 @@ class ChatGptResponsesConnector(
             }
         } catch (ce: CancellationException) {
             throw ce
+        } catch (_: IOException) {
+            AIResult.Error(AIException.OfflineAndCloudRequired)
         } catch (_: Exception) {
             DeterministicAiFallback.resolve(task, preference)
         }
@@ -98,7 +100,15 @@ class ChatGptResponsesConnector(
                 override fun onResponse(call: Call, response: Response) {
                     response.use { res ->
                         if (!res.isSuccessful) {
-                            if (cont.isActive) cont.resume(null)
+                            val errBody = runCatching { res.body.string() }.getOrDefault("")
+                            val errMsg = runCatching {
+                                JSONObject(errBody).optJSONObject("error")?.optString("message")
+                            }.getOrNull().orEmpty()
+                            if (cont.isActive) {
+                                cont.resumeWithException(
+                                    IOException("ChatGPT API HTTP ${res.code}${if (errMsg.isNotBlank()) ": $errMsg" else ""}")
+                                )
+                            }
                             return
                         }
                         val contentType = res.header("Content-Type").orEmpty()
@@ -117,7 +127,7 @@ class ChatGptResponsesConnector(
 
     companion object {
         const val DEFAULT_RESPONSES_ENDPOINT = "https://api.openai.com/v1/responses"
-        const val DEFAULT_MODEL = "gpt-5-mini"
+        const val DEFAULT_MODEL = "gpt-4o-mini"
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
         internal fun parseSseResponsesStream(ssePayload: String): String {

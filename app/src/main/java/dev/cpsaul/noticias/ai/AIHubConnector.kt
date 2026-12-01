@@ -138,6 +138,11 @@ class DefaultAiHubConnector(
     override suspend fun checkHealth(): Boolean =
         client.availability.value == NucleoAvailability.Ready
 
+    val availabilityFlow: kotlinx.coroutines.flow.Flow<Boolean>
+        get() = kotlinx.coroutines.flow.flow {
+            client.availability.collect { emit(it == NucleoAvailability.Ready) }
+        }
+
     override suspend fun isCloudGranted(): Boolean = try {
         userAllowsCloud() && client.info().grants?.cloud == true
     } catch (_: Exception) {
@@ -154,20 +159,20 @@ class DefaultAiHubConnector(
             preference
         }
 
+        if (client.availability.value is NucleoAvailability.NotInstalled) {
+            return DeterministicAiFallback.resolve(task, effectivePref, cloudPolicyBlocked = !userAllowsCloud())
+        }
+
         // §5 Protocolo de Manejo de Excepciones: Control de Bloqueo de Nube
         if (effectivePref == AIExecutionPreference.CLOUD_ONLY && !isCloudGranted()) {
             return AIResult.Error(AIException.CloudPolicyBlocked)
-        }
-
-        if (!checkHealth()) {
-            return DeterministicAiFallback.resolve(task, effectivePref, cloudPolicyBlocked = !userAllowsCloud())
         }
 
         val request = buildRequest(task, effectivePref)
         return try {
             val result = kotlinx.coroutines.withTimeoutOrNull(45_000L) {
                 client.complete(request)
-            } ?: return DeterministicAiFallback.resolve(task, effectivePref, cloudPolicyBlocked = !userAllowsCloud())
+            } ?: return AIResult.Error(AIException.ExecutionTimeout(45_000L))
             val target = when (result.origin) {
                 Origin.CLOUD -> ExecutionTarget.CLOUD_GATEWAY
                 else -> ExecutionTarget.LOCAL_ONNX_GEMMA
@@ -175,7 +180,7 @@ class DefaultAiHubConnector(
             AIResult.Success(result.text.trim(), target)
         } catch (ce: kotlinx.coroutines.CancellationException) {
             throw ce
-        } catch (_: NucleoIaException) {
+        } catch (e: NucleoIaException) {
             DeterministicAiFallback.resolve(task, effectivePref, cloudPolicyBlocked = !userAllowsCloud())
         } catch (_: Exception) {
             DeterministicAiFallback.resolve(task, effectivePref, cloudPolicyBlocked = !userAllowsCloud())
@@ -206,14 +211,30 @@ class DefaultAiHubConnector(
     }
 
     companion object {
-        fun create(context: Context): AIHubConnector {
-            val target = when {
-                BuildConfig.DEBUG -> NucleoTarget.DEBUG
-                BuildConfig.STAGE == "alpha" -> NucleoTarget.ALPHA
-                else -> NucleoTarget.RELEASE
-            }
-            val client = ConectorIa.client(context.applicationContext, target)
+        fun create(context: Context): DefaultAiHubConnector {
+            val appCtx = context.applicationContext
+            val target = resolveInstalledTarget(appCtx)
+            val client = ConectorIa.client(appCtx, target)
             return DefaultAiHubConnector(client)
+        }
+
+        private fun resolveInstalledTarget(context: Context): NucleoTarget {
+            val preferred = when {
+                BuildConfig.DEBUG -> listOf(NucleoTarget.DEBUG, NucleoTarget.ALPHA, NucleoTarget.RELEASE)
+                BuildConfig.STAGE == "alpha" -> listOf(NucleoTarget.ALPHA, NucleoTarget.RELEASE, NucleoTarget.DEBUG)
+                else -> listOf(NucleoTarget.RELEASE, NucleoTarget.ALPHA, NucleoTarget.DEBUG)
+            }
+            val pm = context.packageManager
+            for (candidate in preferred) {
+                val pkg = when (candidate) {
+                    NucleoTarget.RELEASE -> "dev.cpsaul.aihub"
+                    NucleoTarget.ALPHA -> "dev.cpsaul.aihub.alpha"
+                    NucleoTarget.DEBUG -> "dev.cpsaul.aihub.debug"
+                }
+                val installed = runCatching { pm.getPackageInfo(pkg, 0) }.isSuccess
+                if (installed) return candidate
+            }
+            return preferred.first()
         }
     }
 }
