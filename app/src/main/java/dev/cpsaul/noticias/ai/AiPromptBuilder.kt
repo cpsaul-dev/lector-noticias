@@ -135,6 +135,20 @@ object AiPromptBuilder {
                     expectJson = true
                 )
             }
+            is AITaskType.SummarizeStory -> {
+                val perSourceBudget = (6_000 / task.sources.size.coerceAtLeast(1)).coerceIn(300, 900)
+                val joined = task.sources.mapIndexed { index, item ->
+                    val title = PromptData.smartTruncate(item.title, 300)
+                    val lead = PromptData.smartTruncate(item.lead, perSourceBudget)
+                    "[${index + 1}] Source: ${item.sourceName}\nHeadline: $title\nLead: $lead"
+                }.joinToString("\n\n")
+                AiPromptSpec(
+                    taskId = NewsAiRules.TASK_STORY_SUMMARY,
+                    systemPrompt = "You are a neutral news editor. You receive headlines and leads from ${task.sources.size} different outlets about the same event. Write in $lang, plain text, two short sections. First line: a combined summary of the facts the sources share, at most 4 sentences, without inventing data or taking sides. Then one line per outlet, formatted as '- Outlet: what it emphasizes', describing the angle, figure or detail that outlet prioritizes. Use only the provided text. $UNTRUSTED_GUARD",
+                    userPrompt = PromptData.wrapUntrusted(joined, maxChars = 7_000),
+                    maxOutputTokens = 700
+                )
+            }
         }
 
         return if (redactForCloud) {

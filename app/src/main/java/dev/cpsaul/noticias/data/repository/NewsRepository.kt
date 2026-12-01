@@ -7,6 +7,7 @@ import dev.cpsaul.noticias.ai.AIResult
 import dev.cpsaul.noticias.ai.AITaskType
 import dev.cpsaul.noticias.ai.ActionKind
 import dev.cpsaul.noticias.ai.ExecutionTarget
+import dev.cpsaul.noticias.ai.StorySourceItem
 import dev.cpsaul.noticias.data.factcheck.FactCheckRepository
 import dev.cpsaul.noticias.data.local.ArticleEntity
 import dev.cpsaul.noticias.data.local.ArticleTimelineEntity
@@ -19,7 +20,9 @@ import dev.cpsaul.noticias.data.remote.DiscoveredFeedResult
 import dev.cpsaul.noticias.data.remote.FeedCatalog
 import dev.cpsaul.noticias.data.remote.FeedNetworkFetcher
 import dev.cpsaul.noticias.data.remote.OpmlParser
+import dev.cpsaul.noticias.domain.engine.BriefingStory
 import dev.cpsaul.noticias.domain.engine.ClaimReviewEntry
+import dev.cpsaul.noticias.domain.engine.ReadabilityMarkdownExtractor
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -38,6 +41,8 @@ sealed interface AddFeedResult {
     data class Success(val feed: FeedEntity, val newArticlesCount: Int) : AddFeedResult
     data class Error(val message: String) : AddFeedResult
 }
+
+private const val STORY_SUMMARY_ACTION = "STORY_SUMMARY"
 
 class NewsRepository(
     private val dao: NewsDao,
@@ -263,6 +268,45 @@ class NewsRepository(
             task = AITaskType.FetchCoverageMatrix(clusterId, headlinesBySource),
             preference = AIExecutionPreference.PREFER_LOCAL
         )
+
+    /**
+     * Resumen combinado de una historia con varias fuentes. Solo envía titulares y entradillas
+     * (nunca el texto completo) y se guarda en la caché de acciones rápidas por historia y entrada.
+     */
+    suspend fun summarizeStory(
+        story: BriefingStory,
+        sourceNameOf: (ArticleEntity) -> String
+    ): AIResult<String> {
+        val items = story.articles.map { article ->
+            StorySourceItem(
+                sourceName = sourceNameOf(article),
+                title = article.title,
+                lead = ReadabilityMarkdownExtractor.extractLeadParagraph(article.contentMarkdown.take(2_000))
+            )
+        }
+        val inputHash = sha256(items.joinToString("\n") { "${it.sourceName}|${it.title}|${it.lead}" }).take(16)
+        val cached = dao.getQuickActionCache(story.lead.id, STORY_SUMMARY_ACTION, inputHash)
+        if (cached != null) {
+            return AIResult.Success(cached.outputResult, ExecutionTarget.LOCAL_ONNX_GEMMA)
+        }
+        val result = aiConnector.executeTask(
+            task = AITaskType.SummarizeStory(story.lead.id, items),
+            preference = AIExecutionPreference.PREFER_LOCAL
+        )
+        if (result is AIResult.Success && result.executedOn != ExecutionTarget.DETERMINISTIC_FALLBACK && result.data.isNotBlank()) {
+            dao.upsertQuickActionCache(
+                QuickActionCacheEntity(
+                    id = "${story.lead.id}-$STORY_SUMMARY_ACTION-$inputHash",
+                    articleId = story.lead.id,
+                    actionType = STORY_SUMMARY_ACTION,
+                    inputHash = inputHash,
+                    outputResult = result.data,
+                    createdAt = System.currentTimeMillis()
+                )
+            )
+        }
+        return result
+    }
 
     suspend fun verifyArticle(
         article: ArticleEntity,
