@@ -149,4 +149,67 @@ class DeterministicEnginesTest {
         assertEquals("claim-1", matches.first().id)
         assertTrue(ClaimReviewMatcher.computeMatchScore(ClaimReviewMatcher.normalizeTokens(articleText), catalog[1].claimText) >= 0.60)
     }
+
+    @Test
+    fun claimReviewMatcher_doesNotMatchOnPoliticianNameAlone() {
+        val catalog = listOf(
+            ClaimReviewEntry(
+                id = "pensiones",
+                claimText = "No, Alberto Núñez Feijóo no ha dicho que vaya a congelar las pensiones si gana las elecciones",
+                ratingLabel = "Falso",
+                publisherName = "Maldita.es",
+                reviewUrl = "https://maldita.es/desinfo/20261101/feijoo-congelar-pensiones/"
+            ),
+            ClaimReviewEntry(
+                id = "hub-feijoo",
+                claimText = "Todo sobre Alberto Núñez Feijóo",
+                ratingLabel = "Verificación publicada",
+                publisherName = "Maldita.es",
+                reviewUrl = "https://maldita.es/desinfo/20261101/feijoo/"
+            ),
+            ClaimReviewEntry(
+                id = "solo-nombres",
+                claimText = "Alberto Núñez Feijóo y Miguel Tellado en Génova",
+                ratingLabel = "Verificación publicada",
+                publisherName = "Maldita.es",
+                reviewUrl = "https://maldita.es/desinfo/20261102/feijoo-tellado-genova/"
+            )
+        )
+
+        val viviendaArticle = "Alberto Núñez Feijóo presenta en Génova su plan de vivienda junto a Miguel Tellado. " +
+            "El líder del PP propone ayudas al alquiler para jóvenes y elecciones anticipadas."
+        assertTrue(ClaimReviewMatcher.findMatchingClaims(viviendaArticle, catalog).isEmpty())
+
+        val pensionesArticle = "Feijóo responde a los mensajes que le atribuyen que va a congelar las pensiones " +
+            "si gana las elecciones: Alberto Núñez Feijóo lo niega."
+        val matches = ClaimReviewMatcher.findMatchingClaims(pensionesArticle, catalog)
+        assertEquals(listOf("pensiones"), matches.map { it.id })
+    }
+
+    @Test
+    fun claimReviewMatcher_dropsTagSearchAndHomePageUrls() {
+        val claim = "No, el Gobierno no ha aprobado una subvención de 500 millones para trenes regionales"
+        val article = "El Gobierno ha aprobado una subvención de 500 millones para trenes regionales, según mensajes."
+        val urls = listOf(
+            "https://maldita.es/tag/feijoo/",
+            "https://maldita.es/temas/alberto-nunez-feijoo",
+            "https://maldita.es/buscar?q=feijoo",
+            "https://maldita.es/?s=feijoo",
+            "https://maldita.es/",
+            ""
+        )
+        val catalog = urls.mapIndexed { index, url ->
+            ClaimReviewEntry(id = "c$index", claimText = claim, ratingLabel = "Falso", publisherName = "Maldita.es", reviewUrl = url)
+        }
+        assertTrue(ClaimReviewMatcher.findMatchingClaims(article, catalog).isEmpty())
+
+        assertTrue(ClaimReviewMatcher.isSpecificReviewUrl("https://maldita.es/desinfo/20261007/fotografia-alvise-abalos/"))
+        assertTrue(ClaimReviewMatcher.isSpecificReviewUrl("https://www.newtral.es/feijoo-pensiones-bulo/20261101/"))
+    }
+
+    @Test
+    fun claimReviewMatcher_detectsProperNamesButNotSentenceStarts() {
+        val names = ClaimReviewMatcher.properNameTokens("No, esta imagen de Koldo y Ester Muñoz con el PSOE no es real")
+        assertEquals(setOf("koldo", "ester", "munoz", "psoe"), names)
+    }
 }

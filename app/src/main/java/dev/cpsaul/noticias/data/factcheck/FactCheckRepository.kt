@@ -104,8 +104,11 @@ class FactCheckRepository(
             emptyList()
         }
 
+        // Las APIs remotas buscan por el titular y devuelven cualquier verificación que comparta
+        // palabras sueltas (p. ej. solo el nombre de un político): pasan por el mismo filtro.
+        val remoteMatched = ClaimReviewMatcher.findMatchingClaims(searchText, remoteFetched.map { it.toDomain() })
         val offlineMatched = ClaimReviewMatcher.findMatchingClaims(searchText, offlineCatalog)
-        return (remoteFetched.map { it.toDomain() } + offlineMatched).distinctBy { it.id }
+        return (remoteMatched + offlineMatched).distinctBy { it.id }
     }
 
     private fun ClaimReviewEntity.toDomain(): ClaimReviewEntry = ClaimReviewEntry(
