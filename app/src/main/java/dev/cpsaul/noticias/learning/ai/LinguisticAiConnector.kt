@@ -148,13 +148,18 @@ class ChatGptLinguisticConnector(
 
         for (model in candidates) {
             val systemWithSchema = "${request.system}\nResponde ÚNICAMENTE con un objeto JSON válido que cumpla este esquema:\n${request.jsonSchema}"
+            val inputArray = org.json.JSONArray().put(
+                JSONObject()
+                    .put("role", "user")
+                    .put("content", request.untrustedBlock)
+            )
             val payload = JSONObject()
                 .put("model", model)
                 .put("store", false)
                 .put("stream", true)
                 .put("max_output_tokens", request.maxOutputTokens)
                 .put("instructions", systemWithSchema)
-                .put("input", request.untrustedBlock)
+                .put("input", inputArray)
 
             val httpReq = Request.Builder()
                 .url(responsesEndpoint)

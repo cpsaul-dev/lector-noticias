@@ -74,13 +74,18 @@ class ChatGptResponsesConnector(
 
         var lastError: AIException.RemoteError? = null
         for (model in candidates) {
+            val inputArray = JSONArray().put(
+                JSONObject()
+                    .put("role", "user")
+                    .put("content", prompt.userPrompt)
+            )
             val payload = JSONObject()
                 .put("model", model)
                 .put("store", false)
                 .put("stream", true)
                 .put("max_output_tokens", prompt.maxOutputTokens)
                 .put("instructions", prompt.systemPrompt)
-                .put("input", prompt.userPrompt)
+                .put("input", inputArray)
 
             val request = Request.Builder()
                 .url(responsesEndpoint)

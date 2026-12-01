@@ -263,4 +263,5 @@
     <string name="settings_chatgpt_consent">Consent to send data to OpenAI</string>
     <string name="settings_chatgpt_consent_sub">Allow sending redacted excerpts (store: false)</string>
     <string name="settings_chatgpt_model">ChatGPT model</string>
+    <string name="action_delete_article">Delete article</string>
 </resources>

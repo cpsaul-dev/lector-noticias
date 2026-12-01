@@ -264,4 +264,5 @@
     <string name="settings_chatgpt_consent">Consentimiento de envío a OpenAI</string>
     <string name="settings_chatgpt_consent_sub">Autorizar envío de fragmentos redactados (store: false)</string>
     <string name="settings_chatgpt_model">Modelo de ChatGPT</string>
+    <string name="action_delete_article">Eliminar noticia</string>
 </resources>

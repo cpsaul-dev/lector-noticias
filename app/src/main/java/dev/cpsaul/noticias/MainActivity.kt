@@ -15,6 +15,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -23,20 +24,27 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DynamicFeed
 import androidx.compose.material.icons.filled.Newspaper
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -48,9 +56,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -302,6 +313,14 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                             }
                         }
                     } else {
+                        var isSearchOpen by rememberSaveable { mutableStateOf(false) }
+                        val searchFocusRequester = remember { androidx.compose.ui.focus.FocusRequester() }
+                        LaunchedEffect(isSearchOpen) {
+                            if (isSearchOpen) {
+                                kotlinx.coroutines.delay(100)
+                                runCatching { searchFocusRequester.requestFocus() }
+                            }
+                        }
                         Box(modifier = Modifier.fillMaxSize()) {
                             HomeTabScaffold(
                                 selectedTab = selectedTab,
@@ -315,15 +334,85 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                 onProfileClick = { currentRoute = AppRoute.Profile },
                                 bottomPadding = outerPadding
                             )
-                            PillNavigationBar(
-                                destinations = destinations,
-                                selectedIndex = selectedTab,
-                                onSelect = { selectedTab = it },
-                                modifier = Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .navigationBarsPadding()
-                                    .padding(horizontal = 16.dp, vertical = 14.dp)
-                            )
+                            if (isSearchOpen) {
+                                Surface(
+                                    shape = androidx.compose.foundation.shape.CircleShape,
+                                    tonalElevation = 6.dp,
+                                    shadowElevation = 10.dp,
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .imePadding()
+                                        .navigationBarsPadding()
+                                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                                        .fillMaxWidth()
+                                ) {
+                                    OutlinedTextField(
+                                        value = uiState.searchQuery,
+                                        onValueChange = viewModel::setSearchQuery,
+                                        placeholder = { Text(stringResource(R.string.feed_search_hint)) },
+                                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                                        trailingIcon = {
+                                            IconButton(
+                                                onClick = {
+                                                    if (uiState.searchQuery.isNotEmpty()) {
+                                                        viewModel.setSearchQuery("")
+                                                    } else {
+                                                        isSearchOpen = false
+                                                    }
+                                                }
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Close,
+                                                    contentDescription = stringResource(R.string.feed_search_clear)
+                                                )
+                                            }
+                                        },
+                                        singleLine = true,
+                                        shape = androidx.compose.foundation.shape.CircleShape,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .focusRequester(searchFocusRequester)
+                                    )
+                                }
+                            } else {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .navigationBarsPadding()
+                                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                                ) {
+                                    PillNavigationBar(
+                                        destinations = destinations,
+                                        selectedIndex = selectedTab,
+                                        onSelect = { selectedTab = it }
+                                    )
+                                    Surface(
+                                        onClick = {
+                                            selectedTab = 1
+                                            isSearchOpen = true
+                                        },
+                                        shape = androidx.compose.foundation.shape.CircleShape,
+                                        tonalElevation = 3.dp,
+                                        shadowElevation = 8.dp,
+                                        color = if (uiState.searchQuery.isNotBlank()) {
+                                            MaterialTheme.colorScheme.primaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceContainerHigh
+                                        },
+                                        modifier = Modifier.size(56.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Default.Search,
+                                                contentDescription = stringResource(R.string.feed_search_hint)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -339,59 +428,95 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                         else uiState.articles
                     }
                     val initialIndex = pagerArticles.indexOfFirst { it.id == route.articleId }
-                    if (initialIndex >= 0) {
+                    if (initialIndex >= 0 && pagerArticles.isNotEmpty()) {
                         val feedTitlesById = remember(uiState.feeds) { uiState.feeds.associate { it.id to it.title } }
                         val articlePagerState = rememberPagerState(
-                            initialPage = initialIndex,
+                            initialPage = initialIndex.coerceIn(0, pagerArticles.lastIndex),
                             pageCount = { pagerArticles.size }
                         )
+                        val currentArticle = pagerArticles.getOrNull(articlePagerState.currentPage)
+                        var showFixedAiMenu by remember { mutableStateOf(false) }
+                        val cancelledText = stringResource(R.string.ai_operation_cancelled)
+
                         LaunchedEffect(articlePagerState.currentPage, pagerArticles) {
                             pagerArticles.getOrNull(articlePagerState.currentPage)?.let { current ->
                                 viewModel.markArticleRead(current)
                             }
                         }
-                        HorizontalPager(
-                            state = articlePagerState,
-                            key = { pagerArticles[it].id },
-                            modifier = Modifier.fillMaxSize()
-                        ) { page ->
-                            val article = pagerArticles[page]
-                            ArticleDetailScreen(
-                                article = article,
-                                sourceName = feedTitlesById[article.feedId] ?: article.author.orEmpty(),
-                                timelineArticles = uiState.timelineFor(article),
-                                aiState = uiState.articleAiStates[article.id] ?: ArticleAiState(),
-                                factCheckState = uiState.articleFactCheckStates[article.id] ?: ArticleFactCheckState(),
-                                cloudAllowed = uiState.cloudAllowedInAiHub || uiState.chatGptSession?.hasPlanUsagePermission == true,
-                                showBackButton = true,
-                                onBack = { currentRoute = AppRoute.Home },
-                                onToggleBookmark = { viewModel.toggleBookmark(article) },
-                                onSummarize = { viewModel.summarizeArticle(article) },
-                                onRewriteHeadline = { viewModel.rewriteHeadline(article) },
-                                onQuickAction = { viewModel.runQuickAction(article, it) },
-                                onAnalyzeCoverage = { viewModel.analyzeCoverageMatrix(article) },
-                                onStopAi = { viewModel.cancelActiveAiTask(article.id, it) },
-                                onVerifyClaims = { viewModel.verifyArticle(article, it) },
-                                onOpenUrl = ::openUrl,
-                                onShareArticle = ::shareArticle,
-                                onSelectRelatedArticle = { currentRoute = AppRoute.ArticleDetail(it.id) },
-                                learningPrefs = uiState.settings.learning,
-                                learningState = uiState.articleLearningStates[article.id] ?: dev.cpsaul.noticias.ui.viewmodel.ArticleLearningState(),
-                                playbackState = uiState.playbackState,
-                                onSelectVersion = { v, c -> viewModel.requestArticleVariant(article, v, c) },
-                                onTapWord = { w, s, e, sent -> viewModel.lookupWordInArticle(article, w, s, e, sent) },
-                                onLongPressSentence = { sent, ctx -> viewModel.analyzeSentenceInArticle(article, sent, ctx) },
-                                onDismissLookup = { viewModel.dismissLookupAndSentence(article.id) },
-                                onToggleSaveWord = { vocabId, save -> viewModel.toggleSaveLookupWord(article.id, vocabId, save) },
-                                onSpeakWord = viewModel::speakWord,
-                                onPlayAudio = { viewModel.playArticleAudio(article) },
-                                onPauseAudio = viewModel::pauseArticleAudio,
-                                onNextSentence = viewModel::nextAudioSentence,
-                                onPrevSentence = viewModel::previousAudioSentence,
-                                onSelectBimodal = viewModel::setBimodalMode,
-                                onGenerateComprehension = { viewModel.loadComprehensionQuestions(article) },
-                                onEstimateCoverage = { viewModel.estimateCoverageForArticle(article) }
-                            )
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            HorizontalPager(
+                                state = articlePagerState,
+                                key = { idx -> pagerArticles.getOrNull(idx)?.id ?: "empty_$idx" },
+                                modifier = Modifier.fillMaxSize()
+                            ) { page ->
+                                val article = pagerArticles.getOrNull(page) ?: return@HorizontalPager
+                                ArticleDetailScreen(
+                                    article = article,
+                                    sourceName = feedTitlesById[article.feedId] ?: article.author.orEmpty(),
+                                    timelineArticles = uiState.timelineFor(article),
+                                    aiState = uiState.articleAiStates[article.id] ?: ArticleAiState(),
+                                    factCheckState = uiState.articleFactCheckStates[article.id] ?: ArticleFactCheckState(),
+                                    cloudAllowed = uiState.cloudAllowedInAiHub || uiState.chatGptSession?.hasPlanUsagePermission == true,
+                                    showBackButton = true,
+                                    onBack = { currentRoute = AppRoute.Home },
+                                    onToggleBookmark = { viewModel.toggleBookmark(article) },
+                                    onSummarize = { viewModel.summarizeArticle(article) },
+                                    onRewriteHeadline = { viewModel.rewriteHeadline(article) },
+                                    onQuickAction = { viewModel.runQuickAction(article, it) },
+                                    onAnalyzeCoverage = { viewModel.analyzeCoverageMatrix(article) },
+                                    onStopAi = { viewModel.cancelActiveAiTask(article.id, it) },
+                                    onVerifyClaims = { viewModel.verifyArticle(article, it) },
+                                    onOpenUrl = ::openUrl,
+                                    onShareArticle = ::shareArticle,
+                                    onSelectRelatedArticle = { currentRoute = AppRoute.ArticleDetail(it.id) },
+                                    learningPrefs = uiState.settings.learning,
+                                    learningState = uiState.articleLearningStates[article.id] ?: dev.cpsaul.noticias.ui.viewmodel.ArticleLearningState(),
+                                    playbackState = uiState.playbackState,
+                                    onSelectVersion = { v, c -> viewModel.requestArticleVariant(article, v, c) },
+                                    onTapWord = { w, s, e, sent -> viewModel.lookupWordInArticle(article, w, s, e, sent) },
+                                    onLongPressSentence = { sent, ctx -> viewModel.analyzeSentenceInArticle(article, sent, ctx) },
+                                    onDismissLookup = { viewModel.dismissLookupAndSentence(article.id) },
+                                    onToggleSaveWord = { vocabId, save -> viewModel.toggleSaveLookupWord(article.id, vocabId, save) },
+                                    onSpeakWord = viewModel::speakWord,
+                                    onPlayAudio = { viewModel.playArticleAudio(article) },
+                                    onPauseAudio = viewModel::pauseArticleAudio,
+                                    onNextSentence = viewModel::nextAudioSentence,
+                                    onPrevSentence = viewModel::previousAudioSentence,
+                                    onSelectBimodal = viewModel::setBimodalMode,
+                                    onGenerateComprehension = { viewModel.loadComprehensionQuestions(article) },
+                                    onEstimateCoverage = { viewModel.estimateCoverageForArticle(article) },
+                                    showFloatingAiButton = false
+                                )
+                            }
+                            if (currentArticle != null) {
+                                dev.cpsaul.noticias.ui.screens.FloatingAiActionHub(
+                                    aiState = uiState.articleAiStates[currentArticle.id] ?: ArticleAiState(),
+                                    learningEnabled = uiState.settings.learning.enabled,
+                                    cancelledText = cancelledText,
+                                    expanded = showFixedAiMenu,
+                                    onToggleExpanded = { showFixedAiMenu = !showFixedAiMenu },
+                                    onDismiss = { showFixedAiMenu = false },
+                                    onSummarize = { viewModel.summarizeArticle(currentArticle) },
+                                    onRewriteHeadline = { viewModel.rewriteHeadline(currentArticle) },
+                                    onQuickAction = { viewModel.runQuickAction(currentArticle, it) },
+                                    onAnalyzeCoverage = { viewModel.analyzeCoverageMatrix(currentArticle) },
+                                    onOpenLearning = {
+                                        viewModel.estimateCoverageForArticle(currentArticle)
+                                        viewModel.requestArticleVariant(
+                                            currentArticle,
+                                            dev.cpsaul.noticias.learning.model.ArticleVersionType.ADAPTED,
+                                            runCatching {
+                                                dev.cpsaul.noticias.learning.model.CefrLevel.valueOf(uiState.settings.learning.cefrLevel)
+                                            }.getOrDefault(dev.cpsaul.noticias.learning.model.CefrLevel.B1)
+                                        )
+                                    },
+                                    onStopAi = { viewModel.cancelActiveAiTask(currentArticle.id, cancelledText) },
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .navigationBarsPadding()
+                                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                                )
+                            }
                         }
                     } else {
                         LaunchedEffect(route.articleId) {
@@ -516,6 +641,7 @@ private fun HomeTabScaffold(
         val contentModifier = Modifier.padding(top = innerPadding.calculateTopPadding())
         HorizontalPager(
             state = pagerState,
+            userScrollEnabled = selectedTab != 1,
             modifier = Modifier.fillMaxSize()
         ) { page ->
             when (page) {
@@ -536,19 +662,20 @@ private fun HomeTabScaffold(
                         onAddFeed = viewModel::addFeed,
                         bottomPadding = bottomPadding,
                         modifier = contentModifier,
-                        header = { pageHeader(title) }
+                        header = { pageHeader(title) },
+                        onDeleteArticle = viewModel::deleteArticle
                     )
                 }
                 1 -> {
                     val title = stringResource(R.string.nav_feed)
-                    val filteredArticles = remember(
+                    val feedCategoriesById = remember(uiState.feeds) { uiState.feeds.associate { it.id to it.category } }
+                    val searchArticles = remember(
                         uiState.articles,
-                        uiState.feeds,
-                        uiState.selectedCategory,
-                        uiState.searchQuery
-                    ) { uiState.filteredArticles() }
+                        uiState.searchQuery,
+                        uiState.ftsMatchedIds
+                    ) { uiState.articlesMatchingSearch() }
                     FeedScreen(
-                        articles = filteredArticles,
+                        articles = searchArticles,
                         feedTitlesById = feedTitlesById,
                         existingFeedUrls = existingFeedUrls,
                         categories = uiState.categories,
@@ -567,7 +694,9 @@ private fun HomeTabScaffold(
                         onAddFeed = viewModel::addFeed,
                         bottomPadding = bottomPadding,
                         modifier = contentModifier,
-                        header = { pageHeader(title) }
+                        header = { pageHeader(title) },
+                        feedCategoriesById = feedCategoriesById,
+                        onDeleteArticle = viewModel::deleteArticle
                     )
                 }
                 else -> {
@@ -582,7 +711,8 @@ private fun HomeTabScaffold(
                         onOpenUrl = onOpenUrl,
                         bottomPadding = bottomPadding,
                         modifier = contentModifier,
-                        header = { pageHeader(title) }
+                        header = { pageHeader(title) },
+                        onDeleteArticle = viewModel::deleteArticle
                     )
                 }
             }

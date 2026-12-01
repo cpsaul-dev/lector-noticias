@@ -48,6 +48,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.History
@@ -84,19 +85,18 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -167,7 +167,8 @@ fun BriefingScreen(
     onAddFeed: (title: String, url: String, category: String, onDone: (Boolean) -> Unit) -> Unit,
     bottomPadding: PaddingValues,
     modifier: Modifier = Modifier,
-    header: @Composable () -> Unit = {}
+    header: @Composable () -> Unit = {},
+    onDeleteArticle: (ArticleEntity) -> Unit = {}
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
     var onlyUnread by rememberSaveable { mutableStateOf(false) }
@@ -283,6 +284,7 @@ fun BriefingScreen(
                             onSelect = { onSelectArticle(hero) },
                             onToggleBookmark = { onToggleBookmark(hero) },
                             onToggleRead = { onToggleRead(hero) },
+                            onDelete = { onDeleteArticle(hero) },
                             onShare = { onShareArticle(hero) },
                             onOpenOriginal = { onOpenUrl(hero.url) }
                         ) { cardModifier ->
@@ -303,6 +305,7 @@ fun BriefingScreen(
                             onSelect = { onSelectArticle(article) },
                             onToggleBookmark = { onToggleBookmark(article) },
                             onToggleRead = { onToggleRead(article) },
+                            onDelete = { onDeleteArticle(article) },
                             onShare = { onShareArticle(article) },
                             onOpenOriginal = { onOpenUrl(article.url) }
                         ) { cardModifier ->
@@ -331,7 +334,7 @@ fun BriefingScreen(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SwipeableArticleWrapper(
     article: ArticleEntity,
@@ -339,6 +342,7 @@ private fun SwipeableArticleWrapper(
     onSelect: () -> Unit,
     onToggleBookmark: () -> Unit,
     onToggleRead: () -> Unit,
+    onDelete: () -> Unit = {},
     onShare: () -> Unit,
     onOpenOriginal: () -> Unit,
     content: @Composable (Modifier) -> Unit
@@ -346,88 +350,42 @@ private fun SwipeableArticleWrapper(
     val haptics = LocalHapticFeedback.current
     var showMenu by remember { mutableStateOf(false) }
 
-    val dismissState = rememberSwipeToDismissBoxState(
-        confirmValueChange = { value ->
-            when (value) {
-                SwipeToDismissBoxValue.StartToEnd -> {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onToggleBookmark()
-                }
-                SwipeToDismissBoxValue.EndToStart -> {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onToggleRead()
-                }
-                SwipeToDismissBoxValue.Settled -> Unit
-            }
-            false
-        }
-    )
-
     Box {
-        SwipeToDismissBox(
-            state = dismissState,
-            backgroundContent = {
-                val direction = dismissState.dismissDirection
-                val isBookmark = direction == SwipeToDismissBoxValue.StartToEnd
-                val bgColor = when (direction) {
-                    SwipeToDismissBoxValue.StartToEnd -> MaterialTheme.colorScheme.tertiary
-                    SwipeToDismissBoxValue.EndToStart -> MaterialTheme.colorScheme.primary
-                    SwipeToDismissBoxValue.Settled -> MaterialTheme.colorScheme.surfaceContainer
-                }
-                val contentColor = when (direction) {
-                    SwipeToDismissBoxValue.StartToEnd -> MaterialTheme.colorScheme.onTertiary
-                    SwipeToDismissBoxValue.EndToStart -> MaterialTheme.colorScheme.onPrimary
-                    SwipeToDismissBoxValue.Settled -> MaterialTheme.colorScheme.onSurfaceVariant
-                }
-                val align = if (isBookmark) Alignment.CenterStart else Alignment.CenterEnd
-                val icon = when {
-                    isBookmark && article.isBookmarked -> Icons.Default.BookmarkBorder
-                    isBookmark -> Icons.Default.Bookmark
-                    article.isRead -> Icons.Default.MarkEmailUnread
-                    else -> Icons.Default.DoneAll
-                }
-                val label = when {
-                    isBookmark && article.isBookmarked -> stringResource(R.string.action_swipe_unsave)
-                    isBookmark -> stringResource(R.string.action_swipe_save)
-                    article.isRead -> stringResource(R.string.action_swipe_unread)
-                    else -> stringResource(R.string.action_swipe_read)
-                }
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clip(RoundedCornerShape(cornerRadius))
-                        .background(bgColor)
-                        .padding(horizontal = 20.dp),
-                    contentAlignment = align
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(imageVector = icon, contentDescription = label, tint = contentColor)
-                        Text(text = label, style = MaterialTheme.typography.labelLarge, color = contentColor)
+        content(
+            Modifier
+                .clip(RoundedCornerShape(cornerRadius))
+                .combinedClickable(
+                    onClick = onSelect,
+                    onLongClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        showMenu = true
                     }
-                }
-            }
-        ) {
-            content(
-                Modifier
-                    .clip(RoundedCornerShape(cornerRadius))
-                    .combinedClickable(
-                        onClick = onSelect,
-                        onLongClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            showMenu = true
-                        }
-                    )
-            )
-        }
+                )
+        )
 
         DropdownMenu(
             expanded = showMenu,
             onDismissRequest = { showMenu = false }
         ) {
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        stringResource(
+                            if (article.isRead) R.string.article_mark_unread else R.string.article_mark_read
+                        )
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        if (article.isRead) Icons.Default.MarkEmailUnread else Icons.Default.DoneAll,
+                        contentDescription = null
+                    )
+                },
+                onClick = {
+                    showMenu = false
+                    onToggleRead()
+                }
+            )
             DropdownMenuItem(
                 text = {
                     Text(
@@ -448,22 +406,11 @@ private fun SwipeableArticleWrapper(
                 }
             )
             DropdownMenuItem(
-                text = {
-                    Text(
-                        stringResource(
-                            if (article.isRead) R.string.article_mark_unread else R.string.article_mark_read
-                        )
-                    )
-                },
-                leadingIcon = {
-                    Icon(
-                        if (article.isRead) Icons.Default.MarkEmailUnread else Icons.Default.DoneAll,
-                        contentDescription = null
-                    )
-                },
+                text = { Text(stringResource(R.string.action_delete_article)) },
+                leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
                 onClick = {
                     showMenu = false
-                    onToggleRead()
+                    onDelete()
                 }
             )
             DropdownMenuItem(
@@ -647,113 +594,134 @@ fun FeedScreen(
     onAddFeed: (title: String, url: String, category: String, onDone: (Boolean) -> Unit) -> Unit,
     bottomPadding: PaddingValues,
     modifier: Modifier = Modifier,
-    header: @Composable () -> Unit = {}
+    header: @Composable () -> Unit = {},
+    feedCategoriesById: Map<String, String> = emptyMap(),
+    onDeleteArticle: (ArticleEntity) -> Unit = {}
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
+    val sections = remember(categories) { listOf<String?>(null) + categories }
+    val initialPage = remember(sections, selectedCategory) {
+        sections.indexOf(selectedCategory).coerceAtLeast(0)
+    }
+    val sectionPagerState = androidx.compose.foundation.pager.rememberPagerState(
+        initialPage = initialPage,
+        pageCount = { sections.size }
+    )
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(selectedCategory, sections) {
+        val idx = sections.indexOf(selectedCategory).coerceAtLeast(0)
+        if (sectionPagerState.currentPage != idx) {
+            sectionPagerState.animateScrollToPage(idx)
+        }
+    }
+    LaunchedEffect(sectionPagerState.currentPage, sections) {
+        val cat = sections.getOrNull(sectionPagerState.currentPage)
+        if (cat != selectedCategory) {
+            onSelectCategory(cat)
+        }
+    }
 
     PullToRefreshBox(
         isRefreshing = isSyncing,
         onRefresh = onSyncNow,
         modifier = modifier.fillMaxSize()
     ) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                top = 0.dp,
-                bottom = bottomPadding.calculateBottomPadding() + 96.dp
-            ),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            item(key = "main_header") {
-                header()
-            }
+        Column(modifier = Modifier.fillMaxSize()) {
+            header()
 
-            item {
-                val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = onSearchChange,
-                    placeholder = { Text(stringResource(R.string.feed_search_hint)) },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                    trailingIcon = {
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { onSearchChange("") }) {
-                                Icon(
-                                    imageVector = Icons.Default.Close,
-                                    contentDescription = stringResource(R.string.feed_search_clear)
-                                )
-                            }
-                        }
-                    },
-                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                        imeAction = androidx.compose.ui.text.input.ImeAction.Search
-                    ),
-                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(
-                        onSearch = { focusManager.clearFocus() }
-                    ),
-                    singleLine = true,
-                    shape = CircleShape,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-                )
-            }
-
-            if (categories.isNotEmpty()) {
-                item {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        item {
-                            FilterChip(
-                                selected = selectedCategory == null,
-                                onClick = { onSelectCategory(null) },
-                                shape = CircleShape,
-                                label = { Text(stringResource(R.string.feed_all_categories)) }
+            if (sections.size > 1) {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(20.dp),
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)
+                ) {
+                    items(sections.size) { idx ->
+                        val cat = sections[idx]
+                        val isSelected = sectionPagerState.currentPage == idx
+                        val label = cat ?: stringResource(R.string.feed_all_categories)
+                        Column(
+                            modifier = Modifier
+                                .clickable {
+                                    scope.launch { sectionPagerState.animateScrollToPage(idx) }
+                                }
+                                .padding(vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
                             )
-                        }
-                        items(categories) { category ->
-                            FilterChip(
-                                selected = selectedCategory == category,
-                                onClick = { onSelectCategory(if (selectedCategory == category) null else category) },
-                                shape = CircleShape,
-                                label = { Text(category) }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Box(
+                                modifier = Modifier
+                                    .width(24.dp)
+                                    .height(2.dp)
+                                    .background(
+                                        color = if (isSelected) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent,
+                                        shape = CircleShape
+                                    )
                             )
                         }
                     }
                 }
             }
 
-            if (articles.isEmpty()) {
-                item {
-                    Text(
-                        text = if (searchQuery.isNotBlank() || selectedCategory != null) {
-                            stringResource(R.string.feed_search_empty)
-                        } else {
-                            stringResource(R.string.briefing_empty)
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp)
-                    )
+            androidx.compose.foundation.pager.HorizontalPager(
+                state = sectionPagerState,
+                modifier = Modifier.fillMaxSize()
+            ) { page ->
+                val pageCategory = sections.getOrNull(page)
+                val pageArticles = remember(articles, pageCategory, feedCategoriesById) {
+                    if (pageCategory == null) articles
+                    else articles.filter { feedCategoriesById[it.feedId] == pageCategory }
                 }
-            } else {
-                items(articles, key = { it.id }) { article ->
-                    Box(modifier = Modifier.padding(horizontal = 16.dp)) {
-                        SwipeableArticleWrapper(
-                            article = article,
-                            cornerRadius = 20.dp,
-                            onSelect = { onSelectArticle(article) },
-                            onToggleBookmark = { onToggleBookmark(article) },
-                            onToggleRead = { onToggleRead(article) },
-                            onShare = { onShareArticle(article) },
-                            onOpenOriginal = { onOpenUrl(article.url) }
-                        ) { cardModifier ->
-                            ScandinavianArticleCard(
-                                article = article,
-                                sourceName = feedTitlesById[article.feedId] ?: article.author.orEmpty(),
-                                showExcerpt = true,
-                                modifier = cardModifier
+
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        top = 6.dp,
+                        bottom = bottomPadding.calculateBottomPadding() + 96.dp
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    if (pageArticles.isEmpty()) {
+                        item {
+                            Text(
+                                text = if (searchQuery.isNotBlank() || pageCategory != null) {
+                                    stringResource(R.string.feed_search_empty)
+                                } else {
+                                    stringResource(R.string.briefing_empty)
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp)
                             )
+                        }
+                    } else {
+                        items(pageArticles, key = { it.id }) { article ->
+                            Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                                SwipeableArticleWrapper(
+                                    article = article,
+                                    cornerRadius = 20.dp,
+                                    onSelect = { onSelectArticle(article) },
+                                    onToggleBookmark = { onToggleBookmark(article) },
+                                    onToggleRead = { onToggleRead(article) },
+                                    onDelete = { onDeleteArticle(article) },
+                                    onShare = { onShareArticle(article) },
+                                    onOpenOriginal = { onOpenUrl(article.url) }
+                                ) { cardModifier ->
+                                    ScandinavianArticleCard(
+                                        article = article,
+                                        sourceName = feedTitlesById[article.feedId] ?: article.author.orEmpty(),
+                                        showExcerpt = true,
+                                        modifier = cardModifier
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -784,7 +752,8 @@ fun SavedScreen(
     onOpenUrl: (String) -> Unit,
     bottomPadding: PaddingValues,
     modifier: Modifier = Modifier,
-    header: @Composable () -> Unit = {}
+    header: @Composable () -> Unit = {},
+    onDeleteArticle: (ArticleEntity) -> Unit = {}
 ) {
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -828,6 +797,7 @@ fun SavedScreen(
                         onSelect = { onSelectArticle(article) },
                         onToggleBookmark = { onToggleBookmark(article) },
                         onToggleRead = { onToggleRead(article) },
+                        onDelete = { onDeleteArticle(article) },
                         onShare = { onShareArticle(article) },
                         onOpenOriginal = { onOpenUrl(article.url) }
                     ) { cardModifier ->
@@ -885,7 +855,8 @@ fun ArticleDetailScreen(
     onPrevSentence: () -> Unit = {},
     onSelectBimodal: (dev.cpsaul.noticias.learning.model.BimodalMode) -> Unit = {},
     onGenerateComprehension: () -> Unit = {},
-    onEstimateCoverage: () -> Unit = {}
+    onEstimateCoverage: () -> Unit = {},
+    showFloatingAiButton: Boolean = true
 ) {
     var showFactualHeadline by remember(article.id) { mutableStateOf(false) }
     var showAiMenu by remember(article.id) { mutableStateOf(false) }
@@ -1336,7 +1307,7 @@ fun ArticleDetailScreen(
 
             // §6.2 Botón único de IA en pastilla (60 dp) que despliega opciones horizontalmente hacia la izquierda
             AnimatedVisibility(
-                visible = !isZenMode,
+                visible = showFloatingAiButton && !isZenMode,
                 enter = fadeIn(),
                 exit = fadeOut(),
                 modifier = Modifier
@@ -1344,176 +1315,23 @@ fun ArticleDetailScreen(
                     .navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 14.dp)
             ) {
-                val haptic = LocalHapticFeedback.current
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
-                ) {
-                    AnimatedVisibility(
-                        visible = aiState.isLoading,
-                        enter = fadeIn() + expandHorizontally(expandFrom = Alignment.End),
-                        exit = fadeOut() + shrinkHorizontally(shrinkTowards = Alignment.End)
-                    ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            tonalElevation = 4.dp,
-                            shadowElevation = 8.dp,
-                            modifier = Modifier.height(60.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                LoadingIndicator(modifier = Modifier.size(20.dp))
-                                Text(
-                                    text = stringResource(R.string.ai_generating),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                                )
-                                Surface(
-                                    onClick = { onStopAi(cancelledText) },
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.surface
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Icon(Icons.Default.Stop, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Text(stringResource(R.string.action_stop_ai), style = MaterialTheme.typography.labelMedium)
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    AnimatedVisibility(
-                        visible = showAiMenu && !aiState.isLoading,
-                        enter = fadeIn() + expandHorizontally(expandFrom = Alignment.End),
-                        exit = fadeOut() + shrinkHorizontally(shrinkTowards = Alignment.End),
-                        modifier = Modifier.weight(1f, fill = false)
-                    ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            tonalElevation = 4.dp,
-                            shadowElevation = 8.dp,
-                            modifier = Modifier
-                                .height(60.dp)
-                                .clip(CircleShape)
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .horizontalScroll(rememberScrollState())
-                                    .padding(horizontal = 10.dp),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                FloatingAiPill(
-                                    icon = Icons.Default.AutoAwesome,
-                                    label = stringResource(R.string.summary_title),
-                                    isPrimary = true,
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        showAiMenu = false
-                                        onSummarize()
-                                    }
-                                )
-                                FloatingAiPill(
-                                    icon = Icons.Default.Edit,
-                                    label = stringResource(R.string.headline_generate),
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        showAiMenu = false
-                                        onRewriteHeadline()
-                                    }
-                                )
-                                FloatingAiPill(
-                                    icon = Icons.Default.Translate,
-                                    label = stringResource(R.string.quick_action_translate),
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        showAiMenu = false
-                                        onQuickAction(ActionKind.TRANSLATE)
-                                    }
-                                )
-                                FloatingAiPill(
-                                    icon = Icons.Default.Analytics,
-                                    label = stringResource(R.string.quick_action_facts_useful),
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        showAiMenu = false
-                                        onQuickAction(ActionKind.EXTRACTION_FACTS)
-                                    }
-                                )
-                                FloatingAiPill(
-                                    icon = Icons.Default.History,
-                                    label = stringResource(R.string.quick_action_context),
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        showAiMenu = false
-                                        onQuickAction(ActionKind.BACKGROUND_CONTEXT)
-                                    }
-                                )
-                                FloatingAiPill(
-                                    icon = Icons.Default.VerifiedUser,
-                                    label = stringResource(R.string.quick_action_source_audit),
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        showAiMenu = false
-                                        onQuickAction(ActionKind.SOURCE_AUDIT)
-                                    }
-                                )
-                                FloatingAiPill(
-                                    icon = Icons.Default.Public,
-                                    label = stringResource(R.string.coverage_matrix_title),
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        showAiMenu = false
-                                        onAnalyzeCoverage()
-                                    }
-                                )
-                                if (learningPrefs.enabled) {
-                                    FloatingAiPill(
-                                        icon = Icons.Default.School,
-                                        label = stringResource(R.string.learning_action_pill),
-                                        onClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            showAiMenu = false
-                                            onEstimateCoverage()
-                                            showLearningSheet = true
-                                        }
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // Botón único de IA circular solo con icono (60 dp)
-                    Surface(
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            showAiMenu = !showAiMenu
-                        },
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.inverseSurface,
-                        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
-                        tonalElevation = 4.dp,
-                        shadowElevation = 8.dp,
-                        modifier = Modifier.size(60.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = if (showAiMenu) Icons.Default.Close else Icons.Default.AutoAwesome,
-                                contentDescription = stringResource(R.string.ai_sheet_title),
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
-                    }
-                }
+                FloatingAiActionHub(
+                    aiState = aiState,
+                    learningEnabled = learningPrefs.enabled,
+                    cancelledText = cancelledText,
+                    expanded = showAiMenu,
+                    onToggleExpanded = { showAiMenu = !showAiMenu },
+                    onDismiss = { showAiMenu = false },
+                    onSummarize = onSummarize,
+                    onRewriteHeadline = onRewriteHeadline,
+                    onQuickAction = onQuickAction,
+                    onAnalyzeCoverage = onAnalyzeCoverage,
+                    onOpenLearning = {
+                        onEstimateCoverage()
+                        showLearningSheet = true
+                    },
+                    onStopAi = { onStopAi(cancelledText) }
+                )
             }
 
             if (learningPrefs.enabled && playbackState.totalItems > 0 && playbackState.isPlaying && !isZenMode) {
@@ -1860,8 +1678,197 @@ fun AddFeedDialog(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
-private fun FloatingAiPill(
+fun FloatingAiActionHub(
+    aiState: ArticleAiState,
+    learningEnabled: Boolean,
+    cancelledText: String,
+    expanded: Boolean,
+    onToggleExpanded: () -> Unit,
+    onDismiss: () -> Unit,
+    onSummarize: () -> Unit,
+    onRewriteHeadline: () -> Unit,
+    onQuickAction: (ActionKind) -> Unit,
+    onAnalyzeCoverage: () -> Unit,
+    onOpenLearning: () -> Unit,
+    onStopAi: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val haptic = LocalHapticFeedback.current
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        AnimatedVisibility(
+            visible = expanded && !aiState.isLoading,
+            enter = fadeIn() + androidx.compose.animation.expandVertically(expandFrom = Alignment.Bottom),
+            exit = fadeOut() + androidx.compose.animation.shrinkVertically(shrinkTowards = Alignment.Bottom)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                tonalElevation = 6.dp,
+                shadowElevation = 12.dp,
+                modifier = Modifier.widthIn(max = 316.dp)
+            ) {
+                FlowRow(
+                    modifier = Modifier.padding(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    maxItemsInEachRow = 3
+                ) {
+                    AiActionGridTile(
+                        icon = Icons.Default.AutoAwesome,
+                        label = stringResource(R.string.summary_title),
+                        isPrimary = true,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onDismiss()
+                            onSummarize()
+                        }
+                    )
+                    AiActionGridTile(
+                        icon = Icons.Default.Edit,
+                        label = stringResource(R.string.headline_generate),
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onDismiss()
+                            onRewriteHeadline()
+                        }
+                    )
+                    AiActionGridTile(
+                        icon = Icons.Default.Translate,
+                        label = stringResource(R.string.quick_action_translate),
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onDismiss()
+                            onQuickAction(ActionKind.TRANSLATE)
+                        }
+                    )
+                    AiActionGridTile(
+                        icon = Icons.Default.Analytics,
+                        label = stringResource(R.string.quick_action_facts_useful),
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onDismiss()
+                            onQuickAction(ActionKind.EXTRACTION_FACTS)
+                        }
+                    )
+                    AiActionGridTile(
+                        icon = Icons.Default.History,
+                        label = stringResource(R.string.quick_action_context),
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onDismiss()
+                            onQuickAction(ActionKind.BACKGROUND_CONTEXT)
+                        }
+                    )
+                    AiActionGridTile(
+                        icon = Icons.Default.VerifiedUser,
+                        label = stringResource(R.string.quick_action_source_audit),
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onDismiss()
+                            onQuickAction(ActionKind.SOURCE_AUDIT)
+                        }
+                    )
+                    AiActionGridTile(
+                        icon = Icons.Default.Public,
+                        label = stringResource(R.string.coverage_matrix_title),
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onDismiss()
+                            onAnalyzeCoverage()
+                        }
+                    )
+                    if (learningEnabled) {
+                        AiActionGridTile(
+                            icon = Icons.Default.School,
+                            label = stringResource(R.string.learning_action_pill),
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onDismiss()
+                                onOpenLearning()
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+        ) {
+            AnimatedVisibility(
+                visible = aiState.isLoading,
+                enter = fadeIn() + expandHorizontally(expandFrom = Alignment.End),
+                exit = fadeOut() + shrinkHorizontally(shrinkTowards = Alignment.End)
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    tonalElevation = 4.dp,
+                    shadowElevation = 8.dp,
+                    modifier = Modifier.height(60.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        LoadingIndicator(modifier = Modifier.size(20.dp))
+                        Text(
+                            text = stringResource(R.string.ai_generating),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Surface(
+                            onClick = onStopAi,
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surface
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(Icons.Default.Stop, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Text(stringResource(R.string.action_stop_ai), style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                    }
+                }
+            }
+
+            Surface(
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onToggleExpanded()
+                },
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.inverseSurface,
+                contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                tonalElevation = 4.dp,
+                shadowElevation = 8.dp,
+                modifier = Modifier.size(60.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = if (expanded) Icons.Default.Close else Icons.Default.AutoAwesome,
+                        contentDescription = stringResource(R.string.ai_sheet_title),
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AiActionGridTile(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     onClick: () -> Unit,
@@ -1869,26 +1876,29 @@ private fun FloatingAiPill(
 ) {
     Surface(
         onClick = onClick,
-        shape = CircleShape,
+        shape = RoundedCornerShape(16.dp),
         color = if (isPrimary) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
         contentColor = if (isPrimary) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.height(44.dp)
+        modifier = Modifier
+            .width(92.dp)
+            .heightIn(min = 72.dp)
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(22.dp)
             )
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
         }

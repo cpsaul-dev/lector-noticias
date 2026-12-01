@@ -157,6 +157,20 @@ data class NewsUiState(
         }
     }
 
+    fun articlesMatchingSearch(): List<ArticleEntity> {
+        val q = searchQuery.trim().lowercase()
+        if (q.isBlank()) return articles
+        return articles.filter { article ->
+            if (ftsMatchedIds != null) {
+                article.id in ftsMatchedIds
+            } else {
+                article.title.lowercase().contains(q) ||
+                    article.contentMarkdown.lowercase().contains(q) ||
+                    (article.summary?.lowercase()?.contains(q) == true)
+            }
+        }
+    }
+
     fun timelineFor(article: ArticleEntity): List<ArticleEntity> {
         val tid = article.timelineId ?: return emptyList()
         return TimelineReconstructor.buildChronology(articles, tid)
@@ -463,6 +477,12 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleBookmark(article: ArticleEntity) {
         viewModelScope.launch {
             repository.toggleBookmark(article)
+        }
+    }
+
+    fun deleteArticle(article: ArticleEntity) {
+        viewModelScope.launch {
+            repository.deleteArticle(article.id)
         }
     }
 

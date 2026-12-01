@@ -194,6 +194,10 @@ class NewsRepository(
         dao.setArticleBookmarked(article.id, !article.isBookmarked)
     }
 
+    suspend fun deleteArticle(articleId: String) {
+        dao.deleteArticleById(articleId)
+    }
+
     suspend fun summarizeArticle(article: ArticleEntity): AIResult<String> {
         val result = aiConnector.executeTask(
             task = AITaskType.Summarize(article.id, article.contentMarkdown),

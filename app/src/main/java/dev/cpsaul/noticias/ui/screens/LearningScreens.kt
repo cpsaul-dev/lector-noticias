@@ -100,9 +100,39 @@ fun InteractiveLearningParagraph(
     onLongPressSentence: (sentence: String, surrounding: String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var layoutResult by remember(text) { mutableStateOf<TextLayoutResult?>(null) }
+    val (displayText, textStyle) = remember(text) {
+        val trimmed = text.trim()
+        when {
+            trimmed.startsWith("### ") -> trimmed.removePrefix("### ").trim() to "h3"
+            trimmed.startsWith("## ") -> trimmed.removePrefix("## ").trim() to "h2"
+            trimmed.startsWith("# ") -> trimmed.removePrefix("# ").trim() to "h1"
+            trimmed.startsWith("> ") -> trimmed.removePrefix("> ").trim() to "quote"
+            trimmed.startsWith("- ") -> "• ${trimmed.removePrefix("- ").trim()}" to "body"
+            else -> text to "body"
+        }
+    }
+    var layoutResult by remember(displayText) { mutableStateOf<TextLayoutResult?>(null) }
     val locale = remember(targetLang) { UnicodeTextTokenizer.localeForLanguage(targetLang) }
     val a11yActionLabel = stringResource(R.string.learning_lookup_a11y)
+    val resolvedStyle = when (textStyle) {
+        "h1" -> MaterialTheme.typography.headlineSmall.copy(
+            fontFamily = dev.cpsaul.noticias.ui.theme.EditorialSerifFamily,
+            fontWeight = FontWeight.Bold
+        )
+        "h2" -> MaterialTheme.typography.titleLarge.copy(
+            fontFamily = dev.cpsaul.noticias.ui.theme.EditorialSerifFamily,
+            fontWeight = FontWeight.SemiBold
+        )
+        "h3" -> MaterialTheme.typography.titleMedium.copy(
+            fontFamily = dev.cpsaul.noticias.ui.theme.EditorialSerifFamily,
+            fontWeight = FontWeight.SemiBold
+        )
+        "quote" -> MaterialTheme.typography.bodyLarge.copy(
+            fontFamily = dev.cpsaul.noticias.ui.theme.EditorialSerifFamily,
+            fontStyle = androidx.compose.ui.text.font.FontStyle.Italic
+        )
+        else -> MaterialTheme.typography.bodyLarge
+    }
 
     Surface(
         shape = RoundedCornerShape(12.dp),
@@ -114,8 +144,8 @@ fun InteractiveLearningParagraph(
         modifier = modifier.fillMaxWidth()
     ) {
         Text(
-            text = text,
-            style = MaterialTheme.typography.bodyLarge,
+            text = displayText,
+            style = resolvedStyle,
             color = MaterialTheme.colorScheme.onSurface,
             onTextLayout = { layoutResult = it },
             modifier = Modifier
@@ -123,31 +153,31 @@ fun InteractiveLearningParagraph(
                 .semantics {
                     customActions = listOf(
                         CustomAccessibilityAction(a11yActionLabel) {
-                            val firstSentence = UnicodeTextTokenizer.splitSentences(text, locale).firstOrNull()?.text ?: text
-                            onLongPressSentence(firstSentence, text)
+                            val firstSentence = UnicodeTextTokenizer.splitSentences(displayText, locale).firstOrNull()?.text ?: displayText
+                            onLongPressSentence(firstSentence, displayText)
                             true
                         }
                     )
                 }
-                .pointerInput(text, targetLang) {
+                .pointerInput(displayText, targetLang) {
                     detectTapGestures(
                         onTap = { pos ->
                             val layout = layoutResult ?: return@detectTapGestures
-                            val offset = layout.getOffsetForPosition(pos).coerceIn(0, (text.length - 1).coerceAtLeast(0))
-                            val wordSpan = UnicodeTextTokenizer.wordAtOffset(text, offset, locale) ?: return@detectTapGestures
-                            val sentenceSpan = UnicodeTextTokenizer.sentenceAtOffset(text, offset, locale)
+                            val offset = layout.getOffsetForPosition(pos).coerceIn(0, (displayText.length - 1).coerceAtLeast(0))
+                            val wordSpan = UnicodeTextTokenizer.wordAtOffset(displayText, offset, locale) ?: return@detectTapGestures
+                            val sentenceSpan = UnicodeTextTokenizer.sentenceAtOffset(displayText, offset, locale)
                             onTapWord(
                                 wordSpan.text,
                                 wordSpan.start,
                                 wordSpan.end,
-                                sentenceSpan?.text ?: text
+                                sentenceSpan?.text ?: displayText
                             )
                         },
                         onLongPress = { pos ->
                             val layout = layoutResult ?: return@detectTapGestures
-                            val offset = layout.getOffsetForPosition(pos).coerceIn(0, (text.length - 1).coerceAtLeast(0))
-                            val sentenceSpan = UnicodeTextTokenizer.sentenceAtOffset(text, offset, locale)
-                            onLongPressSentence(sentenceSpan?.text ?: text, text)
+                            val offset = layout.getOffsetForPosition(pos).coerceIn(0, (displayText.length - 1).coerceAtLeast(0))
+                            val sentenceSpan = UnicodeTextTokenizer.sentenceAtOffset(displayText, offset, locale)
+                            onLongPressSentence(sentenceSpan?.text ?: displayText, displayText)
                         }
                     )
                 }
