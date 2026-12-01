@@ -186,4 +186,16 @@
     <string name="ai_err_offline_cloud">This action requires an internet connection and an active cloud AI engine (AiHub or ChatGPT).</string>
     <string name="ai_err_no_engine">No AI engine available or insufficient memory. Enable AiHub or connect ChatGPT in Settings.</string>
     <string name="ai_err_timeout">The AI task timed out (%1$ds). Please try again.</string>
+
+    <!-- Consistency & fewer steps -->
+    <plurals name="sources_plural">
+        <item quantity="one">%d source</item>
+        <item quantity="other">%d sources</item>
+    </plurals>
+    <string name="settings_chatgpt_connect">Connect</string>
+    <string name="settings_sync_title">Sync</string>
+    <string name="settings_sync_sub">Feeds and fact-check catalog</string>
+    <string name="action_sync_short">Sync</string>
+    <string name="settings_ai_source_none_short">Off</string>
+    <string name="summary_generate_short">AI Summary</string>
 </resources>

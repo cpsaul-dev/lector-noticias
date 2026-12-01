@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.DynamicFeed
 import androidx.compose.material.icons.filled.Newspaper
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
@@ -179,10 +180,18 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
         }
     }
 
+    var settingsFromProfile by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+
+    val openSettingsDirect: () -> Unit = {
+        viewModel.refreshDiagnosticsAndCloudState()
+        settingsFromProfile = false
+        currentRoute = AppRoute.Settings
+    }
+
     BackHandler(enabled = currentRoute != AppRoute.Home) {
         currentRoute = when (currentRoute) {
             AppRoute.About, AppRoute.FeedsManage -> AppRoute.Settings
-            AppRoute.Settings -> AppRoute.Profile
+            AppRoute.Settings -> if (settingsFromProfile) AppRoute.Profile else AppRoute.Home
             else -> AppRoute.Home
         }
     }
@@ -204,8 +213,15 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
         )
     }
 
+    val snackbarBottomOffset = if (currentRoute == AppRoute.Home || currentRoute is AppRoute.ArticleDetail) 76.dp else 0.dp
+
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) }
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.padding(bottom = snackbarBottomOffset)
+            )
+        }
     ) { outerPadding ->
         AnimatedContent(
             targetState = currentRoute,
@@ -255,6 +271,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                     viewModel = viewModel,
                                     onSelectArticle = onSelectArticle,
                                     onProfileClick = { currentRoute = AppRoute.Profile },
+                                    onSettingsClick = openSettingsDirect,
                                     bottomPadding = outerPadding
                                 )
                             }
@@ -294,6 +311,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                 viewModel = viewModel,
                                 onSelectArticle = onSelectArticle,
                                 onProfileClick = { currentRoute = AppRoute.Profile },
+                                onSettingsClick = openSettingsDirect,
                                 bottomPadding = outerPadding
                             )
                             Row(
@@ -376,6 +394,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     onBack = { currentRoute = AppRoute.Home },
                     onOpenSettings = {
                         viewModel.refreshDiagnosticsAndCloudState()
+                        settingsFromProfile = true
                         currentRoute = AppRoute.Settings
                     },
                     onSetName = viewModel::setDisplayName,
@@ -385,7 +404,9 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
 
                 AppRoute.Settings -> SettingsScreen(
                     uiState = uiState,
-                    onBack = { currentRoute = AppRoute.Profile },
+                    onBack = {
+                        currentRoute = if (settingsFromProfile) AppRoute.Profile else AppRoute.Home
+                    },
                     onOpenFeedsManage = { currentRoute = AppRoute.FeedsManage },
                     onOpenAbout = { currentRoute = AppRoute.About },
                     onStartChatGptSignIn = { viewModel.startChatGptSignIn(::openUrl) },
@@ -427,6 +448,7 @@ private fun HomeTabScaffold(
     viewModel: NewsViewModel,
     onSelectArticle: (String) -> Unit,
     onProfileClick: () -> Unit,
+    onSettingsClick: () -> Unit,
     bottomPadding: PaddingValues
 ) {
     val tabTitle = when (selectedTab) {
@@ -440,7 +462,15 @@ private fun HomeTabScaffold(
             MainHeader(
                 title = tabTitle,
                 profile = uiState.settings.userProfile,
-                onProfileClick = onProfileClick
+                onProfileClick = onProfileClick,
+                actions = {
+                    androidx.compose.material3.IconButton(onClick = onSettingsClick) {
+                        Icon(
+                            imageVector = Icons.Default.Settings,
+                            contentDescription = stringResource(R.string.nav_settings)
+                        )
+                    }
+                }
             )
         }
     ) { innerPadding ->
