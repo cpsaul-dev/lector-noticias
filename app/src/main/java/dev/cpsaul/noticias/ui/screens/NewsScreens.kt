@@ -2,9 +2,11 @@ package dev.cpsaul.noticias.ui.screens
 
 import android.graphics.BitmapFactory
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -12,6 +14,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -493,10 +496,7 @@ private fun HeroArticleCard(
     val minutes = remember(article.id, article.contentMarkdown.length) {
         estimateReadingMinutes(article.contentMarkdown)
     }
-    val meta = listOfNotNull(
-        sourceName.takeIf { it.isNotBlank() },
-        stringResource(R.string.reading_time_min, minutes)
-    ).joinToString(" · ")
+    val readingTime = stringResource(R.string.reading_time_min, minutes)
 
     Card(
         shape = RoundedCornerShape(24.dp),
@@ -515,6 +515,7 @@ private fun HeroArticleCard(
                 modifier = Modifier.padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                SourceEyebrowRow(sourceName = sourceName, readingTime = readingTime, isHero = true)
                 Text(
                     text = article.title,
                     style = MaterialTheme.typography.headlineSmall.copy(fontFamily = EditorialSerifFamily),
@@ -527,11 +528,6 @@ private fun HeroArticleCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = meta,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary
                 )
             }
         }
@@ -548,10 +544,7 @@ private fun ScandinavianArticleCard(
     val minutes = remember(article.id, article.contentMarkdown.length) {
         estimateReadingMinutes(article.contentMarkdown)
     }
-    val meta = listOfNotNull(
-        sourceName.takeIf { it.isNotBlank() },
-        stringResource(R.string.reading_time_min, minutes)
-    ).joinToString(" · ")
+    val readingTime = stringResource(R.string.reading_time_min, minutes)
 
     // §5.B: Interfaz editorial limpia sin semáforos invasivos
     Card(
@@ -568,6 +561,7 @@ private fun ScandinavianArticleCard(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                SourceEyebrowRow(sourceName = sourceName, readingTime = readingTime, isHero = false)
                 Text(
                     text = article.title,
                     style = MaterialTheme.typography.titleMedium.copy(fontFamily = EditorialSerifFamily),
@@ -585,11 +579,6 @@ private fun ScandinavianArticleCard(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                Text(
-                    text = meta,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
             LocalThumbnail(
                 imageLocalPath = article.imageLocalPath,
@@ -597,6 +586,41 @@ private fun ScandinavianArticleCard(
                 modifier = Modifier.size(78.dp)
             )
         }
+    }
+}
+
+@Composable
+private fun SourceEyebrowRow(
+    sourceName: String,
+    readingTime: String,
+    isHero: Boolean
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        if (sourceName.isNotBlank()) {
+            Surface(
+                shape = CircleShape,
+                color = if (isHero) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer
+            ) {
+                Text(
+                    text = sourceName,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (isHero) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                )
+            }
+        }
+        Text(
+            text = readingTime,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1
+        )
     }
 }
 
@@ -891,12 +915,38 @@ fun ArticleDetailScreen(
                     onBack = onBack,
                     scrollBehavior = scrollBehavior,
                     actions = {
-                        Text(
-                            text = topMeta,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(end = 16.dp)
-                        )
+                        IconButton(onClick = {
+                            showAiMenu = false
+                            onVerifyClaims(localeLang)
+                            showFactCheckSheet = true
+                        }) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.FactCheck,
+                                contentDescription = stringResource(R.string.article_verify)
+                            )
+                        }
+                        IconButton(onClick = onToggleBookmark) {
+                            Icon(
+                                imageVector = if (article.isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                                contentDescription = stringResource(
+                                    if (article.isBookmarked) R.string.article_bookmarked else R.string.article_bookmark
+                                )
+                            )
+                        }
+                        IconButton(onClick = { onShareArticle(article) }) {
+                            Icon(
+                                imageVector = Icons.Default.Share,
+                                contentDescription = stringResource(R.string.article_share)
+                            )
+                        }
+                        if (article.url.startsWith("http")) {
+                            IconButton(onClick = { onOpenUrl(article.url) }) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                    contentDescription = stringResource(R.string.article_open_original)
+                                )
+                            }
+                        }
                     }
                 )
             }
@@ -920,6 +970,12 @@ fun ArticleDetailScreen(
             ) {
                 // Titular editorial serif (§6.3); el selector Original | Fáctico aparece solo cuando ya se ha generado
                 item {
+                    SourceEyebrowRow(
+                        sourceName = sourceName,
+                        readingTime = stringResource(R.string.reading_time_min, readingMins),
+                        isHero = true
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
                     val displayedTitle = if (showFactualHeadline && !effectiveRewrittenTitle.isNullOrBlank()) {
                         effectiveRewrittenTitle
                     } else {
@@ -1166,30 +1222,35 @@ fun ArticleDetailScreen(
                 }
             }
 
-            // §6.2 Barra flotante Material 3 Expressive + píldoras redondeadas de IA encima (oculta en Modo Zen)
+            // §6.2 Botón único de IA en pastilla (60 dp) que despliega opciones horizontalmente hacia la izquierda
             AnimatedVisibility(
                 visible = !isZenMode,
                 enter = fadeIn(),
                 exit = fadeOut(),
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
+                    .align(Alignment.BottomEnd)
                     .navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 14.dp)
             ) {
                 val haptic = LocalHapticFeedback.current
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
                 ) {
-                    if (aiState.isLoading) {
+                    AnimatedVisibility(
+                        visible = aiState.isLoading,
+                        enter = fadeIn() + expandHorizontally(expandFrom = Alignment.End),
+                        exit = fadeOut() + shrinkHorizontally(shrinkTowards = Alignment.End)
+                    ) {
                         Surface(
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.primaryContainer,
                             tonalElevation = 4.dp,
-                            shadowElevation = 6.dp
+                            shadowElevation = 8.dp,
+                            modifier = Modifier.height(60.dp)
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                modifier = Modifier.padding(horizontal = 16.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
@@ -1218,119 +1279,122 @@ fun ArticleDetailScreen(
                     }
 
                     AnimatedVisibility(
-                        visible = showAiMenu,
-                        enter = fadeIn() + expandVertically(expandFrom = Alignment.Bottom),
-                        exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom)
+                        visible = showAiMenu && !aiState.isLoading,
+                        enter = fadeIn() + expandHorizontally(expandFrom = Alignment.End),
+                        exit = fadeOut() + shrinkHorizontally(shrinkTowards = Alignment.End),
+                        modifier = Modifier.weight(1f, fill = false)
                     ) {
-                        FlowRow(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 20.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            tonalElevation = 4.dp,
+                            shadowElevation = 8.dp,
+                            modifier = Modifier.height(60.dp)
                         ) {
-                            FloatingAiPill(
-                                icon = Icons.Default.AutoAwesome,
-                                label = stringResource(R.string.ai_summary_3_keys),
-                                isPrimary = true,
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    showAiMenu = false
-                                    onSummarize()
-                                }
-                            )
-                            FloatingAiPill(
-                                icon = Icons.Default.Edit,
-                                label = stringResource(R.string.headline_generate),
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    showAiMenu = false
-                                    onRewriteHeadline()
-                                }
-                            )
-                            FloatingAiPill(
-                                icon = Icons.Default.Translate,
-                                label = stringResource(R.string.quick_action_translate),
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    showAiMenu = false
-                                    onQuickAction(ActionKind.TRANSLATE)
-                                }
-                            )
-                            FloatingAiPill(
-                                icon = Icons.Default.Analytics,
-                                label = stringResource(R.string.quick_action_facts_useful),
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    showAiMenu = false
-                                    onQuickAction(ActionKind.EXTRACTION_FACTS)
-                                }
-                            )
-                            FloatingAiPill(
-                                icon = Icons.Default.History,
-                                label = stringResource(R.string.quick_action_context),
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    showAiMenu = false
-                                    onQuickAction(ActionKind.BACKGROUND_CONTEXT)
-                                }
-                            )
-                            FloatingAiPill(
-                                icon = Icons.Default.VerifiedUser,
-                                label = stringResource(R.string.quick_action_source_audit),
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    showAiMenu = false
-                                    onQuickAction(ActionKind.SOURCE_AUDIT)
-                                }
-                            )
-                            FloatingAiPill(
-                                icon = Icons.Default.Public,
-                                label = stringResource(R.string.coverage_matrix_title),
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    showAiMenu = false
-                                    onAnalyzeCoverage()
-                                }
-                            )
+                            Row(
+                                modifier = Modifier
+                                    .horizontalScroll(rememberScrollState())
+                                    .padding(horizontal = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                FloatingAiPill(
+                                    icon = Icons.Default.AutoAwesome,
+                                    label = stringResource(R.string.ai_summary_3_keys),
+                                    isPrimary = true,
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        showAiMenu = false
+                                        onSummarize()
+                                    }
+                                )
+                                FloatingAiPill(
+                                    icon = Icons.Default.Edit,
+                                    label = stringResource(R.string.headline_generate),
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        showAiMenu = false
+                                        onRewriteHeadline()
+                                    }
+                                )
+                                FloatingAiPill(
+                                    icon = Icons.Default.Translate,
+                                    label = stringResource(R.string.quick_action_translate),
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        showAiMenu = false
+                                        onQuickAction(ActionKind.TRANSLATE)
+                                    }
+                                )
+                                FloatingAiPill(
+                                    icon = Icons.Default.Analytics,
+                                    label = stringResource(R.string.quick_action_facts_useful),
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        showAiMenu = false
+                                        onQuickAction(ActionKind.EXTRACTION_FACTS)
+                                    }
+                                )
+                                FloatingAiPill(
+                                    icon = Icons.Default.History,
+                                    label = stringResource(R.string.quick_action_context),
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        showAiMenu = false
+                                        onQuickAction(ActionKind.BACKGROUND_CONTEXT)
+                                    }
+                                )
+                                FloatingAiPill(
+                                    icon = Icons.Default.VerifiedUser,
+                                    label = stringResource(R.string.quick_action_source_audit),
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        showAiMenu = false
+                                        onQuickAction(ActionKind.SOURCE_AUDIT)
+                                    }
+                                )
+                                FloatingAiPill(
+                                    icon = Icons.Default.Public,
+                                    label = stringResource(R.string.coverage_matrix_title),
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        showAiMenu = false
+                                        onAnalyzeCoverage()
+                                    }
+                                )
+                            }
                         }
                     }
 
-                    HorizontalFloatingToolbar(
-                        expanded = true,
-                        modifier = Modifier.height(60.dp),
-                        colors = FloatingToolbarDefaults.standardFloatingToolbarColors(
-                            toolbarContainerColor = MaterialTheme.colorScheme.inverseSurface,
-                            toolbarContentColor = MaterialTheme.colorScheme.inverseOnSurface
-                        )
+                    // Botón único de IA (pastilla de 60 dp)
+                    Surface(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showAiMenu = !showAiMenu
+                        },
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.inverseSurface,
+                        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                        tonalElevation = 4.dp,
+                        shadowElevation = 8.dp,
+                        modifier = Modifier.height(60.dp)
                     ) {
-                        IconButton(onClick = { showAiMenu = !showAiMenu }) {
-                            Icon(Icons.Default.AutoAwesome, contentDescription = stringResource(R.string.ai_sheet_title))
-                        }
-                        IconButton(onClick = {
-                            showAiMenu = false
-                            onVerifyClaims(localeLang)
-                            showFactCheckSheet = true
-                        }) {
-                            Icon(Icons.AutoMirrored.Filled.FactCheck, contentDescription = stringResource(R.string.article_verify))
-                        }
-                        IconButton(onClick = onToggleBookmark) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 20.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             Icon(
-                                imageVector = if (article.isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
-                                contentDescription = stringResource(
-                                    if (article.isBookmarked) R.string.article_bookmarked else R.string.article_bookmark
+                                imageVector = if (showAiMenu) Icons.Default.Close else Icons.Default.AutoAwesome,
+                                contentDescription = stringResource(R.string.ai_sheet_title),
+                                modifier = Modifier.size(22.dp)
+                            )
+                            if (!showAiMenu && !aiState.isLoading) {
+                                Text(
+                                    text = stringResource(R.string.ai_sheet_title),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold
                                 )
-                            )
-                        }
-                        IconButton(onClick = { onShareArticle(article) }) {
-                            Icon(
-                                imageVector = Icons.Default.Share,
-                                contentDescription = stringResource(R.string.article_share)
-                            )
-                        }
-                        if (article.url.startsWith("http")) {
-                            IconButton(onClick = { onOpenUrl(article.url) }) {
-                                Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = stringResource(R.string.article_open_original))
                             }
                         }
                     }
@@ -1618,16 +1682,14 @@ private fun FloatingAiPill(
     Surface(
         onClick = onClick,
         shape = CircleShape,
-        color = if (isPrimary) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = if (isPrimary) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
         contentColor = if (isPrimary) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-        tonalElevation = 4.dp,
-        shadowElevation = 6.dp,
-        modifier = Modifier.heightIn(min = 48.dp)
+        modifier = Modifier.height(44.dp)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier = Modifier.padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Icon(
                 imageVector = icon,

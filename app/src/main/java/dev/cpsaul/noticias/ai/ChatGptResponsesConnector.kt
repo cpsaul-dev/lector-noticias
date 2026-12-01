@@ -46,7 +46,13 @@ class ChatGptResponsesConnector(
             return DeterministicAiFallback.resolve(task, preference)
         }
         val token = oauthManager.getValidAccessToken()
-            ?: return DeterministicAiFallback.resolve(task, preference)
+        if (token.isNullOrBlank()) {
+            return if (oauthManager.session.value != null) {
+                AIResult.Error(AIException.RemoteError("La sesión de ChatGPT ha caducado o no tiene token válido. Reconéctala en Ajustes."))
+            } else {
+                DeterministicAiFallback.resolve(task, preference)
+            }
+        }
 
         val prompt = AiPromptBuilder.build(task, redactForCloud = true)
 
@@ -55,36 +61,32 @@ class ChatGptResponsesConnector(
             .put("store", false)
             .put("stream", true)
             .put("max_output_tokens", prompt.maxOutputTokens)
-            .put(
-                "input",
-                JSONArray()
-                    .put(JSONObject().put("role", "system").put("content", prompt.systemPrompt))
-                    .put(JSONObject().put("role", "user").put("content", prompt.userPrompt))
-            )
+            .put("instructions", prompt.systemPrompt)
+            .put("input", prompt.userPrompt)
 
         val request = Request.Builder()
             .url(responsesEndpoint)
             .header("Authorization", "Bearer $token")
             .header("Content-Type", "application/json")
-            .header("Accept", "text/event-stream, application/json")
+            .header("Accept", "application/json, text/event-stream")
             .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
             .build()
 
         return try {
             val output = withTimeoutOrNull(45_000L) {
                 executeCancellableRequest(request)
-            }
-            if (output.isNullOrBlank()) {
-                DeterministicAiFallback.resolve(task, preference)
+            } ?: return AIResult.Error(AIException.ExecutionTimeout(45_000L))
+            if (output.isBlank()) {
+                AIResult.Error(AIException.RemoteError("ChatGPT devolvió una respuesta vacía."))
             } else {
                 AIResult.Success(output.trim(), ExecutionTarget.CHATGPT_OAUTH)
             }
         } catch (ce: CancellationException) {
             throw ce
-        } catch (_: IOException) {
-            AIResult.Error(AIException.OfflineAndCloudRequired)
-        } catch (_: Exception) {
-            DeterministicAiFallback.resolve(task, preference)
+        } catch (e: IOException) {
+            AIResult.Error(AIException.RemoteError(e.message ?: "Error de conexión con ChatGPT"))
+        } catch (e: Exception) {
+            AIResult.Error(AIException.RemoteError(e.message ?: e::class.java.simpleName))
         }
     }
 

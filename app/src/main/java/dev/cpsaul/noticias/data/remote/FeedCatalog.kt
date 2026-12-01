@@ -23,7 +23,11 @@ object FeedCatalog {
         CuratedFeedSource("Full Fact", "https://fullfact.org/feed/all/", "Verificación", "en"),
         CuratedFeedSource("Ars Technica", "https://feeds.arstechnica.com/arstechnica/index", "Tecnología", "en"),
         CuratedFeedSource("The Verge", "https://www.theverge.com/rss/index.xml", "Tecnología", "en"),
-        CuratedFeedSource("Hacker News", "https://hnrss.org/frontpage", "Tecnología", "en")
+        CuratedFeedSource("Hacker News", "https://hnrss.org/frontpage", "Tecnología", "en"),
+        CuratedFeedSource("ORF.at News", "https://rss.orf.at/news.xml", "Austria", "de"),
+        CuratedFeedSource("Der Standard", "https://www.derstandard.at/rss", "Austria", "de"),
+        CuratedFeedSource("Die Presse", "https://www.diepresse.com/rss/", "Austria", "de"),
+        CuratedFeedSource("Kurier", "https://kurier.at/xml/rss", "Austria", "de")
     )
 
     val defaultInitialSources: List<CuratedFeedSource> = listOf(

@@ -77,6 +77,8 @@ sealed class AIException(message: String) : Exception(message) {
     }
 
     data class ExecutionTimeout(val timeoutMs: Long) : AIException("AI execution timed out after ${timeoutMs}ms")
+
+    data class RemoteError(val detail: String) : AIException(detail)
 }
 
 sealed class AIResult<out T> {
