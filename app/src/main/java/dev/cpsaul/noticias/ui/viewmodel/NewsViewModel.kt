@@ -511,6 +511,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             appContext.getString(R.string.ai_err_no_engine)
         is AIException.ExecutionTimeout ->
             appContext.getString(R.string.ai_err_timeout, (exception.timeoutMs / 1000L).toInt())
+        is AIException.RemoteError -> exception.detail
     }
 
     fun updateFactCheckConfig(transform: (FactCheckConfig) -> FactCheckConfig) {
