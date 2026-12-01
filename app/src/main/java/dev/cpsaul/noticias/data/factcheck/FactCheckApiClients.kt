@@ -30,7 +30,8 @@ class OpenFactCheckFeedSyncClient(
     private val sources: List<OpenFactCheckSource> = DEFAULT_SOURCES
 ) {
     suspend fun fetchRecentClaims(
-        maxItemsPerFeed: Int = 5,
+        maxItemsPerFeed: Int = DEFAULT_MAX_ITEMS_PER_FEED,
+        maxHtmlFetchesPerFeed: Int = DEFAULT_MAX_HTML_FETCHES_PER_FEED,
         nowMillis: Long = System.currentTimeMillis()
     ): List<ClaimReviewEntity> = withContext(Dispatchers.IO) {
         val collected = mutableListOf<ClaimReviewEntity>()
@@ -40,9 +41,9 @@ class OpenFactCheckFeedSyncClient(
             val xml = fetchText(source.feedUrl) ?: continue
             val parsed = runCatching { FeedParser.parse(xml, source.feedUrl) }.getOrNull() ?: continue
 
-            for (item in parsed.items.take(maxItemsPerFeed)) {
+            for ((index, item) in parsed.items.take(maxItemsPerFeed).withIndex()) {
                 val url = item.url.trim()
-                val htmlClaims = if (url.isNotBlank()) {
+                val htmlClaims = if (url.isNotBlank() && index < maxHtmlFetchesPerFeed) {
                     val html = fetchText(url)
                     if (!html.isNullOrBlank()) {
                         ClaimReviewJsonLdParser.extractFromHtml(
@@ -94,6 +95,8 @@ class OpenFactCheckFeedSyncClient(
 
     companion object {
         private const val USER_AGENT = "PulsoNewsReader/1.0 (+https://github.com/cpsaul-dev/lector-noticias)"
+        const val DEFAULT_MAX_ITEMS_PER_FEED = 200
+        const val DEFAULT_MAX_HTML_FETCHES_PER_FEED = 10
 
         val DEFAULT_SOURCES: List<OpenFactCheckSource> = listOf(
             OpenFactCheckSource("Full Fact", "https://fullfact.org/feed/all/", "en"),

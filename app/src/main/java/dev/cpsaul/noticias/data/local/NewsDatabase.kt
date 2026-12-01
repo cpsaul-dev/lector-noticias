@@ -302,6 +302,18 @@ interface NewsDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertClaimReviews(entries: List<ClaimReviewEntity>)
 
+    @Query(
+        """
+        DELETE FROM claim_reviews
+        WHERE id NOT IN (
+            SELECT id FROM claim_reviews
+            ORDER BY synced_at DESC
+            LIMIT :maxCount
+        )
+        """
+    )
+    suspend fun trimOldestClaimReviews(maxCount: Int)
+
     @Query("DELETE FROM claim_reviews")
     suspend fun clearClaimReviews()
 
