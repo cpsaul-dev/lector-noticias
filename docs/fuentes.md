@@ -27,6 +27,7 @@ Fuente en código: [`FeedCatalog.kt`](../app/src/main/java/dev/cpsaul/noticias/d
 
 ★ = Incluida en `FeedCatalog.defaultInitialSources` (arranque inicial).
 
-## Incidencias detectadas
-- **Agencia SINC** (`https://www.agenciasinc.es/rss/noticias`): devuelve **HTTP 504 (Origin Timeout)** de forma consistente al consultar el feed. Conviene revisar si el servidor ha cambiado de ruta RSS o aplicar un reemplazo temporal en `FeedCatalog`.
+## Incidencias detectadas y sustituto propuesto
+- **Agencia SINC** (`https://www.agenciasinc.es/rss/noticias`): devuelve **HTTP 504 (Origin Timeout)** de forma consistente al consultar el feed.
+  - **Sustituto propuesto (verificado hoy HTTP 200):** **The Conversation España** (`https://theconversation.com/es/articles.atom`, Atom, 50 entradas, divulgación científica y académica en español) o, como alternativa en el mismo idioma y categoría Ciencia, **Materia / El País Ciencia** (`https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/ciencia/portada`, HTTP 200, 40 entradas).
 - **ORF.at News** (`https://rss.orf.at/news.xml`): responde en formato **RSS 1.0 (`rdf:RDF`)** en lugar de RSS 2.0 o Atom, lo cual conviene tener en cuenta en el parser de feeds.
