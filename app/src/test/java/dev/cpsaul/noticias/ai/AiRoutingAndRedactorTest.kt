@@ -119,10 +119,22 @@ class AiRoutingAndRedactorTest {
         assertEquals(Privacy.LOCAL_ONLY, client.lastRequest?.privacy)
     }
 
+    private fun buildNucleoException(msg: String): NucleoIaException {
+        val ctors = NucleoIaException::class.java.constructors
+        val strCtor = ctors.firstOrNull { it.parameterTypes.size == 1 && it.parameterTypes[0] == String::class.java }
+        if (strCtor != null) return strCtor.newInstance(msg) as NucleoIaException
+        val twoArgCtor = ctors.firstOrNull { it.parameterTypes.size == 2 && it.parameterTypes[1] == String::class.java }
+        if (twoArgCtor != null) {
+            val code = twoArgCtor.parameterTypes[0].enumConstants?.firstOrNull()
+            return twoArgCtor.newInstance(code, msg) as NucleoIaException
+        }
+        error("No compatible NucleoIaException constructor found")
+    }
+
     @Test
     fun defaultAiHubConnector_propagatesTypedErrorOnNonSummarizeNucleoException() = runBlocking {
         val client = FakeClient {
-            throw NucleoIaException("Model busy on device")
+            throw buildNucleoException("Model busy on device")
         }
         val connector = DefaultAiHubConnector(client, userAllowsCloud = { true })
 
@@ -218,7 +230,7 @@ class AiRoutingAndRedactorTest {
     @Test
     fun defaultAiHubConnector_mapsCloudDisabledExceptionAndChecksHealth() = runBlocking {
         val client = FakeClient(NucleoAvailability.Ready) {
-            throw NucleoIaException("Cloud policy disabled by user grant")
+            throw buildNucleoException("Cloud policy disabled by user grant")
         }
         val connector = DefaultAiHubConnector(client, userAllowsCloud = { true })
         assertTrue(connector.checkHealth())
