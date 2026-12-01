@@ -7,6 +7,7 @@ import dev.cpsaul.noticias.ai.AIResult
 import dev.cpsaul.noticias.ai.AITaskType
 import dev.cpsaul.noticias.ai.ActionKind
 import dev.cpsaul.noticias.ai.ExecutionTarget
+import dev.cpsaul.noticias.ai.StorySourceItem
 import dev.cpsaul.noticias.data.factcheck.FactCheckRepository
 import dev.cpsaul.noticias.data.local.ArticleEntity
 import dev.cpsaul.noticias.data.local.ArticleTimelineEntity
@@ -19,7 +20,9 @@ import dev.cpsaul.noticias.data.remote.DiscoveredFeedResult
 import dev.cpsaul.noticias.data.remote.FeedCatalog
 import dev.cpsaul.noticias.data.remote.FeedNetworkFetcher
 import dev.cpsaul.noticias.data.remote.OpmlParser
+import dev.cpsaul.noticias.domain.engine.BriefingStory
 import dev.cpsaul.noticias.domain.engine.ClaimReviewEntry
+import dev.cpsaul.noticias.domain.engine.ReadabilityMarkdownExtractor
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -38,6 +41,8 @@ sealed interface AddFeedResult {
     data class Success(val feed: FeedEntity, val newArticlesCount: Int) : AddFeedResult
     data class Error(val message: String) : AddFeedResult
 }
+
+private const val STORY_SUMMARY_ACTION = "STORY_SUMMARY"
 
 class NewsRepository(
     private val dao: NewsDao,
@@ -147,7 +152,8 @@ class NewsRepository(
     ): SyncSummary = coroutineScope {
         val feeds = dao.getAllFeeds()
         val existingIds = dao.getExistingArticleIds().toSet()
-        val semaphore = Semaphore(4)
+        // Each fetch can hold a 2 MB page plus its Jsoup DOM; keep peak memory low.
+        val semaphore = Semaphore(2)
 
         val results = feeds.map { feed ->
             async {
@@ -179,11 +185,23 @@ class NewsRepository(
             runCatching { factCheckRepository.syncRemoteDump(claimReviewDumpUrl) }
         }
 
+        runCatching { trimStorage() }
+
         SyncSummary(
             feedsSynced = feeds.size,
             newArticlesCount = totalNew,
             errors = errors
         )
+    }
+
+    /**
+     * The whole articles table is observed in memory, so it has to stay bounded:
+     * drop non-bookmarked articles beyond the newest [MAX_STORED_ARTICLES] and cut
+     * oversized bodies stored by older versions. Bookmarks are never deleted.
+     */
+    suspend fun trimStorage() {
+        dao.truncateOversizedContent(FeedNetworkFetcher.MAX_MARKDOWN_CHARS)
+        dao.trimArticlesToNewest(MAX_STORED_ARTICLES)
     }
 
     suspend fun markRead(articleId: String, isRead: Boolean = true) {
@@ -251,6 +269,45 @@ class NewsRepository(
             preference = AIExecutionPreference.PREFER_LOCAL
         )
 
+    /**
+     * Resumen combinado de una historia con varias fuentes. Solo envía titulares y entradillas
+     * (nunca el texto completo) y se guarda en la caché de acciones rápidas por historia y entrada.
+     */
+    suspend fun summarizeStory(
+        story: BriefingStory,
+        sourceNameOf: (ArticleEntity) -> String
+    ): AIResult<String> {
+        val items = story.articles.map { article ->
+            StorySourceItem(
+                sourceName = sourceNameOf(article),
+                title = article.title,
+                lead = ReadabilityMarkdownExtractor.extractLeadParagraph(article.contentMarkdown.take(2_000))
+            )
+        }
+        val inputHash = sha256(items.joinToString("\n") { "${it.sourceName}|${it.title}|${it.lead}" }).take(16)
+        val cached = dao.getQuickActionCache(story.lead.id, STORY_SUMMARY_ACTION, inputHash)
+        if (cached != null) {
+            return AIResult.Success(cached.outputResult, ExecutionTarget.LOCAL_ONNX_GEMMA)
+        }
+        val result = aiConnector.executeTask(
+            task = AITaskType.SummarizeStory(story.lead.id, items),
+            preference = AIExecutionPreference.PREFER_LOCAL
+        )
+        if (result is AIResult.Success && result.executedOn != ExecutionTarget.DETERMINISTIC_FALLBACK && result.data.isNotBlank()) {
+            dao.upsertQuickActionCache(
+                QuickActionCacheEntity(
+                    id = "${story.lead.id}-$STORY_SUMMARY_ACTION-$inputHash",
+                    articleId = story.lead.id,
+                    actionType = STORY_SUMMARY_ACTION,
+                    inputHash = inputHash,
+                    outputResult = result.data,
+                    createdAt = System.currentTimeMillis()
+                )
+            )
+        }
+        return result
+    }
+
     suspend fun verifyArticle(
         article: ArticleEntity,
         config: FactCheckConfig,
@@ -267,5 +324,10 @@ class NewsRepository(
     private fun sha256(input: String): String {
         val digest = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
         return digest.joinToString("") { "%02x".format(it) }
+    }
+
+    companion object {
+        /** Non-bookmarked articles kept on the device (newest first). */
+        const val MAX_STORED_ARTICLES = 600
     }
 }

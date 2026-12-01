@@ -33,7 +33,8 @@ import dev.cpsaul.noticias.data.remote.FeedNetworkFetcher
 import dev.cpsaul.noticias.data.repository.NewsRepository
 import dev.cpsaul.noticias.diagnostics.ErrorLog
 import dev.cpsaul.noticias.domain.engine.ClaimReviewEntry
-import dev.cpsaul.noticias.domain.engine.DailyBriefingSelector
+import dev.cpsaul.noticias.domain.engine.BriefingStory
+import dev.cpsaul.noticias.domain.engine.BriefingStoryBuilder
 import dev.cpsaul.noticias.domain.engine.StoryCluster
 import dev.cpsaul.noticias.domain.engine.TimelineReconstructor
 import dev.cpsaul.noticias.domain.engine.VisualStoryClusterer
@@ -65,6 +66,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -79,6 +81,13 @@ data class ArticleAiState(
     val quickActionText: String? = null,
     val quickActionOrigin: ExecutionTarget? = null,
     val coverageMatrixText: String? = null,
+    val statusMessage: String? = null
+)
+
+data class StorySummaryState(
+    val isLoading: Boolean = false,
+    val text: String? = null,
+    val origin: ExecutionTarget? = null,
     val statusMessage: String? = null
 )
 
@@ -109,6 +118,8 @@ data class NewsUiState(
     val feeds: List<FeedEntity> = emptyList(),
     val articles: List<ArticleEntity> = emptyList(),
     val briefingArticles: List<ArticleEntity> = emptyList(),
+    val briefingStories: List<BriefingStory> = emptyList(),
+    val storySummaries: Map<String, StorySummaryState> = emptyMap(),
     val bookmarkedArticles: List<ArticleEntity> = emptyList(),
     val clusters: List<StoryCluster> = emptyList(),
     val searchQuery: String = "",
@@ -254,6 +265,8 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         viewModelScope.launch {
+            // Trim before the first full-table load so an oversized database can't OOM on launch.
+            runCatching { repository.trimStorage() }
             var lastClusterKey: List<String> = emptyList()
             var cachedClusters: List<StoryCluster> = emptyList()
             combine(
@@ -264,23 +277,26 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                 chatGptOAuthManager.session
             ) { feeds, articles, bookmarked, settings, session ->
                 Tuple5(feeds, articles, bookmarked, settings, session)
-            }.collect { (feeds, articles, bookmarked, settings, session) ->
-                val clusterKey = articles.map { it.id }
-                val (briefing, clusters) = withContext(Dispatchers.Default) {
-                    val b = DailyBriefingSelector.selectBriefing(articles)
+            }.conflate().collect { (feeds, articles, bookmarked, settings, session) ->
+                // Clustering is O(n²); only recent articles matter for story groups.
+                val clusterInput = articles.take(MAX_CLUSTERED_ARTICLES)
+                val clusterKey = clusterInput.map { it.id }
+                val (stories, clusters) = withContext(Dispatchers.Default) {
                     val c = if (clusterKey != lastClusterKey) {
                         lastClusterKey = clusterKey
-                        VisualStoryClusterer.cluster(articles).also { cachedClusters = it }
+                        VisualStoryClusterer.cluster(clusterInput).also { cachedClusters = it }
                     } else {
                         cachedClusters
                     }
-                    b to c
+                    // La Edición se arma por historias: una por grupo de noticias similares.
+                    BriefingStoryBuilder.build(articles, c) to c
                 }
                 _uiState.update { state ->
                     state.copy(
                         feeds = feeds,
                         articles = articles,
-                        briefingArticles = briefing,
+                        briefingArticles = stories.map { it.lead },
+                        briefingStories = stories,
                         bookmarkedArticles = bookmarked,
                         clusters = clusters,
                         settings = settings,
@@ -642,6 +658,48 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     fun exportArticleMarkdown(article: ArticleEntity): String {
         val feedTitle = _uiState.value.feeds.firstOrNull { it.id == article.feedId }?.title ?: article.feedId
         return dev.cpsaul.noticias.domain.engine.MarkdownExporter.exportArticle(article, feedTitle)
+    }
+
+    private var storySummaryJob: Job? = null
+
+    /** Resumen combinado con IA de una historia de la Edición (titulares y entradillas, vía Núcleo IA). */
+    fun summarizeStory(story: BriefingStory, force: Boolean = false) {
+        val key = story.lead.id
+        val current = _uiState.value.storySummaries[key]
+        if (!force && (current?.isLoading == true || current?.text != null)) return
+        val feedTitles = _uiState.value.feeds.associate { it.id to it.title }
+        storySummaryJob?.cancel()
+        updateStorySummary(key) { it.copy(isLoading = true, statusMessage = null) }
+        storySummaryJob = viewModelScope.launch {
+            try {
+                val res = repository.summarizeStory(story) { article ->
+                    feedTitles[article.feedId] ?: article.author ?: article.feedId
+                }
+                when (res) {
+                    is AIResult.Success -> updateStorySummary(key) {
+                        StorySummaryState(text = res.data, origin = res.executedOn)
+                    }
+                    is AIResult.Error -> updateStorySummary(key) {
+                        it.copy(isLoading = false, statusMessage = formatAiError(res.exception))
+                    }
+                }
+            } catch (_: CancellationException) {
+                updateStorySummary(key) { it.copy(isLoading = false) }
+            } catch (e: Exception) {
+                ErrorLog.record(appContext, "Resumen de historia", e)
+                updateStorySummary(key) { it.copy(isLoading = false, statusMessage = e.message) }
+            }
+        }
+    }
+
+    fun compareStory(story: BriefingStory): dev.cpsaul.noticias.domain.engine.ClusterComparison =
+        compareCluster(StoryCluster(story.lead.id, story.lead.title, story.articles))
+
+    private fun updateStorySummary(key: String, transform: (StorySummaryState) -> StorySummaryState) {
+        _uiState.update { state ->
+            val current = state.storySummaries[key] ?: StorySummaryState()
+            state.copy(storySummaries = state.storySummaries + (key to transform(current)))
+        }
     }
 
     fun compareCluster(cluster: StoryCluster): dev.cpsaul.noticias.domain.engine.ClusterComparison {
@@ -1034,6 +1092,10 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     override fun onCleared() {
         audioController.release()
         super.onCleared()
+    }
+
+    private companion object {
+        const val MAX_CLUSTERED_ARTICLES = 250
     }
 
     private data class Tuple5<A, B, C, D, E>(val a: A, val b: B, val c: C, val d: D, val e: E)

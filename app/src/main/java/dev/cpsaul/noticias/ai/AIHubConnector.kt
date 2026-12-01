@@ -40,7 +40,19 @@ sealed class AITaskType {
         val clusterId: String,
         val headlinesBySource: Map<String, String> = emptyMap()
     ) : AITaskType()
+
+    /** Resumen combinado de una historia contada por varios medios (solo titulares y entradillas). */
+    data class SummarizeStory(
+        val storyId: String,
+        val sources: List<StorySourceItem>
+    ) : AITaskType()
 }
+
+data class StorySourceItem(
+    val sourceName: String,
+    val title: String,
+    val lead: String
+)
 
 enum class ActionKind {
     EXPLAIN_CONCEPT,
@@ -109,6 +121,7 @@ object NewsAiRules {
     const val TASK_QUICK_SOURCE_AUDIT = "accion_rapida_fuentes"
     const val TASK_QUICK_CONTEXT = "accion_rapida_contexto"
     const val TASK_COVERAGE_MATRIX = "matriz_cobertura"
+    const val TASK_STORY_SUMMARY = "resumen_combinado_fuentes"
     const val TASK_LEARN_WORD = "aprender_palabra"
     const val TASK_LEARN_SENTENCE = "aprender_frase"
     const val TASK_LEARN_TRANSLATE = "aprender_traducir"
@@ -126,6 +139,7 @@ object NewsAiRules {
             TaskRule(TASK_QUICK_SOURCE_AUDIT, AiOption.LOCAL, Privacy.LOCAL_ONLY, maxWaitMillis = 30_000L),
             TaskRule(TASK_QUICK_CONTEXT, AiOption.LOCAL, Privacy.LOCAL_ONLY, maxWaitMillis = 30_000L),
             TaskRule(TASK_COVERAGE_MATRIX, AiOption.COMPLEX, Privacy.ALLOW_CLOUD, maxWaitMillis = 60_000L),
+            TaskRule(TASK_STORY_SUMMARY, AiOption.COMPLEX, Privacy.ALLOW_CLOUD, maxWaitMillis = 60_000L),
             TaskRule(TASK_LEARN_WORD, AiOption.LOCAL, Privacy.ALLOW_CLOUD, maxWaitMillis = 30_000L),
             TaskRule(TASK_LEARN_SENTENCE, AiOption.LOCAL, Privacy.ALLOW_CLOUD, maxWaitMillis = 30_000L),
             TaskRule(TASK_LEARN_TRANSLATE, AiOption.COMPLEX, Privacy.ALLOW_CLOUD, maxWaitMillis = 120_000L),
@@ -224,7 +238,7 @@ class DefaultAiHubConnector(
         val prompt = AiPromptBuilder.build(task, redactForCloud = allowCloud)
         val privacy = if (allowCloud) Privacy.ALLOW_CLOUD else Privacy.LOCAL_ONLY
         val option = when (task) {
-            is AITaskType.FetchCoverageMatrix -> AiOption.COMPLEX
+            is AITaskType.FetchCoverageMatrix, is AITaskType.SummarizeStory -> AiOption.COMPLEX
             else -> AiOption.LOCAL
         }
         return ChatRequest(

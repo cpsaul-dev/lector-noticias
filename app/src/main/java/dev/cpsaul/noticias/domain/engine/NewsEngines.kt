@@ -163,23 +163,28 @@ object DailyBriefingSelector {
     fun selectBriefing(
         articles: List<ArticleEntity>,
         maxItems: Int = MAX_BRIEFING_ITEMS
+    ): List<ArticleEntity> = selectRanked(articles.sortedByDescending { score(it) }, maxItems)
+
+    /** Aplica el tope y la diversidad por feed a una lista ya ordenada por relevancia. */
+    fun selectRanked(
+        ranked: List<ArticleEntity>,
+        maxItems: Int = MAX_BRIEFING_ITEMS
     ): List<ArticleEntity> {
         val cap = maxItems.coerceIn(MIN_BRIEFING_ITEMS, MAX_BRIEFING_ITEMS)
-        if (articles.size <= cap) return articles.sortedByDescending { score(it) }
+        if (ranked.size <= cap) return ranked
 
-        val sorted = articles.sortedByDescending { score(it) }
         val selected = mutableListOf<ArticleEntity>()
         val seenFeeds = mutableSetOf<String>()
 
         // Primera pasada: diversidad por feed
-        for (article in sorted) {
+        for (article in ranked) {
             if (selected.size >= cap) break
             if (seenFeeds.add(article.feedId)) {
                 selected += article
             }
         }
         // Segunda pasada: completar hasta el tope de la edición diaria
-        for (article in sorted) {
+        for (article in ranked) {
             if (selected.size >= cap) break
             if (article !in selected) {
                 selected += article
@@ -188,10 +193,15 @@ object DailyBriefingSelector {
         return selected
     }
 
-    private fun score(article: ArticleEntity): Long {
+    internal fun score(article: ArticleEntity): Long {
         val unreadBonus = if (!article.isRead) 900_000L else 0L
+        return baseScore(article) + unreadBonus
+    }
+
+    /** Puntuación sin el estado de lectura: estable aunque el usuario lea el artículo. */
+    internal fun baseScore(article: ArticleEntity): Long {
         val lengthBonus = (article.contentMarkdown.length.coerceAtMost(4_000) * 500).toLong()
-        return article.publishedAt + unreadBonus + lengthBonus
+        return article.publishedAt + lengthBonus
     }
 }
 

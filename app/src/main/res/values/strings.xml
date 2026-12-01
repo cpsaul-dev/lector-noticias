@@ -271,4 +271,14 @@
     <string name="profile_saved_see_all">Ver todos</string>
     <string name="search_idle_hint">Busca por palabra o tema en todos tus artículos descargados.</string>
     <string name="profile_section_reading">TU LECTURA</string>
+    <string name="story_sources_count">%1$d fuentes</string>
+    <string name="story_sheet_subtitle">Contada por %1$d medios</string>
+    <string name="story_combined_summary">Resumen combinado</string>
+    <string name="story_ai_label">Generado con IA · %1$s</string>
+    <string name="story_summary_loading">Resumiendo lo que cuentan las fuentes…</string>
+    <string name="story_summary_unavailable">No hay IA disponible ahora. Abajo tienes lo que comparten las fuentes.</string>
+    <string name="story_summary_retry">Reintentar</string>
+    <string name="story_shared_terms">En común</string>
+    <string name="story_unique_terms">Propio de cada medio</string>
+    <string name="story_sources_title">Fuentes</string>
 </resources>

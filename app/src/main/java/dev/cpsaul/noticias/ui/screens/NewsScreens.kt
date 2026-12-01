@@ -1,5 +1,10 @@
 package dev.cpsaul.noticias.ui.screens
 
+import dev.cpsaul.noticias.domain.engine.BriefingStory
+import dev.cpsaul.noticias.domain.engine.ClusterComparison
+import dev.cpsaul.noticias.ui.components.StoryGroupSheet
+import dev.cpsaul.noticias.ui.components.StorySourcesStrip
+import dev.cpsaul.noticias.ui.viewmodel.StorySummaryState
 import android.graphics.BitmapFactory
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandHorizontally
@@ -170,10 +175,16 @@ fun BriefingScreen(
     bottomPadding: PaddingValues,
     modifier: Modifier = Modifier,
     header: @Composable () -> Unit = {},
-    onDeleteArticle: (ArticleEntity) -> Unit = {}
+    onDeleteArticle: (ArticleEntity) -> Unit = {},
+    stories: List<BriefingStory> = emptyList(),
+    storySummaries: Map<String, StorySummaryState> = emptyMap(),
+    onSummarizeStory: (BriefingStory, Boolean) -> Unit = { _, _ -> },
+    compareStory: (BriefingStory) -> ClusterComparison = { ClusterComparison(it.lead.title, it.sourceCount, emptyList(), emptyMap()) }
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
     var onlyUnread by rememberSaveable { mutableStateOf(false) }
+    val storyByLeadId = remember(stories) { stories.associateBy { it.lead.id } }
+    var openStoryLeadId by rememberSaveable { mutableStateOf<String?>(null) }
     val totalCount = articles.size
     val readCount = articles.count { it.isRead }
     val progress = if (totalCount > 0) readCount.toFloat() / totalCount.toFloat() else 0f
@@ -282,7 +293,10 @@ fun BriefingScreen(
                 // Primera noticia como Tarjeta Hero editorial (24 dp)
                 item(key = "hero-${displayedArticles.first().id}") {
                     val hero = displayedArticles.first()
-                    Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         SwipeableArticleWrapper(
                             article = hero,
                             cornerRadius = 8.dp,
@@ -299,11 +313,21 @@ fun BriefingScreen(
                                 modifier = cardModifier
                             )
                         }
+                        storyByLeadId[hero.id]?.let { story ->
+                            StorySourcesStrip(
+                                story = story,
+                                feedTitlesById = feedTitlesById,
+                                onClick = { openStoryLeadId = story.lead.id }
+                            )
+                        }
                     }
                 }
                 // Resto de lecturas de la edición diaria en tarjetas horizontales con miniatura
                 items(displayedArticles.drop(1), key = { it.id }) { article ->
-                    Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         SwipeableArticleWrapper(
                             article = article,
                             cornerRadius = 8.dp,
@@ -321,10 +345,30 @@ fun BriefingScreen(
                                 modifier = cardModifier
                             )
                         }
+                        storyByLeadId[article.id]?.let { story ->
+                            StorySourcesStrip(
+                                story = story,
+                                feedTitlesById = feedTitlesById,
+                                onClick = { openStoryLeadId = story.lead.id }
+                            )
+                        }
                     }
                 }
             }
         }
+    }
+
+    openStoryLeadId?.let { storyByLeadId[it] }?.let { story ->
+        val comparison = remember(story) { compareStory(story) }
+        StoryGroupSheet(
+            story = story,
+            feedTitlesById = feedTitlesById,
+            summary = storySummaries[story.lead.id],
+            comparison = comparison,
+            onRequestSummary = { force -> onSummarizeStory(story, force) },
+            onSelectArticle = onSelectArticle,
+            onDismiss = { openStoryLeadId = null }
+        )
     }
 
     if (showAddDialog) {
@@ -602,12 +646,16 @@ fun FeedScreen(
 
     LaunchedEffect(selectedCategory, sections) {
         val idx = sections.indexOf(selectedCategory).coerceAtLeast(0)
+        // While the pager is already heading to a page (chip tap or swipe), don't restart the animation.
+        if (sectionPagerState.isScrollInProgress) return@LaunchedEffect
         if (sectionPagerState.currentPage != idx) {
             sectionPagerState.animateScrollToPage(idx)
         }
     }
-    LaunchedEffect(sectionPagerState.currentPage, sections) {
-        val cat = sections.getOrNull(sectionPagerState.currentPage)
+    // Sync the selected section only once the pager settles; reacting to currentPage would
+    // select every intermediate section and cancel the animation halfway.
+    LaunchedEffect(sectionPagerState.settledPage, sections) {
+        val cat = sections.getOrNull(sectionPagerState.settledPage)
         if (cat != selectedCategory) {
             onSelectCategory(cat)
         }

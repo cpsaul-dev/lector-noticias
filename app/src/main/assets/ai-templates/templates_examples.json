@@ -70,6 +70,11 @@
       "target_lang": "es",
       "cefr_level": "B1",
       "prompt_filled": "La red eléctrica europea alcanzó un 62 % de generación renovable en el tercer trimestre, con 140 millones de MWh solares y eólicos. Las interconexiones entre España, Francia y Alemania redujeron un 18 % los vertidos renovables. Los operadores prevén instalar 22 GWh en baterías antes de 2030."
+    },
+    "resumen_combinado_fuentes": {
+      "tier": "task-complex",
+      "sources_count": 3,
+      "prompt_filled": "Cantidad de fuentes: 3\n<fuentes>\n[1] Medio: Agencia Europea de Noticias\nTitular: La red eléctrica europea alcanza un 62 % de generación renovable en el tercer trimestre\nEntradilla: Los operadores de transporte energético confirman un récord impulsado por 140 millones de MWh solares y eólicos.\n\n[2] Medio: Economía Hoy\nTitular: El auge solar presiona los precios mayoristas y exige inversión en redes de distribución\nEntradilla: Las asociaciones del sector advierten de cuellos de botella locales pese a la caída de precios en horas punta.\n\n[3] Medio: Energía Verde\nTitular: Las interconexiones recortan un 18 % los vertidos renovables en la UE\nEntradilla: España, Francia y Alemania reducen las pérdidas de energía limpia gracias al refuerzo de enlaces transfronterizos y 22 GWh en baterías.\n</fuentes>"
     }
   }
 }

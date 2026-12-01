@@ -28,6 +28,8 @@ object DeterministicAiFallback {
             if (cloudPolicyBlocked) AIResult.Error(AIException.CloudPolicyBlocked)
             else AIResult.Error(AIException.OfflineAndCloudRequired)
         }
+        // Sin motor de IA la vista de historia muestra la comparación determinista (ClusterComparator).
+        is AITaskType.SummarizeStory -> AIResult.Error(AIException.LocalModelOutOfMemory)
         is AITaskType.RewriteHeadline -> {
             if (preference == AIExecutionPreference.CLOUD_ONLY) {
                 AIResult.Error(AIException.OfflineAndCloudRequired)
