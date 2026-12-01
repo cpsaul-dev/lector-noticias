@@ -264,4 +264,10 @@
     <string name="settings_chatgpt_consent_sub">Allow sending redacted excerpts (store: false)</string>
     <string name="settings_chatgpt_model">ChatGPT model</string>
     <string name="action_delete_article">Delete article</string>
+    <string name="nav_search">Search</string>
+    <string name="settings_section_reading">READING</string>
+    <string name="settings_section_privacy_data">PRIVACY AND DATA</string>
+    <string name="profile_saved_see_all">See all</string>
+    <string name="search_idle_hint">Search by word or topic across all your downloaded articles.</string>
+    <string name="profile_section_reading">YOUR READING</string>
 </resources>
