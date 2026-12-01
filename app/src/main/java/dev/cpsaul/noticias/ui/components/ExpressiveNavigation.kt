@@ -69,6 +69,7 @@ fun MainHeader(
     title: String,
     profile: UserProfile,
     onProfileClick: () -> Unit,
+    applyStatusBarsPadding: Boolean = true,
     actions: @Composable () -> Unit = {}
 ) {
     val configuration = LocalConfiguration.current
@@ -85,7 +86,7 @@ fun MainHeader(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .statusBarsPadding()
+            .let { if (applyStatusBarsPadding) it.statusBarsPadding() else it }
     ) {
         Row(
             modifier = Modifier

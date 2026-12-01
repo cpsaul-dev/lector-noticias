@@ -45,7 +45,9 @@ sealed class AITaskType {
 enum class ActionKind {
     EXPLAIN_CONCEPT,
     EXTRACTION_FACTS,
-    TRANSLATE
+    TRANSLATE,
+    SOURCE_AUDIT,
+    BACKGROUND_CONTEXT
 }
 
 enum class AIExecutionPreference {
@@ -102,6 +104,8 @@ object NewsAiRules {
     const val TASK_QUICK_EXPLAIN = "accion_rapida_explicar"
     const val TASK_QUICK_FACTS = "accion_rapida_datos"
     const val TASK_QUICK_TRANSLATE = "accion_rapida_traducir"
+    const val TASK_QUICK_SOURCE_AUDIT = "accion_rapida_fuentes"
+    const val TASK_QUICK_CONTEXT = "accion_rapida_contexto"
     const val TASK_COVERAGE_MATRIX = "matriz_cobertura"
 
     fun appRules(): AppRules = AppRules(
@@ -111,6 +115,8 @@ object NewsAiRules {
             TaskRule(TASK_QUICK_EXPLAIN, AiOption.LOCAL, Privacy.LOCAL_ONLY, maxWaitMillis = 25_000L),
             TaskRule(TASK_QUICK_FACTS, AiOption.LOCAL, Privacy.LOCAL_ONLY, maxWaitMillis = 25_000L),
             TaskRule(TASK_QUICK_TRANSLATE, AiOption.LOCAL, Privacy.LOCAL_ONLY, maxWaitMillis = 25_000L),
+            TaskRule(TASK_QUICK_SOURCE_AUDIT, AiOption.LOCAL, Privacy.LOCAL_ONLY, maxWaitMillis = 30_000L),
+            TaskRule(TASK_QUICK_CONTEXT, AiOption.LOCAL, Privacy.LOCAL_ONLY, maxWaitMillis = 30_000L),
             TaskRule(TASK_COVERAGE_MATRIX, AiOption.COMPLEX, Privacy.ALLOW_CLOUD, maxWaitMillis = 60_000L)
         )
     )

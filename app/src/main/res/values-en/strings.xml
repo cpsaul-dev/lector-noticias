@@ -198,4 +198,9 @@
     <string name="action_sync_short">Sync</string>
     <string name="settings_ai_source_none_short">Off</string>
     <string name="summary_generate_short">AI Summary</string>
+    <string name="ai_sheet_title">Reading assistant</string>
+    <string name="ai_summary_3_keys">3-point summary</string>
+    <string name="quick_action_source_audit">Sources &amp; gaps</string>
+    <string name="quick_action_context">Quick context</string>
+    <string name="quick_action_facts_useful">Figures &amp; dates</string>
 </resources>

@@ -55,6 +55,7 @@ import dev.cpsaul.noticias.R
 fun SubScreenTopAppBar(
     title: String,
     onBack: () -> Unit,
+    scrollBehavior: androidx.compose.material3.TopAppBarScrollBehavior? = null,
     actions: @Composable RowScope.() -> Unit = {}
 ) {
     TopAppBar(
@@ -79,7 +80,8 @@ fun SubScreenTopAppBar(
                 )
             }
         },
-        actions = actions
+        actions = actions,
+        scrollBehavior = scrollBehavior
     )
 }
 

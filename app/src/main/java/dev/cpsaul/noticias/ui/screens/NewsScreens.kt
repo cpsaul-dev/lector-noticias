@@ -72,6 +72,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
@@ -129,7 +130,8 @@ fun BriefingScreen(
     onSyncNow: () -> Unit,
     onAddFeed: (title: String, url: String, category: String, onDone: (Boolean) -> Unit) -> Unit,
     bottomPadding: PaddingValues,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    header: @Composable () -> Unit = {}
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
     val totalCount = articles.size
@@ -144,19 +146,21 @@ fun BriefingScreen(
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = 6.dp,
+                top = 0.dp,
                 bottom = bottomPadding.calculateBottomPadding() + 96.dp
             ),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            item(key = "main_header") {
+                header()
+            }
+
             // Píldora nórdica de progreso diario anti-doomscrolling con LinearWavyProgressIndicator (§6.2)
             item {
                 Surface(
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
@@ -198,7 +202,7 @@ fun BriefingScreen(
             if (articles.isEmpty()) {
                 item {
                     Column(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text(
@@ -222,20 +226,24 @@ fun BriefingScreen(
                 // Primera noticia como Tarjeta Hero editorial (24 dp)
                 item(key = "hero-${articles.first().id}") {
                     val hero = articles.first()
-                    HeroArticleCard(
-                        article = hero,
-                        sourceName = feedTitlesById[hero.feedId] ?: hero.author.orEmpty(),
-                        onClick = { onSelectArticle(hero) }
-                    )
+                    Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                        HeroArticleCard(
+                            article = hero,
+                            sourceName = feedTitlesById[hero.feedId] ?: hero.author.orEmpty(),
+                            onClick = { onSelectArticle(hero) }
+                        )
+                    }
                 }
                 // Resto de lecturas de la edición diaria en tarjetas horizontales con miniatura
                 items(articles.drop(1), key = { it.id }) { article ->
-                    ScandinavianArticleCard(
-                        article = article,
-                        sourceName = feedTitlesById[article.feedId] ?: article.author.orEmpty(),
-                        showExcerpt = false,
-                        onClick = { onSelectArticle(article) }
-                    )
+                    Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                        ScandinavianArticleCard(
+                            article = article,
+                            sourceName = feedTitlesById[article.feedId] ?: article.author.orEmpty(),
+                            showExcerpt = false,
+                            onClick = { onSelectArticle(article) }
+                        )
+                    }
                 }
             }
         }
@@ -388,7 +396,8 @@ fun FeedScreen(
     onSyncNow: () -> Unit,
     onAddFeed: (title: String, url: String, category: String, onDone: (Boolean) -> Unit) -> Unit,
     bottomPadding: PaddingValues,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    header: @Composable () -> Unit = {}
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
 
@@ -400,13 +409,15 @@ fun FeedScreen(
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = 6.dp,
+                top = 0.dp,
                 bottom = bottomPadding.calculateBottomPadding() + 96.dp
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            item(key = "main_header") {
+                header()
+            }
+
             item {
                 val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
                 OutlinedTextField(
@@ -432,13 +443,16 @@ fun FeedScreen(
                     ),
                     singleLine = true,
                     shape = CircleShape,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
                 )
             }
 
             if (categories.isNotEmpty()) {
                 item {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         item {
                             FilterChip(
                                 selected = selectedCategory == null,
@@ -469,17 +483,19 @@ fun FeedScreen(
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 24.dp)
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp)
                     )
                 }
             } else {
                 items(articles, key = { it.id }) { article ->
-                    ScandinavianArticleCard(
-                        article = article,
-                        sourceName = feedTitlesById[article.feedId] ?: article.author.orEmpty(),
-                        showExcerpt = true,
-                        onClick = { onSelectArticle(article) }
-                    )
+                    Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                        ScandinavianArticleCard(
+                            article = article,
+                            sourceName = feedTitlesById[article.feedId] ?: article.author.orEmpty(),
+                            showExcerpt = true,
+                            onClick = { onSelectArticle(article) }
+                        )
+                    }
                 }
             }
         }
@@ -503,22 +519,25 @@ fun SavedScreen(
     feedTitlesById: Map<String, String>,
     onSelectArticle: (ArticleEntity) -> Unit,
     bottomPadding: PaddingValues,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    header: @Composable () -> Unit = {}
 ) {
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
-            top = 8.dp,
+            top = 0.dp,
             bottom = bottomPadding.calculateBottomPadding() + 96.dp
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        item(key = "main_header") {
+            header()
+        }
+
         if (articles.isEmpty()) {
             item {
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 36.dp, horizontal = 12.dp),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 36.dp, horizontal = 28.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
@@ -538,18 +557,24 @@ fun SavedScreen(
             }
         } else {
             items(articles, key = { it.id }) { article ->
-                ScandinavianArticleCard(
-                    article = article,
-                    sourceName = feedTitlesById[article.feedId] ?: article.author.orEmpty(),
-                    showExcerpt = true,
-                    onClick = { onSelectArticle(article) }
-                )
+                Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    ScandinavianArticleCard(
+                        article = article,
+                        sourceName = feedTitlesById[article.feedId] ?: article.author.orEmpty(),
+                        showExcerpt = true,
+                        onClick = { onSelectArticle(article) }
+                    )
+                }
             }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
+@OptIn(
+    ExperimentalMaterial3ExpressiveApi::class,
+    ExperimentalMaterial3Api::class,
+    ExperimentalLayoutApi::class
+)
 @Composable
 fun ArticleDetailScreen(
     article: ArticleEntity,
@@ -573,6 +598,8 @@ fun ArticleDetailScreen(
     modifier: Modifier = Modifier
 ) {
     var showFactualHeadline by remember(article.id) { mutableStateOf(false) }
+    var showAiSheet by remember(article.id) { mutableStateOf(false) }
+    var showFactCheckSheet by remember(article.id) { mutableStateOf(false) }
     val localeLang = LocalConfiguration.current.locales[0].language.ifBlank { "es" }
     val cancelledText = stringResource(R.string.ai_operation_cancelled)
     val effectiveRewrittenTitle = aiState.rewrittenTitle ?: article.rewrittenTitle
@@ -584,19 +611,35 @@ fun ArticleDetailScreen(
         stringResource(R.string.reading_time_min, readingMins)
     ).joinToString(" · ")
 
+    val hasAiSummary = !aiState.summaryText.isNullOrBlank() || !article.summary.isNullOrBlank()
+    val persistedOrigin = remember(article.summaryOrigin) {
+        article.summaryOrigin?.let { runCatching { ExecutionTarget.valueOf(it) }.getOrNull() }
+    }
+    val originLabel = when (aiState.summaryOrigin ?: persistedOrigin) {
+        ExecutionTarget.LOCAL_ONNX_GEMMA -> stringResource(R.string.ai_origin_on_device)
+        ExecutionTarget.CLOUD_GATEWAY -> stringResource(R.string.ai_origin_cloud)
+        ExecutionTarget.CHATGPT_OAUTH -> stringResource(R.string.ai_origin_chatgpt)
+        ExecutionTarget.DETERMINISTIC_FALLBACK, null -> stringResource(R.string.summary_lead_fallback)
+    }
+
     LaunchedEffect(article.id) {
         if (!factCheckState.checkedOnce && !factCheckState.isChecking) {
             onVerifyClaims(localeLang)
         }
     }
 
+    val scrollBehavior = androidx.compose.material3.TopAppBarDefaults.enterAlwaysScrollBehavior()
+
     Scaffold(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             if (showBackButton) {
                 SubScreenTopAppBar(
                     title = "",
                     onBack = onBack,
+                    scrollBehavior = scrollBehavior,
                     actions = {
                         Text(
                             text = topMeta,
@@ -620,7 +663,7 @@ fun ArticleDetailScreen(
                 contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 108.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // Titular editorial serif (§6.3) + selector segmentado Original | Fáctico (IA) (§2 4.B)
+                // Titular editorial serif (§6.3); el selector Original | Fáctico aparece solo cuando ya se ha generado
                 item {
                     val displayedTitle = if (showFactualHeadline && !effectiveRewrittenTitle.isNullOrBlank()) {
                         effectiveRewrittenTitle
@@ -632,8 +675,8 @@ fun ArticleDetailScreen(
                         style = MaterialTheme.typography.headlineMedium.copy(fontFamily = EditorialSerifFamily),
                         fontWeight = FontWeight.Bold
                     )
-                    Spacer(modifier = Modifier.height(10.dp))
                     if (!effectiveRewrittenTitle.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(10.dp))
                         SingleChoiceSegmentedButtonRow {
                             SegmentedButton(
                                 selected = !showFactualHeadline,
@@ -652,93 +695,33 @@ fun ArticleDetailScreen(
                                 Text(stringResource(R.string.headline_rewritten))
                             }
                         }
-                    } else {
-                        AssistChip(
-                            onClick = onRewriteHeadline,
-                            shape = CircleShape,
-                            label = { Text(stringResource(R.string.headline_generate)) }
-                        )
                     }
                 }
 
-                // Indicador de carga IA + botón Stop / Detener obligatorio (Issue #3 §7)
-                if (aiState.isLoading) {
+                // Resumen IA solo si el usuario ya lo ha generado (sin duplicar el primer párrafo por defecto)
+                if (hasAiSummary) {
                     item {
+                        val summaryContent = aiState.summaryText ?: article.summary.orEmpty()
                         Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer,
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    LoadingIndicator(modifier = Modifier.size(28.dp))
-                                    Text(
-                                        text = stringResource(R.string.ai_generating),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                                    )
-                                }
-                                OutlinedButton(onClick = { onStopAi(cancelledText) }) {
-                                    Icon(Icons.Default.Stop, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(stringResource(R.string.action_stop_ai))
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Resumen ejecutivo + chip de origen EU AI Act (§8.3)
-                item {
-                    val summaryContent = aiState.summaryText
-                        ?: article.summary
-                        ?: ReadabilityMarkdownExtractor.extractLeadParagraph(article.contentMarkdown)
-                    val persistedOrigin = remember(article.summaryOrigin) {
-                        article.summaryOrigin?.let { runCatching { ExecutionTarget.valueOf(it) }.getOrNull() }
-                    }
-                    val originLabel = when (aiState.summaryOrigin ?: persistedOrigin) {
-                        ExecutionTarget.LOCAL_ONNX_GEMMA -> stringResource(R.string.ai_origin_on_device)
-                        ExecutionTarget.CLOUD_GATEWAY -> stringResource(R.string.ai_origin_cloud)
-                        ExecutionTarget.CHATGPT_OAUTH -> stringResource(R.string.ai_origin_chatgpt)
-                        ExecutionTarget.DETERMINISTIC_FALLBACK, null -> stringResource(R.string.summary_lead_fallback)
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.summary_title),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    if (aiState.summaryText == null && article.summary == null && !aiState.isLoading) {
-                                        AssistChip(
-                                            onClick = onSummarize,
-                                            shape = CircleShape,
-                                            label = { Text(stringResource(R.string.summary_generate_short)) }
-                                        )
-                                    }
+                                    Text(
+                                        text = stringResource(R.string.summary_title),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.weight(1f)
+                                    )
                                     Surface(
                                         shape = CircleShape,
                                         color = MaterialTheme.colorScheme.primary
@@ -747,107 +730,33 @@ fun ArticleDetailScreen(
                                             text = originLabel,
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onPrimary,
+                                            maxLines = 1,
                                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                         )
                                     }
                                 }
-                            }
-                            Text(text = summaryContent, style = MaterialTheme.typography.bodyMedium)
-                            if (!aiState.statusMessage.isNullOrBlank()) {
-                                Text(
-                                    text = aiState.statusMessage,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                Text(text = summaryContent, style = MaterialTheme.typography.bodyMedium)
                             }
                         }
                     }
                 }
 
-                // Acciones rápidas estructuradas (§2 6.B)
-                item {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        AssistChip(
-                            onClick = { onQuickAction(ActionKind.EXPLAIN_CONCEPT) },
-                            shape = CircleShape,
-                            label = { Text(stringResource(R.string.quick_action_explain)) }
-                        )
-                        AssistChip(
-                            onClick = { onQuickAction(ActionKind.EXTRACTION_FACTS) },
-                            shape = CircleShape,
-                            label = { Text(stringResource(R.string.quick_action_facts)) }
-                        )
-                        AssistChip(
-                            onClick = { onQuickAction(ActionKind.TRANSLATE) },
-                            shape = CircleShape,
-                            label = { Text(stringResource(R.string.quick_action_translate)) }
-                        )
-                    }
-                    if (!aiState.quickActionText.isNullOrBlank()) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = aiState.quickActionText,
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.padding(14.dp)
-                            )
-                        }
-                    }
-                }
-
-                // Tarjeta discreta de Verificación (Full Fact / ClaimReview)
-                item {
-                    FactCheckSectionCard(
-                        state = factCheckState,
-                        onOpenSource = onOpenUrl
-                    )
-                }
-
-                // Matriz de cobertura y pluralidad (solo si nube autorizada §2 8.A)
-                if (cloudAllowed) {
-                    item {
-                        Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.coverage_matrix_title),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                if (!aiState.coverageMatrixText.isNullOrBlank()) {
-                                    Text(
-                                        text = aiState.coverageMatrixText,
-                                        style = MaterialTheme.typography.bodySmall
-                                    )
-                                } else {
-                                    FilledTonalButton(onClick = onAnalyzeCoverage) {
-                                        Text(stringResource(R.string.coverage_matrix_analyze))
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Cuerpo Markdown offline completo (§2 10.A)
+                // Cuerpo Markdown offline completo como protagonista absoluto (§2 10.A)
                 item {
                     MarkdownArticleBody(
                         markdown = article.contentMarkdown,
                         imageLocalPath = article.imageLocalPath
                     )
+                }
+
+                // Verificación inline solo si se encontraron coincidencias reales
+                if (factCheckState.matches.isNotEmpty()) {
+                    item {
+                        FactCheckSectionCard(
+                            state = factCheckState,
+                            onOpenSource = onOpenUrl
+                        )
+                    }
                 }
 
                 // Reconstrucción de cronología dinámica (§2 3.A)
@@ -896,10 +805,13 @@ fun ArticleDetailScreen(
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 16.dp)
             ) {
-                IconButton(onClick = onSummarize) {
-                    Icon(Icons.Default.AutoAwesome, contentDescription = stringResource(R.string.summary_generate))
+                IconButton(onClick = { showAiSheet = true }) {
+                    Icon(Icons.Default.AutoAwesome, contentDescription = stringResource(R.string.ai_sheet_title))
                 }
-                IconButton(onClick = { onVerifyClaims(localeLang) }) {
+                IconButton(onClick = {
+                    onVerifyClaims(localeLang)
+                    showFactCheckSheet = true
+                }) {
                     Icon(Icons.AutoMirrored.Filled.FactCheck, contentDescription = stringResource(R.string.article_verify))
                 }
                 IconButton(onClick = onToggleBookmark) {
@@ -921,6 +833,169 @@ fun ArticleDetailScreen(
                         Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = stringResource(R.string.article_open_original))
                     }
                 }
+            }
+        }
+    }
+
+    if (showAiSheet) {
+        val aiSheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        androidx.compose.material3.ModalBottomSheet(
+            onDismissRequest = { showAiSheet = false },
+            sheetState = aiSheetState,
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.ai_sheet_title),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    if (hasAiSummary) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primary
+                        ) {
+                            Text(
+                                text = originLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+
+                if (aiState.isLoading) {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                LoadingIndicator(modifier = Modifier.size(26.dp))
+                                Text(
+                                    text = stringResource(R.string.ai_generating),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                            OutlinedButton(onClick = { onStopAi(cancelledText) }) {
+                                Icon(Icons.Default.Stop, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(stringResource(R.string.action_stop_ai))
+                            }
+                        }
+                    }
+                }
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    AssistChip(
+                        onClick = onSummarize,
+                        shape = CircleShape,
+                        label = { Text(stringResource(R.string.ai_summary_3_keys)) }
+                    )
+                    AssistChip(
+                        onClick = onRewriteHeadline,
+                        shape = CircleShape,
+                        label = { Text(stringResource(R.string.headline_generate)) }
+                    )
+                    AssistChip(
+                        onClick = { onQuickAction(ActionKind.SOURCE_AUDIT) },
+                        shape = CircleShape,
+                        label = { Text(stringResource(R.string.quick_action_source_audit)) }
+                    )
+                    AssistChip(
+                        onClick = { onQuickAction(ActionKind.BACKGROUND_CONTEXT) },
+                        shape = CircleShape,
+                        label = { Text(stringResource(R.string.quick_action_context)) }
+                    )
+                    AssistChip(
+                        onClick = { onQuickAction(ActionKind.EXTRACTION_FACTS) },
+                        shape = CircleShape,
+                        label = { Text(stringResource(R.string.quick_action_facts_useful)) }
+                    )
+                    AssistChip(
+                        onClick = { onQuickAction(ActionKind.TRANSLATE) },
+                        shape = CircleShape,
+                        label = { Text(stringResource(R.string.quick_action_translate)) }
+                    )
+                    if (cloudAllowed) {
+                        AssistChip(
+                            onClick = onAnalyzeCoverage,
+                            shape = CircleShape,
+                            label = { Text(stringResource(R.string.coverage_matrix_title)) }
+                        )
+                    }
+                }
+
+                if (!aiState.statusMessage.isNullOrBlank()) {
+                    Text(
+                        text = aiState.statusMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                val activeResultText = aiState.quickActionText
+                    ?: aiState.coverageMatrixText
+                    ?: (aiState.summaryText ?: article.summary)
+                if (!activeResultText.isNullOrBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = activeResultText,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(16.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showFactCheckSheet) {
+        val fcSheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        androidx.compose.material3.ModalBottomSheet(
+            onDismissRequest = { showFactCheckSheet = false },
+            sheetState = fcSheetState,
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp)
+            ) {
+                FactCheckSectionCard(
+                    state = factCheckState,
+                    onOpenSource = onOpenUrl
+                )
             }
         }
     }

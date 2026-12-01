@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -59,6 +60,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,6 +69,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -93,6 +96,7 @@ import dev.cpsaul.noticias.ui.viewmodel.NewsUiState
 /**
  * §4.1 Pantalla de Perfil con avatar editable (`PickVisualMedia`), nombre editable y entrada a Ajustes.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileScreen(
     profile: UserProfile,
@@ -104,16 +108,19 @@ fun ProfileScreen(
 ) {
     var showNameDialog by remember { mutableStateOf(false) }
     var showPhotoDialog by remember { mutableStateOf(false) }
+    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
 
     val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) onSetPhoto(uri)
     }
 
     Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             SubScreenTopAppBar(
                 title = stringResource(R.string.nav_profile),
-                onBack = onBack
+                onBack = onBack,
+                scrollBehavior = scrollBehavior
             )
         }
     ) { padding ->
@@ -245,7 +252,7 @@ fun ProfileScreen(
  * §3 Pantalla de Ajustes según ESTANDAR_DISENO.md:
  * Cuenta/ChatGPT OAuth → Fuentes/OPML → IA → Verificación → Apariencia (Tema + Idioma) → Privacidad → Datos → Acerca de.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     uiState: NewsUiState,
@@ -263,6 +270,7 @@ fun SettingsScreen(
     onSyncNow: () -> Unit
 ) {
     var showFactCheckDialog by remember { mutableStateOf(false) }
+    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
 
     val currentLocaleTag = AppCompatDelegate.getApplicationLocales().toLanguageTags()
 
@@ -276,10 +284,12 @@ fun SettingsScreen(
     val cacheMb = String.format(activeLocale, "%.1f MB", uiState.cacheSizeBytes / (1024.0 * 1024.0))
 
     Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             SubScreenTopAppBar(
                 title = stringResource(R.string.nav_settings),
-                onBack = onBack
+                onBack = onBack,
+                scrollBehavior = scrollBehavior
             )
         }
     ) { padding ->
@@ -662,7 +672,7 @@ fun SettingsScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun FeedsManageScreen(
     feeds: List<FeedEntity>,
@@ -679,16 +689,19 @@ fun FeedsManageScreen(
     var quickUrl by remember { mutableStateOf("") }
     var feedPendingDelete by remember { mutableStateOf<FeedEntity?>(null) }
     val existingUrls = remember(feeds) { feeds.map { it.url }.toSet() }
+    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
 
     val openOpmlFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) onImportOpmlUri(uri)
     }
 
     Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             SubScreenTopAppBar(
                 title = stringResource(R.string.feed_manage_title),
-                onBack = onBack
+                onBack = onBack,
+                scrollBehavior = scrollBehavior
             )
         }
     ) { padding ->
@@ -938,13 +951,17 @@ fun FeedsManageScreen(
 /**
  * §3.6 Subpantalla Acerca de (cabecera, descripción, ACERCA DE, REFERENCIAS y COMPONENTES DE TERCEROS).
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AboutScreen(onBack: () -> Unit) {
+    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
     Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             SubScreenTopAppBar(
                 title = stringResource(R.string.settings_section_about),
-                onBack = onBack
+                onBack = onBack,
+                scrollBehavior = scrollBehavior
             )
         }
     ) { padding ->
