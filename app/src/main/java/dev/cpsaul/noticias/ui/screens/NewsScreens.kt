@@ -112,6 +112,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.focus.focusRequester
 import dev.cpsaul.noticias.R
 import dev.cpsaul.noticias.ai.ActionKind
 import dev.cpsaul.noticias.ai.ExecutionTarget
@@ -132,13 +133,14 @@ private fun estimateReadingMinutes(markdown: String): Int {
 }
 
 @Composable
-private fun LocalThumbnail(
+internal fun LocalThumbnail(
     imageLocalPath: String?,
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 14.dp
+    cornerRadius: Dp = 14.dp,
+    large: Boolean = cornerRadius == 0.dp
 ) {
     if (imageLocalPath.isNullOrBlank()) return
-    val maxDim = if (cornerRadius == 0.dp) 960 else 256
+    val maxDim = if (large) 960 else 256
     val bitmap = dev.cpsaul.noticias.ui.components.rememberScaledFileBitmap(imageLocalPath, maxDimensionPx = maxDim)
         ?: return
 
@@ -190,7 +192,7 @@ fun BriefingScreen(
                 top = 0.dp,
                 bottom = bottomPadding.calculateBottomPadding() + 96.dp
             ),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(0.dp)
         ) {
             item(key = "main_header") {
                 header()
@@ -199,12 +201,12 @@ fun BriefingScreen(
             // Píldora nórdica interactiva: tocar filtra solo las lecturas pendientes
             item {
                 Surface(
-                    shape = CircleShape,
-                    color = if (onlyUnread) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (onlyUnread) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .clip(CircleShape)
+                        .padding(horizontal = 8.dp)
+                        .clip(RoundedCornerShape(8.dp))
                         .clickable(enabled = totalCount > 0) { onlyUnread = !onlyUnread }
                 ) {
                     Row(
@@ -221,9 +223,12 @@ fun BriefingScreen(
                             style = MaterialTheme.typography.labelLarge,
                             color = if (onlyUnread) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
                         )
-                        LinearWavyProgressIndicator(
+                        androidx.compose.material3.LinearProgressIndicator(
                             progress = { progress },
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f).height(2.dp),
+                            trackColor = MaterialTheme.colorScheme.outlineVariant,
+                            drawStopIndicator = {},
+                            gapSize = 0.dp
                         )
                         if (isSyncing) {
                             LoadingIndicator(modifier = Modifier.size(24.dp))
@@ -280,7 +285,7 @@ fun BriefingScreen(
                     Box(modifier = Modifier.padding(horizontal = 16.dp)) {
                         SwipeableArticleWrapper(
                             article = hero,
-                            cornerRadius = 24.dp,
+                            cornerRadius = 8.dp,
                             onSelect = { onSelectArticle(hero) },
                             onToggleBookmark = { onToggleBookmark(hero) },
                             onToggleRead = { onToggleRead(hero) },
@@ -301,7 +306,7 @@ fun BriefingScreen(
                     Box(modifier = Modifier.padding(horizontal = 16.dp)) {
                         SwipeableArticleWrapper(
                             article = article,
-                            cornerRadius = 20.dp,
+                            cornerRadius = 8.dp,
                             onSelect = { onSelectArticle(article) },
                             onToggleBookmark = { onToggleBookmark(article) },
                             onToggleRead = { onToggleRead(article) },
@@ -446,33 +451,35 @@ private fun HeroArticleCard(
     }
     val readingTime = stringResource(R.string.reading_time_min, minutes)
 
-    Card(
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        modifier = modifier.fillMaxWidth()
-    ) {
+    // Fiordo: sin tarjeta, imagen con esquinas suaves y titular sans en negrita
+    Column(modifier = modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp)) {
         Column(modifier = Modifier.fillMaxWidth()) {
             LocalThumbnail(
                 imageLocalPath = article.imageLocalPath,
-                cornerRadius = 0.dp,
+                cornerRadius = 6.dp,
+                large = true,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(188.dp)
+                    .height(196.dp)
             )
             Column(
-                modifier = Modifier.padding(18.dp),
+                modifier = Modifier.padding(top = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 SourceEyebrowRow(sourceName = sourceName, readingTime = readingTime, isHero = true)
                 Text(
                     text = article.title,
-                    style = MaterialTheme.typography.headlineSmall.copy(fontFamily = EditorialSerifFamily),
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        fontSize = 22.sp,
+                        lineHeight = 28.sp,
+                        letterSpacing = (-0.2).sp
+                    ),
                     fontWeight = if (article.isRead) FontWeight.Normal else FontWeight.SemiBold,
                     color = if (article.isRead) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     text = article.summary ?: ReadabilityMarkdownExtractor.extractLeadParagraph(article.contentMarkdown),
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
@@ -495,13 +502,14 @@ private fun ScandinavianArticleCard(
     val readingTime = stringResource(R.string.reading_time_min, minutes)
 
     // §5.B: Interfaz editorial limpia sin semáforos invasivos
-    Card(
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        modifier = modifier.fillMaxWidth()
-    ) {
+    // Fiordo: fila plana separada por una línea fina
+    Column(modifier = modifier.fillMaxWidth()) {
+        androidx.compose.material3.HorizontalDivider(
+            thickness = 0.5.dp,
+            color = MaterialTheme.colorScheme.outlineVariant
+        )
         Row(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(vertical = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -512,7 +520,7 @@ private fun ScandinavianArticleCard(
                 SourceEyebrowRow(sourceName = sourceName, readingTime = readingTime, isHero = false)
                 Text(
                     text = article.title,
-                    style = MaterialTheme.typography.titleMedium.copy(fontFamily = EditorialSerifFamily),
+                    style = MaterialTheme.typography.titleMedium.copy(lineHeight = 21.sp),
                     fontWeight = if (article.isRead) FontWeight.Normal else FontWeight.SemiBold,
                     color = if (article.isRead) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                     maxLines = 3,
@@ -530,8 +538,8 @@ private fun ScandinavianArticleCard(
             }
             LocalThumbnail(
                 imageLocalPath = article.imageLocalPath,
-                cornerRadius = 14.dp,
-                modifier = Modifier.size(78.dp)
+                cornerRadius = 6.dp,
+                modifier = Modifier.size(72.dp)
             )
         }
     }
@@ -543,33 +551,16 @@ private fun SourceEyebrowRow(
     readingTime: String,
     isHero: Boolean
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        if (sourceName.isNotBlank()) {
-            Surface(
-                shape = CircleShape,
-                color = if (isHero) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer
-            ) {
-                Text(
-                    text = sourceName,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (isHero) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-                )
-            }
-        }
-        Text(
-            text = readingTime,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1
-        )
-    }
+    // Fiordo: antetítulo en versalitas discretas, sin píldoras de color
+    val text = listOf(sourceName.trim(), readingTime).filter { it.isNotBlank() }.joinToString(" · ")
+    Text(
+        text = text.uppercase(),
+        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp),
+        fontWeight = FontWeight.SemiBold,
+        color = if (isHero) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -686,7 +677,7 @@ fun FeedScreen(
                         top = 6.dp,
                         bottom = bottomPadding.calculateBottomPadding() + 96.dp
                     ),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(0.dp)
                 ) {
                     if (pageArticles.isEmpty()) {
                         item {
@@ -706,7 +697,7 @@ fun FeedScreen(
                             Box(modifier = Modifier.padding(horizontal = 16.dp)) {
                                 SwipeableArticleWrapper(
                                     article = article,
-                                    cornerRadius = 20.dp,
+                                    cornerRadius = 8.dp,
                                     onSelect = { onSelectArticle(article) },
                                     onToggleBookmark = { onToggleBookmark(article) },
                                     onToggleRead = { onToggleRead(article) },
@@ -761,7 +752,7 @@ fun SavedScreen(
             top = 0.dp,
             bottom = bottomPadding.calculateBottomPadding() + 96.dp
         ),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(0.dp)
     ) {
         item(key = "main_header") {
             header()
@@ -793,7 +784,7 @@ fun SavedScreen(
                 Box(modifier = Modifier.padding(horizontal = 16.dp)) {
                     SwipeableArticleWrapper(
                         article = article,
-                        cornerRadius = 20.dp,
+                        cornerRadius = 8.dp,
                         onSelect = { onSelectArticle(article) },
                         onToggleBookmark = { onToggleBookmark(article) },
                         onToggleRead = { onToggleRead(article) },
@@ -807,6 +798,118 @@ fun SavedScreen(
                             showExcerpt = true,
                             modifier = cardModifier
                         )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Fiordo: pestaña Buscar de la píldora de navegación (sustituye a Guardados, que pasa al Perfil).
+ */
+@Composable
+fun SearchScreen(
+    query: String,
+    results: List<ArticleEntity>,
+    feedTitlesById: Map<String, String>,
+    isActive: Boolean,
+    onQueryChange: (String) -> Unit,
+    onSelectArticle: (ArticleEntity) -> Unit,
+    onToggleBookmark: (ArticleEntity) -> Unit,
+    onToggleRead: (ArticleEntity) -> Unit,
+    onShareArticle: (ArticleEntity) -> Unit,
+    onOpenUrl: (String) -> Unit,
+    bottomPadding: PaddingValues,
+    modifier: Modifier = Modifier,
+    header: @Composable () -> Unit = {},
+    onDeleteArticle: (ArticleEntity) -> Unit = {}
+) {
+    val focusRequester = remember { androidx.compose.ui.focus.FocusRequester() }
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    LaunchedEffect(isActive) {
+        if (isActive && query.isBlank()) {
+            kotlinx.coroutines.delay(150)
+            runCatching { focusRequester.requestFocus() }
+        } else if (!isActive) {
+            focusManager.clearFocus()
+        }
+    }
+
+    Column(modifier = modifier.fillMaxSize()) {
+        header()
+        OutlinedTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            placeholder = { Text(stringResource(R.string.feed_search_hint)) },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            trailingIcon = {
+                if (query.isNotEmpty()) {
+                    IconButton(onClick = { onQueryChange("") }) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = stringResource(R.string.feed_search_clear)
+                        )
+                    }
+                }
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(12.dp),
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                imeAction = androidx.compose.ui.text.input.ImeAction.Search
+            ),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(
+                onSearch = { focusManager.clearFocus() }
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .focusRequester(focusRequester)
+        )
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                top = 4.dp,
+                bottom = bottomPadding.calculateBottomPadding() + 96.dp
+            )
+        ) {
+            when {
+                query.isBlank() -> item {
+                    Text(
+                        text = stringResource(R.string.search_idle_hint),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)
+                    )
+                }
+                results.isEmpty() -> item {
+                    Text(
+                        text = stringResource(R.string.feed_search_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)
+                    )
+                }
+                else -> items(results, key = { it.id }) { article ->
+                    Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                        SwipeableArticleWrapper(
+                            article = article,
+                            cornerRadius = 8.dp,
+                            onSelect = { onSelectArticle(article) },
+                            onToggleBookmark = { onToggleBookmark(article) },
+                            onToggleRead = { onToggleRead(article) },
+                            onDelete = { onDeleteArticle(article) },
+                            onShare = { onShareArticle(article) },
+                            onOpenOriginal = { onOpenUrl(article.url) }
+                        ) { cardModifier ->
+                            ScandinavianArticleCard(
+                                article = article,
+                                sourceName = feedTitlesById[article.feedId] ?: article.author.orEmpty(),
+                                showExcerpt = true,
+                                modifier = cardModifier
+                            )
+                        }
                     }
                 }
             }
