@@ -556,10 +556,17 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         launchCancellableAiTask(article.id) {
             when (val res = repository.fetchCoverageMatrix(cluster?.clusterId ?: article.id, headlinesBySource)) {
                 is AIResult.Success -> updateArticleAi(article.id) {
-                    it.copy(isLoading = false, coverageMatrixText = res.data, statusMessage = null)
+                    it.copy(
+                        isLoading = false,
+                        coverageMatrixText = dev.cpsaul.noticias.ai.CoverageMatrixFormatter.parseAndFormat(res.data),
+                        statusMessage = null
+                    )
                 }
                 is AIResult.Error -> updateArticleAi(article.id) {
-                    it.copy(isLoading = false, statusMessage = formatAiError(res.exception))
+                    it.copy(
+                        isLoading = false,
+                        statusMessage = dev.cpsaul.noticias.ai.CoverageMatrixFormatter.unavailableMessage(res.exception)
+                    )
                 }
             }
         }
