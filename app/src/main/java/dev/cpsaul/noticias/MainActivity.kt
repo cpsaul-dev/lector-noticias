@@ -252,8 +252,6 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     }
 
                     val feedTitlesById = remember(uiState.feeds) { uiState.feeds.associate { it.id to it.title } }
-                    val existingFeedUrls = remember(uiState.feeds) { uiState.feeds.map { it.url }.toSet() }
-                    var showQuickAddFeed by remember { mutableStateOf(false) }
 
                     if (isExpandedWidth) {
                         Row(modifier = Modifier.fillMaxSize()) {
@@ -324,47 +322,16 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                 onSettingsClick = openSettingsDirect,
                                 bottomPadding = outerPadding
                             )
-                            Row(
+                            PillNavigationBar(
+                                destinations = destinations,
+                                selectedIndex = selectedTab,
+                                onSelect = { selectedTab = it },
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)
-                                    .fillMaxWidth()
                                     .navigationBarsPadding()
-                                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(modifier = Modifier.weight(1f, fill = false)) {
-                                    PillNavigationBar(
-                                        destinations = destinations,
-                                        selectedIndex = selectedTab,
-                                        onSelect = { selectedTab = it }
-                                    )
-                                }
-                                Spacer(modifier = Modifier.padding(start = 12.dp))
-                                // §6.2 FAB de 56 dp a la derecha de la píldora para añadir fuentes al instante
-                                androidx.compose.material3.FloatingActionButton(
-                                    onClick = { showQuickAddFeed = true },
-                                    containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurface
-                                ) {
-                                    Icon(
-                                        imageVector = androidx.compose.material.icons.Icons.Default.Add,
-                                        contentDescription = stringResource(R.string.feed_add_title)
-                                    )
-                                }
-                            }
+                                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                            )
                         }
-                    }
-
-                    if (showQuickAddFeed) {
-                        dev.cpsaul.noticias.ui.screens.AddFeedDialog(
-                            existingFeedUrls = existingFeedUrls,
-                            isAdding = uiState.isAddingFeed,
-                            onDismiss = { if (!uiState.isAddingFeed) showQuickAddFeed = false },
-                            onConfirm = { title, url, cat ->
-                                viewModel.addFeed(title, url, cat) { ok -> if (ok) showQuickAddFeed = false }
-                            }
-                        )
                     }
                 }
 
