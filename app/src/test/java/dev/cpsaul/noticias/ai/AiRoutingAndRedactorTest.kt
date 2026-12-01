@@ -125,7 +125,11 @@ class AiRoutingAndRedactorTest {
         if (strCtor != null) return strCtor.newInstance(msg) as NucleoIaException
         val twoArgCtor = ctors.firstOrNull { it.parameterTypes.size == 2 && it.parameterTypes[1] == String::class.java }
         if (twoArgCtor != null) {
-            val code = twoArgCtor.parameterTypes[0].enumConstants?.firstOrNull()
+            val constants = twoArgCtor.parameterTypes[0].enumConstants
+            val code = constants?.firstOrNull {
+                val n = it.toString()
+                !n.contains("CLOUD", ignoreCase = true) && !n.contains("GRANT", ignoreCase = true)
+            } ?: constants?.firstOrNull()
             return twoArgCtor.newInstance(code, msg) as NucleoIaException
         }
         error("No compatible NucleoIaException constructor found")
@@ -144,7 +148,7 @@ class AiRoutingAndRedactorTest {
         )
         assertTrue(result is AIResult.Error)
         val err = (result as AIResult.Error).exception
-        assertTrue(err is AIException.RemoteError)
+        assertTrue("Expected RemoteError, got $err", err is AIException.RemoteError)
         assertTrue(err.message!!.contains("Model busy"))
     }
 
