@@ -54,8 +54,8 @@ class AiTemplatesCatalogTest {
     @Test
     fun templatesOnlyCoverDeclaredTasks() {
         val declared = NewsAiRules.appRules().tasks.map { it.task }.toSet()
-        val extra = empty.getJSONObject("templates").keySet().filterNot { it in declared } +
-            examples.getJSONObject("examples").keySet().filterNot { it in declared }
+        val extra = empty.getJSONObject("templates").keyList().filterNot { it in declared } +
+            examples.getJSONObject("examples").keyList().filterNot { it in declared }
         assertTrue("Plantillas sin tarea declarada: $extra", extra.isEmpty())
     }
 
@@ -64,16 +64,19 @@ class AiTemplatesCatalogTest {
         val templates = empty.getJSONObject("templates")
         val mapping = empty.getJSONObject("tier_mapping")
         val mapped = mutableMapOf<String, String>()
-        mapping.keySet().forEach { tier ->
+        mapping.keyList().forEach { tier ->
             assertTrue("tier_mapping: tier no válido $tier", tier in validTiers)
             val arr = mapping.getJSONArray(tier)
             for (i in 0 until arr.length()) mapped[arr.getString(i)] = tier
         }
-        val expected = templates.keySet().associateWith { templates.getJSONObject(it).getString("tier") }
+        val expected = templates.keyList().associateWith { templates.getJSONObject(it).getString("tier") }
         assertEquals(expected, mapped.toMap())
         val ex = examples.getJSONObject("examples")
-        ex.keySet().forEach { task ->
+        ex.keyList().forEach { task ->
             assertEquals("$task: tier del ejemplo", expected[task], ex.getJSONObject(task).getString("tier"))
         }
     }
 }
+
+/** `keySet()` no existe en el `org.json` de Android con el que compila el test. */
+private fun JSONObject.keyList(): List<String> = keys().asSequence().toList()
