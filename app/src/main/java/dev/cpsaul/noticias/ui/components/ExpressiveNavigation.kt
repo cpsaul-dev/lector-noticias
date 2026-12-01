@@ -37,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -144,8 +145,14 @@ fun PillNavigationBar(
         tonalElevation = 3.dp,
         shadowElevation = 8.dp,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = modifier
+        modifier = modifier.animateContentSize(
+            animationSpec = androidx.compose.animation.core.spring(
+                dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
+                stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
+            )
+        )
     ) {
+        val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
         Row(
             modifier = Modifier
                 .padding(6.dp)
@@ -157,33 +164,50 @@ fun PillNavigationBar(
                 val selected = dest.index == selectedIndex
                 val label = stringResource(dest.labelRes)
                 val containerColor by animateColorAsState(
-                    targetValue = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                    targetValue = if (selected) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent,
                     animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
                     label = "pill_bg"
                 )
-                val contentColor = if (selected) {
-                    MaterialTheme.colorScheme.onSecondaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                }
+                val contentColor by animateColorAsState(
+                    targetValue = if (selected) {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                    label = "pill_fg"
+                )
+                val iconScale by androidx.compose.animation.core.animateFloatAsState(
+                    targetValue = if (selected) 1.05f else 1.0f,
+                    animationSpec = androidx.compose.animation.core.spring(
+                        dampingRatio = androidx.compose.animation.core.Spring.DampingRatioMediumBouncy,
+                        stiffness = androidx.compose.animation.core.Spring.StiffnessMedium
+                    ),
+                    label = "pill_icon_scale"
+                )
 
                 Surface(
                     shape = CircleShape,
                     color = containerColor,
                     modifier = Modifier
                         .heightIn(min = 48.dp)
-                        .animateContentSize(animationSpec = MaterialTheme.motionScheme.fastSpatialSpec())
                         .semantics { contentDescription = label }
+                        .clip(CircleShape)
                         .selectable(
                             selected = selected,
                             role = Role.Tab,
-                            onClick = { onSelect(dest.index) }
+                            onClick = {
+                                if (!selected) {
+                                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                                    onSelect(dest.index)
+                                }
+                            }
                         )
                 ) {
                     Row(
                         modifier = Modifier
                             .height(48.dp)
-                            .padding(horizontal = if (selected) 16.dp else 16.dp),
+                            .padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
                     ) {
@@ -191,19 +215,38 @@ fun PillNavigationBar(
                             imageVector = dest.icon,
                             contentDescription = null,
                             tint = contentColor,
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier
+                                .size(24.dp)
+                                .graphicsLayer(
+                                    scaleX = iconScale,
+                                    scaleY = iconScale
+                                )
                         )
-                        // Excepción documentada en §6.2: tween permite retardo para esperar a que se abra el ancho.
                         AnimatedVisibility(
                             visible = selected,
-                            enter = fadeIn(tween(durationMillis = 140, delayMillis = 170)),
-                            exit = fadeOut(tween(durationMillis = 60))
+                            enter = fadeIn(tween(durationMillis = 160, delayMillis = 40)) +
+                                androidx.compose.animation.expandHorizontally(
+                                    animationSpec = androidx.compose.animation.core.spring(
+                                        dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
+                                        stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
+                                    ),
+                                    expandFrom = Alignment.Start
+                                ),
+                            exit = fadeOut(tween(durationMillis = 90)) +
+                                androidx.compose.animation.shrinkHorizontally(
+                                    animationSpec = androidx.compose.animation.core.spring(
+                                        dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
+                                        stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
+                                    ),
+                                    shrinkTowards = Alignment.Start
+                                )
                         ) {
-                            Row {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     text = label,
                                     style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
                                     color = contentColor,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
