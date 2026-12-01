@@ -7,6 +7,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
@@ -225,6 +227,7 @@ class ChatGptOAuthManager(
 ) {
     private val _session = MutableStateFlow(store.loadSession())
     val session: StateFlow<ChatGptOAuthSession?> = _session.asStateFlow()
+    private val refreshMutex = Mutex()
 
     fun buildAuthorizationUrl(
         redirectUri: String,
@@ -274,56 +277,65 @@ class ChatGptOAuthManager(
 
         ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { server ->
             server.soTimeout = timeoutMillis
-            val redirectUri = "http://127.0.0.1:${server.localPort}${ChatGptOAuthConfig.CALLBACK_PATH}"
-            val authUrl = buildAuthorizationUrl(redirectUri, state, nonce, challenge, existing)
-            onLaunchBrowser(authUrl)
+            val cancellationHandle = kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]
+                ?.invokeOnCompletion { runCatching { server.close() } }
+            try {
+                val redirectUri = "http://127.0.0.1:${server.localPort}${ChatGptOAuthConfig.CALLBACK_PATH}"
+                val authUrl = buildAuthorizationUrl(redirectUri, state, nonce, challenge, existing)
+                onLaunchBrowser(authUrl)
 
-            val socket = try {
-                server.accept()
-            } catch (e: Exception) {
-                return@withContext ChatGptAuthResult.Error("Tiempo de espera agotado al iniciar sesión con ChatGPT")
-            }
+                val socket = try {
+                    server.accept()
+                } catch (e: Exception) {
+                    if (kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]?.isCancelled == true) {
+                        return@withContext ChatGptAuthResult.Error("Inicio de sesión cancelado")
+                    }
+                    return@withContext ChatGptAuthResult.Error("Tiempo de espera agotado al iniciar sesión con ChatGPT")
+                }
 
-            val queryParams = socket.use { client ->
-                val reader = BufferedReader(InputStreamReader(client.getInputStream()))
-                val requestLine = reader.readLine().orEmpty()
-                val htmlResponse = """
-                    <html><body style="font-family:sans-serif;text-align:center;padding:40px">
-                    <h2>Pulso</h2><p>Autenticación recibida. Puedes volver a la aplicación.</p>
-                    </body></html>
-                """.trimIndent()
-                val httpResp = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: ${htmlResponse.toByteArray().size}\r\nConnection: close\r\n\r\n$htmlResponse"
-                client.getOutputStream().write(httpResp.toByteArray(Charsets.UTF_8))
-                client.getOutputStream().flush()
-                parseQueryFromHttpRequestLine(requestLine)
-            }
+                val queryParams = socket.use { client ->
+                    val reader = BufferedReader(InputStreamReader(client.getInputStream()))
+                    val requestLine = reader.readLine().orEmpty()
+                    val htmlResponse = """
+                        <html><body style="font-family:sans-serif;text-align:center;padding:40px">
+                        <h2>Pulso</h2><p>Autenticación recibida. Puedes volver a la aplicación.</p>
+                        </body></html>
+                    """.trimIndent()
+                    val httpResp = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: ${htmlResponse.toByteArray().size}\r\nConnection: close\r\n\r\n$htmlResponse"
+                    client.getOutputStream().write(httpResp.toByteArray(Charsets.UTF_8))
+                    client.getOutputStream().flush()
+                    parseQueryFromHttpRequestLine(requestLine)
+                }
 
-            if (queryParams["state"] != state) {
-                return@withContext ChatGptAuthResult.Error("Estado OAuth inválido (posible CSRF)")
-            }
-            val oauthError = queryParams["error"]
-            if (!oauthError.isNullOrBlank()) {
-                return@withContext ChatGptAuthResult.Error("Acceso denegado: $oauthError")
-            }
-            val code = queryParams["code"]
-                ?: return@withContext ChatGptAuthResult.Error("No se recibió código de autorización")
+                if (queryParams["state"] != state) {
+                    return@withContext ChatGptAuthResult.Error("Estado OAuth inválido (posible CSRF)")
+                }
+                val oauthError = queryParams["error"]
+                if (!oauthError.isNullOrBlank()) {
+                    return@withContext ChatGptAuthResult.Error("Acceso denegado: $oauthError")
+                }
+                val code = queryParams["code"]
+                    ?: return@withContext ChatGptAuthResult.Error("No se recibió código de autorización")
 
-            val returnedClientId = queryParams["client_id"]?.takeIf { it.isNotBlank() }
-            if (existing != null && returnedClientId != null && returnedClientId != existing.issuedClientId) {
-                return@withContext ChatGptAuthResult.Error("El client_id recibido no coincide con el registro de la cuenta")
-            }
-            val issuedClientId = returnedClientId
-                ?: existing?.issuedClientId
-                ?: return@withContext ChatGptAuthResult.Error("Registro incompleto: falta client_id emitido")
+                val returnedClientId = queryParams["client_id"]?.takeIf { it.isNotBlank() }
+                if (existing != null && returnedClientId != null && returnedClientId != existing.issuedClientId) {
+                    return@withContext ChatGptAuthResult.Error("El client_id recibido no coincide con el registro de la cuenta")
+                }
+                val issuedClientId = returnedClientId
+                    ?: existing?.issuedClientId
+                    ?: return@withContext ChatGptAuthResult.Error("Registro incompleto: falta client_id emitido")
 
-            exchangeAuthorizationCode(
-                code = code,
-                issuedClientId = issuedClientId,
-                codeVerifier = verifier,
-                redirectUri = redirectUri,
-                expectedNonce = nonce,
-                expectedSubject = existing?.subject
-            )
+                exchangeAuthorizationCode(
+                    code = code,
+                    issuedClientId = issuedClientId,
+                    codeVerifier = verifier,
+                    redirectUri = redirectUri,
+                    expectedNonce = nonce,
+                    expectedSubject = existing?.subject
+                )
+            } finally {
+                cancellationHandle?.dispose()
+            }
         }
     }
 
@@ -412,43 +424,45 @@ class ChatGptOAuthManager(
         }
     }
 
-    suspend fun getValidAccessToken(): String? = withContext(Dispatchers.IO) {
-        val current = _session.value ?: return@withContext null
-        if (!current.isExpired()) return@withContext current.accessToken
-        val refresh = current.refreshToken ?: return@withContext null
+    suspend fun getValidAccessToken(): String? = refreshMutex.withLock {
+        withContext(Dispatchers.IO) {
+            val current = _session.value ?: return@withContext null
+            if (!current.isExpired()) return@withContext current.accessToken
+            val refresh = current.refreshToken ?: return@withContext null
 
-        val form = FormBody.Builder()
-            .add("grant_type", "refresh_token")
-            .add("client_id", current.issuedClientId)
-            .add("refresh_token", refresh)
-            .add("resource", ChatGptOAuthConfig.RESOURCE_API_V1)
-            .build()
+            val form = FormBody.Builder()
+                .add("grant_type", "refresh_token")
+                .add("client_id", current.issuedClientId)
+                .add("refresh_token", refresh)
+                .add("resource", ChatGptOAuthConfig.RESOURCE_API_V1)
+                .build()
 
-        val req = Request.Builder().url(tokenEndpoint).post(form).build()
-        runCatching {
-            httpClient.newCall(req).execute().use { res ->
-                if (!res.isSuccessful) return@use null
-                val json = JSONObject(res.body.string())
-                val newAccess = json.optString("access_token").takeIf { it.isNotBlank() } ?: return@use null
-                val newRefresh = json.optString("refresh_token").takeIf { it.isNotBlank() } ?: current.refreshToken
-                val expiresIn = json.optLong("expires_in", 3600L)
-                val newScopes = json.optString("scope")
-                    .split(" ")
-                    .map { it.trim() }
-                    .filter { it.isNotBlank() }
-                    .toSet()
-                    .ifEmpty { current.scopes }
-                val updated = current.copy(
-                    accessToken = newAccess,
-                    refreshToken = newRefresh,
-                    expiresAtMillis = System.currentTimeMillis() + expiresIn * 1000L,
-                    scopes = newScopes
-                )
-                store.saveSession(updated)
-                _session.value = updated
-                newAccess
-            }
-        }.getOrNull()
+            val req = Request.Builder().url(tokenEndpoint).post(form).build()
+            runCatching {
+                httpClient.newCall(req).execute().use { res ->
+                    if (!res.isSuccessful) return@use null
+                    val json = JSONObject(res.body.string())
+                    val newAccess = json.optString("access_token").takeIf { it.isNotBlank() } ?: return@use null
+                    val newRefresh = json.optString("refresh_token").takeIf { it.isNotBlank() } ?: current.refreshToken
+                    val expiresIn = json.optLong("expires_in", 3600L)
+                    val newScopes = json.optString("scope")
+                        .split(" ")
+                        .map { it.trim() }
+                        .filter { it.isNotBlank() }
+                        .toSet()
+                        .ifEmpty { current.scopes }
+                    val updated = current.copy(
+                        accessToken = newAccess,
+                        refreshToken = newRefresh,
+                        expiresAtMillis = System.currentTimeMillis() + expiresIn * 1000L,
+                        scopes = newScopes
+                    )
+                    store.saveSession(updated)
+                    _session.value = updated
+                    newAccess
+                }
+            }.getOrNull()
+        }
     }
 
     fun signOut() {

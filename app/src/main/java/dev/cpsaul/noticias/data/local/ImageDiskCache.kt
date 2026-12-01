@@ -10,6 +10,8 @@ class ImageDiskCache(
     private val cacheDir: File,
     private val maxSizeBytes: Long = 50L * 1024L * 1024L
 ) {
+    private val lock = Any()
+
     init {
         if (!cacheDir.exists()) {
             cacheDir.mkdirs()
@@ -21,34 +23,43 @@ class ImageDiskCache(
         return File(cacheDir, "$hash.img")
     }
 
-    fun put(url: String, bytes: ByteArray): String {
+    fun put(url: String, bytes: ByteArray): String = synchronized(lock) {
+        if (!cacheDir.exists()) cacheDir.mkdirs()
         val target = fileForUrl(url)
-        target.writeBytes(bytes)
+        val tmp = File(cacheDir, "${target.name}.tmp")
+        tmp.writeBytes(bytes)
+        if (!tmp.renameTo(target)) {
+            target.writeBytes(bytes)
+            tmp.delete()
+        }
         target.setLastModified(System.currentTimeMillis())
         evictIfNeeded()
-        return target.absolutePath
+        target.absolutePath
     }
 
-    fun get(url: String): File? {
+    fun get(url: String): File? = synchronized(lock) {
         val file = fileForUrl(url)
         if (!file.exists()) return null
         file.setLastModified(System.currentTimeMillis())
-        return file
+        file
     }
 
-    fun sizeBytes(): Long {
+    fun sizeBytes(): Long = synchronized(lock) {
         val files = cacheDir.listFiles() ?: return 0L
-        return files.filter { it.isFile }.sumOf { it.length() }
+        files.filter { it.isFile && !it.name.endsWith(".tmp") }.sumOf { it.length() }
     }
 
-    fun clear() {
+    fun clear() = synchronized(lock) {
         cacheDir.listFiles()?.forEach { file ->
             if (file.isFile) file.delete()
         }
     }
 
     private fun evictIfNeeded() {
-        val files = cacheDir.listFiles()?.filter { it.isFile }?.sortedBy { it.lastModified() } ?: return
+        val files = cacheDir.listFiles()
+            ?.filter { it.isFile && !it.name.endsWith(".tmp") }
+            ?.sortedBy { it.lastModified() }
+            ?: return
         var currentSize = files.sumOf { it.length() }
         for (file in files) {
             if (currentSize <= maxSizeBytes) break

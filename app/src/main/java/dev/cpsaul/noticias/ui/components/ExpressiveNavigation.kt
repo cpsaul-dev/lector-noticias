@@ -230,12 +230,7 @@ fun MarkdownArticleBody(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         if (!imageLocalPath.isNullOrBlank()) {
-            val bitmap = remember(imageLocalPath) {
-                runCatching {
-                    val file = File(imageLocalPath)
-                    if (file.exists()) BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap() else null
-                }.getOrNull()
-            }
+            val bitmap = rememberScaledFileBitmap(imageLocalPath, maxDimensionPx = 1080)
             if (bitmap != null) {
                 Image(
                     bitmap = bitmap,
@@ -252,24 +247,25 @@ fun MarkdownArticleBody(
         val blocks = remember(markdown) {
             markdown.split(Regex("""\n\s*\n""")).map { it.trim() }.filter { it.isNotEmpty() }
         }
+        val bodyStyle = MaterialTheme.typography.bodyLarge.copy(lineHeight = androidx.compose.ui.unit.TextUnit(26f, androidx.compose.ui.unit.TextUnitType.Sp))
         blocks.forEach { block ->
             when {
                 block.startsWith("### ") -> Text(
-                    text = block.removePrefix("### "),
+                    text = parseInlineMarkdown(block.removePrefix("### ")),
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontFamily = dev.cpsaul.noticias.ui.theme.EditorialSerifFamily
                     ),
                     fontWeight = FontWeight.SemiBold
                 )
                 block.startsWith("## ") -> Text(
-                    text = block.removePrefix("## "),
+                    text = parseInlineMarkdown(block.removePrefix("## ")),
                     style = MaterialTheme.typography.titleLarge.copy(
                         fontFamily = dev.cpsaul.noticias.ui.theme.EditorialSerifFamily
                     ),
                     fontWeight = FontWeight.SemiBold
                 )
                 block.startsWith("# ") -> Text(
-                    text = block.removePrefix("# "),
+                    text = parseInlineMarkdown(block.removePrefix("# ")),
                     style = MaterialTheme.typography.headlineSmall.copy(
                         fontFamily = dev.cpsaul.noticias.ui.theme.EditorialSerifFamily
                     ),
@@ -288,8 +284,8 @@ fun MarkdownArticleBody(
                             .heightIn(min = 36.dp)
                     ) {}
                     Text(
-                        text = block.removePrefix("> "),
-                        style = MaterialTheme.typography.bodyLarge.copy(
+                        text = parseInlineMarkdown(block.removePrefix("> ")),
+                        style = bodyStyle.copy(
                             fontFamily = dev.cpsaul.noticias.ui.theme.EditorialSerifFamily,
                             fontStyle = FontStyle.Italic
                         ),
@@ -302,18 +298,57 @@ fun MarkdownArticleBody(
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         lines.forEach { line ->
                             Text(
-                                text = "• $line",
-                                style = MaterialTheme.typography.bodyLarge,
+                                text = androidx.compose.ui.text.buildAnnotatedString {
+                                    append("• ")
+                                    append(parseInlineMarkdown(line))
+                                },
+                                style = bodyStyle,
                                 modifier = Modifier.padding(start = 8.dp)
                             )
                         }
                     }
                 }
                 else -> Text(
-                    text = block,
-                    style = MaterialTheme.typography.bodyLarge
+                    text = parseInlineMarkdown(block),
+                    style = bodyStyle
                 )
             }
+        }
+    }
+}
+
+private fun parseInlineMarkdown(text: String): androidx.compose.ui.text.AnnotatedString {
+    val pattern = Regex("""\*\*(.+?)\*\*|\*(.+?)\*|\[([^\]]+)]\(([^)]+)\)""")
+    return androidx.compose.ui.text.buildAnnotatedString {
+        var cursor = 0
+        for (match in pattern.findAll(text)) {
+            if (match.range.first > cursor) {
+                append(text.substring(cursor, match.range.first))
+            }
+            val bold = match.groupValues[1]
+            val italic = match.groupValues[2]
+            val linkText = match.groupValues[3]
+            when {
+                bold.isNotEmpty() -> {
+                    pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.SemiBold))
+                    append(bold)
+                    pop()
+                }
+                italic.isNotEmpty() -> {
+                    pushStyle(androidx.compose.ui.text.SpanStyle(fontStyle = FontStyle.Italic))
+                    append(italic)
+                    pop()
+                }
+                linkText.isNotEmpty() -> {
+                    pushStyle(androidx.compose.ui.text.SpanStyle(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline))
+                    append(linkText)
+                    pop()
+                }
+            }
+            cursor = match.range.last + 1
+        }
+        if (cursor < text.length) {
+            append(text.substring(cursor))
         }
     }
 }

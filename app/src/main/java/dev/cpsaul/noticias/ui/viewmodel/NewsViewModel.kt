@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import dev.cpsaul.noticias.R
 import dev.cpsaul.noticias.ai.AIException
 import dev.cpsaul.noticias.ai.AIResult
 import dev.cpsaul.noticias.ai.ActionKind
@@ -149,6 +150,8 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         viewModelScope.launch {
+            var lastClusterKey: List<String> = emptyList()
+            var cachedClusters: List<StoryCluster> = emptyList()
             combine(
                 repository.observeFeeds(),
                 repository.observeArticles(),
@@ -158,8 +161,17 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             ) { feeds, articles, bookmarked, settings, session ->
                 Tuple5(feeds, articles, bookmarked, settings, session)
             }.collect { (feeds, articles, bookmarked, settings, session) ->
-                val briefing = DailyBriefingSelector.selectBriefing(articles)
-                val clusters = VisualStoryClusterer.cluster(articles)
+                val clusterKey = articles.map { it.id }
+                val (briefing, clusters) = withContext(Dispatchers.Default) {
+                    val b = DailyBriefingSelector.selectBriefing(articles)
+                    val c = if (clusterKey != lastClusterKey) {
+                        lastClusterKey = clusterKey
+                        VisualStoryClusterer.cluster(articles).also { cachedClusters = it }
+                    } else {
+                        cachedClusters
+                    }
+                    b to c
+                }
                 _uiState.update { state ->
                     state.copy(
                         feeds = feeds,
@@ -209,12 +221,15 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _uiState.update { it.copy(isSyncing = true) }
             try {
-                val dumpUrl = preferences.state.value.factCheckConfig.claimReviewDumpUrl
-                val summary = repository.syncAllFeeds(dumpUrl)
+                val fcConfig = preferences.state.value.factCheckConfig
+                val summary = repository.syncAllFeeds(
+                    claimReviewDumpUrl = fcConfig.claimReviewDumpUrl,
+                    syncOpenFactCheck = fcConfig.offlineCatalogEnabled
+                )
                 val msg = if (summary.errors.isEmpty()) {
-                    "Sincronización completada (+${summary.newArticlesCount})"
+                    appContext.getString(R.string.sync_done_ok, summary.newArticlesCount)
                 } else {
-                    "Sincronizado (+${summary.newArticlesCount}), ${summary.errors.size} avisos"
+                    appContext.getString(R.string.sync_done_warnings, summary.newArticlesCount, summary.errors.size)
                 }
                 _uiState.update {
                     it.copy(
@@ -225,7 +240,9 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                 }
             } catch (e: Exception) {
                 ErrorLog.record(appContext, "Sincronización manual", e)
-                _uiState.update { it.copy(isSyncing = false, snackbarMessage = "Error al sincronizar") }
+                _uiState.update {
+                    it.copy(isSyncing = false, snackbarMessage = appContext.getString(R.string.sync_error))
+                }
             }
         }
     }
@@ -237,7 +254,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val summary = repository.syncSingleFeed(feedId)
                 val msg = if (summary.errors.isEmpty()) {
-                    "Fuente sincronizada (+${summary.newArticlesCount})"
+                    appContext.getString(R.string.sync_feed_done, summary.newArticlesCount)
                 } else {
                     summary.errors.first()
                 }
@@ -250,7 +267,9 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                 }
             } catch (e: Exception) {
                 ErrorLog.record(appContext, "Sincronización de fuente", e)
-                _uiState.update { it.copy(isSyncing = false, snackbarMessage = "Error al sincronizar la fuente") }
+                _uiState.update {
+                    it.copy(isSyncing = false, snackbarMessage = appContext.getString(R.string.sync_feed_error))
+                }
             }
         }
     }
@@ -286,14 +305,14 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteFeed(feedId: String) {
         viewModelScope.launch {
             repository.deleteFeed(feedId)
-            _uiState.update { it.copy(snackbarMessage = "Fuente eliminada") }
+            _uiState.update { it.copy(snackbarMessage = appContext.getString(R.string.feed_deleted_msg)) }
         }
     }
 
     fun importOpml(xml: String) {
         viewModelScope.launch {
             val count = runCatching { repository.importOpml(xml) }.getOrDefault(0)
-            _uiState.update { it.copy(snackbarMessage = "OPML importado ($count)") }
+            _uiState.update { it.copy(snackbarMessage = appContext.getString(R.string.opml_imported_msg, count)) }
             if (count > 0) syncNow()
         }
     }
@@ -308,7 +327,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             if (!xml.isNullOrBlank()) {
                 importOpml(xml)
             } else {
-                _uiState.update { it.copy(snackbarMessage = "No se pudo leer el archivo OPML") }
+                _uiState.update { it.copy(snackbarMessage = appContext.getString(R.string.opml_read_error)) }
             }
         }
     }
@@ -440,7 +459,8 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                     _uiState.update {
                         it.copy(
                             isAuthInProgress = false,
-                            snackbarMessage = result.session.email?.let { mail -> "ChatGPT: $mail" } ?: "ChatGPT conectado"
+                            snackbarMessage = result.session.email?.let { mail -> "ChatGPT: $mail" }
+                                ?: appContext.getString(R.string.chatgpt_connected_msg)
                         )
                     }
                 }
@@ -459,7 +479,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             preferences.setAiSourceMode(AiSourceMode.AIHUB)
         }
         refreshDiagnosticsAndCloudState()
-        _uiState.update { it.copy(snackbarMessage = "ChatGPT desconectado") }
+        _uiState.update { it.copy(snackbarMessage = appContext.getString(R.string.chatgpt_disconnected_msg)) }
     }
 
     fun setThemeMode(mode: ThemeMode) = preferences.setThemeMode(mode)
@@ -471,13 +491,13 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun formatAiError(exception: AIException): String = when (exception) {
         is AIException.CloudPolicyBlocked ->
-            "La inferencia en nube no está habilitada para esta tarea. Revísalo en Núcleo IA o Ajustes."
+            appContext.getString(R.string.ai_err_cloud_blocked)
         is AIException.OfflineAndCloudRequired ->
-            "Esta acción requiere conexión y un motor de IA en nube activo (Núcleo IA o ChatGPT)."
+            appContext.getString(R.string.ai_err_offline_cloud)
         is AIException.LocalModelOutOfMemory ->
-            "No hay motor de IA disponible o sin memoria suficiente. Activa Núcleo IA o conecta ChatGPT en Ajustes."
+            appContext.getString(R.string.ai_err_no_engine)
         is AIException.ExecutionTimeout ->
-            "La tarea de IA tardó demasiado en responder (${exception.timeoutMs / 1000}s). Inténtalo de nuevo."
+            appContext.getString(R.string.ai_err_timeout, (exception.timeoutMs / 1000L).toInt())
     }
 
     fun updateFactCheckConfig(transform: (FactCheckConfig) -> FactCheckConfig) {
@@ -497,7 +517,12 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     fun clearCaches() {
         viewModelScope.launch {
             repository.clearCaches()
-            _uiState.update { it.copy(cacheSizeBytes = 0L, snackbarMessage = "Caché vaciada") }
+            _uiState.update {
+                it.copy(
+                    cacheSizeBytes = 0L,
+                    snackbarMessage = appContext.getString(R.string.cache_cleared_msg)
+                )
+            }
         }
     }
 
