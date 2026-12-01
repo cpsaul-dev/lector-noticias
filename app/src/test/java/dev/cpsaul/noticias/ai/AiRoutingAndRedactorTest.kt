@@ -138,7 +138,7 @@ class AiRoutingAndRedactorTest {
     @Test
     fun defaultAiHubConnector_propagatesTypedErrorOnNonSummarizeNucleoException() = runBlocking {
         val client = FakeClient {
-            throw buildNucleoException("Model busy on device")
+            throw IllegalStateException("Model busy on device")
         }
         val connector = DefaultAiHubConnector(client, userAllowsCloud = { true })
 
