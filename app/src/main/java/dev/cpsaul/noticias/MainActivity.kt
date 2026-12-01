@@ -19,11 +19,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmark
@@ -457,22 +459,25 @@ private fun HomeTabScaffold(
         else -> stringResource(R.string.nav_saved)
     }
     val existingFeedUrls = remember(uiState.feeds) { uiState.feeds.map { it.url }.toSet() }
-    Scaffold(
-        topBar = {
-            MainHeader(
-                title = tabTitle,
-                profile = uiState.settings.userProfile,
-                onProfileClick = onProfileClick,
-                actions = {
-                    androidx.compose.material3.IconButton(onClick = onSettingsClick) {
-                        Icon(
-                            imageVector = Icons.Default.Settings,
-                            contentDescription = stringResource(R.string.nav_settings)
-                        )
-                    }
+    val scrollableHeader: @Composable () -> Unit = {
+        MainHeader(
+            title = tabTitle,
+            profile = uiState.settings.userProfile,
+            onProfileClick = onProfileClick,
+            applyStatusBarsPadding = false,
+            actions = {
+                androidx.compose.material3.IconButton(onClick = onSettingsClick) {
+                    Icon(
+                        imageVector = Icons.Default.Settings,
+                        contentDescription = stringResource(R.string.nav_settings)
+                    )
                 }
-            )
-        }
+            }
+        )
+    }
+
+    Scaffold(
+        contentWindowInsets = WindowInsets.statusBars
     ) { innerPadding ->
         val contentModifier = Modifier.padding(top = innerPadding.calculateTopPadding())
         when (selectedTab) {
@@ -486,7 +491,8 @@ private fun HomeTabScaffold(
                 onSyncNow = viewModel::syncNow,
                 onAddFeed = viewModel::addFeed,
                 bottomPadding = bottomPadding,
-                modifier = contentModifier
+                modifier = contentModifier,
+                header = scrollableHeader
             )
             1 -> {
                 val filteredArticles = remember(
@@ -510,7 +516,8 @@ private fun HomeTabScaffold(
                     onSyncNow = viewModel::syncNow,
                     onAddFeed = viewModel::addFeed,
                     bottomPadding = bottomPadding,
-                    modifier = contentModifier
+                    modifier = contentModifier,
+                    header = scrollableHeader
                 )
             }
             else -> SavedScreen(
@@ -518,7 +525,8 @@ private fun HomeTabScaffold(
                 feedTitlesById = feedTitlesById,
                 onSelectArticle = { onSelectArticle(it.id) },
                 bottomPadding = bottomPadding,
-                modifier = contentModifier
+                modifier = contentModifier,
+                header = scrollableHeader
             )
         }
     }
