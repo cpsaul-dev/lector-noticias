@@ -21,8 +21,8 @@ android {
     applicationId = "dev.cpsaul.noticias"
     minSdk = 26
     targetSdk = 37
-    versionCode = 5
-    versionName = "0.3.2"
+    versionCode = 6
+    versionName = "0.3.3"
     versionNameSuffix = if (stage == "final") null else "-$stage"
     buildConfigField("String", "STAGE", "\"$stage\"")
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

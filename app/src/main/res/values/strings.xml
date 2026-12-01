@@ -187,4 +187,16 @@
     <string name="ai_err_offline_cloud">Esta acción requiere conexión y un motor de IA en nube activo (AiHub o ChatGPT).</string>
     <string name="ai_err_no_engine">No hay motor de IA disponible o sin memoria suficiente. Activa AiHub o conecta ChatGPT en Ajustes.</string>
     <string name="ai_err_timeout">La tarea de IA tardó demasiado en responder (%1$ds). Inténtalo de nuevo.</string>
+
+    <!-- Consistencia y reducción de pasos -->
+    <plurals name="sources_plural">
+        <item quantity="one">%d fuente</item>
+        <item quantity="other">%d fuentes</item>
+    </plurals>
+    <string name="settings_chatgpt_connect">Conectar</string>
+    <string name="settings_sync_title">Sincronización</string>
+    <string name="settings_sync_sub">Feeds y catálogo de verificación</string>
+    <string name="action_sync_short">Sincronizar</string>
+    <string name="settings_ai_source_none_short">No</string>
+    <string name="summary_generate_short">Resumir IA</string>
 </resources>

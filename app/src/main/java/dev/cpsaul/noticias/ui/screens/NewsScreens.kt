@@ -408,6 +408,7 @@ fun FeedScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
+                val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = onSearchChange,
@@ -423,6 +424,12 @@ fun FeedScreen(
                             }
                         }
                     },
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                        imeAction = androidx.compose.ui.text.input.ImeAction.Search
+                    ),
+                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(
+                        onSearch = { focusManager.clearFocus() }
+                    ),
                     singleLine = true,
                     shape = CircleShape,
                     modifier = Modifier.fillMaxWidth()
@@ -721,16 +728,28 @@ fun ArticleDetailScreen(
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold
                                 )
-                                Surface(
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.primary
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
-                                        text = originLabel,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onPrimary,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                    )
+                                    if (aiState.summaryText == null && article.summary == null && !aiState.isLoading) {
+                                        AssistChip(
+                                            onClick = onSummarize,
+                                            shape = CircleShape,
+                                            label = { Text(stringResource(R.string.summary_generate_short)) }
+                                        )
+                                    }
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.primary
+                                    ) {
+                                        Text(
+                                            text = originLabel,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onPrimary,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                        )
+                                    }
                                 }
                             }
                             Text(text = summaryContent, style = MaterialTheme.typography.bodyMedium)
@@ -770,8 +789,8 @@ fun ArticleDetailScreen(
                     if (!aiState.quickActionText.isNullOrBlank()) {
                         Spacer(modifier = Modifier.height(8.dp))
                         Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
@@ -1039,6 +1058,16 @@ fun AddFeedDialog(
                         placeholder = { Text(stringResource(R.string.feed_url_placeholder)) },
                         singleLine = true,
                         enabled = !isAdding,
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                            imeAction = androidx.compose.ui.text.input.ImeAction.Done
+                        ),
+                        keyboardActions = androidx.compose.foundation.text.KeyboardActions(
+                            onDone = {
+                                if (url.trim().length >= 4 && !isAdding) {
+                                    onConfirm(name, url, category)
+                                }
+                            }
+                        ),
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth()
                     )

@@ -262,22 +262,9 @@ fun SettingsScreen(
     onClearCaches: () -> Unit,
     onSyncNow: () -> Unit
 ) {
-    var showAiSourceDialog by remember { mutableStateOf(false) }
-    var showLanguageDialog by remember { mutableStateOf(false) }
     var showFactCheckDialog by remember { mutableStateOf(false) }
 
     val currentLocaleTag = AppCompatDelegate.getApplicationLocales().toLanguageTags()
-    val languageValueLabel = when {
-        currentLocaleTag.startsWith("es") -> "Español"
-        currentLocaleTag.startsWith("en") -> "English"
-        else -> stringResource(R.string.settings_language_system)
-    }
-
-    val aiSourceLabel = when (uiState.settings.aiSourceMode) {
-        AiSourceMode.AIHUB -> stringResource(R.string.settings_ai_source_nucleo)
-        AiSourceMode.CHATGPT_OAUTH -> stringResource(R.string.settings_ai_source_chatgpt)
-        AiSourceMode.DISABLED -> stringResource(R.string.settings_ai_source_disabled)
-    }
 
     val reportsValue = if (uiState.savedErrorReportsCount == 0) {
         stringResource(R.string.reports_none)
@@ -285,7 +272,8 @@ fun SettingsScreen(
         pluralStringResource(R.plurals.reports_count, uiState.savedErrorReportsCount, uiState.savedErrorReportsCount)
     }
 
-    val cacheMb = String.format("%.1f MB", uiState.cacheSizeBytes / (1024.0 * 1024.0))
+    val activeLocale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+    val cacheMb = String.format(activeLocale, "%.1f MB", uiState.cacheSizeBytes / (1024.0 * 1024.0))
 
     Scaffold(
         topBar = {
@@ -310,11 +298,6 @@ fun SettingsScreen(
                         iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                         title = stringResource(R.string.settings_chatgpt_title),
                         subtitle = session?.email ?: stringResource(R.string.settings_chatgpt_sub),
-                        value = if (session != null) {
-                            stringResource(R.string.settings_chatgpt_connected)
-                        } else {
-                            stringResource(R.string.settings_chatgpt_disconnected)
-                        },
                         trailing = {
                             when {
                                 uiState.isAuthInProgress -> LoadingIndicator(modifier = Modifier.size(24.dp))
@@ -322,7 +305,7 @@ fun SettingsScreen(
                                     Text(stringResource(R.string.settings_chatgpt_sign_out), color = MaterialTheme.colorScheme.error)
                                 }
                                 else -> TextButton(onClick = onStartChatGptSignIn) {
-                                    Text(stringResource(R.string.action_add))
+                                    Text(stringResource(R.string.settings_chatgpt_connect))
                                 }
                             }
                         }
@@ -333,14 +316,14 @@ fun SettingsScreen(
                         iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                         iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                         title = stringResource(R.string.feed_manage_title),
-                        value = "${uiState.feeds.size}",
+                        value = pluralStringResource(R.plurals.sources_plural, uiState.feeds.size, uiState.feeds.size),
                         showChevron = true,
                         onClick = onOpenFeedsManage
                     )
                 }
             }
 
-            // 2. INTELIGENCIA ARTIFICIAL
+            // 2. INTELIGENCIA ARTIFICIAL (control segmentado 1-toque §3.4)
             item {
                 SettingsSectionLabel(stringResource(R.string.settings_section_ai))
                 SettingsGroup {
@@ -351,16 +334,36 @@ fun SettingsScreen(
                     } else {
                         stringResource(R.string.settings_ai_status_fallback)
                     }
-                    SettingsRow(
-                        icon = Icons.Default.AutoAwesome,
-                        iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                        iconContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                        title = stringResource(R.string.settings_ai_source),
-                        subtitle = aiStatusSubtitle,
-                        value = aiSourceLabel,
-                        showChevron = true,
-                        onClick = { showAiSourceDialog = true }
-                    )
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        SettingsRow(
+                            icon = Icons.Default.AutoAwesome,
+                            iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                            iconContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                            title = stringResource(R.string.settings_ai_source),
+                            subtitle = aiStatusSubtitle
+                        )
+                        SingleChoiceSegmentedButtonRow(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
+                        ) {
+                            val aiOptions = listOf(
+                                AiSourceMode.AIHUB to R.string.settings_ai_source_nucleo,
+                                AiSourceMode.CHATGPT_OAUTH to R.string.settings_ai_source_chatgpt,
+                                AiSourceMode.DISABLED to R.string.settings_ai_source_none_short
+                            )
+                            aiOptions.forEachIndexed { idx, (mode, labelRes) ->
+                                SegmentedButton(
+                                    selected = uiState.settings.aiSourceMode == mode,
+                                    onClick = { onSelectAiSource(mode) },
+                                    shape = SegmentedButtonDefaults.itemShape(idx, aiOptions.size),
+                                    icon = {}
+                                ) {
+                                    Text(stringResource(labelRes), maxLines = 1)
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -456,15 +459,46 @@ fun SettingsScreen(
                         }
                     }
                     SettingsDivider()
-                    SettingsRow(
-                        icon = Icons.Default.Language,
-                        iconContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                        iconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        title = stringResource(R.string.settings_language),
-                        value = languageValueLabel,
-                        showChevron = true,
-                        onClick = { showLanguageDialog = true }
-                    )
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        SettingsRow(
+                            icon = Icons.Default.Language,
+                            iconContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            iconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            title = stringResource(R.string.settings_language)
+                        )
+                        SingleChoiceSegmentedButtonRow(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
+                        ) {
+                            val langOptions = listOf(
+                                null to stringResource(R.string.settings_language_system),
+                                "es" to "Español",
+                                "en" to "English"
+                            )
+                            langOptions.forEachIndexed { idx, (tag, label) ->
+                                val isSelected = when (tag) {
+                                    null -> currentLocaleTag.isBlank()
+                                    else -> currentLocaleTag.startsWith(tag)
+                                }
+                                SegmentedButton(
+                                    selected = isSelected,
+                                    onClick = {
+                                        val locales = if (tag == null) {
+                                            LocaleListCompat.getEmptyLocaleList()
+                                        } else {
+                                            LocaleListCompat.forLanguageTags(tag)
+                                        }
+                                        AppCompatDelegate.setApplicationLocales(locales)
+                                    },
+                                    shape = SegmentedButtonDefaults.itemShape(idx, langOptions.size),
+                                    icon = {}
+                                ) {
+                                    Text(label, maxLines = 1)
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -509,10 +543,11 @@ fun SettingsScreen(
                         icon = Icons.Default.Sync,
                         iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
                         iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        title = stringResource(R.string.action_sync_now),
+                        title = stringResource(R.string.settings_sync_title),
+                        subtitle = stringResource(R.string.settings_sync_sub),
                         trailing = {
                             TextButton(onClick = onSyncNow) {
-                                Text(stringResource(R.string.action_sync_now))
+                                Text(stringResource(R.string.action_sync_short))
                             }
                         }
                     )
@@ -561,91 +596,6 @@ fun SettingsScreen(
                 }
             }
         }
-    }
-
-    if (showAiSourceDialog) {
-        val options = listOf(
-            AiSourceMode.AIHUB to stringResource(R.string.settings_ai_source_nucleo),
-            AiSourceMode.CHATGPT_OAUTH to stringResource(R.string.settings_ai_source_chatgpt),
-            AiSourceMode.DISABLED to stringResource(R.string.settings_ai_source_disabled)
-        )
-        AlertDialog(
-            onDismissRequest = { showAiSourceDialog = false },
-            title = { Text(stringResource(R.string.settings_ai_source)) },
-            text = {
-                Column {
-                    options.forEach { (mode, label) ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    onSelectAiSource(mode)
-                                    showAiSourceDialog = false
-                                }
-                                .padding(vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                            if (uiState.settings.aiSourceMode == mode) {
-                                Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showAiSourceDialog = false }) {
-                    Text(stringResource(R.string.action_close))
-                }
-            }
-        )
-    }
-
-    if (showLanguageDialog) {
-        val options = listOf(
-            null to stringResource(R.string.settings_language_system),
-            "es" to "Español",
-            "en" to "English"
-        )
-        AlertDialog(
-            onDismissRequest = { showLanguageDialog = false },
-            title = { Text(stringResource(R.string.settings_language)) },
-            text = {
-                Column {
-                    options.forEach { (tag, label) ->
-                        val isSelected = when (tag) {
-                            null -> currentLocaleTag.isBlank()
-                            else -> currentLocaleTag.startsWith(tag)
-                        }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    val locales = if (tag == null) {
-                                        LocaleListCompat.getEmptyLocaleList()
-                                    } else {
-                                        LocaleListCompat.forLanguageTags(tag)
-                                    }
-                                    AppCompatDelegate.setApplicationLocales(locales)
-                                    showLanguageDialog = false
-                                }
-                                .padding(vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                            if (isSelected) {
-                                Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showLanguageDialog = false }) {
-                    Text(stringResource(R.string.action_close))
-                }
-            }
-        )
     }
 
     if (showFactCheckDialog) {
@@ -763,6 +713,17 @@ fun FeedsManageScreen(
                             placeholder = { Text(stringResource(R.string.feed_url_placeholder)) },
                             singleLine = true,
                             enabled = !isAddingFeed,
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                                imeAction = androidx.compose.ui.text.input.ImeAction.Done
+                            ),
+                            keyboardActions = androidx.compose.foundation.text.KeyboardActions(
+                                onDone = {
+                                    if (quickUrl.trim().length >= 4 && !isAddingFeed) {
+                                        val target = quickUrl
+                                        onAddFeed("", target, "") { ok -> if (ok) quickUrl = "" }
+                                    }
+                                }
+                            ),
                             shape = CircleShape,
                             modifier = Modifier.weight(1f)
                         )
@@ -790,7 +751,7 @@ fun FeedsManageScreen(
                 }
             }
 
-            // RECOMENDADAS (1 toque)
+            // RECOMENDADAS (1 toque en toda la fila)
             item {
                 SettingsSectionLabel(stringResource(R.string.feed_curated_title))
                 SettingsGroup {
@@ -800,6 +761,9 @@ fun FeedsManageScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .clickable(enabled = !added && !isAddingFeed) {
+                                    onAddFeed(src.title, src.url, src.category) {}
+                                }
                                 .padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -826,12 +790,11 @@ fun FeedsManageScreen(
                                     )
                                 }
                             } else {
-                                TextButton(
-                                    enabled = !isAddingFeed,
-                                    onClick = { onAddFeed(src.title, src.url, src.category) {} }
-                                ) {
-                                    Text(stringResource(R.string.action_add))
-                                }
+                                Text(
+                                    text = stringResource(R.string.action_add),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
                             }
                         }
                     }
@@ -950,10 +913,16 @@ fun FeedsManageScreen(
             title = { Text(stringResource(R.string.feed_delete_confirm_title)) },
             text = { Text(stringResource(R.string.feed_delete_confirm_body, target.title)) },
             confirmButton = {
-                Button(onClick = {
-                    onDeleteFeed(target.id)
-                    feedPendingDelete = null
-                }) {
+                Button(
+                    onClick = {
+                        onDeleteFeed(target.id)
+                        feedPendingDelete = null
+                    },
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
+                ) {
                     Text(stringResource(R.string.action_delete))
                 }
             },
