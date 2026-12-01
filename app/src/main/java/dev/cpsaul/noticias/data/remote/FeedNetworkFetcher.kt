@@ -76,17 +76,41 @@ class FeedNetworkFetcher(
         feed: FeedEntity,
         existingArticleIds: Set<String>,
         fetchFullHtmlIfShort: Boolean = true,
-        maxItemsPerSync: Int = 25
+        maxItemsPerSync: Int = 25,
+        nowMs: Long = System.currentTimeMillis()
     ): FeedSyncResult = withContext(Dispatchers.IO) {
+        if (feed.backoffUntil > nowMs) {
+            return@withContext FeedSyncResult(feed, emptyList(), null)
+        }
         try {
-            val response = downloadWithFinalUrl(feed.url)
-                ?: return@withContext FeedSyncResult(feed, emptyList(), "Sin respuesta de red")
+            val response = downloadConditional(feed.url, feed.etag, feed.lastModified)
+                ?: return@withContext backoffResult(feed, nowMs, "Sin respuesta de red")
+
+            if (response.notModified) {
+                return@withContext FeedSyncResult(
+                    feed = feed.copy(
+                        lastSyncedAt = nowMs,
+                        etag = response.etag ?: feed.etag,
+                        lastModified = response.lastModified ?: feed.lastModified,
+                        consecutiveFailures = 0,
+                        backoffUntil = 0L
+                    ),
+                    newArticles = emptyList()
+                )
+            }
+
+            if (response.httpCode == 429 || response.httpCode >= 500) {
+                return@withContext backoffResult(feed, nowMs, "HTTP ${response.httpCode}")
+            }
+
+            val body = response.body
+                ?: return@withContext backoffResult(feed, nowMs, "HTTP ${response.httpCode}")
 
             val effectiveFeedUrl: String
             val parsed: ParsedFeed
-            if (FeedParser.isLikelyFeedContent(response.body)) {
+            if (FeedParser.isLikelyFeedContent(body)) {
                 effectiveFeedUrl = feed.url
-                parsed = FeedParser.parse(response.body, fallbackFeedTitle = feed.title)
+                parsed = FeedParser.parse(body, fallbackFeedTitle = feed.title)
             } else {
                 when (val discovered = discoverFeed(feed.url)) {
                     is DiscoveredFeedResult.Found -> {
@@ -94,7 +118,7 @@ class FeedNetworkFetcher(
                         parsed = discovered.parsedFeed
                     }
                     is DiscoveredFeedResult.NotFound -> {
-                        return@withContext FeedSyncResult(feed, emptyList(), discovered.reason)
+                        return@withContext backoffResult(feed, nowMs, discovered.reason)
                     }
                 }
             }
@@ -105,6 +129,7 @@ class FeedNetworkFetcher(
 
             val articles = freshItems.map { item ->
                 var markdown = ReadabilityMarkdownExtractor.htmlToMarkdown(item.contentHtml)
+                var truncated = false
                 if (fetchFullHtmlIfShort && markdown.length < 240 && item.url.startsWith("http")) {
                     val fullHtml = downloadText(item.url)
                     if (!fullHtml.isNullOrBlank()) {
@@ -112,7 +137,14 @@ class FeedNetworkFetcher(
                         if (extracted.length > markdown.length) {
                             markdown = extracted
                         }
+                        if (looksPaywalledOrTruncated(fullHtml, markdown)) {
+                            truncated = true
+                        }
+                    } else {
+                        truncated = markdown.length < 240
                     }
+                } else if (markdown.length < 180) {
+                    truncated = true
                 }
                 val localImage = item.imageUrl?.let { downloadImageToCache(it) }
                 ArticleEntity(
@@ -123,23 +155,90 @@ class FeedNetworkFetcher(
                     contentMarkdown = markdown.ifBlank { item.title },
                     url = item.url,
                     imageLocalPath = localImage,
-                    publishedAt = item.publishedAt
+                    publishedAt = item.publishedAt,
+                    isTruncated = truncated
                 )
             }
             FeedSyncResult(
                 feed = feed.copy(
                     url = effectiveFeedUrl,
                     title = feed.title.ifBlank { parsed.title },
-                    lastSyncedAt = System.currentTimeMillis()
+                    lastSyncedAt = nowMs,
+                    etag = response.etag ?: feed.etag,
+                    lastModified = response.lastModified ?: feed.lastModified,
+                    consecutiveFailures = 0,
+                    backoffUntil = 0L
                 ),
                 newArticles = articles
             )
         } catch (e: Exception) {
-            FeedSyncResult(feed, emptyList(), e.message ?: e::class.java.simpleName)
+            backoffResult(feed, nowMs, e.message ?: e::class.java.simpleName)
         }
     }
 
+    private fun backoffResult(feed: FeedEntity, nowMs: Long, error: String): FeedSyncResult {
+        val failures = feed.consecutiveFailures + 1
+        val delayMs = minOf(MAX_BACKOFF_MS, BASE_BACKOFF_MS * (1L shl minOf(failures - 1, 8)))
+        return FeedSyncResult(
+            feed = feed.copy(
+                consecutiveFailures = failures,
+                backoffUntil = nowMs + delayMs
+            ),
+            newArticles = emptyList(),
+            error = error
+        )
+    }
+
+    private fun looksPaywalledOrTruncated(html: String, markdown: String): Boolean {
+        if (markdown.length >= 900) return false
+        val lower = html.lowercase()
+        return PAYWALL_MARKERS.any { it in lower } || markdown.length < 240
+    }
+
     private data class DownloadedPage(val finalUrl: String, val body: String)
+
+    private data class ConditionalResponse(
+        val httpCode: Int,
+        val notModified: Boolean,
+        val finalUrl: String,
+        val body: String?,
+        val etag: String?,
+        val lastModified: String?
+    )
+
+    private fun downloadConditional(
+        url: String,
+        etag: String?,
+        lastModified: String?
+    ): ConditionalResponse? = runCatching {
+        val builder = Request.Builder()
+            .url(url)
+            .header("User-Agent", USER_AGENT)
+            .header("Accept", "application/rss+xml, application/atom+xml, application/feed+json, application/xml, text/xml, text/html, */*")
+        if (!etag.isNullOrBlank()) builder.header("If-None-Match", etag)
+        if (!lastModified.isNullOrBlank()) builder.header("If-Modified-Since", lastModified)
+        httpClient.newCall(builder.build()).execute().use { res ->
+            if (res.code == 304) {
+                return@use ConditionalResponse(
+                    httpCode = 304,
+                    notModified = true,
+                    finalUrl = res.request.url.toString(),
+                    body = null,
+                    etag = res.header("ETag") ?: etag,
+                    lastModified = res.header("Last-Modified") ?: lastModified
+                )
+            }
+            val body = if (res.isSuccessful) readLimitedText(res.body) else null
+            ConditionalResponse(
+                httpCode = res.code,
+                notModified = false,
+                finalUrl = res.request.url.toString(),
+                body = body?.takeIf { it.isNotBlank() },
+                etag = res.header("ETag"),
+                lastModified = res.header("Last-Modified")
+            )
+        }
+    }.getOrNull()
 
     private fun downloadWithFinalUrl(url: String): DownloadedPage? = runCatching {
         val request = Request.Builder()
@@ -149,7 +248,7 @@ class FeedNetworkFetcher(
             .build()
         httpClient.newCall(request).execute().use { res ->
             if (!res.isSuccessful) return@use null
-            val body = res.body.string()
+            val body = readLimitedText(res.body)
             if (body.isBlank()) null else DownloadedPage(res.request.url.toString(), body)
         }
     }.getOrNull()
@@ -157,9 +256,17 @@ class FeedNetworkFetcher(
     private fun downloadText(url: String): String? = runCatching {
         val req = Request.Builder().url(url).header("User-Agent", USER_AGENT).build()
         httpClient.newCall(req).execute().use { res ->
-            if (res.isSuccessful) res.body.string() else null
+            if (res.isSuccessful) readLimitedText(res.body) else null
         }
     }.getOrNull()
+
+    private fun readLimitedText(body: okhttp3.ResponseBody): String {
+        val source = body.source()
+        source.request(MAX_TEXT_BYTES.toLong() + 1L)
+        val buffer = source.buffer
+        val bytesToRead = minOf(buffer.size, MAX_TEXT_BYTES.toLong()).toInt()
+        return buffer.clone().readByteArray(bytesToRead.toLong()).toString(Charsets.UTF_8)
+    }
 
     private fun downloadImageToCache(imageUrl: String): String? {
         val cache = imageDiskCache ?: return null
@@ -187,6 +294,17 @@ class FeedNetworkFetcher(
     companion object {
         private const val USER_AGENT = "PulsoNewsReader/1.0 (+https://github.com/cpsaul-dev/lector-noticias)"
         private const val MAX_IMAGE_BYTES = 5 * 1024 * 1024
+        private const val MAX_TEXT_BYTES = 2 * 1024 * 1024
+        private const val BASE_BACKOFF_MS = 60_000L
+        private const val MAX_BACKOFF_MS = 24 * 60 * 60_000L
+        private val PAYWALL_MARKERS = listOf(
+            "subscribe to continue",
+            "suscríbete para seguir",
+            "solo para suscriptores",
+            "member-only",
+            "paywall",
+            "weiterlesen mit abo"
+        )
 
         fun normalizeInputUrl(raw: String): String? {
             val trimmed = raw.trim()

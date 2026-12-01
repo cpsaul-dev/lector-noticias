@@ -1,0 +1,323 @@
+package dev.cpsaul.noticias.learning.data
+
+import android.content.Context
+import dev.cpsaul.noticias.learning.engine.FsrsCardState
+import dev.cpsaul.noticias.learning.engine.FsrsScheduler
+import dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer
+import dev.cpsaul.noticias.learning.model.FsrsRating
+import dev.cpsaul.noticias.learning.model.LexicalCoverageEstimate
+import dev.cpsaul.noticias.learning.model.LexicalLookupResult
+import dev.cpsaul.noticias.learning.model.VocabState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+
+data class LearningProgressSummary(
+    val targetLang: String,
+    val totalVocabulary: Int,
+    val learningCount: Int,
+    val consolidatedCount: Int,
+    val dueCardsCount: Int,
+    val averageDerivedRetentionPercent: Int,
+    val totalActiveReadingMinutes: Int,
+    val totalAudioOnlyMinutes: Int,
+    val totalReadAndHeardMinutes: Int,
+    val lookupsPer100Words: Double
+)
+
+data class DueReviewItem(
+    val vocab: VocabularyKnowledgeEntity,
+    val card: ReviewCardEntity
+)
+
+class LearningRepository(
+    private val appContext: Context,
+    private val db: LearningDatabase
+) {
+    private val dao = db.learningDao()
+    private val freqCache = ConcurrentHashMap<String, Set<String>>()
+    private val seenParagraphsInSession = ConcurrentHashMap.newKeySet<String>()
+
+    fun observeVocabulary(targetLang: String): Flow<List<VocabularyKnowledgeEntity>> =
+        dao.observeVocabulary(targetLang)
+
+    suspend fun recordLookup(
+        lookup: LexicalLookupResult,
+        sentence: String,
+        articleId: String,
+        targetLang: String,
+        explanationLang: String,
+        nowMillis: Long = System.currentTimeMillis()
+    ): VocabularyKnowledgeEntity = withContext(Dispatchers.IO) {
+        val senseKey = lookup.senseKey.ifBlank { lookup.contextualTranslation.take(32) }
+        val existing = dao.findVocabulary(targetLang, lookup.lemma, senseKey)
+        val grammarJson = JSONObject(lookup.grammarFeatures).toString()
+
+        val updated = if (existing != null) {
+            existing.copy(
+                surfaceForm = lookup.selectedText,
+                contextualMeaning = lookup.contextualTranslation,
+                partOfSpeech = lookup.partOfSpeech,
+                grammarJson = grammarJson,
+                exampleSentence = lookup.exampleSentence.ifBlank { existing.exampleSentence },
+                lookupCount = existing.lookupCount + 1,
+                updatedAt = nowMillis
+            )
+        } else {
+            VocabularyKnowledgeEntity(
+                id = UUID.randomUUID().toString(),
+                targetLang = targetLang,
+                explanationLang = explanationLang,
+                lemma = lookup.lemma,
+                surfaceForm = lookup.selectedText,
+                senseKey = senseKey,
+                contextualMeaning = lookup.contextualTranslation,
+                partOfSpeech = lookup.partOfSpeech,
+                grammarJson = grammarJson,
+                exampleSentence = lookup.exampleSentence.ifBlank { sentence },
+                sourceArticleId = articleId,
+                state = VocabState.ENCOUNTERED.name,
+                lookupCount = 1,
+                updatedAt = nowMillis
+            )
+        }
+        dao.upsertVocabulary(updated)
+        dao.insertContext(
+            VocabularyContextEntity(
+                id = UUID.randomUUID().toString(),
+                vocabId = updated.id,
+                articleId = articleId,
+                sentence = sentence,
+                createdAt = nowMillis
+            )
+        )
+        updated
+    }
+
+    suspend fun toggleSaveVocabulary(vocabId: String, save: Boolean, nowMillis: Long = System.currentTimeMillis()) =
+        withContext(Dispatchers.IO) {
+            dao.setVocabularySaved(vocabId, save, nowMillis)
+            if (save) {
+                val vocab = dao.getVocabularyById(vocabId) ?: return@withContext
+                if (dao.getReviewCard(vocabId) == null) {
+                    dao.upsertReviewCard(
+                        ReviewCardEntity(
+                            vocabId = vocabId,
+                            targetLang = vocab.targetLang,
+                            stabilityDays = 0.0,
+                            difficulty = 5.0,
+                            reps = 0,
+                            lapses = 0,
+                            consecutiveGood = 0,
+                            lastReviewMillis = 0L,
+                            nextReviewMillis = nowMillis,
+                            fsrsVersion = FsrsScheduler.VERSION
+                        )
+                    )
+                }
+            }
+        }
+
+    suspend fun markDeclaredKnown(vocabId: String, known: Boolean, nowMillis: Long = System.currentTimeMillis()) =
+        withContext(Dispatchers.IO) {
+            val existing = dao.getVocabularyById(vocabId) ?: return@withContext
+            val nextState = if (known) VocabState.LEARNING.name else VocabState.ENCOUNTERED.name
+            dao.setDeclaredKnown(vocabId, known, nextState, nowMillis)
+        }
+
+    suspend fun deleteVocabulary(vocabId: String) = withContext(Dispatchers.IO) {
+        dao.deleteVocabularyById(vocabId)
+    }
+
+    suspend fun getDueReviewItems(
+        targetLang: String,
+        nowMillis: Long = System.currentTimeMillis(),
+        limit: Int = 5
+    ): List<DueReviewItem> = withContext(Dispatchers.IO) {
+        val cards = dao.getDueReviewCards(targetLang, nowMillis, limit)
+        cards.mapNotNull { card ->
+            val vocab = dao.getVocabularyById(card.vocabId) ?: return@mapNotNull null
+            DueReviewItem(vocab = vocab, card = card)
+        }
+    }
+
+    suspend fun submitReview(
+        vocabId: String,
+        rating: FsrsRating,
+        nowMillis: Long = System.currentTimeMillis(),
+        desiredRetention: Double = FsrsScheduler.DEFAULT_DESIRED_RETENTION
+    ): FsrsCardState = withContext(Dispatchers.IO) {
+        val vocab = dao.getVocabularyById(vocabId)
+        val existingCard = dao.getReviewCard(vocabId)
+        val currentState = if (existingCard != null) {
+            FsrsCardState(
+                stabilityDays = existingCard.stabilityDays,
+                difficulty = existingCard.difficulty,
+                reps = existingCard.reps,
+                lapses = existingCard.lapses,
+                consecutiveGoodWithoutLapse = existingCard.consecutiveGood,
+                lastReviewMillis = existingCard.lastReviewMillis,
+                nextReviewMillis = existingCard.nextReviewMillis,
+                state = runCatching { VocabState.valueOf(vocab?.state ?: "LEARNING") }.getOrDefault(VocabState.LEARNING)
+            )
+        } else {
+            FsrsCardState(state = VocabState.LEARNING)
+        }
+
+        val elapsedDays = if (currentState.lastReviewMillis > 0L) {
+            ((nowMillis - currentState.lastReviewMillis).toDouble() / 86_400_000.0).coerceAtLeast(0.0)
+        } else 0.0
+
+        val updated = FsrsScheduler.review(currentState, rating, nowMillis, desiredRetention)
+        val targetLang = vocab?.targetLang ?: existingCard?.targetLang ?: "de"
+
+        dao.upsertReviewCard(
+            ReviewCardEntity(
+                vocabId = vocabId,
+                targetLang = targetLang,
+                stabilityDays = updated.stabilityDays,
+                difficulty = updated.difficulty,
+                reps = updated.reps,
+                lapses = updated.lapses,
+                consecutiveGood = updated.consecutiveGoodWithoutLapse,
+                lastReviewMillis = updated.lastReviewMillis,
+                nextReviewMillis = updated.nextReviewMillis,
+                fsrsVersion = FsrsScheduler.VERSION
+            )
+        )
+        dao.insertReviewEvent(
+            ReviewEventEntity(
+                id = UUID.randomUUID().toString(),
+                vocabId = vocabId,
+                targetLang = targetLang,
+                rating = rating.value,
+                reviewedAtMillis = nowMillis,
+                elapsedDays = elapsedDays
+            )
+        )
+        if (vocab != null) {
+            dao.upsertVocabulary(vocab.copy(state = updated.state.name, updatedAt = nowMillis))
+        }
+        updated
+    }
+
+    /**
+     * Registra exposición pasiva solo si el párrafo fue plausiblemente leído:
+     * visible >= 50 %, tiempo compatible con 100–400 ppm, pantalla encendida y app en primer plano.
+     */
+    fun isPlausibleParagraphRead(
+        sessionKey: String,
+        wordCount: Int,
+        dwellMillis: Long,
+        visibleFraction: Float
+    ): Boolean {
+        if (visibleFraction < 0.5f || wordCount <= 0) return false
+        if (!seenParagraphsInSession.add(sessionKey)) return false
+        val minMillis = ((wordCount / 400.0) * 60_000.0).toLong().coerceAtLeast(600L)
+        val maxMillis = ((wordCount / 100.0) * 60_000.0).toLong().coerceAtLeast(5_000L)
+        return dwellMillis in minMillis..maxMillis
+    }
+
+    suspend fun recordReadingSession(session: ReadingSessionEntity) = withContext(Dispatchers.IO) {
+        dao.upsertReadingSession(session)
+    }
+
+    suspend fun getProgressSummary(
+        targetLang: String,
+        nowMillis: Long = System.currentTimeMillis()
+    ): LearningProgressSummary = withContext(Dispatchers.IO) {
+        val vocab = dao.getVocabulary(targetLang)
+        val cards = dao.getAllReviewCards(targetLang)
+        val sessions = dao.getReadingSessions(targetLang)
+
+        val learningCount = vocab.count { it.state == VocabState.LEARNING.name }
+        val consolidatedCount = vocab.count { it.state == VocabState.CONSOLIDATED.name }
+        val dueCount = cards.count { it.nextReviewMillis <= nowMillis }
+
+        val avgRetention = if (cards.isEmpty()) 0 else {
+            val sum = cards.sumOf { card ->
+                FsrsScheduler.derivedRetention(
+                    FsrsCardState(
+                        stabilityDays = card.stabilityDays,
+                        difficulty = card.difficulty,
+                        reps = card.reps,
+                        lapses = card.lapses,
+                        consecutiveGoodWithoutLapse = card.consecutiveGood,
+                        lastReviewMillis = card.lastReviewMillis,
+                        nextReviewMillis = card.nextReviewMillis
+                    ),
+                    nowMillis
+                )
+            }
+            ((sum / cards.size) * 100.0).toInt().coerceIn(0, 100)
+        }
+
+        val totalActiveMs = sessions.sumOf { it.activeMillis }
+        val totalAudioMs = sessions.sumOf { it.audioOnlyMillis }
+        val totalReadHeardMs = sessions.sumOf { it.readAndHeardMillis }
+        val totalWords = sessions.sumOf { it.wordsRead }
+        val totalLookups = sessions.sumOf { it.lookupsCount }
+        val lookupsPer100 = if (totalWords > 0) (totalLookups * 100.0) / totalWords else 0.0
+
+        LearningProgressSummary(
+            targetLang = targetLang,
+            totalVocabulary = vocab.size,
+            learningCount = learningCount,
+            consolidatedCount = consolidatedCount,
+            dueCardsCount = dueCount,
+            averageDerivedRetentionPercent = avgRetention,
+            totalActiveReadingMinutes = (totalActiveMs / 60_000L).toInt(),
+            totalAudioOnlyMinutes = (totalAudioMs / 60_000L).toInt(),
+            totalReadAndHeardMinutes = (totalReadHeardMs / 60_000L).toInt(),
+            lookupsPer100Words = lookupsPer100
+        )
+    }
+
+    suspend fun estimateCoverage(text: String, targetLang: String): LexicalCoverageEstimate =
+        withContext(Dispatchers.IO) {
+            val freq = loadFrequencySet(targetLang)
+            val vocab = dao.getVocabulary(targetLang)
+            val knownLemmas = vocab
+                .filter { it.declaredKnown || it.state == VocabState.CONSOLIDATED.name || it.state == VocabState.LEARNING.name }
+                .map { it.lemma.lowercase() }
+                .toSet()
+            val surfaceMap = vocab.associate { it.surfaceForm.lowercase() to it.lemma.lowercase() }
+            UnicodeTextTokenizer.estimateLexicalCoverage(
+                text = text,
+                targetLang = targetLang,
+                frequentWords = freq,
+                knownLemmas = knownLemmas,
+                resolvedSurfaceToLemma = surfaceMap
+            )
+        }
+
+    private fun loadFrequencySet(lang: String): Set<String> = freqCache.getOrPut(lang.lowercase()) {
+        runCatching {
+            appContext.assets.open("freq/${lang.lowercase()}.txt")
+                .bufferedReader()
+                .readLines()
+                .map { it.trim().lowercase() }
+                .filter { it.isNotBlank() }
+                .toSet()
+        }.getOrDefault(emptySet())
+    }
+
+    suspend fun exportJson(targetLang: String? = null): String = withContext(Dispatchers.IO) {
+        db.exportJson(targetLang)
+    }
+
+    suspend fun exportCsv(targetLang: String? = null): String = withContext(Dispatchers.IO) {
+        db.exportCsv(targetLang)
+    }
+
+    suspend fun deleteLanguageData(targetLang: String) = withContext(Dispatchers.IO) {
+        db.deleteLanguageData(targetLang)
+    }
+
+    suspend fun deleteAllData() = withContext(Dispatchers.IO) {
+        db.deleteAllLearningData()
+    }
+}

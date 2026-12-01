@@ -3,12 +3,9 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-
-    <queries>
-        <package android:name="dev.cpsaul.aihub" />
-        <package android:name="dev.cpsaul.aihub.alpha" />
-        <package android:name="dev.cpsaul.aihub.debug" />
-    </queries>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:allowBackup="false"
@@ -45,6 +42,12 @@
                 <data android:scheme="pulse" android:host="oauth-done" />
             </intent-filter>
         </activity>
+
+        <service
+            android:name=".learning.audio.LearningPlaybackService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
     </application>
 
 </manifest>

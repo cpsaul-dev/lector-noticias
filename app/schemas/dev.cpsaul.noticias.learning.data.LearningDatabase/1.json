@@ -1,0 +1,530 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 1,
+    "identityHash": "8d015be291aec990c45c6447ac746dd9",
+    "entities": [
+      {
+        "tableName": "learning_profiles",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`target_lang` TEXT NOT NULL, `explanation_lang` TEXT NOT NULL, `cefr_level` TEXT NOT NULL, `bimodal_mode` TEXT NOT NULL, `preferred_voice_id` TEXT, `desired_retention` REAL NOT NULL, `estimated_cefr` TEXT NOT NULL, `updated_at` INTEGER NOT NULL, PRIMARY KEY(`target_lang`))",
+        "fields": [
+          {
+            "fieldPath": "targetLang",
+            "columnName": "target_lang",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "explanationLang",
+            "columnName": "explanation_lang",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "cefrLevel",
+            "columnName": "cefr_level",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "bimodalMode",
+            "columnName": "bimodal_mode",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "preferredVoiceId",
+            "columnName": "preferred_voice_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "desiredRetention",
+            "columnName": "desired_retention",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "estimatedCefr",
+            "columnName": "estimated_cefr",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updated_at",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "target_lang"
+          ]
+        }
+      },
+      {
+        "tableName": "vocabulary_knowledge",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `target_lang` TEXT NOT NULL, `explanation_lang` TEXT NOT NULL, `lemma` TEXT NOT NULL, `surface_form` TEXT NOT NULL, `sense_key` TEXT NOT NULL, `contextual_meaning` TEXT NOT NULL, `part_of_speech` TEXT NOT NULL, `grammar_json` TEXT NOT NULL, `example_sentence` TEXT NOT NULL, `source_article_id` TEXT, `state` TEXT NOT NULL, `declared_known` INTEGER NOT NULL, `is_saved` INTEGER NOT NULL, `exposure_count` INTEGER NOT NULL, `lookup_count` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "targetLang",
+            "columnName": "target_lang",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "explanationLang",
+            "columnName": "explanation_lang",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lemma",
+            "columnName": "lemma",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "surfaceForm",
+            "columnName": "surface_form",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "senseKey",
+            "columnName": "sense_key",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "contextualMeaning",
+            "columnName": "contextual_meaning",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "partOfSpeech",
+            "columnName": "part_of_speech",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "grammarJson",
+            "columnName": "grammar_json",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "exampleSentence",
+            "columnName": "example_sentence",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceArticleId",
+            "columnName": "source_article_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "state",
+            "columnName": "state",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "declaredKnown",
+            "columnName": "declared_known",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isSaved",
+            "columnName": "is_saved",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "exposureCount",
+            "columnName": "exposure_count",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lookupCount",
+            "columnName": "lookup_count",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updated_at",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_vocab_lang_lemma_sense",
+            "unique": true,
+            "columnNames": [
+              "target_lang",
+              "lemma",
+              "sense_key"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `idx_vocab_lang_lemma_sense` ON `${TABLE_NAME}` (`target_lang`, `lemma`, `sense_key`)"
+          },
+          {
+            "name": "idx_vocab_lang_state",
+            "unique": false,
+            "columnNames": [
+              "target_lang",
+              "state"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_vocab_lang_state` ON `${TABLE_NAME}` (`target_lang`, `state`)"
+          },
+          {
+            "name": "idx_vocab_saved",
+            "unique": false,
+            "columnNames": [
+              "is_saved"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_vocab_saved` ON `${TABLE_NAME}` (`is_saved`)"
+          }
+        ]
+      },
+      {
+        "tableName": "vocabulary_context",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `vocab_id` TEXT NOT NULL, `article_id` TEXT NOT NULL, `sentence` TEXT NOT NULL, `created_at` INTEGER NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`vocab_id`) REFERENCES `vocabulary_knowledge`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "vocabId",
+            "columnName": "vocab_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "articleId",
+            "columnName": "article_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sentence",
+            "columnName": "sentence",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "created_at",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_vocab_ctx_vocab_id",
+            "unique": false,
+            "columnNames": [
+              "vocab_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_vocab_ctx_vocab_id` ON `${TABLE_NAME}` (`vocab_id`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "vocabulary_knowledge",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "vocab_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "review_cards",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`vocab_id` TEXT NOT NULL, `target_lang` TEXT NOT NULL, `stability_days` REAL NOT NULL, `difficulty` REAL NOT NULL, `reps` INTEGER NOT NULL, `lapses` INTEGER NOT NULL, `consecutive_good` INTEGER NOT NULL, `last_review_millis` INTEGER NOT NULL, `next_review_millis` INTEGER NOT NULL, `fsrs_version` TEXT NOT NULL, PRIMARY KEY(`vocab_id`), FOREIGN KEY(`vocab_id`) REFERENCES `vocabulary_knowledge`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "vocabId",
+            "columnName": "vocab_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "targetLang",
+            "columnName": "target_lang",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stabilityDays",
+            "columnName": "stability_days",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "difficulty",
+            "columnName": "difficulty",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "reps",
+            "columnName": "reps",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lapses",
+            "columnName": "lapses",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "consecutiveGood",
+            "columnName": "consecutive_good",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastReviewMillis",
+            "columnName": "last_review_millis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nextReviewMillis",
+            "columnName": "next_review_millis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fsrsVersion",
+            "columnName": "fsrs_version",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "vocab_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_review_due",
+            "unique": false,
+            "columnNames": [
+              "target_lang",
+              "next_review_millis"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_review_due` ON `${TABLE_NAME}` (`target_lang`, `next_review_millis`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "vocabulary_knowledge",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "vocab_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "review_events",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `vocab_id` TEXT NOT NULL, `target_lang` TEXT NOT NULL, `rating` INTEGER NOT NULL, `reviewed_at_millis` INTEGER NOT NULL, `elapsed_days` REAL NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`vocab_id`) REFERENCES `vocabulary_knowledge`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "vocabId",
+            "columnName": "vocab_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "targetLang",
+            "columnName": "target_lang",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "rating",
+            "columnName": "rating",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "reviewedAtMillis",
+            "columnName": "reviewed_at_millis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "elapsedDays",
+            "columnName": "elapsed_days",
+            "affinity": "REAL",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_review_event_vocab",
+            "unique": false,
+            "columnNames": [
+              "vocab_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_review_event_vocab` ON `${TABLE_NAME}` (`vocab_id`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "vocabulary_knowledge",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "vocab_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "reading_sessions",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `article_id` TEXT NOT NULL, `target_lang` TEXT NOT NULL, `active_millis` INTEGER NOT NULL, `audio_only_millis` INTEGER NOT NULL, `read_and_heard_millis` INTEGER NOT NULL, `lookups_count` INTEGER NOT NULL, `words_read` INTEGER NOT NULL, `started_at_millis` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "articleId",
+            "columnName": "article_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "targetLang",
+            "columnName": "target_lang",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "activeMillis",
+            "columnName": "active_millis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "audioOnlyMillis",
+            "columnName": "audio_only_millis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "readAndHeardMillis",
+            "columnName": "read_and_heard_millis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lookupsCount",
+            "columnName": "lookups_count",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "wordsRead",
+            "columnName": "words_read",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startedAtMillis",
+            "columnName": "started_at_millis",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_session_lang",
+            "unique": false,
+            "columnNames": [
+              "target_lang",
+              "started_at_millis"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_session_lang` ON `${TABLE_NAME}` (`target_lang`, `started_at_millis`)"
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '8d015be291aec990c45c6447ac746dd9')"
+    ]
+  }
+}

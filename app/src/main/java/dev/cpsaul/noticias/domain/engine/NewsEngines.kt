@@ -217,6 +217,13 @@ object ClaimReviewMatcher {
         "the", "of", "in", "and", "or", "to", "for", "on", "with", "at", "by", "from", "is", "are", "that", "this"
     )
 
+    private val genericHubPrefixes = listOf(
+        "bulos, desinformaciones y contexto sobre",
+        "bulos y desinformaciones sobre",
+        "recopilacion de bulos",
+        "todo lo que sabemos sobre"
+    )
+
     fun findMatchingClaims(articleText: String, catalog: List<ClaimReviewEntry>): List<ClaimReviewEntry> {
         if (articleText.isBlank() || catalog.isEmpty()) return emptyList()
         val articleTokens = normalizeTokens(articleText)
@@ -224,11 +231,22 @@ object ClaimReviewMatcher {
 
         return catalog
             .mapNotNull { entry ->
-                val score = computeMatchScore(articleTokens, entry.claimText)
-                if (score >= 0.45) entry to score else null
+                if (isGenericHubTitle(entry.claimText)) return@mapNotNull null
+                val claimTokens = normalizeTokens(entry.claimText)
+                if (claimTokens.isEmpty()) return@mapNotNull null
+                val overlap = claimTokens.count { it in articleTokens }
+                val score = overlap.toDouble() / claimTokens.size.toDouble()
+                val minOverlap = minOf(4, claimTokens.size)
+                if (score >= 0.60 && overlap >= minOverlap) entry to score else null
             }
             .sortedByDescending { it.second }
             .map { it.first }
+    }
+
+    private fun isGenericHubTitle(claimText: String): Boolean {
+        val normalized = java.text.Normalizer.normalize(claimText.trim().lowercase(), java.text.Normalizer.Form.NFD)
+            .replace(Regex("""\p{InCombiningDiacriticalMarks}+"""), "")
+        return genericHubPrefixes.any { normalized.startsWith(it) }
     }
 
     internal fun computeMatchScore(articleTokens: Set<String>, claimText: String): Double {

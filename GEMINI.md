@@ -14,7 +14,7 @@ Factory**.
    con `--no-ff` en `integracion` y `main` y sube a `origin`. Prohibido `push --force` y
    `--no-verify`.
 3. **Gobernanza IA y Local-First:** Toda inferencia generativa pasa por `AIHubConnector` y Conector
-   IA `1.5.0` (`dev.cpsaul.conectoria:client:1.5.0`). Sin IA disponible, `Summarize` degrada de
+   IA `1.9.0` (`dev.cpsaul.conectoria:client:1.9.0`). Sin IA disponible, `Summarize` degrada de
    forma determinista al primer párrafo (*lead*) sin bloquear ni romper la UI (*Zero-Crash
    Guarantee*).
 4. **Hardware:** Mac de 16 GB de RAM (máx. 2 compilaciones Gradle simultáneas, sin `gradlew --stop`).

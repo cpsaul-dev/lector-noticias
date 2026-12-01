@@ -5,6 +5,7 @@ plugins {
   alias(libs.plugins.kotlin.compose)
   alias(libs.plugins.ksp)
   alias(libs.plugins.room)
+  alias(libs.plugins.kover)
 }
 
 val stage = providers.gradleProperty("noticias.stage").getOrElse("final")
@@ -74,6 +75,29 @@ android {
       isIncludeAndroidResources = true
     }
   }
+
+  sourceSets {
+    getByName("test").assets.directories.add("$projectDir/schemas")
+  }
+}
+
+kover {
+  reports {
+    filters {
+      includes {
+        packages(
+          "dev.cpsaul.noticias.domain.engine",
+          "dev.cpsaul.noticias.data.remote",
+          "dev.cpsaul.noticias.ai"
+        )
+      }
+    }
+    verify {
+      rule("Target packages coverage >= 70% (Ola 1 baseline)") {
+        bound { minValue = 70 }
+      }
+    }
+  }
 }
 
 dependencies {
@@ -110,5 +134,9 @@ dependencies {
   testImplementation(libs.kotlinx.coroutines.test)
   testImplementation(libs.turbine)
   testImplementation(libs.okhttp.mockwebserver)
+  testImplementation(libs.androidx.room.testing)
+  testImplementation(libs.robolectric)
+  testImplementation(libs.androidx.test.core)
+  testImplementation(libs.androidx.test.ext.junit)
   testImplementation("org.json:json:20240303")
 }

@@ -1,8 +1,6 @@
 package dev.cpsaul.noticias.ai
 
 import android.content.Context
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,16 +20,11 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.URLDecoder
 import java.net.URLEncoder
-import java.security.KeyStore
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
 import java.util.UUID
 import java.util.concurrent.TimeUnit
-import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
-import javax.crypto.SecretKey
-import javax.crypto.spec.GCMParameterSpec
 
 data class ChatGptOAuthSession(
     val email: String?,
@@ -114,6 +107,7 @@ class AndroidKeystoreChatGptSessionStore(context: Context) : ChatGptSessionStore
     private val appContext = context.applicationContext
     private val sessionFile = File(appContext.filesDir, "chatgpt_siwc_session.enc")
     private val hostPrefs = appContext.getSharedPreferences("chatgpt_siwc_host", Context.MODE_PRIVATE)
+    private val secretStore = dev.cpsaul.noticias.data.security.SecretStore(KEY_ALIAS)
 
     override fun getOrCreateHostId(): String {
         val existing = hostPrefs.getString(KEY_HOST_ID, null)
@@ -127,24 +121,16 @@ class AndroidKeystoreChatGptSessionStore(context: Context) : ChatGptSessionStore
         if (!sessionFile.exists()) return null
         return runCatching {
             val encrypted = sessionFile.readBytes()
-            if (encrypted.size < 13) return null
-            val iv = encrypted.copyOfRange(0, 12)
-            val cipherText = encrypted.copyOfRange(12, encrypted.size)
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.DECRYPT_MODE, getOrCreateSecretKey(), GCMParameterSpec(128, iv))
-            val plain = cipher.doFinal(cipherText).toString(Charsets.UTF_8)
+            val plain = secretStore.decryptBytes(encrypted).toString(Charsets.UTF_8)
             decodeSessionJson(plain)
         }.getOrNull()
     }
 
     override fun saveSession(session: ChatGptOAuthSession) {
         val plain = encodeSessionJson(session).toByteArray(Charsets.UTF_8)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateSecretKey())
-        val iv = cipher.iv
-        val cipherText = cipher.doFinal(plain)
+        val encrypted = secretStore.encryptBytes(plain)
         val tmp = File(sessionFile.parentFile, "${sessionFile.name}.tmp")
-        tmp.writeBytes(iv + cipherText)
+        tmp.writeBytes(encrypted)
         tmp.renameTo(sessionFile)
     }
 
@@ -152,24 +138,7 @@ class AndroidKeystoreChatGptSessionStore(context: Context) : ChatGptSessionStore
         if (sessionFile.exists()) sessionFile.delete()
     }
 
-    private fun getOrCreateSecretKey(): SecretKey {
-        val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-        (ks.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
-        val keyGen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
-        val spec = KeyGenParameterSpec.Builder(
-            KEY_ALIAS,
-            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
-        )
-            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-            .setKeySize(256)
-            .build()
-        keyGen.init(spec)
-        return keyGen.generateKey()
-    }
-
     companion object {
-        private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val KEY_ALIAS = "pulso_chatgpt_siwc_aes"
         private const val KEY_HOST_ID = "ext_agent_host_id"
 

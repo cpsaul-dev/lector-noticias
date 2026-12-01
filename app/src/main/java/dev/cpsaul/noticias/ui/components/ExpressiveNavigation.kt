@@ -267,7 +267,8 @@ fun PillNavigationBar(
 fun MarkdownArticleBody(
     markdown: String,
     imageLocalPath: String?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    imageContentDescription: String? = null
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -278,7 +279,7 @@ fun MarkdownArticleBody(
             if (bitmap != null) {
                 Image(
                     bitmap = bitmap,
-                    contentDescription = null,
+                    contentDescription = imageContentDescription,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -292,24 +293,52 @@ fun MarkdownArticleBody(
             markdown.split(Regex("""\n\s*\n""")).map { it.trim() }.filter { it.isNotEmpty() }
         }
         val bodyStyle = MaterialTheme.typography.bodyLarge.copy(lineHeight = androidx.compose.ui.unit.TextUnit(26f, androidx.compose.ui.unit.TextUnitType.Sp))
+        val linkColor = MaterialTheme.colorScheme.primary
+        val codeBg = MaterialTheme.colorScheme.surfaceContainerHighest
+        val orderedListRegex = Regex("""^\d+\.\s+""")
         blocks.forEach { block ->
             when {
+                block == "---" || block == "***" -> androidx.compose.material3.HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 4.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant
+                )
+                block.startsWith("```") && block.endsWith("```") && block.length >= 6 -> {
+                    val codeContent = block.removePrefix("```").removeSuffix("```").trimStart('\n').let {
+                        val firstLine = it.substringBefore('\n')
+                        if (firstLine.all { ch -> ch.isLetterOrDigit() || ch == '-' } && it.contains('\n')) {
+                            it.substringAfter('\n')
+                        } else it
+                    }.trim()
+                    Surface(
+                        color = codeBg,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = codeContent,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
+                            ),
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                }
                 block.startsWith("### ") -> Text(
-                    text = parseInlineMarkdown(block.removePrefix("### ")),
+                    text = parseInlineMarkdown(block.removePrefix("### "), linkColor, codeBg),
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontFamily = dev.cpsaul.noticias.ui.theme.EditorialSerifFamily
                     ),
                     fontWeight = FontWeight.SemiBold
                 )
                 block.startsWith("## ") -> Text(
-                    text = parseInlineMarkdown(block.removePrefix("## ")),
+                    text = parseInlineMarkdown(block.removePrefix("## "), linkColor, codeBg),
                     style = MaterialTheme.typography.titleLarge.copy(
                         fontFamily = dev.cpsaul.noticias.ui.theme.EditorialSerifFamily
                     ),
                     fontWeight = FontWeight.SemiBold
                 )
                 block.startsWith("# ") -> Text(
-                    text = parseInlineMarkdown(block.removePrefix("# ")),
+                    text = parseInlineMarkdown(block.removePrefix("# "), linkColor, codeBg),
                     style = MaterialTheme.typography.headlineSmall.copy(
                         fontFamily = dev.cpsaul.noticias.ui.theme.EditorialSerifFamily
                     ),
@@ -328,7 +357,7 @@ fun MarkdownArticleBody(
                             .heightIn(min = 36.dp)
                     ) {}
                     Text(
-                        text = parseInlineMarkdown(block.removePrefix("> ")),
+                        text = parseInlineMarkdown(block.removePrefix("> "), linkColor, codeBg),
                         style = bodyStyle.copy(
                             fontFamily = dev.cpsaul.noticias.ui.theme.EditorialSerifFamily,
                             fontStyle = FontStyle.Italic
@@ -344,7 +373,23 @@ fun MarkdownArticleBody(
                             Text(
                                 text = androidx.compose.ui.text.buildAnnotatedString {
                                     append("• ")
-                                    append(parseInlineMarkdown(line))
+                                    append(parseInlineMarkdown(line, linkColor, codeBg))
+                                },
+                                style = bodyStyle,
+                                modifier = Modifier.padding(start = 8.dp)
+                            )
+                        }
+                    }
+                }
+                orderedListRegex.containsMatchIn(block) -> {
+                    val lines = block.lines().map { it.trim() }.filter { it.isNotEmpty() }
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        lines.forEachIndexed { idx, line ->
+                            val clean = line.replaceFirst(orderedListRegex, "")
+                            Text(
+                                text = androidx.compose.ui.text.buildAnnotatedString {
+                                    append("${idx + 1}. ")
+                                    append(parseInlineMarkdown(clean, linkColor, codeBg))
                                 },
                                 style = bodyStyle,
                                 modifier = Modifier.padding(start = 8.dp)
@@ -353,7 +398,7 @@ fun MarkdownArticleBody(
                     }
                 }
                 else -> Text(
-                    text = parseInlineMarkdown(block),
+                    text = parseInlineMarkdown(block, linkColor, codeBg),
                     style = bodyStyle
                 )
             }
@@ -361,8 +406,12 @@ fun MarkdownArticleBody(
     }
 }
 
-private fun parseInlineMarkdown(text: String): androidx.compose.ui.text.AnnotatedString {
-    val pattern = Regex("""\*\*(.+?)\*\*|\*(.+?)\*|\[([^\]]+)]\(([^)]+)\)""")
+private fun parseInlineMarkdown(
+    text: String,
+    linkColor: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color.Unspecified,
+    codeBg: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color.Unspecified
+): androidx.compose.ui.text.AnnotatedString {
+    val pattern = Regex("""\*\*(.+?)\*\*|\*(.+?)\*|`([^`]+)`|\[([^\]]+)]\(([^)]+)\)""")
     return androidx.compose.ui.text.buildAnnotatedString {
         var cursor = 0
         for (match in pattern.findAll(text)) {
@@ -371,7 +420,9 @@ private fun parseInlineMarkdown(text: String): androidx.compose.ui.text.Annotate
             }
             val bold = match.groupValues[1]
             val italic = match.groupValues[2]
-            val linkText = match.groupValues[3]
+            val code = match.groupValues[3]
+            val linkText = match.groupValues[4]
+            val linkUrl = match.groupValues[5]
             when {
                 bold.isNotEmpty() -> {
                     pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.SemiBold))
@@ -383,10 +434,31 @@ private fun parseInlineMarkdown(text: String): androidx.compose.ui.text.Annotate
                     append(italic)
                     pop()
                 }
+                code.isNotEmpty() -> {
+                    pushStyle(
+                        androidx.compose.ui.text.SpanStyle(
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                            background = codeBg
+                        )
+                    )
+                    append(code)
+                    pop()
+                }
                 linkText.isNotEmpty() -> {
-                    pushStyle(androidx.compose.ui.text.SpanStyle(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline))
+                    if (linkUrl.startsWith("http://") || linkUrl.startsWith("https://")) {
+                        pushLink(androidx.compose.ui.text.LinkAnnotation.Url(linkUrl))
+                    }
+                    pushStyle(
+                        androidx.compose.ui.text.SpanStyle(
+                            color = linkColor,
+                            textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline
+                        )
+                    )
                     append(linkText)
                     pop()
+                    if (linkUrl.startsWith("http://") || linkUrl.startsWith("https://")) {
+                        pop()
+                    }
                 }
             }
             cursor = match.range.last + 1

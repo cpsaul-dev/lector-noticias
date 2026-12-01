@@ -81,6 +81,7 @@ private sealed interface AppRoute {
     data object Profile : AppRoute
     data object Settings : AppRoute
     data object FeedsManage : AppRoute
+    data object LearningVocab : AppRoute
     data object About : AppRoute
 }
 
@@ -122,6 +123,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     AppRoute.Profile -> "profile"
                     AppRoute.Settings -> "settings"
                     AppRoute.FeedsManage -> "feeds"
+                    AppRoute.LearningVocab -> "learning_vocab"
                     AppRoute.About -> "about"
                 }
             },
@@ -131,6 +133,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     saved == "profile" -> AppRoute.Profile
                     saved == "settings" -> AppRoute.Settings
                     saved == "feeds" -> AppRoute.FeedsManage
+                    saved == "learning_vocab" -> AppRoute.LearningVocab
                     saved == "about" -> AppRoute.About
                     else -> AppRoute.Home
                 }
@@ -187,7 +190,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
     BackHandler(enabled = currentRoute != AppRoute.Home) {
         currentRoute = when (currentRoute) {
             AppRoute.About -> AppRoute.Settings
-            AppRoute.Settings, AppRoute.FeedsManage -> AppRoute.Profile
+            AppRoute.Settings, AppRoute.FeedsManage, AppRoute.LearningVocab -> AppRoute.Profile
             else -> AppRoute.Home
         }
     }
@@ -371,7 +374,23 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                 onVerifyClaims = { viewModel.verifyArticle(article, it) },
                                 onOpenUrl = ::openUrl,
                                 onShareArticle = ::shareArticle,
-                                onSelectRelatedArticle = { currentRoute = AppRoute.ArticleDetail(it.id) }
+                                onSelectRelatedArticle = { currentRoute = AppRoute.ArticleDetail(it.id) },
+                                learningPrefs = uiState.settings.learning,
+                                learningState = uiState.articleLearningStates[article.id] ?: dev.cpsaul.noticias.ui.viewmodel.ArticleLearningState(),
+                                playbackState = uiState.playbackState,
+                                onSelectVersion = { v, c -> viewModel.requestArticleVariant(article, v, c) },
+                                onTapWord = { w, s, e, sent -> viewModel.lookupWordInArticle(article, w, s, e, sent) },
+                                onLongPressSentence = { sent, ctx -> viewModel.analyzeSentenceInArticle(article, sent, ctx) },
+                                onDismissLookup = { viewModel.dismissLookupAndSentence(article.id) },
+                                onToggleSaveWord = { vocabId, save -> viewModel.toggleSaveLookupWord(article.id, vocabId, save) },
+                                onSpeakWord = viewModel::speakWord,
+                                onPlayAudio = { viewModel.playArticleAudio(article) },
+                                onPauseAudio = viewModel::pauseArticleAudio,
+                                onNextSentence = viewModel::nextAudioSentence,
+                                onPrevSentence = viewModel::previousAudioSentence,
+                                onSelectBimodal = viewModel::setBimodalMode,
+                                onGenerateComprehension = { viewModel.loadComprehensionQuestions(article) },
+                                onEstimateCoverage = { viewModel.estimateCoverageForArticle(article) }
                             )
                         }
                     } else {
@@ -384,8 +403,14 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                 AppRoute.Profile -> ProfileScreen(
                     profile = uiState.settings.userProfile,
                     feedsCount = uiState.feeds.size,
+                    learningEnabled = uiState.settings.learning.enabled,
+                    dueReviewCount = uiState.dueReviewItems.size,
                     onBack = { currentRoute = AppRoute.Home },
                     onOpenFeedsManage = { currentRoute = AppRoute.FeedsManage },
+                    onOpenVocabulary = {
+                        viewModel.refreshLearningStats()
+                        currentRoute = AppRoute.LearningVocab
+                    },
                     onOpenSettings = {
                         viewModel.refreshDiagnosticsAndCloudState()
                         currentRoute = AppRoute.Settings
@@ -407,7 +432,25 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     onSetSaveErrorReports = viewModel::setSaveErrorReports,
                     onClearErrorReports = viewModel::clearErrorReports,
                     onClearCaches = viewModel::clearCaches,
-                    onSyncNow = viewModel::syncNow
+                    onSyncNow = viewModel::syncNow,
+                    onUpdateLearning = viewModel::updateLearningPreferences,
+                    onDeleteLearningData = viewModel::deleteAllLearningData,
+                    onSetChatGptEnabled = viewModel::setChatGptEnabled,
+                    onSetChatGptConsent = viewModel::setChatGptConsentAccepted,
+                    onSelectChatGptModel = viewModel::setChatGptModel
+                )
+
+                AppRoute.LearningVocab -> dev.cpsaul.noticias.ui.screens.VocabularyAndProgressScreen(
+                    vocabulary = uiState.learningVocabulary,
+                    progress = uiState.learningProgress,
+                    dueItems = uiState.dueReviewItems,
+                    onBack = { currentRoute = AppRoute.Profile },
+                    onSpeakWord = viewModel::speakWord,
+                    onToggleKnown = viewModel::markVocabularyKnown,
+                    onDeleteWord = viewModel::deleteVocabulary,
+                    onSubmitReview = viewModel::submitReview,
+                    onExportJson = { viewModel.exportLearningData(asJson = true, onShare = ::shareOpml) },
+                    onExportCsv = { viewModel.exportLearningData(asJson = false, onShare = ::shareOpml) }
                 )
 
                 AppRoute.FeedsManage -> FeedsManageScreen(
