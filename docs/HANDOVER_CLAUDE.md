@@ -48,7 +48,16 @@
 
 ---
 
-## 3. Archivos Clave
+## 3. En curso
+
+- **Arreglo de memoria (PR #21):** diagnóstico y reducción de retención de memoria en UI/caché sin romper el flujo de lectura.
+- **Rediseño Fiordo (PR #22):** evolución visual de la interfaz (`NewsScreens.kt`, navegación, temas y estilos) en rama paralela; no modificar UI ni estilos hasta su cierre.
+- **Agrupación de noticias similares:** evolución de `VisualStoryClusterer` y comparación multi-fuente (resumen combinado y diferencias de enfoque entre medios).
+- **Orientación de medios:** recopilación citable y transparente (`docs/orientacion-medios.csv` y `docs/orientacion-medios.md`, basada en Pew Research 2017 y Wikidata `P1387` CC0) respetando `AGENTS.md` (sin semáforos de sesgo invasivos).
+
+---
+
+## 4. Archivos Clave
 - `app/src/main/java/dev/cpsaul/noticias/MainActivity.kt`
 - `app/src/main/java/dev/cpsaul/noticias/ai/AIHubConnector.kt` · `AiPromptBuilder.kt` · `ChatGptResponsesConnector.kt`
 - `app/src/main/java/dev/cpsaul/noticias/data/local/NewsDatabase.kt` · `AppPreferences.kt`
