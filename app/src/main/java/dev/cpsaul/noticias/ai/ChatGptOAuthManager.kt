@@ -315,13 +315,24 @@ class ChatGptOAuthManager(
                             client.getOutputStream().flush()
                             null
                         } else {
+                            val returnUri = "pulse://oauth-done"
                             val htmlResponse = """
-                                <html><body style="font-family:sans-serif;text-align:center;padding:40px">
-                                <h2>Pulse</h2><p>Autenticación recibida. Puedes volver a la aplicación.</p>
+                                <!DOCTYPE html>
+                                <html><head>
+                                <meta charset="utf-8">
+                                <meta http-equiv="refresh" content="0;url=$returnUri">
+                                <meta name="viewport" content="width=device-width,initial-scale=1">
+                                </head><body style="font-family:sans-serif;text-align:center;padding:48px 24px">
+                                <h2>Pulse</h2>
+                                <p>Autenticación recibida. Volviendo a la aplicación…</p>
+                                <p><a href="$returnUri" style="display:inline-block;margin-top:16px;padding:12px 24px;background:#0B57D0;color:#fff;text-decoration:none;border-radius:24px;font-weight:600">Volver a Pulse</a></p>
+                                <script>setTimeout(function(){ window.location.replace("$returnUri"); }, 50);</script>
                                 </body></html>
                             """.trimIndent()
-                            val httpResp = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: ${htmlResponse.toByteArray().size}\r\nConnection: close\r\n\r\n$htmlResponse"
+                            val htmlBytes = htmlResponse.toByteArray(Charsets.UTF_8)
+                            val httpResp = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: ${htmlBytes.size}\r\nConnection: close\r\n\r\n"
                             client.getOutputStream().write(httpResp.toByteArray(Charsets.UTF_8))
+                            client.getOutputStream().write(htmlBytes)
                             client.getOutputStream().flush()
                             parseQueryFromHttpRequestLine(requestLine)
                         }

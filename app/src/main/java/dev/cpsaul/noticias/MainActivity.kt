@@ -184,18 +184,10 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
         }
     }
 
-    var settingsFromProfile by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-
-    val openSettingsDirect: () -> Unit = {
-        viewModel.refreshDiagnosticsAndCloudState()
-        settingsFromProfile = false
-        currentRoute = AppRoute.Settings
-    }
-
     BackHandler(enabled = currentRoute != AppRoute.Home) {
         currentRoute = when (currentRoute) {
-            AppRoute.About, AppRoute.FeedsManage -> AppRoute.Settings
-            AppRoute.Settings -> if (settingsFromProfile) AppRoute.Profile else AppRoute.Home
+            AppRoute.About -> AppRoute.Settings
+            AppRoute.Settings, AppRoute.FeedsManage -> AppRoute.Profile
             else -> AppRoute.Home
         }
     }
@@ -276,7 +268,6 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                     onShareArticle = ::shareArticle,
                                     onOpenUrl = ::openUrl,
                                     onProfileClick = { currentRoute = AppRoute.Profile },
-                                    onSettingsClick = openSettingsDirect,
                                     bottomPadding = outerPadding
                                 )
                             }
@@ -319,7 +310,6 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                 onShareArticle = ::shareArticle,
                                 onOpenUrl = ::openUrl,
                                 onProfileClick = { currentRoute = AppRoute.Profile },
-                                onSettingsClick = openSettingsDirect,
                                 bottomPadding = outerPadding
                             )
                             PillNavigationBar(
@@ -393,10 +383,11 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
 
                 AppRoute.Profile -> ProfileScreen(
                     profile = uiState.settings.userProfile,
+                    feedsCount = uiState.feeds.size,
                     onBack = { currentRoute = AppRoute.Home },
+                    onOpenFeedsManage = { currentRoute = AppRoute.FeedsManage },
                     onOpenSettings = {
                         viewModel.refreshDiagnosticsAndCloudState()
-                        settingsFromProfile = true
                         currentRoute = AppRoute.Settings
                     },
                     onSetName = viewModel::setDisplayName,
@@ -406,10 +397,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
 
                 AppRoute.Settings -> SettingsScreen(
                     uiState = uiState,
-                    onBack = {
-                        currentRoute = if (settingsFromProfile) AppRoute.Profile else AppRoute.Home
-                    },
-                    onOpenFeedsManage = { currentRoute = AppRoute.FeedsManage },
+                    onBack = { currentRoute = AppRoute.Profile },
                     onOpenAbout = { currentRoute = AppRoute.About },
                     onStartChatGptSignIn = { viewModel.startChatGptSignIn(::openUrl) },
                     onSignOutChatGpt = viewModel::signOutChatGpt,
@@ -425,7 +413,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                 AppRoute.FeedsManage -> FeedsManageScreen(
                     feeds = uiState.feeds,
                     isAddingFeed = uiState.isAddingFeed,
-                    onBack = { currentRoute = AppRoute.Settings },
+                    onBack = { currentRoute = AppRoute.Profile },
                     onAddFeed = viewModel::addFeed,
                     onSyncFeed = viewModel::syncSingleFeed,
                     onDeleteFeed = viewModel::deleteFeed,
@@ -453,7 +441,6 @@ private fun HomeTabScaffold(
     onShareArticle: (dev.cpsaul.noticias.data.local.ArticleEntity) -> Unit,
     onOpenUrl: (String) -> Unit,
     onProfileClick: () -> Unit,
-    onSettingsClick: () -> Unit,
     bottomPadding: PaddingValues
 ) {
     val existingFeedUrls = remember(uiState.feeds) { uiState.feeds.map { it.url }.toSet() }
@@ -476,15 +463,7 @@ private fun HomeTabScaffold(
             title = title,
             profile = uiState.settings.userProfile,
             onProfileClick = onProfileClick,
-            applyStatusBarsPadding = false,
-            actions = {
-                androidx.compose.material3.IconButton(onClick = onSettingsClick) {
-                    Icon(
-                        imageVector = Icons.Default.Settings,
-                        contentDescription = stringResource(R.string.nav_settings)
-                    )
-                }
-            }
+            applyStatusBarsPadding = false
         )
     }
 

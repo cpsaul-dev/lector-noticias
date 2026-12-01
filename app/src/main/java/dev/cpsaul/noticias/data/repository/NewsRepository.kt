@@ -244,7 +244,7 @@ class NewsRepository(
     suspend fun fetchCoverageMatrix(clusterId: String, headlinesBySource: Map<String, String>): AIResult<String> =
         aiConnector.executeTask(
             task = AITaskType.FetchCoverageMatrix(clusterId, headlinesBySource),
-            preference = AIExecutionPreference.CLOUD_ONLY
+            preference = AIExecutionPreference.PREFER_LOCAL
         )
 
     suspend fun verifyArticle(

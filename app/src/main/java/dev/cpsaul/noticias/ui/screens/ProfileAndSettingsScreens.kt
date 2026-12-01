@@ -100,7 +100,9 @@ import dev.cpsaul.noticias.ui.viewmodel.NewsUiState
 @Composable
 fun ProfileScreen(
     profile: UserProfile,
+    feedsCount: Int,
     onBack: () -> Unit,
+    onOpenFeedsManage: () -> Unit,
     onOpenSettings: () -> Unit,
     onSetName: (String) -> Unit,
     onSetPhoto: (Uri) -> Unit,
@@ -182,6 +184,16 @@ fun ProfileScreen(
                     )
                     SettingsDivider()
                     SettingsRow(
+                        icon = Icons.Default.RssFeed,
+                        iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        title = stringResource(R.string.feed_manage_title),
+                        value = pluralStringResource(R.plurals.sources_plural, feedsCount, feedsCount),
+                        showChevron = true,
+                        onClick = onOpenFeedsManage
+                    )
+                    SettingsDivider()
+                    SettingsRow(
                         icon = Icons.Default.Settings,
                         iconContainerColor = MaterialTheme.colorScheme.surfaceVariant,
                         iconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -257,7 +269,6 @@ fun ProfileScreen(
 fun SettingsScreen(
     uiState: NewsUiState,
     onBack: () -> Unit,
-    onOpenFeedsManage: () -> Unit,
     onOpenAbout: () -> Unit,
     onStartChatGptSignIn: () -> Unit,
     onSignOutChatGpt: () -> Unit,
@@ -319,16 +330,6 @@ fun SettingsScreen(
                                 }
                             }
                         }
-                    )
-                    SettingsDivider()
-                    SettingsRow(
-                        icon = Icons.Default.RssFeed,
-                        iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        title = stringResource(R.string.feed_manage_title),
-                        value = pluralStringResource(R.plurals.sources_plural, uiState.feeds.size, uiState.feeds.size),
-                        showChevron = true,
-                        onClick = onOpenFeedsManage
                     )
                 }
             }
