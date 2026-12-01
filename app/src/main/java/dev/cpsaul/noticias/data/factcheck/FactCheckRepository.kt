@@ -20,7 +20,6 @@ import kotlinx.coroutines.withContext
 class FactCheckRepository(
     private val dao: NewsDao,
     private val dumpClient: ClaimReviewDumpClient = ClaimReviewDumpClient(),
-    private val fullFactClient: FullFactApiClient = FullFactApiClient(),
     private val googleFactCheckClient: GoogleFactCheckApiClient = GoogleFactCheckApiClient(),
     private val openFeedSyncClient: OpenFactCheckFeedSyncClient = OpenFactCheckFeedSyncClient()
 ) {
@@ -70,17 +69,6 @@ class FactCheckRepository(
 
         if (config.offlineCatalogEnabled && dao.getClaimReviewCount() <= SEED_ONLY_THRESHOLD) {
             syncOpenFactCheckFeeds(maxItemsPerFeed = 4)
-        }
-
-        if (config.fullFactEnabled && config.fullFactEndpoint.isNotBlank()) {
-            val fullFactMatches = runCatching {
-                fullFactClient.searchClaims(
-                    query = article.title,
-                    endpointUrl = config.fullFactEndpoint,
-                    apiToken = config.fullFactToken
-                )
-            }.getOrDefault(emptyList())
-            remoteFetched += fullFactMatches
         }
 
         if (config.googleFactCheckEnabled && config.googleFactCheckApiKey.isNotBlank()) {

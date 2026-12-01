@@ -479,20 +479,6 @@ fun SettingsScreen(
                     SettingsDivider()
                     SettingsRow(
                         icon = Icons.AutoMirrored.Filled.FactCheck,
-                        iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        title = stringResource(R.string.settings_fc_fullfact),
-                        subtitle = stringResource(R.string.settings_fc_fullfact_sub),
-                        trailing = {
-                            Switch(
-                                checked = fc.fullFactEnabled,
-                                onCheckedChange = { checked -> onUpdateFactCheckConfig { it.copy(fullFactEnabled = checked) } }
-                            )
-                        }
-                    )
-                    SettingsDivider()
-                    SettingsRow(
-                        icon = Icons.AutoMirrored.Filled.FactCheck,
                         iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
                         iconContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                         title = stringResource(R.string.settings_fc_google),
@@ -812,8 +798,6 @@ fun SettingsScreen(
 
     if (showFactCheckDialog) {
         val current = uiState.settings.factCheckConfig
-        var ffEndpoint by remember(current) { mutableStateOf(current.fullFactEndpoint) }
-        var ffToken by remember(current) { mutableStateOf(current.fullFactToken) }
         var googleKey by remember(current) { mutableStateOf(current.googleFactCheckApiKey) }
         var dumpUrl by remember(current) { mutableStateOf(current.claimReviewDumpUrl) }
 
@@ -822,19 +806,6 @@ fun SettingsScreen(
             title = { Text(stringResource(R.string.settings_fc_config_dialog)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = ffEndpoint,
-                        onValueChange = { ffEndpoint = it },
-                        label = { Text(stringResource(R.string.settings_fc_fullfact_endpoint)) },
-                        singleLine = true
-                    )
-                    OutlinedTextField(
-                        value = ffToken,
-                        onValueChange = { ffToken = it },
-                        label = { Text(stringResource(R.string.settings_fc_fullfact_token)) },
-                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                        singleLine = true
-                    )
                     OutlinedTextField(
                         value = googleKey,
                         onValueChange = { googleKey = it },
@@ -854,8 +825,6 @@ fun SettingsScreen(
                 Button(onClick = {
                     onUpdateFactCheckConfig {
                         it.copy(
-                            fullFactEndpoint = ffEndpoint.trim(),
-                            fullFactToken = ffToken.trim(),
                             googleFactCheckApiKey = googleKey.trim(),
                             claimReviewDumpUrl = dumpUrl.trim()
                         )
