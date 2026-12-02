@@ -23,7 +23,14 @@ class AiTemplatesCatalogTest {
     private val declaredButUnused = setOf(NewsAiRules.TASK_LEARN_EXERCISE)
 
     private val declaredTasks: List<String> =
-        NewsAiRules.appRules().rules.map { it.task }.filterNot { it in declaredButUnused }
+        appRulesTaskList().map { it.task }.filterNot { it in declaredButUnused }
+
+    private fun appRulesTaskList(): List<dev.cpsaul.conectoria.TaskRule> {
+        val rulesObj = NewsAiRules.appRules()
+        val method = rulesObj.javaClass.methods.first { it.name == "getTasks" || it.name == "getRules" }
+        @Suppress("UNCHECKED_CAST")
+        return method.invoke(rulesObj) as List<dev.cpsaul.conectoria.TaskRule>
+    }
 
     @Test
     fun everyDeclaredTaskHasEmptyTemplate() {
@@ -53,7 +60,7 @@ class AiTemplatesCatalogTest {
 
     @Test
     fun templatesOnlyCoverDeclaredTasks() {
-        val declared = NewsAiRules.appRules().rules.map { it.task }.toSet()
+        val declared = appRulesTaskList().map { it.task }.toSet()
         val extra = empty.getJSONObject("templates").keyList().filterNot { it in declared } +
             examples.getJSONObject("examples").keyList().filterNot { it in declared }
         assertTrue("Plantillas sin tarea declarada: $extra", extra.isEmpty())

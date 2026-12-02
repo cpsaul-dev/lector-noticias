@@ -95,7 +95,11 @@ class BriefingStoryBuilderTest {
         assertTrue(spec.userPrompt.startsWith("<<<DATO-"))
         assertTrue(spec.userPrompt.contains("Source: El País"))
         assertTrue(spec.systemPrompt.contains("2 different outlets"))
-        assertTrue(NewsAiRules.appRules().rules.any { it.task == NewsAiRules.TASK_STORY_SUMMARY })
+        val rulesObj = NewsAiRules.appRules()
+        val method = rulesObj.javaClass.methods.first { it.name == "getTasks" || it.name == "getRules" }
+        @Suppress("UNCHECKED_CAST")
+        val taskRules = method.invoke(rulesObj) as List<dev.cpsaul.conectoria.TaskRule>
+        assertTrue(taskRules.any { it.task == NewsAiRules.TASK_STORY_SUMMARY })
         assertTrue(DeterministicAiFallback.resolve(task) is AIResult.Error)
     }
 }
