@@ -2196,5 +2196,7 @@ internal fun stripRepeatedTitle(markdown: String, title: String): String {
     var i = 0
     while (i < lines.size && (lines[i].isBlank() || lines[i].trimStart().startsWith("!["))) i++
     if (i >= lines.size || norm(lines[i]) != target) return markdown
-    return (lines.subList(0, i) + lines.subList(i + 1, lines.size)).joinToString("\n").trimStart('\n')
+    // Con el titular se va también la línea vacía que lo separaba del párrafo siguiente.
+    val next = if (i + 1 < lines.size && lines[i + 1].isBlank()) i + 2 else i + 1
+    return (lines.subList(0, i) + lines.subList(next, lines.size)).joinToString("\n").trimStart('\n')
 }
