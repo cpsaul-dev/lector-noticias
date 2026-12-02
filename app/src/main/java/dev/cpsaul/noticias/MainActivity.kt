@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DynamicFeed
 import androidx.compose.material.icons.filled.Newspaper
+import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
@@ -81,6 +82,7 @@ import dev.cpsaul.noticias.ui.screens.ArticleDetailScreen
 import dev.cpsaul.noticias.ui.screens.BriefingScreen
 import dev.cpsaul.noticias.ui.screens.FeedScreen
 import dev.cpsaul.noticias.ui.screens.FeedsManageScreen
+import dev.cpsaul.noticias.ui.screens.LearnHomeScreen
 import dev.cpsaul.noticias.ui.screens.ProfileScreen
 import dev.cpsaul.noticias.ui.screens.SavedScreen
 import dev.cpsaul.noticias.ui.screens.SearchScreen
@@ -98,6 +100,9 @@ private sealed interface AppRoute {
     data object Settings : AppRoute
     data object FeedsManage : AppRoute
     data object LearningVocab : AppRoute
+    data object Search : AppRoute
+    data object Review : AppRoute
+    data object Dictation : AppRoute
     data object About : AppRoute
 }
 
@@ -141,6 +146,9 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     AppRoute.Settings -> "settings"
                     AppRoute.FeedsManage -> "feeds"
                     AppRoute.LearningVocab -> "learning_vocab"
+                    AppRoute.Search -> "search"
+                    AppRoute.Review -> "review"
+                    AppRoute.Dictation -> "dictation"
                     AppRoute.About -> "about"
                 }
             },
@@ -152,6 +160,9 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     saved == "settings" -> AppRoute.Settings
                     saved == "feeds" -> AppRoute.FeedsManage
                     saved == "learning_vocab" -> AppRoute.LearningVocab
+                    saved == "search" -> AppRoute.Search
+                    saved == "review" -> AppRoute.Review
+                    saved == "dictation" -> AppRoute.Dictation
                     saved == "about" -> AppRoute.About
                     else -> AppRoute.Home
                 }
@@ -163,8 +174,11 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
     val detailReturnRoute: AppRoute = when (detailOrigin) {
         "profile" -> AppRoute.Profile
         "saved" -> AppRoute.Saved
+        "search" -> AppRoute.Search
         else -> AppRoute.Home
     }
+    // Vocabulario se abre desde Aprender o desde el Perfil y vuelve a donde estabas
+    var vocabFromLearn by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var selectedArticleIdForWide by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
 
     val photoErrorText = stringResource(R.string.profile_photo_error)
@@ -215,7 +229,16 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
     BackHandler(enabled = currentRoute != AppRoute.Home) {
         currentRoute = when (currentRoute) {
             AppRoute.About -> AppRoute.Settings
-            AppRoute.Settings, AppRoute.FeedsManage, AppRoute.LearningVocab, AppRoute.Saved -> AppRoute.Profile
+            AppRoute.LearningVocab -> if (vocabFromLearn) AppRoute.Home else AppRoute.Profile
+            AppRoute.Settings, AppRoute.FeedsManage, AppRoute.Saved -> AppRoute.Profile
+            AppRoute.Review -> {
+                viewModel.endReviewSession()
+                AppRoute.Home
+            }
+            AppRoute.Dictation -> {
+                viewModel.endDictation()
+                AppRoute.Home
+            }
             is AppRoute.ArticleDetail -> detailReturnRoute
             else -> AppRoute.Home
         }
@@ -225,7 +248,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
         listOf(
             NavDestination(0, R.string.nav_briefing, Icons.Default.Newspaper),
             NavDestination(1, R.string.nav_feed, Icons.Default.DynamicFeed),
-            NavDestination(2, R.string.nav_search, Icons.Default.Search)
+            NavDestination(2, R.string.nav_learn, Icons.Default.School)
         )
     }
 
@@ -274,6 +297,26 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     }
 
                     val feedTitlesById = remember(uiState.feeds) { uiState.feeds.associate { it.id to it.title } }
+                    val learnNav = LearnNavigation(
+                        onSearch = { currentRoute = AppRoute.Search },
+                        onOpenSettings = {
+                            viewModel.refreshDiagnosticsAndCloudState()
+                            currentRoute = AppRoute.Settings
+                        },
+                        onOpenVocabulary = {
+                            viewModel.refreshLearningStats()
+                            vocabFromLearn = true
+                            currentRoute = AppRoute.LearningVocab
+                        },
+                        onStartReview = {
+                            viewModel.startReviewSession()
+                            currentRoute = AppRoute.Review
+                        },
+                        onStartDictation = {
+                            viewModel.startDictation()
+                            currentRoute = AppRoute.Dictation
+                        }
+                    )
 
                     if (isExpandedWidth) {
                         Row(modifier = Modifier.fillMaxSize()) {
@@ -298,6 +341,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                     onShareArticle = ::shareArticle,
                                     onOpenUrl = ::openUrl,
                                     onProfileClick = { currentRoute = AppRoute.Profile },
+                                    learnNav = learnNav,
                                     bottomPadding = outerPadding
                                 )
                             }
@@ -324,7 +368,8 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                         onShareArticle = ::shareArticle,
                                         onSelectRelatedArticle = { selectedArticleIdForWide = it.id },
                                         onShowOriginal = { viewModel.showOriginalText(wideArticle.id) },
-                                        onShowTranslation = { viewModel.translateArticle(wideArticle) }
+                                        onShowTranslation = { viewModel.translateArticle(wideArticle) },
+                                        learningMarkedWords = uiState.learningMarkedWords
                                     )
                                 }
                             }
@@ -341,9 +386,10 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                 onShareArticle = ::shareArticle,
                                 onOpenUrl = ::openUrl,
                                 onProfileClick = { currentRoute = AppRoute.Profile },
+                                learnNav = learnNav,
                                 bottomPadding = outerPadding
                             )
-                            // Fiordo: se mantiene la píldora flotante; Buscar es ahora su tercera pestaña
+                            // Fiordo: píldora flotante con Edición, Artículos y Aprender; Buscar está en la cabecera
                             PillNavigationBar(
                                 destinations = destinations,
                                 selectedIndex = selectedTab,
@@ -359,10 +405,10 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
 
                 is AppRoute.ArticleDetail -> {
                     val activeList = when {
+                        detailOrigin == "search" -> uiState.articlesMatchingSearch()
                         detailOrigin != "home" -> uiState.bookmarkedArticles
                         selectedTab == 0 -> uiState.briefingArticles
-                        selectedTab == 1 -> uiState.filteredArticles()
-                        else -> uiState.articlesMatchingSearch()
+                        else -> uiState.filteredArticles()
                     }
                     val pagerArticles = remember(activeList, uiState.articles, route.articleId) {
                         if (activeList.any { it.id == route.articleId }) activeList
@@ -430,6 +476,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                     onShowOriginal = { viewModel.showOriginalText(article.id) },
                                     onShowTranslation = { viewModel.translateArticle(article) },
                                     onLearningSheetShown = { viewModel.consumeLearningSheetRequest(article.id) },
+                                    learningMarkedWords = uiState.learningMarkedWords,
                                     showFloatingAiButton = false
                                 )
                             }
@@ -472,6 +519,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     onOpenFeedsManage = { currentRoute = AppRoute.FeedsManage },
                     onOpenVocabulary = {
                         viewModel.refreshLearningStats()
+                        vocabFromLearn = false
                         currentRoute = AppRoute.LearningVocab
                     },
                     onOpenSettings = {
@@ -561,7 +609,11 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     vocabulary = uiState.learningVocabulary,
                     progress = uiState.learningProgress,
                     dueItems = uiState.dueReviewItems,
-                    onBack = { currentRoute = AppRoute.Profile },
+                    onBack = { currentRoute = if (vocabFromLearn) AppRoute.Home else AppRoute.Profile },
+                    onStartReview = {
+                        viewModel.startReviewSession()
+                        currentRoute = AppRoute.Review
+                    },
                     onSpeakWord = viewModel::speakWord,
                     onToggleKnown = viewModel::markVocabularyKnown,
                     onDeleteWord = viewModel::deleteVocabulary,
@@ -569,6 +621,75 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     onExportJson = { viewModel.exportLearningData(asJson = true, onShare = ::shareOpml) },
                     onExportCsv = { viewModel.exportLearningData(asJson = false, onShare = ::shareOpml) }
                 )
+
+                AppRoute.Search -> {
+                    val searchTitles = remember(uiState.feeds) { uiState.feeds.associate { it.id to it.title } }
+                    val searchResults = remember(
+                        uiState.articles,
+                        uiState.searchQuery,
+                        uiState.ftsMatchedIds
+                    ) { uiState.articlesMatchingSearch() }
+                    Scaffold(
+                        topBar = {
+                            dev.cpsaul.noticias.ui.components.SubScreenTopAppBar(
+                                title = stringResource(R.string.nav_search),
+                                onBack = { currentRoute = AppRoute.Home }
+                            )
+                        }
+                    ) { innerPadding ->
+                        SearchScreen(
+                            query = uiState.searchQuery,
+                            results = searchResults,
+                            feedTitlesById = searchTitles,
+                            isActive = true,
+                            onQueryChange = viewModel::setSearchQuery,
+                            onSelectArticle = { article ->
+                                viewModel.markArticleRead(article)
+                                detailOrigin = "search"
+                                currentRoute = AppRoute.ArticleDetail(article.id)
+                            },
+                            onToggleBookmark = viewModel::toggleBookmark,
+                            onToggleRead = viewModel::toggleArticleRead,
+                            onShareArticle = ::shareArticle,
+                            onOpenUrl = ::openUrl,
+                            bottomPadding = PaddingValues(0.dp),
+                            modifier = Modifier.padding(top = innerPadding.calculateTopPadding()),
+                            onDeleteArticle = viewModel::deleteArticle
+                        )
+                    }
+                }
+
+                AppRoute.Review -> {
+                    // Tras recrear la actividad, la sesión se vuelve a cargar
+                    LaunchedEffect(Unit) {
+                        if (uiState.reviewSession == null) viewModel.startReviewSession()
+                    }
+                    dev.cpsaul.noticias.ui.screens.ReviewSessionScreen(
+                        ui = uiState.reviewSession,
+                        onGrade = viewModel::gradeReviewCard,
+                        onSpeak = viewModel::speakWord,
+                        onClose = {
+                            viewModel.endReviewSession()
+                            currentRoute = AppRoute.Home
+                        }
+                    )
+                }
+
+                AppRoute.Dictation -> {
+                    LaunchedEffect(Unit) {
+                        if (uiState.dictation == null) viewModel.startDictation()
+                    }
+                    dev.cpsaul.noticias.ui.screens.DictationScreen(
+                        ui = uiState.dictation,
+                        onSelect = viewModel::selectDictationOption,
+                        onNext = viewModel::nextDictationExercise,
+                        onListen = viewModel::speakDictationSentence,
+                        onClose = {
+                            viewModel.endDictation()
+                            currentRoute = AppRoute.Home
+                        }
+                    )
+                }
 
                 AppRoute.FeedsManage -> FeedsManageScreen(
                     feeds = uiState.feeds,
@@ -590,6 +711,15 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
     }
 }
 
+/** Acciones de la cabecera (Buscar) y de la pestaña Aprender. */
+private class LearnNavigation(
+    val onSearch: () -> Unit,
+    val onOpenSettings: () -> Unit,
+    val onOpenVocabulary: () -> Unit,
+    val onStartReview: () -> Unit,
+    val onStartDictation: () -> Unit
+)
+
 @Composable
 private fun HomeTabScaffold(
     selectedTab: Int,
@@ -601,6 +731,7 @@ private fun HomeTabScaffold(
     onShareArticle: (dev.cpsaul.noticias.data.local.ArticleEntity) -> Unit,
     onOpenUrl: (String) -> Unit,
     onProfileClick: () -> Unit,
+    learnNav: LearnNavigation,
     bottomPadding: PaddingValues
 ) {
     val existingFeedUrls = remember(uiState.feeds) { uiState.feeds.map { it.url }.toSet() }
@@ -644,7 +775,17 @@ private fun HomeTabScaffold(
             title = title,
             profile = uiState.settings.userProfile,
             onProfileClick = onProfileClick,
-            applyStatusBarsPadding = false
+            applyStatusBarsPadding = false,
+            // Buscar: botón discreto junto al perfil (se usa poco, no ocupa la píldora)
+            actions = {
+                IconButton(onClick = learnNav.onSearch) {
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = stringResource(R.string.search_open),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
         )
     }
 
@@ -712,27 +853,21 @@ private fun HomeTabScaffold(
                     )
                 }
                 else -> {
-                    val title = stringResource(R.string.nav_search)
-                    val searchResults = remember(
-                        uiState.articles,
-                        uiState.searchQuery,
-                        uiState.ftsMatchedIds
-                    ) { uiState.articlesMatchingSearch() }
-                    SearchScreen(
-                        query = uiState.searchQuery,
-                        results = searchResults,
-                        feedTitlesById = feedTitlesById,
-                        isActive = selectedTab == 2,
-                        onQueryChange = viewModel::setSearchQuery,
-                        onSelectArticle = { onSelectArticle(it.id) },
-                        onToggleBookmark = viewModel::toggleBookmark,
-                        onToggleRead = viewModel::toggleArticleRead,
-                        onShareArticle = onShareArticle,
-                        onOpenUrl = onOpenUrl,
+                    val title = stringResource(R.string.nav_learn)
+                    LearnHomeScreen(
+                        learningPrefs = uiState.settings.learning,
+                        progress = uiState.learningProgress,
+                        activity = uiState.learningActivity,
+                        vocabulary = uiState.learningVocabulary,
+                        onStartReview = learnNav.onStartReview,
+                        onStartDictation = learnNav.onStartDictation,
+                        onOpenVocabulary = learnNav.onOpenVocabulary,
+                        onOpenSettings = learnNav.onOpenSettings,
+                        onSetDailyGoal = viewModel::setDailyReviewGoal,
+                        onSpeakWord = viewModel::speakWord,
                         bottomPadding = bottomPadding,
                         modifier = contentModifier,
-                        header = { pageHeader(title) },
-                        onDeleteArticle = viewModel::deleteArticle
+                        header = { pageHeader(title) }
                     )
                 }
             }

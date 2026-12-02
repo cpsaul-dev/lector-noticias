@@ -30,6 +30,9 @@ object FsrsScheduler {
     const val CONSOLIDATION_MIN_STABILITY_DAYS = 21.0
     const val CONSOLIDATION_MIN_REPS_WITHOUT_LAPSE = 3
 
+    /** Paso de reaprendizaje del mismo día: una tarjeta fallada («Otra vez») vuelve a los 10 minutos. */
+    const val RELEARN_STEP_MILLIS = 10L * 60_000L
+
     private const val FACTOR = 19.0 / 81.0
     private const val DECAY = -0.5
     private const val DAY_MS = 86_400_000L
@@ -94,7 +97,12 @@ object FsrsScheduler {
         }
 
         val intervalDays = nextIntervalDays(newStability, clampedRetention)
-        val nextReview = nowMillis + (intervalDays * DAY_MS).roundToLong()
+        // Al fallar, FSRS actualiza estabilidad y dificultad, pero la tarjeta se repasa hoy mismo
+        val nextReview = if (rating == FsrsRating.AGAIN) {
+            nowMillis + RELEARN_STEP_MILLIS
+        } else {
+            nowMillis + (intervalDays * DAY_MS).roundToLong()
+        }
 
         val newState = computeState(
             previous = current.state,
@@ -113,6 +121,15 @@ object FsrsScheduler {
             nextReviewMillis = nextReview,
             state = newState
         )
+    }
+
+    /** Cuándo volvería la tarjeta con cada nota, para enseñarlo en los botones («10 min», «3 d»…). */
+    fun previewNextReviewMillis(
+        current: FsrsCardState,
+        nowMillis: Long,
+        desiredRetention: Double = DEFAULT_DESIRED_RETENTION
+    ): Map<FsrsRating, Long> = FsrsRating.entries.associateWith { rating ->
+        review(current, rating, nowMillis, desiredRetention).nextReviewMillis - nowMillis
     }
 
     fun computeState(

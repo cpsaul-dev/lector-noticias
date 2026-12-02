@@ -298,4 +298,58 @@
     <string name="settings_aihub_connected">Connected</string>
     <string name="settings_aihub_connect">Connect</string>
     <string name="settings_aihub_open">Open</string>
+    <!-- Sección Aprender -->
+    <string name="nav_learn">Learn</string>
+    <string name="search_open">Search articles</string>
+    <string name="learn_disabled_title">Turn on learning mode</string>
+    <string name="learn_disabled_body">Pick the language you are learning in Settings. While reading you can tap and save words, and here you review them with cards.</string>
+    <string name="learn_open_settings">Open Settings</string>
+    <string name="learn_today">Today</string>
+    <string name="learn_no_due">No cards due</string>
+    <string name="learn_review_button">Review</string>
+    <string name="learn_goal_progress">%1$d of %2$d reviews today</string>
+    <string name="learn_goal_title">Daily goal</string>
+    <string name="learn_words_title">Your words</string>
+    <string name="learn_words_open">See all</string>
+    <string name="learn_reading_minutes">%1$d min of reading</string>
+    <string name="learn_dictation_title">Dictation</string>
+    <string name="learn_dictation_subtitle">Listen to a sentence from your reading and pick the missing word.</string>
+    <string name="learn_dictation_start">Start</string>
+    <string name="learn_dictation_listen">Listen again</string>
+    <string name="learn_dictation_correct">Correct!</string>
+    <string name="learn_dictation_wrong">It was “%1$s”</string>
+    <string name="learn_dictation_next">Next</string>
+    <string name="learn_dictation_done">You got %1$d of %2$d right</string>
+    <string name="learn_dictation_empty">No sentences for dictation yet. Tap and save words while reading articles in the language you are learning.</string>
+    <string name="learn_dictation_progress">%1$d of %2$d</string>
+    <string name="learn_finish">Finish</string>
+    <string name="review_title">Review</string>
+    <string name="review_remaining">%1$d left</string>
+    <string name="review_tap_to_flip">Tap the card to flip it</string>
+    <string name="review_show_answer">Show answer</string>
+    <string name="review_done_title">Review finished</string>
+    <string name="review_done_body">%1$d reviews · %2$d to repeat today</string>
+    <string name="review_empty">No cards due. Save words while reading and they will show up here.</string>
+    <string name="review_listen">Listen</string>
+    <string name="review_interval_minutes">%1$d min</string>
+    <string name="review_interval_hours">%1$d h</string>
+    <string name="review_interval_days">%1$d d</string>
+    <string name="review_interval_months">%1$d mo</string>
+    <string name="review_interval_years">%1$d y</string>
+    <string name="review_card_front_a11y">Card front</string>
+    <string name="review_card_back_a11y">Card back</string>
+    <string name="learn_known_words">You know ~%1$d–%2$d %% of the words</string>
+    <string name="learn_marked_legend">Underlined: words you are still learning</string>
+    <plurals name="learn_due_cards">
+        <item quantity="one">%1$d card to review</item>
+        <item quantity="other">%1$d cards to review</item>
+    </plurals>
+    <plurals name="learn_streak_days">
+        <item quantity="one">%1$d-day streak</item>
+        <item quantity="other">%1$d-day streak</item>
+    </plurals>
+    <plurals name="learn_words_summary">
+        <item quantity="one">%1$d word · %2$d consolidated</item>
+        <item quantity="other">%1$d words · %2$d consolidated</item>
+    </plurals>
 </resources>

@@ -81,7 +81,6 @@ import dev.cpsaul.noticias.learning.data.LearningProgressSummary
 import dev.cpsaul.noticias.learning.data.VocabularyKnowledgeEntity
 import dev.cpsaul.noticias.learning.engine.ReadAlong
 import dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer
-import dev.cpsaul.noticias.learning.engine.VariantValidator
 import dev.cpsaul.noticias.learning.model.ArticleVersionType
 import dev.cpsaul.noticias.learning.model.BimodalMode
 import dev.cpsaul.noticias.learning.model.CefrLevel
@@ -104,6 +103,7 @@ import dev.cpsaul.noticias.ui.viewmodel.ArticleLearningState
 fun InteractiveLearningParagraph(
     text: String,
     targetLang: String,
+    markedWords: Set<String> = emptySet(),
     isActiveAudioSentence: Boolean = false,
     spokenSentence: String? = null,
     spokenWordStart: Int = -1,
@@ -113,17 +113,20 @@ fun InteractiveLearningParagraph(
     modifier: Modifier = Modifier
 ) {
     val (displayText, textStyle) = remember(text) { ReadAlong.displayForm(text) }
+    val locale = remember(targetLang) { UnicodeTextTokenizer.localeForLanguage(targetLang) }
     // Lectura sincronizada: frase que suena con fondo suave y palabra actual subrayada.
     val highlight = remember(displayText, spokenSentence, spokenWordStart, spokenWordEnd) {
         spokenSentence?.let { ReadAlong.locate(displayText, it, spokenWordStart, spokenWordEnd) }
     }
-    val annotatedText = rememberReadAlongText(displayText, spokenSentence, spokenWordStart, spokenWordEnd)
+    val annotatedText = rememberReadAlongText(
+        displayText, spokenSentence, spokenWordStart, spokenWordEnd,
+        markedWords = markedWords, locale = locale
+    )
     val bringIntoViewRequester = remember { BringIntoViewRequester() }
     LaunchedEffect(isActiveAudioSentence) {
         if (isActiveAudioSentence) bringIntoViewRequester.bringIntoView()
     }
     var layoutResult by remember(displayText) { mutableStateOf<TextLayoutResult?>(null) }
-    val locale = remember(targetLang) { UnicodeTextTokenizer.localeForLanguage(targetLang) }
     val a11yActionLabel = stringResource(R.string.learning_lookup_a11y)
     val resolvedStyle = when (textStyle) {
         ReadAlong.ParagraphStyle.H1 -> MaterialTheme.typography.headlineSmall.copy(
@@ -735,16 +738,27 @@ internal fun rememberReadAlongText(
     displayText: String,
     spokenSentence: String?,
     spokenWordStart: Int,
-    spokenWordEnd: Int
+    spokenWordEnd: Int,
+    markedWords: Set<String> = emptySet(),
+    locale: java.util.Locale = java.util.Locale.ROOT
 ): androidx.compose.ui.text.AnnotatedString {
     val highlight = remember(displayText, spokenSentence, spokenWordStart, spokenWordEnd) {
         spokenSentence?.let { ReadAlong.locate(displayText, it, spokenWordStart, spokenWordEnd) }
     }
     val sentenceHighlightColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
     val wordHighlightColor = MaterialTheme.colorScheme.tertiaryContainer
-    return remember(displayText, highlight, sentenceHighlightColor, wordHighlightColor) {
+    // Palabras que aún no dominas: subrayado discreto en el azul de la app
+    val markColor = MaterialTheme.colorScheme.primary
+    return remember(displayText, highlight, sentenceHighlightColor, wordHighlightColor, markedWords, locale, markColor) {
         buildAnnotatedString {
             append(displayText)
+            dev.cpsaul.noticias.learning.engine.UnknownWordMarker.spansToMark(displayText, markedWords, locale).forEach { range ->
+                addStyle(
+                    SpanStyle(color = markColor, textDecoration = TextDecoration.Underline),
+                    range.first,
+                    range.last + 1
+                )
+            }
             if (highlight != null) {
                 addStyle(
                     SpanStyle(background = sentenceHighlightColor),
@@ -844,11 +858,12 @@ fun VocabularyAndProgressScreen(
     onDeleteWord: (String) -> Unit,
     onSubmitReview: (String, FsrsRating) -> Unit,
     onExportJson: () -> Unit,
-    onExportCsv: () -> Unit
+    onExportCsv: () -> Unit,
+    /** Abre el repaso con tarjetas que se giran (sección Aprender). */
+    onStartReview: () -> Unit = {}
 ) {
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
     var query by remember { mutableStateOf("") }
-    var inReviewSession by remember { mutableStateOf(false) }
 
     val filtered = remember(vocabulary, query) {
         val q = query.trim().lowercase()
@@ -898,66 +913,13 @@ fun VocabularyAndProgressScreen(
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                             Button(
-                                onClick = { inReviewSession = !inReviewSession },
-                                enabled = dueItems.isNotEmpty()
+                                onClick = onStartReview,
+                                enabled = progress.dueCardsCount > 0
                             ) {
                                 Text(
-                                    if (dueItems.isEmpty()) stringResource(R.string.learning_review_empty)
-                                    else stringResource(R.string.learning_review_start, dueItems.size)
+                                    if (progress.dueCardsCount == 0) stringResource(R.string.learning_review_empty)
+                                    else stringResource(R.string.learning_review_start, progress.dueCardsCount)
                                 )
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (inReviewSession && dueItems.isNotEmpty()) {
-                val current = dueItems.first()
-                item {
-                    var revealed by remember(current.vocab.id) { mutableStateOf(false) }
-                    val cloze = remember(current.vocab.id) {
-                        VariantValidator.generateDeterministicCloze(current.vocab.exampleSentence, current.vocab.surfaceForm)
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Text(current.vocab.surfaceForm, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                            if (cloze.isNotBlank()) {
-                                Text(cloze, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            if (!revealed) {
-                                Button(onClick = { revealed = true }, modifier = Modifier.fillMaxWidth()) {
-                                    Text(stringResource(R.string.learning_review_reveal))
-                                }
-                            } else {
-                                Text(
-                                    text = current.vocab.contextualMeaning,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    OutlinedButton(onClick = { onSubmitReview(current.vocab.id, FsrsRating.AGAIN); revealed = false }, modifier = Modifier.weight(1f)) {
-                                        Text(stringResource(R.string.learning_rating_again), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    }
-                                    OutlinedButton(onClick = { onSubmitReview(current.vocab.id, FsrsRating.HARD); revealed = false }, modifier = Modifier.weight(1f)) {
-                                        Text(stringResource(R.string.learning_rating_hard), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    }
-                                    Button(onClick = { onSubmitReview(current.vocab.id, FsrsRating.GOOD); revealed = false }, modifier = Modifier.weight(1f)) {
-                                        Text(stringResource(R.string.learning_rating_good), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    }
-                                    OutlinedButton(onClick = { onSubmitReview(current.vocab.id, FsrsRating.EASY); revealed = false }, modifier = Modifier.weight(1f)) {
-                                        Text(stringResource(R.string.learning_rating_easy), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    }
-                                }
                             }
                         }
                     }

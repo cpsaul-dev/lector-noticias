@@ -1006,9 +1006,15 @@ fun ArticleDetailScreen(
     showFloatingAiButton: Boolean = true,
     onShowOriginal: () -> Unit = {},
     onShowTranslation: () -> Unit = {},
-    onLearningSheetShown: () -> Unit = {}
+    onLearningSheetShown: () -> Unit = {},
+    /** Palabras que aún no dominas (minúscula): se marcan en el texto al leer en modo aprender. */
+    learningMarkedWords: Set<String> = emptySet()
 ) {
     var showAiMenu by remember(article.id) { mutableStateOf(false) }
+    // En modo aprender se calcula al abrir qué parte del texto ya conoces
+    LaunchedEffect(article.id, learningPrefs.enabled) {
+        if (learningPrefs.enabled && learningState.coverageEstimate == null) onEstimateCoverage()
+    }
     var showFactCheckSheet by remember(article.id) { mutableStateOf(false) }
     var showLearningSheet by remember(article.id) { mutableStateOf(false) }
     // El botón de IA fijo (fuera del lector) pide abrir «Aprender» a través del estado.
@@ -1449,6 +1455,7 @@ fun ArticleDetailScreen(
                         InteractiveLearningParagraph(
                             text = p.text,
                             targetLang = activeVariant.targetLanguage,
+                            markedWords = learningMarkedWords,
                             isActiveAudioSentence = playbackState.isPlaying &&
                                 playbackState.activeL2Text.isNotBlank() &&
                                 p.text.contains(playbackState.activeL2Text.trim()),
@@ -1476,11 +1483,18 @@ fun ArticleDetailScreen(
                             imageLocalPath = article.imageLocalPath
                         )
                     }
+                    item(key = "lp_known_words") {
+                        KnownWordsChip(
+                            coverage = learningState.coverageEstimate,
+                            showMarkedLegend = learningMarkedWords.isNotEmpty()
+                        )
+                    }
                     items(rawParagraphs.indices.toList(), key = { "lp_$it" }) { idx ->
                         val pText = rawParagraphs[idx]
                         InteractiveLearningParagraph(
                             text = pText,
                             targetLang = learningPrefs.targetLanguage,
+                            markedWords = learningMarkedWords,
                             isActiveAudioSentence = playbackState.isPlaying &&
                                 playbackState.activeL2Text.isNotBlank() &&
                                 pText.contains(playbackState.activeL2Text.trim()),

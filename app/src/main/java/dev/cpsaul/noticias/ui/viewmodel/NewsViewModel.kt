@@ -105,6 +105,31 @@ data class ArticleFactCheckState(
     val checkedOnce: Boolean = false
 )
 
+/** Sesión de repaso con tarjetas que se giran (sección Aprender). */
+data class ReviewSessionUi(
+    val isLoading: Boolean = true,
+    val session: dev.cpsaul.noticias.learning.engine.ReviewSessionState =
+        dev.cpsaul.noticias.learning.engine.ReviewSessionState(emptyList(), 0),
+    val cards: Map<String, dev.cpsaul.noticias.learning.data.ReviewCardItem> = emptyMap(),
+    /** Cuánto tardaría en volver la tarjeta actual con cada nota, en milisegundos. */
+    val previews: Map<FsrsRating, Long> = emptyMap()
+) {
+    val currentCard: dev.cpsaul.noticias.learning.data.ReviewCardItem?
+        get() = session.current?.let { cards[it] }
+}
+
+/** Dictado con opciones: oyes la frase y eliges la palabra que falta. */
+data class DictationUi(
+    val isLoading: Boolean = true,
+    val exercises: List<dev.cpsaul.noticias.learning.engine.DictationExercise> = emptyList(),
+    val index: Int = 0,
+    val selectedIndex: Int? = null,
+    val correctCount: Int = 0
+) {
+    val current: dev.cpsaul.noticias.learning.engine.DictationExercise? get() = exercises.getOrNull(index)
+    val isFinished: Boolean get() = !isLoading && index >= exercises.size
+}
+
 data class ArticleLearningState(
     val activeVersion: ArticleVersionType = ArticleVersionType.ORIGINAL,
     val isVariantLoading: Boolean = false,
@@ -156,6 +181,12 @@ data class NewsUiState(
     val learningProgress: LearningProgressSummary? = null,
     val learningVocabulary: List<VocabularyKnowledgeEntity> = emptyList(),
     val dueReviewItems: List<DueReviewItem> = emptyList(),
+    val learningActivity: dev.cpsaul.noticias.learning.engine.LearningDailyActivity =
+        dev.cpsaul.noticias.learning.engine.LearningDailyActivity(reviewsToday = 0, streakDays = 0),
+    /** Palabras que aún no dominas, en minúscula, para marcarlas al leer. */
+    val learningMarkedWords: Set<String> = emptySet(),
+    val reviewSession: ReviewSessionUi? = null,
+    val dictation: DictationUi? = null,
     val playbackState: PlaybackUiState = PlaybackUiState(),
     val ftsMatchedIds: Set<String>? = null,
     val visibleFeedLimit: Int = 80
@@ -1013,8 +1044,128 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             val lang = preferences.state.value.learning.targetLanguage
             val summary = learningRepository.getProgressSummary(lang)
             val due = learningRepository.getDueReviewItems(lang, limit = 5)
-            _uiState.update { it.copy(learningProgress = summary, dueReviewItems = due) }
+            val activity = learningRepository.getDailyActivity(lang)
+            val marked = learningRepository.wordsToMark(lang)
+            _uiState.update {
+                it.copy(
+                    learningProgress = summary,
+                    dueReviewItems = due,
+                    learningActivity = activity,
+                    learningMarkedWords = marked
+                )
+            }
         }
+    }
+
+    // --- Sección Aprender: repaso con tarjetas ---
+
+    fun startReviewSession() {
+        val lang = preferences.state.value.learning.targetLanguage
+        _uiState.update { it.copy(reviewSession = ReviewSessionUi(isLoading = true)) }
+        viewModelScope.launch {
+            val items = learningRepository.getReviewSessionItems(lang)
+            val session = dev.cpsaul.noticias.learning.engine.ReviewSessionState.start(items.map { it.vocab.id })
+            val cards = items.associateBy { it.vocab.id }
+            _uiState.update {
+                it.copy(
+                    reviewSession = ReviewSessionUi(
+                        isLoading = false,
+                        session = session,
+                        cards = cards,
+                        previews = previewsFor(session.current?.let(cards::get))
+                    )
+                )
+            }
+        }
+    }
+
+    fun gradeReviewCard(rating: FsrsRating) {
+        val current = _uiState.value.reviewSession ?: return
+        val vocabId = current.session.current ?: return
+        val nextSession = current.session.afterGrade(rating)
+        viewModelScope.launch {
+            val retention = preferences.state.value.learning.desiredRetention
+            learningRepository.submitReview(vocabId, rating, desiredRetention = retention)
+            // La tarjeta fallada vuelve al final de la cola con su estado FSRS ya actualizado
+            val refreshed = learningRepository.getReviewCardItem(vocabId)
+            _uiState.update { state ->
+                val ui = state.reviewSession ?: return@update state
+                val cards = if (refreshed != null) ui.cards + (vocabId to refreshed) else ui.cards
+                state.copy(
+                    reviewSession = ui.copy(
+                        session = nextSession,
+                        cards = cards,
+                        previews = previewsFor(nextSession.current?.let(cards::get))
+                    )
+                )
+            }
+            refreshLearningStats()
+        }
+    }
+
+    fun endReviewSession() {
+        _uiState.update { it.copy(reviewSession = null) }
+        refreshLearningStats()
+    }
+
+    private fun previewsFor(item: dev.cpsaul.noticias.learning.data.ReviewCardItem?): Map<FsrsRating, Long> {
+        if (item == null) return emptyMap()
+        val retention = preferences.state.value.learning.desiredRetention
+        return dev.cpsaul.noticias.learning.engine.FsrsScheduler.previewNextReviewMillis(
+            item.fsrsState(),
+            System.currentTimeMillis(),
+            retention
+        )
+    }
+
+    fun setDailyReviewGoal(goal: Int) {
+        updateLearningPreferences { it.copy(dailyReviewGoal = goal.coerceIn(1, 200)) }
+    }
+
+    // --- Sección Aprender: dictado con opciones ---
+
+    fun startDictation() {
+        val lang = preferences.state.value.learning.targetLanguage
+        _uiState.update { it.copy(dictation = DictationUi(isLoading = true)) }
+        viewModelScope.launch {
+            val exercises = learningRepository.buildDictationExercises(lang)
+            _uiState.update { it.copy(dictation = DictationUi(isLoading = false, exercises = exercises)) }
+            exercises.firstOrNull()?.let { speakDictationSentence(it.fullSentence) }
+        }
+    }
+
+    fun selectDictationOption(optionIndex: Int) {
+        _uiState.update { state ->
+            val ui = state.dictation ?: return@update state
+            val exercise = ui.current ?: return@update state
+            if (ui.selectedIndex != null) return@update state
+            val correct = optionIndex == exercise.correctIndex
+            state.copy(
+                dictation = ui.copy(
+                    selectedIndex = optionIndex,
+                    correctCount = ui.correctCount + if (correct) 1 else 0
+                )
+            )
+        }
+    }
+
+    fun nextDictationExercise() {
+        var nextSentence: String? = null
+        _uiState.update { state ->
+            val ui = state.dictation ?: return@update state
+            val next = ui.copy(index = ui.index + 1, selectedIndex = null)
+            nextSentence = next.current?.fullSentence
+            state.copy(dictation = next)
+        }
+        nextSentence?.let(::speakDictationSentence)
+    }
+
+    fun speakDictationSentence(sentence: String) {
+        audioController.speakSingleWord(sentence, preferences.state.value.learning.targetLanguage)
+    }
+
+    fun endDictation() {
+        _uiState.update { it.copy(dictation = null) }
     }
 
     /** El botón «Aprender» del botón de IA fijo: pide al lector que abra su hoja de opciones. */

@@ -299,4 +299,58 @@
     <string name="settings_aihub_connected">Conectada</string>
     <string name="settings_aihub_connect">Conectar</string>
     <string name="settings_aihub_open">Abrir</string>
+    <!-- Sección Aprender -->
+    <string name="nav_learn">Aprender</string>
+    <string name="search_open">Buscar artículos</string>
+    <string name="learn_disabled_title">Activa el modo aprender</string>
+    <string name="learn_disabled_body">Elige en Ajustes el idioma que aprendes. Al leer podrás tocar palabras y guardarlas, y aquí las repasarás con tarjetas.</string>
+    <string name="learn_open_settings">Abrir Ajustes</string>
+    <string name="learn_today">Hoy</string>
+    <string name="learn_no_due">No tienes tarjetas pendientes</string>
+    <string name="learn_review_button">Repasar</string>
+    <string name="learn_goal_progress">%1$d de %2$d repasos hoy</string>
+    <string name="learn_goal_title">Objetivo diario</string>
+    <string name="learn_words_title">Tus palabras</string>
+    <string name="learn_words_open">Ver todas</string>
+    <string name="learn_reading_minutes">%1$d min de lectura</string>
+    <string name="learn_dictation_title">Dictado</string>
+    <string name="learn_dictation_subtitle">Escucha una frase de tus lecturas y elige la palabra que falta.</string>
+    <string name="learn_dictation_start">Empezar</string>
+    <string name="learn_dictation_listen">Escuchar otra vez</string>
+    <string name="learn_dictation_correct">¡Bien!</string>
+    <string name="learn_dictation_wrong">Era «%1$s»</string>
+    <string name="learn_dictation_next">Siguiente</string>
+    <string name="learn_dictation_done">Has acertado %1$d de %2$d</string>
+    <string name="learn_dictation_empty">Aún no hay frases para el dictado. Toca y guarda palabras al leer artículos en el idioma que aprendes.</string>
+    <string name="learn_dictation_progress">%1$d de %2$d</string>
+    <string name="learn_finish">Terminar</string>
+    <string name="review_title">Repasar</string>
+    <string name="review_remaining">Quedan %1$d</string>
+    <string name="review_tap_to_flip">Toca la tarjeta para girarla</string>
+    <string name="review_show_answer">Ver respuesta</string>
+    <string name="review_done_title">Repaso terminado</string>
+    <string name="review_done_body">%1$d repasos · %2$d para repetir hoy</string>
+    <string name="review_empty">No hay tarjetas pendientes. Guarda palabras al leer y aparecerán aquí.</string>
+    <string name="review_listen">Escuchar</string>
+    <string name="review_interval_minutes">%1$d min</string>
+    <string name="review_interval_hours">%1$d h</string>
+    <string name="review_interval_days">%1$d d</string>
+    <string name="review_interval_months">%1$d m</string>
+    <string name="review_interval_years">%1$d a</string>
+    <string name="review_card_front_a11y">Anverso de la tarjeta</string>
+    <string name="review_card_back_a11y">Reverso de la tarjeta</string>
+    <string name="learn_known_words">Conoces ~%1$d–%2$d %% de las palabras</string>
+    <string name="learn_marked_legend">Subrayadas: palabras que aún estás aprendiendo</string>
+    <plurals name="learn_due_cards">
+        <item quantity="one">%1$d tarjeta para repasar</item>
+        <item quantity="other">%1$d tarjetas para repasar</item>
+    </plurals>
+    <plurals name="learn_streak_days">
+        <item quantity="one">Racha de %1$d día</item>
+        <item quantity="other">Racha de %1$d días</item>
+    </plurals>
+    <plurals name="learn_words_summary">
+        <item quantity="one">%1$d palabra · %2$d consolidadas</item>
+        <item quantity="other">%1$d palabras · %2$d consolidadas</item>
+    </plurals>
 </resources>

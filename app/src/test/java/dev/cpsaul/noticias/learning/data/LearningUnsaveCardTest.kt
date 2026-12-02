@@ -47,6 +47,46 @@ class LearningUnsaveCardTest {
         assertNull(dao.getReviewCard("v1"))
         assertTrue(repo.getDueReviewItems("de", nowMillis = 3_000L).isEmpty())
     }
+
+    @Test
+    fun reviewSession_usesArticleSentence_andFailedCardComesBackTheSameDay() = runBlocking {
+        val dao = FakeLearningDaoForUnsave()
+        val repo = LearningRepository(appContext = null, dao = dao, db = null)
+        val lookup = dev.cpsaul.noticias.learning.model.LexicalLookupResult(
+            selectedText = "Wahl",
+            spanStart = 4,
+            spanEnd = 8,
+            lemma = "Wahl",
+            contextualTranslation = "elección",
+            partOfSpeech = "NOUN",
+            grammarFeatures = mapOf("gender" to "f")
+        )
+        val sentence = "Die Wahl in Wien findet im Herbst statt."
+        val saved = repo.recordLookup(lookup, sentence, "a1", "de", "es", nowMillis = 1_000L)
+        repo.toggleSaveVocabulary(saved.id, save = true, nowMillis = 1_000L)
+
+        val items = repo.getReviewSessionItems("de", nowMillis = 2_000L)
+        assertEquals(1, items.size)
+        assertEquals(sentence, items.single().contextSentence)
+        assertEquals("f", items.single().grammar["gender"])
+
+        // «Otra vez» deja la tarjeta para dentro de 10 minutos, no para mañana
+        repo.submitReview(saved.id, dev.cpsaul.noticias.learning.model.FsrsRating.AGAIN, nowMillis = 2_000L)
+        val card = dao.getReviewCard(saved.id)!!
+        assertEquals(
+            2_000L + dev.cpsaul.noticias.learning.engine.FsrsScheduler.RELEARN_STEP_MILLIS,
+            card.nextReviewMillis
+        )
+        assertTrue(repo.getReviewSessionItems("de", nowMillis = 2_000L + 11 * 60_000L).isNotEmpty())
+
+        // Racha y repasos de hoy salen de los eventos de repaso
+        val activity = repo.getDailyActivity("de", nowMillis = 3_000L, zone = java.time.ZoneOffset.UTC)
+        assertEquals(1, activity.reviewsToday)
+        assertEquals(1, activity.streakDays)
+
+        // La palabra aún no dominada se marca al leer
+        assertTrue("wahl" in repo.wordsToMark("de"))
+    }
 }
 
 private class FakeLearningDaoForUnsave : LearningDao {
@@ -97,6 +137,8 @@ private class FakeLearningDaoForUnsave : LearningDao {
     override suspend fun deleteReviewCard(vocabId: String) { cards.remove(vocabId) }
 
     override suspend fun insertReviewEvent(event: ReviewEventEntity) { events += event }
+    override suspend fun getReviewTimestampsSince(targetLang: String, sinceMillis: Long): List<Long> =
+        events.filter { it.targetLang == targetLang && it.reviewedAtMillis >= sinceMillis }.map { it.reviewedAtMillis }
     override suspend fun upsertReadingSession(session: ReadingSessionEntity) { sessions += session }
     override suspend fun getReadingSessions(targetLang: String) = sessions.filter { it.targetLang == targetLang }
 

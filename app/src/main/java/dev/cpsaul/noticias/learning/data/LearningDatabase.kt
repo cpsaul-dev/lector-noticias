@@ -206,6 +206,9 @@ interface LearningDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertReviewEvent(event: ReviewEventEntity)
 
+    @Query("SELECT reviewed_at_millis FROM review_events WHERE target_lang = :targetLang AND reviewed_at_millis >= :sinceMillis")
+    suspend fun getReviewTimestampsSince(targetLang: String, sinceMillis: Long): List<Long>
+
     @Upsert
     suspend fun upsertReadingSession(session: ReadingSessionEntity)
 
