@@ -73,7 +73,7 @@ class AiRoutingAndRedactorTest {
             AITaskType.QuickAction(ActionKind.TRANSLATE, "Hello world"),
             AITaskType.QuickAction(ActionKind.SOURCE_AUDIT, "Fuente primaria"),
             AITaskType.QuickAction(ActionKind.BACKGROUND_CONTEXT, "Antecedentes"),
-            AITaskType.FetchCoverageMatrix("c1", mapOf("Medio A" to "Titular A"))
+            AITaskType.ContrastSources("c1", listOf(StorySourceItem("Medio A", "Titular A", "Texto A"), StorySourceItem("Medio B", "Titular B", "Texto B")))
         )
 
         tasks.forEach { task ->
@@ -223,14 +223,14 @@ class AiRoutingAndRedactorTest {
         assertTrue(explain is AIResult.Error)
 
         val matrixBlocked = DeterministicAiFallback.resolve(
-            AITaskType.FetchCoverageMatrix("c1"),
+            AITaskType.ContrastSources("c1"),
             AIExecutionPreference.CLOUD_ONLY,
             cloudPolicyBlocked = true
         )
         assertTrue((matrixBlocked as AIResult.Error).exception is AIException.CloudPolicyBlocked)
 
         val matrixOffline = DeterministicAiFallback.resolve(
-            AITaskType.FetchCoverageMatrix("c1"),
+            AITaskType.ContrastSources("c1"),
             AIExecutionPreference.CLOUD_ONLY,
             cloudPolicyBlocked = false
         )
@@ -249,7 +249,7 @@ class AiRoutingAndRedactorTest {
         assertFalse(connector.isCloudGranted())
 
         val res = connector.executeTask(
-            AITaskType.FetchCoverageMatrix("c1", mapOf("A" to "B")),
+            AITaskType.ContrastSources("c1", listOf(StorySourceItem("A", "B", "C"))),
             AIExecutionPreference.CLOUD_ONLY
         )
         assertTrue(res is AIResult.Error)

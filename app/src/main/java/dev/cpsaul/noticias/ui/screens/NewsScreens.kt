@@ -980,7 +980,7 @@ fun ArticleDetailScreen(
     onToggleBookmark: () -> Unit,
     onSummarize: () -> Unit,
     onQuickAction: (ActionKind) -> Unit,
-    onAnalyzeCoverage: () -> Unit,
+    onAnalyzeContrast: () -> Unit,
     onStopAi: (String) -> Unit,
     onVerifyClaims: (String) -> Unit,
     onOpenUrl: (String) -> Unit,
@@ -1253,41 +1253,13 @@ fun ArticleDetailScreen(
                     }
                 }
 
-                if (!aiState.coverageMatrixText.isNullOrBlank()) {
+                aiState.contrast?.let { contrast ->
                     item {
-                        Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = MaterialTheme.colorScheme.tertiaryContainer,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Public,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.coverage_matrix_title),
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onTertiaryContainer
-                                    )
-                                }
-                                Text(
-                                    text = aiState.coverageMatrixText,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onTertiaryContainer
-                                )
-                            }
-                        }
+                        dev.cpsaul.noticias.ui.components.SourceContrastCard(
+                            contrast = contrast,
+                            currentArticleId = article.id,
+                            onOpenArticle = onSelectRelatedArticle
+                        )
                     }
                 }
 
@@ -1604,7 +1576,7 @@ fun ArticleDetailScreen(
                     onDismiss = { showAiMenu = false },
                     onSummarize = onSummarize,
                     onQuickAction = onQuickAction,
-                    onAnalyzeCoverage = onAnalyzeCoverage,
+                    onAnalyzeContrast = onAnalyzeContrast,
                     onOpenLearning = {
                         onEstimateCoverage()
                         showLearningSheet = true
@@ -1972,7 +1944,7 @@ fun FloatingAiActionHub(
     onDismiss: () -> Unit,
     onSummarize: () -> Unit,
     onQuickAction: (ActionKind) -> Unit,
-    onAnalyzeCoverage: () -> Unit,
+    onAnalyzeContrast: () -> Unit,
     onOpenLearning: () -> Unit,
     onStopAi: () -> Unit,
     modifier: Modifier = Modifier
@@ -2040,11 +2012,11 @@ fun FloatingAiActionHub(
                     )
                     AiActionGridTile(
                         icon = Icons.Default.Public,
-                        label = stringResource(R.string.coverage_matrix_title),
+                        label = stringResource(R.string.contrast_title),
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onDismiss()
-                            onAnalyzeCoverage()
+                            onAnalyzeContrast()
                         }
                     )
                     if (learningEnabled) {

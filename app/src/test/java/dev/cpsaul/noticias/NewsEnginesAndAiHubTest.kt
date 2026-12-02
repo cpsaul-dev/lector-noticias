@@ -249,9 +249,9 @@ class NewsEnginesAndAiHubTest {
         )
 
         val result = connector.executeTask(
-            task = AITaskType.FetchCoverageMatrix(
+            task = AITaskType.ContrastSources(
                 clusterId = "cluster-1",
-                headlinesBySource = mapOf("El País" to "Titular A")
+                sources = listOf(dev.cpsaul.noticias.ai.StorySourceItem("El País", "Titular A", "Texto A"))
             ),
             preference = AIExecutionPreference.CLOUD_ONLY
         )

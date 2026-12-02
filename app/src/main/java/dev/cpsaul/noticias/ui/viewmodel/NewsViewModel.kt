@@ -80,7 +80,8 @@ data class ArticleAiState(
     val summaryOrigin: ExecutionTarget? = null,
     val quickActionText: String? = null,
     val quickActionOrigin: ExecutionTarget? = null,
-    val coverageMatrixText: String? = null,
+    /** Contraste de puntos de vista con artículos reales de otros medios (citas comprobadas). */
+    val contrast: dev.cpsaul.noticias.ai.SourceContrast? = null,
     val statusMessage: String? = null,
     /** Traducción del cuerpo, por bloques, que sustituye al texto original en el lector. */
     val translatedBody: String? = null,
@@ -703,27 +704,46 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         updateArticleAi(articleId) { it.copy(showTranslation = false) }
     }
 
-    fun analyzeCoverageMatrix(article: ArticleEntity) {
+    /**
+     * Contraste de puntos de vista. Solo con artículos reales del mismo suceso de al menos dos
+     * medios; si no los hay, lo dice y no llama a la IA. Las citas se comprueban en cada texto.
+     */
+    fun analyzeContrast(article: ArticleEntity) {
         val feedTitles = _uiState.value.feeds.associate { it.id to it.title }
+        val sourceNameOf: (ArticleEntity) -> String = { feedTitles[it.feedId] ?: it.author ?: it.feedId }
         val cluster = _uiState.value.clusters.firstOrNull { c -> c.articles.any { it.id == article.id } }
-        val headlinesBySource = cluster?.articles?.associate {
-            (feedTitles[it.feedId] ?: it.author ?: it.feedId) to it.title
-        } ?: mapOf((feedTitles[article.feedId] ?: article.author ?: article.feedId) to article.title)
+        val candidates = dev.cpsaul.noticias.ai.SourceContrastBuilder.selectSources(
+            current = article,
+            group = cluster?.articles.orEmpty(),
+            sourceNameOf = sourceNameOf
+        )
+        if (!dev.cpsaul.noticias.ai.SourceContrastBuilder.hasEnoughSources(candidates)) {
+            updateArticleAi(article.id) {
+                it.copy(
+                    isLoading = false,
+                    contrast = null,
+                    statusMessage = appContext.getString(R.string.contrast_not_enough_sources, sourceNameOf(article))
+                )
+            }
+            return
+        }
         launchCancellableAiTask(article.id) {
-            when (val res = repository.fetchCoverageMatrix(cluster?.clusterId ?: article.id, headlinesBySource)) {
-                is AIResult.Success -> updateArticleAi(article.id) {
-                    it.copy(
-                        isLoading = false,
-                        coverageMatrixText = dev.cpsaul.noticias.ai.AiOpinionLabeler.labelCoverageMatrix(
-                            dev.cpsaul.noticias.ai.CoverageMatrixFormatter.parseAndFormat(res.data)
-                        ),
-                        statusMessage = null
-                    )
+            val items = dev.cpsaul.noticias.ai.SourceContrastBuilder.toPromptItems(candidates)
+            when (val res = repository.contrastSources(cluster?.clusterId ?: article.id, items)) {
+                is AIResult.Success -> {
+                    val contrast = dev.cpsaul.noticias.ai.SourceContrastBuilder.parse(res.data, candidates)
+                    updateArticleAi(article.id) {
+                        it.copy(
+                            isLoading = false,
+                            contrast = contrast,
+                            statusMessage = if (contrast == null) appContext.getString(R.string.contrast_unusable_answer) else null
+                        )
+                    }
                 }
                 is AIResult.Error -> updateArticleAi(article.id) {
                     it.copy(
                         isLoading = false,
-                        statusMessage = dev.cpsaul.noticias.ai.CoverageMatrixFormatter.unavailableMessage(res.exception)
+                        statusMessage = dev.cpsaul.noticias.ai.SourceContrastBuilder.unavailableMessage(res.exception)
                     )
                 }
             }

@@ -14,13 +14,6 @@ object AiOpinionLabeler {
         return "$LABEL_AI_UNVERIFIED\n\n$trimmed"
     }
 
-    fun labelCoverageMatrix(text: String): String {
-        val trimmed = text.trim()
-        if (trimmed.isBlank()) return trimmed
-        if (trimmed.startsWith(LABEL_AI_UNVERIFIED)) return trimmed
-        return "$LABEL_AI_UNVERIFIED\n\n$trimmed"
-    }
-
     fun friendlyNucleoUnavailableMessage(): String =
         "La IA no está disponible en este momento. Conecta AiHub o ChatGPT en Ajustes › IA."
 

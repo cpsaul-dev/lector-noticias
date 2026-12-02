@@ -18,14 +18,6 @@ class AiOpinionLabelerTest {
     }
 
     @Test
-    fun labelCoverageMatrix_addsUnverifiedLabelWithoutDuplicating() {
-        val once = AiOpinionLabeler.labelCoverageMatrix("• El País\n  Qué dice: ...")
-        assertTrue(once.startsWith("Análisis de IA, no verificado con datos"))
-        val twice = AiOpinionLabeler.labelCoverageMatrix(once)
-        assertEquals(once, twice)
-    }
-
-    @Test
     fun friendlyNucleoUnavailableMessage_isClearAndNonTechnical() {
         val msg = AiOpinionLabeler.friendlyNucleoUnavailableMessage()
         assertTrue(msg.contains("AiHub"))
