@@ -1507,7 +1507,9 @@ fun ArticleDetailScreen(
                     // Cuerpo Markdown offline completo como protagonista absoluto (§2 10.A)
                     item {
                         MarkdownArticleBody(
-                            markdown = article.contentMarkdown,
+                            markdown = remember(article.id, article.contentMarkdown, article.title) {
+                                stripRepeatedTitle(article.contentMarkdown, article.title)
+                            },
                             imageLocalPath = article.imageLocalPath
                         )
                     }
@@ -2067,10 +2069,13 @@ fun FloatingAiActionHub(
         ) {
             // Solo fundido: el despliegue horizontal recortaba la pastilla contra el borde derecho
             // mientras se medía, y el botón de IA daba saltos. Texto siempre en una línea.
+            // weight(fill = false): la pastilla usa solo el ancho que sobra, y el botón de IA
+            // conserva sus 60 dp en lugar de quedar aplastado contra el borde derecho.
             AnimatedVisibility(
                 visible = aiState.isLoading,
                 enter = fadeIn(),
-                exit = fadeOut()
+                exit = fadeOut(),
+                modifier = Modifier.weight(1f, fill = false)
             ) {
                 Surface(
                     shape = CircleShape,
@@ -2090,7 +2095,8 @@ fun FloatingAiActionHub(
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                             maxLines = 1,
-                            softWrap = false
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
                         Surface(
                             onClick = onStopAi,
@@ -2175,4 +2181,20 @@ private fun AiActionGridTile(
             )
         }
     }
+}
+
+/**
+ * Quita del principio del cuerpo el titular si el extractor lo repite (como «# Titular» o como
+ * primera línea igual al título), para no enseñarlo dos veces debajo de la cabecera.
+ */
+internal fun stripRepeatedTitle(markdown: String, title: String): String {
+    fun norm(text: String) = text.trim().trimStart('#').trim().trim('*', '_').trim().lowercase()
+    val target = norm(title)
+    if (target.isBlank()) return markdown
+    val lines = markdown.lines()
+    // Se salta el bloque inicial de imágenes y líneas vacías: el titular repetido suele ir detrás de la foto.
+    var i = 0
+    while (i < lines.size && (lines[i].isBlank() || lines[i].trimStart().startsWith("!["))) i++
+    if (i >= lines.size || norm(lines[i]) != target) return markdown
+    return (lines.subList(0, i) + lines.subList(i + 1, lines.size)).joinToString("\n").trimStart('\n')
 }
