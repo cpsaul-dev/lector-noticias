@@ -60,9 +60,10 @@ class ChatGptResponsesConnector(
         val token = oauthManager.getValidAccessToken()
         if (token.isNullOrBlank()) {
             return if (oauthManager.session.value != null) {
-                AIResult.Error(AIException.RemoteError("La sesión de ChatGPT ha caducado o no tiene token válido. Reconéctala en Ajustes."))
+                AIResult.Error(AIException.RemoteError("ChatGPT: la sesión ha caducado. Vuelve a iniciar sesión en Ajustes › IA."))
             } else {
-                DeterministicAiFallback.resolve(task, preference)
+                // Elegido ChatGPT sin sesión: error claro, nunca otra fuente ni una respuesta inventada.
+                AIResult.Error(AIException.RemoteError("ChatGPT: no has iniciado sesión. Hazlo en Ajustes › IA."))
             }
         }
 
@@ -107,13 +108,16 @@ class ChatGptResponsesConnector(
                     executeCancellableRequest(request)
                 } ?: return AIResult.Error(AIException.ExecutionTimeout(45_000L))
                 if (output.isBlank()) {
-                    lastError = AIException.RemoteError("ChatGPT devolvió una respuesta vacía.")
+                    lastError = AIException.RemoteError("ChatGPT devolvió una respuesta vacía (modelo $model).")
                     continue
                 }
                 activeModel = model
                 return AIResult.Success(output.trim(), ExecutionTarget.CHATGPT_OAUTH)
             } catch (ce: CancellationException) {
                 throw ce
+            } catch (e: EmptyResponseException) {
+                // Vacía: se prueba el siguiente modelo, y si ninguno responde se da el motivo del último.
+                lastError = AIException.RemoteError("${e.message} (modelo $model)")
             } catch (e: IOException) {
                 val msg = e.message ?: "Error de conexión con ChatGPT"
                 lastError = AIException.RemoteError(msg)
@@ -171,21 +175,9 @@ class ChatGptResponsesConnector(
                             }
                             return
                         }
-                        val contentType = res.header("Content-Type").orEmpty()
-                        val body = res.body
-                        val raw = if (contentType.contains("text/event-stream", ignoreCase = true)) {
-                            body.source().readUtf8()
-                        } else {
-                            null
-                        }
-                        val parsed = if (raw != null) parseSseResponsesStream(raw) else parseJsonResponseText(body.string())
-                        val streamFailure = raw?.let { extractSseFailure(it) }
+                        val outcome = runCatching { readResponseText(res.header("Content-Type").orEmpty(), res.body.string()) }
                         if (!cont.isActive) return
-                        if (parsed.isBlank() && streamFailure != null) {
-                            cont.resumeWithException(IOException(streamFailure))
-                        } else {
-                            cont.resume(parsed)
-                        }
+                        outcome.fold(onSuccess = { cont.resume(it) }, onFailure = { cont.resumeWithException(it) })
                     }
                 }
             })
@@ -265,6 +257,11 @@ class ChatGptResponsesConnector(
                 if (!trimmed.startsWith("data:")) continue
                 val obj = runCatching { JSONObject(trimmed.removePrefix("data:").trim()) }.getOrNull() ?: continue
                 val type = obj.optString("type")
+                if (type == "response.incomplete") {
+                    val details = obj.optJSONObject("response")?.optJSONObject("incomplete_details")
+                        ?: obj.optJSONObject("incomplete_details")
+                    return describeIncomplete(details?.optString("reason").orEmpty())
+                }
                 val err = when (type) {
                     "response.failed" -> obj.optJSONObject("response")?.optJSONObject("error")
                     "error" -> obj.optJSONObject("error") ?: obj
@@ -296,6 +293,56 @@ class ChatGptResponsesConnector(
             }
         }.getOrDefault(emptyList())
 
+        /**
+         * El texto de una respuesta 2xx de Responses, sea SSE o JSON. Se trata como SSE por la cabecera
+         * o por el contenido: si la cabecera falta o es otra, leerlo como JSON daba siempre texto vacío.
+         * Sin texto lanza [IOException] con el motivo (fallo, corte o rechazo) o [EmptyResponseException].
+         */
+        @Throws(IOException::class)
+        fun readResponseText(contentType: String, body: String): String {
+            val isSse = contentType.contains("text/event-stream", ignoreCase = true) || looksLikeSse(body)
+            val parsed = if (isSse) parseSseResponsesStream(body) else parseJsonResponseText(body)
+            if (parsed.isNotBlank()) return parsed
+            val failure = if (isSse) extractSseFailure(body) ?: extractSseRefusal(body) else null
+            if (failure != null) throw IOException(failure)
+            throw EmptyResponseException(describeEmptyResponse(body, isSse, contentType))
+        }
+
+        /** Texto para una respuesta cortada (`response.incomplete`), con el motivo de OpenAI. */
+        internal fun describeIncomplete(reason: String): String = when (reason) {
+            "max_output_tokens" ->
+                "ChatGPT: la respuesta se cortó antes de dar texto (el modelo gastó el turno razonando). [incomplete: max_output_tokens]"
+            "content_filter" ->
+                "ChatGPT: OpenAI bloqueó la respuesta por su filtro de contenido. [incomplete: content_filter]"
+            else -> "ChatGPT: la respuesta llegó incompleta.${if (reason.isNotBlank()) " [incomplete: $reason]" else ""}"
+        }
+
+        /** El cuerpo parece un stream SSE aunque la cabecera no lo diga. */
+        internal fun looksLikeSse(body: String): Boolean {
+            val start = body.trimStart()
+            return start.startsWith("data:") || start.startsWith("event:")
+        }
+
+        /**
+         * Por qué no hay texto: los tipos de evento que llegaron (p. ej. «response.created, response.completed»)
+         * o el tipo de contenido, para poder diagnosticarlo en el registro de errores.
+         */
+        internal fun describeEmptyResponse(body: String, isSse: Boolean, contentType: String): String {
+            val detail = if (isSse) {
+                val types = body.lineSequence()
+                    .map { it.trim() }
+                    .filter { it.startsWith("data:") }
+                    .mapNotNull { runCatching { JSONObject(it.removePrefix("data:").trim()).optString("type") }.getOrNull() }
+                    .filter { it.isNotBlank() }
+                    .distinct()
+                    .toList()
+                "eventos: ${types.joinToString(", ").ifBlank { "ninguno" }}"
+            } else {
+                "tipo: ${contentType.ifBlank { "sin cabecera" }}, ${body.length} caracteres"
+            }
+            return "ChatGPT devolvió una respuesta vacía [$detail]"
+        }
+
         internal fun parseSseResponsesStream(ssePayload: String): String {
             val deltaBuilder = StringBuilder()
             var completedFallback = ""
@@ -325,6 +372,23 @@ class ChatGptResponsesConnector(
             return deltaBuilder.toString().ifBlank { completedFallback }
         }
 
+        /** Si el modelo se negó a responder (partes `refusal`), su explicación; null si no. */
+        internal fun extractSseRefusal(ssePayload: String): String? {
+            val sb = StringBuilder()
+            var done: String? = null
+            for (line in ssePayload.lineSequence()) {
+                val trimmed = line.trim()
+                if (!trimmed.startsWith("data:")) continue
+                val obj = runCatching { JSONObject(trimmed.removePrefix("data:").trim()) }.getOrNull() ?: continue
+                when (obj.optString("type")) {
+                    "response.refusal.delta" -> sb.append(obj.optString("delta"))
+                    "response.refusal.done" -> obj.optString("refusal").takeIf { it.isNotBlank() }?.let { done = it }
+                }
+            }
+            val text = sb.toString().ifBlank { done.orEmpty() }.trim()
+            return text.takeIf { it.isNotBlank() }?.let { "ChatGPT no quiso responder: ${it.take(200)}" }
+        }
+
         internal fun parseJsonResponseText(jsonText: String): String = runCatching {
             extractTextFromResponseObject(JSONObject(jsonText))
         }.getOrDefault("")
@@ -339,6 +403,7 @@ class ChatGptResponsesConnector(
                 val content = item.optJSONArray("content") ?: continue
                 for (j in 0 until content.length()) {
                     val part = content.optJSONObject(j) ?: continue
+                    if (part.optString("type") == "refusal") continue
                     val text = part.optString("text")
                     if (text.isNotBlank()) {
                         if (sb.isNotEmpty()) sb.append("\n")
@@ -355,3 +420,6 @@ class ChatGptResponsesConnector(
             .build()
     }
 }
+
+/** La respuesta llegó bien pero sin texto; el mensaje dice qué llegó. */
+internal class EmptyResponseException(message: String) : IOException(message)

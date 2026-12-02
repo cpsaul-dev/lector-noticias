@@ -163,8 +163,22 @@ class DefaultAiHubConnector(
         client.setRules(NewsAiRules.appRules())
     }
 
-    override suspend fun checkHealth(): Boolean =
-        client.availability.value == NucleoAvailability.Ready
+    override suspend fun checkHealth(): Boolean = isPaired()
+
+    /** true solo si la última consulta `info()` a AiHub respondió y confirmó el emparejamiento. */
+    @Volatile
+    private var infoConfirmed: Boolean = false
+
+    /** Error de la última consulta `info()` (AiHub no responde, servicio no enlazado…); null si fue bien. */
+    @Volatile
+    var lastInfoError: String? = null
+        private set
+
+    /**
+     * Pulso está emparejada de verdad: AiHub lo confirmó con `info()`. `availability` sola no basta,
+     * porque empieza en `Ready` en cuanto AiHub está instalada.
+     */
+    fun isPaired(): Boolean = infoConfirmed && client.availability.value == NucleoAvailability.Ready
 
     val availabilityFlow: kotlinx.coroutines.flow.Flow<Boolean>
         get() = kotlinx.coroutines.flow.flow {
@@ -179,9 +193,24 @@ class DefaultAiHubConnector(
      * Pide `info()` a AiHub para saber si Pulso está emparejada de verdad: `availability` empieza en
      * `Ready` en cuanto AiHub está instalada, aunque no haya emparejamiento (INTEGRACION, paso 5).
      */
-    suspend fun refreshInfo() {
-        if (client.availability.value is NucleoAvailability.NotInstalled) return
-        runCatching { client.info() }
+    suspend fun refreshInfo(): Boolean {
+        if (client.availability.value is NucleoAvailability.NotInstalled) {
+            infoConfirmed = false
+            lastInfoError = null
+            return false
+        }
+        return try {
+            client.info()
+            lastInfoError = null
+            infoConfirmed = client.availability.value == NucleoAvailability.Ready
+            infoConfirmed
+        } catch (ce: kotlinx.coroutines.CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            infoConfirmed = false
+            lastInfoError = e.message?.takeIf { it.isNotBlank() } ?: e::class.java.simpleName
+            false
+        }
     }
 
     /** Intent del emparejamiento «¿Añadir Pulso?» de AiHub; null si AiHub no está instalada. */
@@ -192,7 +221,7 @@ class DefaultAiHubConnector(
         if (section == null) client.openSettingsIntent() else client.openSettingsIntent(section)
 
     /** Motivo legible por el que AiHub no puede atender ahora; null si está lista. */
-    fun unavailableReason(): String? = describeAvailability(client.availability.value)
+    fun unavailableReason(): String? = describeStatus(client.availability.value, infoConfirmed, lastInfoError)
 
     override suspend fun isCloudGranted(): Boolean = try {
         userAllowsCloud() && client.info().grants?.cloud == true
@@ -291,6 +320,20 @@ class DefaultAiHubConnector(
             NucleoAvailability.Incompatible ->
                 "La versión de AiHub no es compatible con Pulso. Actualiza AiHub."
             is NucleoAvailability.NeedsConsent -> describeConsent(availability.reason)
+        }
+
+        /**
+         * Como [describeAvailability], pero sin dar AiHub por conectada si `info()` no lo confirmó:
+         * si AiHub no respondió, se dice; si respondió sin emparejamiento, se pide conectar.
+         */
+        fun describeStatus(availability: NucleoAvailability, confirmed: Boolean, infoError: String?): String? {
+            describeAvailability(availability)?.let { return it }
+            if (confirmed) return null
+            return if (infoError != null) {
+                "AiHub no responde ($infoError). Ábrela una vez y vuelve a intentarlo, o conéctala en Ajustes › IA."
+            } else {
+                describeConsent(ConsentReason.NOT_PAIRED)
+            }
         }
 
         fun describeConsent(reason: ConsentReason): String = when (reason) {

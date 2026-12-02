@@ -95,8 +95,8 @@
     <string name="settings_chatgpt_title">Continuar con ChatGPT</string>
     <string name="settings_chatgpt_connected">Conectado</string>
     <string name="settings_chatgpt_disconnected">Sin conectar</string>
-    <string name="settings_chatgpt_sub">OAuth open source con tu plan de ChatGPT</string>
-    <string name="settings_chatgpt_sign_out">Desconectar</string>
+    <string name="settings_chatgpt_sub">Inicia sesión para usar tu plan de ChatGPT</string>
+    <string name="settings_chatgpt_sign_out">Cerrar sesión</string>
     <string name="settings_section_ai">INTELIGENCIA ARTIFICIAL</string>
     <string name="settings_ai_source">Fuente de IA</string>
     <string name="settings_ai_source_nucleo">AiHub</string>
@@ -188,7 +188,7 @@
         <item quantity="one">%d fuente</item>
         <item quantity="other">%d fuentes</item>
     </plurals>
-    <string name="settings_chatgpt_connect">Conectar</string>
+    <string name="settings_chatgpt_connect">Iniciar sesión</string>
     <string name="settings_sync_title">Sincronización</string>
     <string name="settings_sync_sub">Feeds y catálogo de verificación</string>
     <string name="action_sync_short">Sincronizar</string>
@@ -261,10 +261,11 @@
     <string name="learning_state_consolidated">Consolidada</string>
     <string name="learning_state_learning">En estudio</string>
     <string name="learning_state_encountered">Vista</string>
-    <string name="settings_chatgpt_local_toggle">Activar conector ChatGPT OAuth</string>
-    <string name="settings_chatgpt_local_toggle_sub">Interruptor local; sin conmutación automática con AiHub</string>
-    <string name="settings_chatgpt_consent">Consentimiento de envío a OpenAI</string>
-    <string name="settings_chatgpt_consent_sub">Autorizar envío de fragmentos redactados (store: false)</string>
+    <string name="settings_chatgpt_consent">Envío de texto a OpenAI</string>
+    <string name="settings_chatgpt_consent_pending">Falta aceptarlo para usar ChatGPT</string>
+    <string name="settings_chatgpt_consent_review">Revisar</string>
+    <string name="settings_chatgpt_consent_accept">Aceptar y usar ChatGPT</string>
+    <string name="settings_chatgpt_consent_body">Con ChatGPT como fuente de IA, Pulso manda a OpenAI el texto del artículo que pidas resumir, traducir o estudiar, sin correos ni números personales. Se usa tu plan de ChatGPT y OpenAI no lo guarda (store: false). Todas las tareas de IA usarán ChatGPT.</string>
     <string name="settings_chatgpt_model">Modelo de ChatGPT</string>
     <string name="action_delete_article">Eliminar noticia</string>
     <string name="nav_search">Buscar</string>
@@ -286,7 +287,6 @@
     <string name="learning_ai_disabled">La IA está desactivada. Elige AiHub o ChatGPT en Ajustes › IA.</string>
     <string name="learning_ai_invalid_output">La IA devolvió una respuesta que no se pudo usar. Inténtalo de nuevo.</string>
     <string name="learning_variant_loading">Preparando la versión para aprender…</string>
-    <string name="translation_in_progress">Traduciendo…</string>
     <string name="translation_label">Traducido</string>
     <string name="translation_available">Texto original</string>
     <string name="translation_show_original">Ver original</string>

@@ -48,7 +48,7 @@ class CompositeAiConnector(
     private fun labelError(exception: AIException, sourceName: String): AIException {
         if (sourceName == SOURCE_CHATGPT && exception is AIException.CloudPolicyBlocked) {
             return AIException.RemoteError(
-                "$SOURCE_CHATGPT: está desactivado o falta aceptar el envío a OpenAI en Ajustes › IA."
+                "$SOURCE_CHATGPT: falta iniciar sesión o aceptar el envío a OpenAI en Ajustes › IA."
             )
         }
         if (exception !is AIException.RemoteError) return exception

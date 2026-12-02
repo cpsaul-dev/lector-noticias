@@ -94,8 +94,8 @@
     <string name="settings_chatgpt_title">Continue with ChatGPT</string>
     <string name="settings_chatgpt_connected">Connected</string>
     <string name="settings_chatgpt_disconnected">Not connected</string>
-    <string name="settings_chatgpt_sub">Open-source OAuth with your ChatGPT plan</string>
-    <string name="settings_chatgpt_sign_out">Disconnect</string>
+    <string name="settings_chatgpt_sub">Sign in to use your ChatGPT plan</string>
+    <string name="settings_chatgpt_sign_out">Sign out</string>
     <string name="settings_section_ai">ARTIFICIAL INTELLIGENCE</string>
     <string name="settings_ai_source">AI source</string>
     <string name="settings_ai_source_nucleo">AiHub</string>
@@ -187,7 +187,7 @@
         <item quantity="one">%d source</item>
         <item quantity="other">%d sources</item>
     </plurals>
-    <string name="settings_chatgpt_connect">Connect</string>
+    <string name="settings_chatgpt_connect">Sign in</string>
     <string name="settings_sync_title">Sync</string>
     <string name="settings_sync_sub">Feeds and fact-check catalog</string>
     <string name="action_sync_short">Sync</string>
@@ -260,10 +260,11 @@
     <string name="learning_state_consolidated">Consolidated</string>
     <string name="learning_state_learning">Learning</string>
     <string name="learning_state_encountered">Encountered</string>
-    <string name="settings_chatgpt_local_toggle">Enable ChatGPT OAuth connector</string>
-    <string name="settings_chatgpt_local_toggle_sub">Local switch; no automatic switching with AiHub</string>
-    <string name="settings_chatgpt_consent">Consent to send data to OpenAI</string>
-    <string name="settings_chatgpt_consent_sub">Allow sending redacted excerpts (store: false)</string>
+    <string name="settings_chatgpt_consent">Sending text to OpenAI</string>
+    <string name="settings_chatgpt_consent_pending">Accept it to use ChatGPT</string>
+    <string name="settings_chatgpt_consent_review">Review</string>
+    <string name="settings_chatgpt_consent_accept">Accept and use ChatGPT</string>
+    <string name="settings_chatgpt_consent_body">With ChatGPT as the AI source, Pulso sends OpenAI the article text you ask to summarize, translate or study, without emails or personal numbers. It uses your ChatGPT plan and OpenAI does not store it (store: false). Every AI task will use ChatGPT.</string>
     <string name="settings_chatgpt_model">ChatGPT model</string>
     <string name="action_delete_article">Delete article</string>
     <string name="nav_search">Search</string>
@@ -285,7 +286,6 @@
     <string name="learning_ai_disabled">AI is turned off. Choose AiHub or ChatGPT in Settings › AI.</string>
     <string name="learning_ai_invalid_output">The AI returned a response that could not be used. Try again.</string>
     <string name="learning_variant_loading">Preparing the learning version…</string>
-    <string name="translation_in_progress">Translating…</string>
     <string name="translation_label">Translated</string>
     <string name="translation_available">Original text</string>
     <string name="translation_show_original">Show original</string>

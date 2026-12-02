@@ -1,5 +1,6 @@
 package dev.cpsaul.noticias
 
+import dev.cpsaul.noticias.data.local.AiSourceMode
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -491,6 +492,8 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                             if (currentArticle != null) {
                                 dev.cpsaul.noticias.ui.screens.FloatingAiActionHub(
                                     aiState = uiState.articleAiStates[currentArticle.id] ?: ArticleAiState(),
+                                    isWorking = uiState.articleAiStates[currentArticle.id]?.isLoading == true ||
+                                        uiState.articleLearningStates[currentArticle.id]?.isVariantLoading == true,
                                     learningEnabled = uiState.settings.learning.enabled,
                                     cancelledText = cancelledText,
                                     expanded = showFixedAiMenu,
@@ -584,7 +587,15 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     onOpenAbout = { currentRoute = AppRoute.About },
                     onStartChatGptSignIn = { viewModel.startChatGptSignIn(::openUrl) },
                     onSignOutChatGpt = viewModel::signOutChatGpt,
-                    onSelectAiSource = viewModel::setAiSourceMode,
+                    onSelectAiSource = { mode ->
+                        viewModel.setAiSourceMode(mode)
+                        // Elegir AiHub sin estar emparejada abre directamente el «¿Añadir Pulso?» de AiHub.
+                        if (mode == AiSourceMode.AIHUB && uiState.aiHubInstalled && !uiState.aiHubConnected) {
+                            viewModel.aiHubPairIntent()?.let { intent ->
+                                runCatching { aiHubPairLauncher.launch(intent) }
+                            }
+                        }
+                    },
                     onUpdateFactCheckConfig = viewModel::updateFactCheckConfig,
                     onSelectTheme = viewModel::setThemeMode,
                     onSetSaveErrorReports = viewModel::setSaveErrorReports,
