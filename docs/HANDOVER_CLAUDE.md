@@ -1,61 +1,68 @@
-# Documento de Traspaso (Handover): Lector de Noticias
+# Documento de Traspaso (Handover): Pulso — Lector de Noticias
 
-**Fecha:** 8 de noviembre de 2026  
-**Repositorio:** `cpsaul-dev/lector-noticias`  
-**Directorio Local:** `/Users/scastellano/.gemini/antigravity/scratch/lector-noticias`  
-**Rama Activa:** `main` (commit `b067236`)  
-**Destinatario:** Claude / Agente Relevista  
-
----
-
-## 1. Qué es y en qué punto está
-
-**Lector de Noticias** es una aplicación nativa Android offline-first para suscripción, sincronización y lectura inteligente de fuentes de noticias (RSS / Atom / JSON Feed) con enriquecimiento mediante Inteligencia Artificial:
-
-- **Arquitectura Local First**: Base de datos SQLite / Room (`NewsDatabase.kt`) con caché local completa de artículos.
-- **Sincronización en Segundo Plano**: Gestionada mediante Android WorkManager (`PeriodicSyncWorker.kt`) con políticas de reintento exponencial y respeto a batería/conectividad.
-- **Motores de Ingesta**: `NewsEngines.kt` para parseo, saneamiento de HTML y extracción de texto legible.
-- **Conector IA Unificado**: `AIHubConnector.kt` actualizado a la versión **1.6.0** del estándar transversal (cero cuelgues, reconexión automática AIDL, fallback seguro a procesamiento sintáctico si no hay servicio de IA instalado).
+**Fecha:** 1 de diciembre de 2026  
+**Repositorio:** `cpsaul-dev/lector-noticias` (paquete `dev.cpsaul.noticias`)  
+**Versión actual:** `0.5.4` (`versionCode = 17`)  
+**Rama base:** `main` (`3080a07`)  
+**Estándar IA:** `dev.cpsaul.conectoria:client:1.9.0`  
 
 ---
 
-## 2. Estado Actual de la IA y Conector
+## 1. Arquitectura y Estado Actual (v0.5.4)
 
-1. **AiHub / Núcleo IA (Conector 1.6.0)**:
-   - Apunta a la acción `dev.cpsaul.aihub.action.BIND_AI_V1` (y paquetes `dev.cpsaul.aihub`, `dev.cpsaul.nucleoia`).
-   - Implementa llamadas asíncronas para dos tareas principales:
-     - `RESUMIR_NOTICIA`: Genera síntesis ejecutiva en 3 puntos clave de artículos largos.
-     - `CATEGORIZAR_TITULARES`: Asigna tópicos automáticos (Tecnología, Economía, Ciencia, etc.) sin enviar datos a la nube.
-2. **Tareas Transversales Pendientes (Lecciones aprendidas de Rabbfit)**:
-   - **Configuración de Google Gemini API para Pruebas Temporales**: Al igual que en Rabbfit, MiCorreo y Candela, se debe añadir en los Ajustes de la app una opción para configurar una API Key de Google Gemini con modelo `gemini-3.8-flash` para realizar pruebas cuando el usuario no tenga AiHub o el dispositivo sea de gama baja.
-   - **Botón de Stop / Cancelación**: Requisito transversal de la fábrica: cualquier operación de IA iniciada por el usuario (resumen o análisis de titular) debe contar con un botón para cancelar o interrumpir la corrutina en curso inmediatamente.
+**Pulso** es un lector de noticias Android **100 % Local-First** en Kotlin + Jetpack Compose (Material 3 Expressive) con enriquecimiento de IA desacoplado:
 
----
-
-## 3. Backlog Priorizado para Claude
-
-### Tarea 1: Añadir Cliente Directo de Google Gemini API
-- Crear `dev.cpsaul.noticias.ai.GeminiApiClient.kt`:
-  - Modelo por defecto: `gemini-3.8-flash`.
-  - Autenticación mediante cabecera HTTP `x-goog-api-key`.
-  - Parseo robusto iterando todas las `parts` del candidato para concatenar solo aquellas que contengan texto (ignorando bloques de pensamiento o razonamiento interno `thought`).
-  - Timeout de lectura de 60 segundos.
-- Añadir sección en Ajustes para introducir API Key y seleccionar modelo.
-
-### Tarea 2: Botón de Interrupción / Cancelar Tarea de IA
-- En la vista de lectura de artículo (`MainActivity.kt` o composables de detalle):
-  - Mientras el estado del resumen esté cargando (`loading == true`), mostrar un botón flotante o integrado con icono `Icons.Default.Stop` y etiqueta "Detener".
-  - Al pulsar, cancelar el `Job` de la corrutina y restaurar el estado sin bloquear la interfaz.
-
-### Tarea 3: Verificación y Puertas de Calidad
-- Ejecutar `./scripts/factory-check.sh` o `./gradlew spotlessApply testDebugUnitTest`.
-- Verificar que no se nombren marcas privadas ni existan fugas de memoria en las llamadas AIDL.
+1. **Base de datos Room v5 (`NewsDatabase.kt`)**:
+   - Migraciones incrementales verificadas (`MIGRATION_1_2` → `MIGRATION_4_5`, `exportSchema = true`).
+   - Índice de texto completo `@Fts4(contentEntity = ArticleEntity::class)` (`articles_fts`) con triggers de sincronización.
+   - Caché HTTP condicional en `feeds` (`etag`, `last_modified`, `consecutive_failures`, `backoff_until`) y detección de artículos truncados/paywall (`is_truncated`).
+   - Purga configurable con vista previa que preserva guardados (`is_bookmarked = 1`) e historial (`is_read = 1`).
+2. **Ingesta y Motores Deterministas (`data/remote/`, `domain/engine/`)**:
+   - Parser RSS 2.0 / Atom 1.0 / JSON Feed 1.1 + autodetección HTML + OPML 2.0.
+   - `FeedNetworkFetcher` con `If-None-Match` / `If-Modified-Since` (`304 Not Modified`), backoff exponencial ante `429`/`5xx` y límite de 2 MB en HTML.
+   - `ReadabilityMarkdownExtractor`, `VisualStoryClusterer` (TF-IDF + coseno), `DailyBriefingSelector` (5–7 artículos), `ClaimReviewMatcher`, `MarkdownExporter` (`N8`), `ClusterComparator` (`N3`), `VerifiedCitationMatcher` (`N4`) y `DiagnosticReportBuilder` por *allowlist*.
+3. **Capa de IA y Seguridad (`ai/`, `data/security/`)**:
+   - **AiHub / Núcleo IA (`conectoria:client:1.9.0`):** Contrato `AIHubConnector` / `DefaultAiHubConnector` con resolución dinámica de `NucleoTarget`, `PromptData.wrapUntrusted` con *nonce* aleatorio, degradación determinista al *lead* en `Summarize` y errores tipados.
+   - **Sign in with ChatGPT (OAuth 2.0 + PKCE):** Proveedor opcional e independiente (sin conmutación automática) con interruptor local, consentimiento explícito, selector de modelo configurable, `PayloadRedactor` y API Responses (`input` como lista JSON).
+   - **Botón Detener (`Stop`):** Ya implementado (`NewsViewModel.cancelActiveAiTask` + indicador de carga con botón `Stop` en `FloatingAiActionHub`).
+   - **Cero claves de nube en la app (`AGENTS.md`):** No se almacena ni solicita ninguna API key de Gemini ni de otros proveedores comerciales en el código ni en Ajustes; todo almacenamiento cifrado usa `SecretStore` (`AndroidKeyStore` AES-256-GCM).
+4. **Modo Aprendizaje de Idiomas (`learning/`)**:
+   - Base de datos `LearningDatabase` v1 + planificador **FSRS** offline.
+   - Lectura interactiva por palabra/oración (`WordLookupBottomSheet`, `SentenceAnalysisBottomSheet`), adaptación CEFR, audio bimodal TTS (`LearningAudioPlayer`), preguntas de comprensión y cobertura léxica por frecuencias.
+5. **Interfaz Material 3 Expressive (`ui/`)**:
+   - **Cuadrícula del Hub de IA (`FloatingAiActionHub`):** Botón `✨` fijo fuera del `HorizontalPager` de artículos que despliega hacia arriba una cuadrícula 3×N con icono y texto legible debajo.
+   - **Acciones con pulsación larga:** `SwipeableArticleWrapper` (`combinedClickable`) para *Marcar como leído/no leído*, *Eliminar noticia*, *Guardar*, *Compartir* y *Abrir original*.
+   - **Paginador de secciones:** `FeedScreen` con títulos editoriales y `HorizontalPager` para cambiar entre secciones (*Todas*, *España*, *Austria*, *Tecnología*, etc.) deslizando izquierda/derecha.
+   - **Búsqueda inferior:** Botón redondo de búsqueda junto a `PillNavigationBar` que abre una barra `imePadding()` por encima del teclado respaldada por `FTS4`.
 
 ---
 
-## 4. Archivos Clave del Proyecto
+## 2. Reglas de Gobierno y Próximos Pasos
+
+- **Regla innegociable (`AGENTS.md`):** Prohibido añadir clientes con API keys de nube (como Gemini API key) en la aplicación; toda inferencia pasa por `AIHubConnector` (`conectoria:client:1.9.0`) o ChatGPT OAuth explícito con `store: false`.
+- **Puerta de verificación:** Ejecutar `./scripts/factory-check.sh --compact` (escaneo de secretos, paridad i18n ES/EN, `:app:lintDebug` y `testDebugUnitTest`) antes de cualquier fusión.
+- **Pendiente para siguientes iteraciones:**
+  - Completar cobertura de `ai/` al ≥ 80 % tras aislar dependencias Android de `ChatGptOAuthManager`.
+  - Segundo corte editorial (`N1` asistente conversacional, `N9` puente directo de selección a flashcards FSRS).
+  - Refactorización modular de `NewsScreens.kt` cuando el equipo de UI cierre el rediseño actual.
+
+---
+
+## 3. En curso
+
+- **Arreglo de memoria (PR #21):** diagnóstico y reducción de retención de memoria en UI/caché sin romper el flujo de lectura.
+- **Rediseño Fiordo (PR #22):** evolución visual de la interfaz (`NewsScreens.kt`, navegación, temas y estilos) en rama paralela; no modificar UI ni estilos hasta su cierre.
+- **Agrupación de noticias similares:** evolución de `VisualStoryClusterer` y comparación multi-fuente (resumen combinado y diferencias de enfoque entre medios).
+- **Orientación de medios:** recopilación citable y transparente (`docs/orientacion-medios.csv` y `docs/orientacion-medios.md`, basada en Pew Research 2017 y Wikidata `P1387` CC0) respetando `AGENTS.md` (sin semáforos de sesgo invasivos).
+
+---
+
+## 4. Archivos Clave
 - `app/src/main/java/dev/cpsaul/noticias/MainActivity.kt`
-- `app/src/main/java/dev/cpsaul/noticias/ai/AIHubConnector.kt`
-- `app/src/main/java/dev/cpsaul/noticias/data/local/NewsDatabase.kt`
-- `app/src/main/java/dev/cpsaul/noticias/sync/PeriodicSyncWorker.kt`
-- `app/src/main/java/dev/cpsaul/noticias/domain/engine/NewsEngines.kt`
+- `app/src/main/java/dev/cpsaul/noticias/ai/AIHubConnector.kt` · `AiPromptBuilder.kt` · `ChatGptResponsesConnector.kt`
+- `app/src/main/java/dev/cpsaul/noticias/data/local/NewsDatabase.kt` · `AppPreferences.kt`
+- `app/src/main/java/dev/cpsaul/noticias/data/security/SecretStore.kt`
+- `app/src/main/java/dev/cpsaul/noticias/data/remote/FeedNetworkFetcher.kt`
+- `app/src/main/java/dev/cpsaul/noticias/domain/engine/NewsEngines.kt` · `EditorialFeatures.kt` · `DiagnosticReportBuilder.kt`
+- `app/src/main/java/dev/cpsaul/noticias/learning/` · `ui/screens/LearningScreens.kt`
+- `app/src/main/java/dev/cpsaul/noticias/ui/viewmodel/NewsViewModel.kt`
