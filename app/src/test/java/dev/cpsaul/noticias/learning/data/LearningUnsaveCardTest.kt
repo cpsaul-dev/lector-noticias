@@ -107,21 +107,99 @@ class LearningUnsaveCardTest {
         repo.toggleSaveVocabulary(saved.id, save = true, nowMillis = now)
         repo.toggleSaveVocabulary(passed.id, save = true, nowMillis = now)
         repo.submitReview(passed.id, dev.cpsaul.noticias.learning.model.FsrsRating.GOOD, nowMillis = now)
+        // Un solo acierto aún no basta para darla por conocida
+        assertFalse("regierung" in repo.knownWordSets("de", nowMillis = now + 1_000L).known)
+        val later = now + 5L * 86_400_000L
+        repo.submitReview(passed.id, dev.cpsaul.noticias.learning.model.FsrsRating.GOOD, nowMillis = later)
 
-        val sets = repo.knownWordSets("de", nowMillis = now + 1_000L)
+        val sets = repo.knownWordSets("de", nowMillis = later + 1_000L)
         // Solo consultada: ni conocida ni subrayada
         assertFalse("steuer" in sets.known || "steuer" in sets.learning)
         // Guardada sin repasar: la estás aprendiendo
         assertTrue("wahl" in sets.learning)
-        // Acertada en el último repaso y aún sin tocar: conocida
+        // Acertada dos veces seguidas y aún sin tocar: conocida
         assertTrue("regierung" in sets.known)
         assertEquals(1, sets.knownCount)
 
-        val stats = repo.articleWordStats("Die Regierung und die Wahl", "de", nowMillis = now + 1_000L)
+        val stats = repo.articleWordStats("Die Regierung und die Wahl", "de", nowMillis = later + 1_000L)
         assertEquals(1, stats.knownWords)
         assertEquals(1, stats.learningWords)
         assertNull(stats.knownPercentAtLeast)
         assertTrue(looked.id.isNotBlank())
+    }
+
+    @Test
+    fun rounds_areShort_andOnlyTenNewWordsEnterPerDay() = runBlocking {
+        val dao = FakeLearningDaoForUnsave()
+        val repo = LearningRepository(appContext = null, dao = dao, db = null)
+        val zone = java.time.ZoneOffset.UTC
+        val now = 10L * 86_400_000L + 9L * 3_600_000L
+        repeat(25) { i ->
+            val word = "Wort$i"
+            val entry = repo.recordLookup(
+                dev.cpsaul.noticias.learning.model.LexicalLookupResult(
+                    selectedText = word, spanStart = 0, spanEnd = word.length, lemma = word,
+                    contextualTranslation = "palabra $i", partOfSpeech = "NOUN", senseKey = "k$i"
+                ),
+                "Das $word ist neu.", "a1", "de", "es", nowMillis = now
+            )
+            repo.toggleSaveVocabulary(entry.id, save = true, nowMillis = now)
+        }
+        val round = repo.getReviewSessionItems("de", nowMillis = now + 1_000L, zone = zone)
+        assertEquals(dev.cpsaul.noticias.learning.engine.ReviewSessionPlanner.SESSION_SIZE, round.size)
+        assertEquals(10, repo.reviewOutlook("de", nowMillis = now + 1_000L, zone = zone).availableNow)
+
+        // Tras repasar 6 nuevas, hoy solo caben 4 más; el resto espera a mañana
+        round.take(6).forEach {
+            repo.submitReview(it.vocab.id, dev.cpsaul.noticias.learning.model.FsrsRating.GOOD, nowMillis = now + 2_000L)
+        }
+        val outlook = repo.reviewOutlook("de", nowMillis = now + 3_000L, zone = zone)
+        assertEquals(4, outlook.availableNow)
+        assertEquals(11L * 86_400_000L, outlook.nextReviewMillis)
+    }
+
+    @Test
+    fun dictation_countsForTodayAndAMissBringsTheCardBack() = runBlocking {
+        val dao = FakeLearningDaoForUnsave()
+        val repo = LearningRepository(appContext = null, dao = dao, db = null)
+        val zone = java.time.ZoneOffset.UTC
+        val now = 10L * 86_400_000L
+        val entry = repo.recordLookup(
+            dev.cpsaul.noticias.learning.model.LexicalLookupResult(
+                selectedText = "Wahl", spanStart = 4, spanEnd = 8, lemma = "Wahl",
+                contextualTranslation = "elección", partOfSpeech = "NOUN"
+            ),
+            "Die Wahl kommt.", "a1", "de", "es", nowMillis = now
+        )
+        repo.toggleSaveVocabulary(entry.id, save = true, nowMillis = now)
+        repo.submitReview(entry.id, dev.cpsaul.noticias.learning.model.FsrsRating.GOOD, nowMillis = now)
+        val scheduled = dao.getReviewCard(entry.id)!!.nextReviewMillis
+
+        // Acierto antes de tiempo: cuenta para hoy, pero no cambia el calendario
+        repo.recordPracticeResult(entry.id, correct = true, nowMillis = now + 1_000L)
+        assertEquals(scheduled, dao.getReviewCard(entry.id)!!.nextReviewMillis)
+        assertEquals(2, repo.getDailyActivity("de", nowMillis = now + 2_000L, zone = zone).reviewsToday)
+
+        // Fallo: vuelve al repaso de hoy
+        repo.recordPracticeResult(entry.id, correct = false, nowMillis = now + 3_000L)
+        assertEquals(
+            now + 3_000L + dev.cpsaul.noticias.learning.engine.FsrsScheduler.RELEARN_STEP_MILLIS,
+            dao.getReviewCard(entry.id)!!.nextReviewMillis
+        )
+    }
+
+    @Test
+    fun recordLookup_reusesTheSameSenseEvenIfTheKeyChanges() = runBlocking {
+        val dao = FakeLearningDaoForUnsave()
+        val repo = LearningRepository(appContext = null, dao = dao, db = null)
+        fun lookup(key: String, meaning: String) = dev.cpsaul.noticias.learning.model.LexicalLookupResult(
+            selectedText = "Wahlen", spanStart = 0, spanEnd = 6, lemma = "Wahl",
+            contextualTranslation = meaning, partOfSpeech = "NOUN", senseKey = key
+        )
+        val first = repo.recordLookup(lookup("election", "la elección"), "Die Wahlen kommen.", "a1", "de", "es", nowMillis = 1L)
+        val second = repo.recordLookup(lookup("vote", "elecciones"), "Nach den Wahlen.", "a2", "de", "es", nowMillis = 2L)
+        assertEquals(first.id, second.id)
+        assertEquals(1, dao.getVocabulary("de").size)
     }
 }
 
@@ -175,6 +253,12 @@ private class FakeLearningDaoForUnsave : LearningDao {
     override suspend fun insertReviewEvent(event: ReviewEventEntity) { events += event }
     override suspend fun getReviewTimestampsSince(targetLang: String, sinceMillis: Long): List<Long> =
         events.filter { it.targetLang == targetLang && it.reviewedAtMillis >= sinceMillis }.map { it.reviewedAtMillis }
+    override suspend fun countVocabFirstReviewedSince(targetLang: String, sinceMillis: Long): Int =
+        events.filter { it.targetLang == targetLang && cards.containsKey(it.vocabId) }
+            .groupBy { it.vocabId }
+            .count { (_, list) -> list.minOf { it.reviewedAtMillis } >= sinceMillis }
+    override suspend fun getNextReviewAfter(targetLang: String, nowMillis: Long): Long? =
+        cards.values.filter { it.targetLang == targetLang && it.nextReviewMillis > nowMillis }.minOfOrNull { it.nextReviewMillis }
     override suspend fun upsertReadingSession(session: ReadingSessionEntity) { sessions += session }
     override suspend fun getReadingSessions(targetLang: String) = sessions.filter { it.targetLang == targetLang }
 

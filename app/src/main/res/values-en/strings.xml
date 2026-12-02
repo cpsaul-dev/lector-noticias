@@ -245,8 +245,6 @@
     <string name="learning_rating_hard">Hard</string>
     <string name="learning_rating_good">Good</string>
     <string name="learning_rating_easy">Easy</string>
-    <string name="learning_save_word">Save word</string>
-    <string name="learning_saved_word">Saved</string>
     <string name="learning_listen_word">Pronounce</string>
     <string name="learning_explain_sentence">Explain sentence</string>
     <string name="learning_lookup_a11y">Look up word or explain sentence</string>
@@ -306,7 +304,7 @@
     <string name="learn_today">Today</string>
     <string name="learn_no_due">No cards due</string>
     <string name="learn_review_button">Review</string>
-    <string name="learn_goal_progress">%1$d of %2$d reviews today</string>
+    <string name="learn_goal_progress">%1$d of %2$d practices today</string>
     <string name="learn_goal_title">Daily goal</string>
     <string name="learn_words_title">Your words</string>
     <string name="learn_words_open">See all</string>
@@ -327,7 +325,7 @@
     <string name="review_tap_to_flip">Tap the card to flip it</string>
     <string name="review_show_answer">Show answer</string>
     <string name="review_done_title">Review finished</string>
-    <string name="review_done_body">%1$d reviews · %2$d to repeat today</string>
+    <string name="review_done_body">%1$d reviews this round</string>
     <string name="review_empty">No cards due. Save words while reading and they will show up here.</string>
     <string name="review_listen">Listen</string>
     <string name="review_interval_minutes">%1$d min</string>
@@ -340,6 +338,31 @@
     <string name="learn_article_counts">%1$d you know · %2$d you are learning</string>
     <string name="learn_known_percent_at_least">You know at least %1$d %% of the text</string>
     <string name="learn_marked_legend">Underlined: saved words you are still learning</string>
+    <string name="learn_next_review_in">Next card in %1$s</string>
+    <string name="learn_no_due_dictation">Do a dictation</string>
+    <string name="learn_goal_setting_sub">Reviews and dictations per day</string>
+    <string name="review_goal_met">Goal reached ✓</string>
+    <string name="review_round_done">Round done ✓</string>
+    <string name="review_another_round">Another round</string>
+    <string name="review_all_done_today">Nothing left for now.</string>
+    <string name="review_more_grammar">+ more</string>
+    <string name="review_less_grammar">− less</string>
+    <string name="review_production_hint">Which word is missing? Think of it and flip the card.</string>
+    <string name="review_listen_sentence">Listen to the sentence</string>
+    <string name="review_regional_note">Austria · %1$s</string>
+    <string name="learn_dictation_show_text">Show the sentence</string>
+    <string name="learn_dictation_listen_prompt">Listen and pick the missing word</string>
+    <string name="learn_dictation_voice_not_ready">The voice is not ready yet. You can read the sentence.</string>
+    <string name="learning_save_for_review">Save to review</string>
+    <string name="learning_saved_for_review">Saved to review</string>
+    <plurals name="review_more_today">
+        <item quantity="one">%1$d more for today</item>
+        <item quantity="other">%1$d more for today</item>
+    </plurals>
+    <plurals name="learn_active_days_month">
+        <item quantity="one">%1$d day practised this month</item>
+        <item quantity="other">%1$d days practised this month</item>
+    </plurals>
     <plurals name="learn_due_cards">
         <item quantity="one">%1$d card to review</item>
         <item quantity="other">%1$d cards to review</item>

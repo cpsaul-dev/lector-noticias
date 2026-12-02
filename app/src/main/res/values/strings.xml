@@ -246,8 +246,6 @@
     <string name="learning_rating_hard">Difícil</string>
     <string name="learning_rating_good">Bien</string>
     <string name="learning_rating_easy">Fácil</string>
-    <string name="learning_save_word">Guardar palabra</string>
-    <string name="learning_saved_word">Guardada</string>
     <string name="learning_listen_word">Pronunciar</string>
     <string name="learning_explain_sentence">Explicar frase</string>
     <string name="learning_lookup_a11y">Consultar palabra o explicar frase</string>
@@ -307,7 +305,7 @@
     <string name="learn_today">Hoy</string>
     <string name="learn_no_due">No tienes tarjetas pendientes</string>
     <string name="learn_review_button">Repasar</string>
-    <string name="learn_goal_progress">%1$d de %2$d repasos hoy</string>
+    <string name="learn_goal_progress">%1$d de %2$d prácticas hoy</string>
     <string name="learn_goal_title">Objetivo diario</string>
     <string name="learn_words_title">Tus palabras</string>
     <string name="learn_words_open">Ver todas</string>
@@ -328,7 +326,7 @@
     <string name="review_tap_to_flip">Toca la tarjeta para girarla</string>
     <string name="review_show_answer">Ver respuesta</string>
     <string name="review_done_title">Repaso terminado</string>
-    <string name="review_done_body">%1$d repasos · %2$d para repetir hoy</string>
+    <string name="review_done_body">%1$d repasos en esta ronda</string>
     <string name="review_empty">No hay tarjetas pendientes. Guarda palabras al leer y aparecerán aquí.</string>
     <string name="review_listen">Escuchar</string>
     <string name="review_interval_minutes">%1$d min</string>
@@ -341,6 +339,31 @@
     <string name="learn_article_counts">%1$d que ya conoces · %2$d que estás aprendiendo</string>
     <string name="learn_known_percent_at_least">Conoces al menos el %1$d %% del texto</string>
     <string name="learn_marked_legend">Subrayadas: palabras guardadas que aún estás aprendiendo</string>
+    <string name="learn_next_review_in">Próxima tarjeta en %1$s</string>
+    <string name="learn_no_due_dictation">Haz un dictado</string>
+    <string name="learn_goal_setting_sub">Repasos y dictados al día</string>
+    <string name="review_goal_met">Objetivo cumplido ✓</string>
+    <string name="review_round_done">Ronda hecha ✓</string>
+    <string name="review_another_round">Otra ronda</string>
+    <string name="review_all_done_today">Por ahora no queda nada.</string>
+    <string name="review_more_grammar">+ más</string>
+    <string name="review_less_grammar">− menos</string>
+    <string name="review_production_hint">¿Qué palabra falta? Piénsala y gira la tarjeta.</string>
+    <string name="review_listen_sentence">Escuchar la frase</string>
+    <string name="review_regional_note">Austria · %1$s</string>
+    <string name="learn_dictation_show_text">Ver la frase</string>
+    <string name="learn_dictation_listen_prompt">Escucha y elige la palabra que falta</string>
+    <string name="learn_dictation_voice_not_ready">La voz aún no está lista. Puedes leer la frase.</string>
+    <string name="learning_save_for_review">Guardar para repasar</string>
+    <string name="learning_saved_for_review">Guardada para repasar</string>
+    <plurals name="review_more_today">
+        <item quantity="one">Queda %1$d para hoy</item>
+        <item quantity="other">Quedan %1$d para hoy</item>
+    </plurals>
+    <plurals name="learn_active_days_month">
+        <item quantity="one">%1$d día practicado este mes</item>
+        <item quantity="other">%1$d días practicados este mes</item>
+    </plurals>
     <plurals name="learn_due_cards">
         <item quantity="one">%1$d tarjeta para repasar</item>
         <item quantity="other">%1$d tarjetas para repasar</item>

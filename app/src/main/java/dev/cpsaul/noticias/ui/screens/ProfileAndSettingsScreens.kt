@@ -692,6 +692,24 @@ fun SettingsScreen(
                                     )
                                 }
                             }
+                            Text(
+                                text = stringResource(R.string.learn_goal_title),
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                            Text(
+                                text = stringResource(R.string.learn_goal_setting_sub),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                DAILY_GOAL_OPTIONS.forEach { goal ->
+                                    FilterChip(
+                                        selected = lp.dailyReviewGoal == goal,
+                                        onClick = { onUpdateLearning { it.copy(dailyReviewGoal = goal) } },
+                                        label = { Text(goal.toString()) }
+                                    )
+                                }
+                            }
                         }
                         SettingsDivider()
                         SettingsRow(

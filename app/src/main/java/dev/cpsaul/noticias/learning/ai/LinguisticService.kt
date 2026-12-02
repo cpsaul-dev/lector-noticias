@@ -61,7 +61,7 @@ class LinguisticService(
             maxChars = 1_500
         )
         val extraGerman = if (sourceLang.equals("de", ignoreCase = true)) {
-            "For German nouns include gender and plural in grammarFeatures; for verbs include separablePrefix, auxiliary, partizipII."
+            "grammarFeatures is a flat object of short strings using only these keys when they apply: article (der, die or das, for nouns), plural (the full plural form), separablePrefix, auxiliary (haben or sein), partizipII, governs (the case or preposition the word requires, e.g. + Dativ, auf + Akk.), austrian (a short note only if the word or this sense is typically Austrian, e.g. Jänner = Januar). Omit keys that do not apply."
         } else {
             "Include relevant grammatical features in grammarFeatures."
         }
@@ -416,7 +416,7 @@ class LinguisticService(
     }
 
     companion object {
-        const val PROMPT_VERSION_WORD = "v1"
+        const val PROMPT_VERSION_WORD = "v2"
         const val PROMPT_VERSION_SENTENCE = "v1"
         const val PROMPT_VERSION_TRANSLATE = "v2"
         const val PROMPT_VERSION_ADAPT = "v2"

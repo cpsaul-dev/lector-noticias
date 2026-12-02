@@ -111,7 +111,11 @@ data class ReviewSessionUi(
         dev.cpsaul.noticias.learning.engine.ReviewSessionState(emptyList(), 0),
     val cards: Map<String, dev.cpsaul.noticias.learning.data.ReviewCardItem> = emptyMap(),
     /** Cuánto tardaría en volver la tarjeta actual con cada nota, en milisegundos. */
-    val previews: Map<FsrsRating, Long> = emptyMap()
+    val previews: Map<FsrsRating, Long> = emptyMap(),
+    /** Mientras se guarda una nota los botones no responden: dos toques no califican dos veces. */
+    val isGrading: Boolean = false,
+    /** Al acabar la ronda: cuántas quedan hoy y cuándo vuelve la siguiente. */
+    val outlook: dev.cpsaul.noticias.learning.data.ReviewOutlook? = null
 ) {
     val currentCard: dev.cpsaul.noticias.learning.data.ReviewCardItem?
         get() = session.current?.let { cards[it] }
@@ -1078,6 +1082,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
 
     // --- Sección Aprender: repaso con tarjetas ---
 
+    /** Empieza una ronda corta (como mucho 10 tarjetas); «Otra ronda» vuelve a llamarla. */
     fun startReviewSession() {
         val lang = preferences.state.value.learning.targetLanguage
         _uiState.update { it.copy(reviewSession = ReviewSessionUi(isLoading = true)) }
@@ -1085,13 +1090,15 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             val items = learningRepository.getReviewSessionItems(lang)
             val session = dev.cpsaul.noticias.learning.engine.ReviewSessionState.start(items.map { it.vocab.id })
             val cards = items.associateBy { it.vocab.id }
+            val outlook = if (items.isEmpty()) learningRepository.reviewOutlook(lang) else null
             _uiState.update {
                 it.copy(
                     reviewSession = ReviewSessionUi(
                         isLoading = false,
                         session = session,
                         cards = cards,
-                        previews = previewsFor(session.current?.let(cards::get))
+                        previews = previewsFor(session.current?.let(cards::get)),
+                        outlook = outlook
                     )
                 )
             }
@@ -1099,22 +1106,40 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun gradeReviewCard(rating: FsrsRating) {
-        val current = _uiState.value.reviewSession ?: return
-        val vocabId = current.session.current ?: return
-        val nextSession = current.session.afterGrade(rating)
+        // Se bloquea la tarjeta antes de escribir: un segundo toque rápido no hace nada
+        var vocabId: String? = null
+        var nextSession: dev.cpsaul.noticias.learning.engine.ReviewSessionState? = null
+        _uiState.update { state ->
+            val ui = state.reviewSession ?: return@update state
+            val id = ui.session.current
+            if (ui.isGrading || id == null) return@update state
+            vocabId = id
+            nextSession = ui.session.afterGrade(rating)
+            state.copy(reviewSession = ui.copy(isGrading = true))
+        }
+        val id = vocabId ?: return
+        val next = nextSession ?: return
         viewModelScope.launch {
+            val lang = preferences.state.value.learning.targetLanguage
             val retention = preferences.state.value.learning.desiredRetention
-            learningRepository.submitReview(vocabId, rating, desiredRetention = retention)
+            try {
+                learningRepository.submitReview(id, rating, desiredRetention = retention)
+            } catch (e: Exception) {
+                ErrorLog.record(appContext, "Nota del repaso", e)
+            }
             // La tarjeta fallada vuelve al final de la cola con su estado FSRS ya actualizado
-            val refreshed = learningRepository.getReviewCardItem(vocabId)
+            val refreshed = learningRepository.getReviewCardItem(id)
+            val outlook = if (next.isFinished) learningRepository.reviewOutlook(lang) else null
             _uiState.update { state ->
                 val ui = state.reviewSession ?: return@update state
-                val cards = if (refreshed != null) ui.cards + (vocabId to refreshed) else ui.cards
+                val cards = if (refreshed != null) ui.cards + (id to refreshed) else ui.cards
                 state.copy(
                     reviewSession = ui.copy(
-                        session = nextSession,
+                        session = next,
                         cards = cards,
-                        previews = previewsFor(nextSession.current?.let(cards::get))
+                        previews = previewsFor(next.current?.let(cards::get)),
+                        isGrading = false,
+                        outlook = outlook
                     )
                 )
             }
@@ -1154,17 +1179,30 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun selectDictationOption(optionIndex: Int) {
+        var answered: Pair<String, Boolean>? = null
         _uiState.update { state ->
             val ui = state.dictation ?: return@update state
             val exercise = ui.current ?: return@update state
             if (ui.selectedIndex != null) return@update state
             val correct = optionIndex == exercise.correctIndex
+            answered = exercise.vocabId to correct
             state.copy(
                 dictation = ui.copy(
                     selectedIndex = optionIndex,
                     correctCount = ui.correctCount + if (correct) 1 else 0
                 )
             )
+        }
+        // El dictado cuenta para el objetivo y la racha, y un fallo devuelve la palabra al repaso de hoy
+        val (vocabId, correct) = answered ?: return
+        viewModelScope.launch {
+            val retention = preferences.state.value.learning.desiredRetention
+            try {
+                learningRepository.recordPracticeResult(vocabId, correct, desiredRetention = retention)
+            } catch (e: Exception) {
+                ErrorLog.record(appContext, "Resultado del dictado", e)
+            }
+            refreshLearningStats()
         }
     }
 

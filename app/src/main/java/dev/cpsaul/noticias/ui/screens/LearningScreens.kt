@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -258,16 +259,31 @@ fun WordLookupBottomSheet(
                     IconButton(onClick = { onSpeakWord(result?.selectedText ?: wordLabel) }) {
                         Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = stringResource(R.string.learning_listen_word))
                     }
-                    if (vocabId != null) {
-                        IconButton(onClick = { onToggleSave(vocabId, !isSaved) }) {
-                            Icon(
-                                imageVector = if (isSaved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
-                                contentDescription = stringResource(
-                                    if (isSaved) R.string.learning_saved_word else R.string.learning_save_word
-                                ),
-                                tint = if (isSaved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                }
+            }
+
+            // Guardar con un toque y con texto visible, en cuanto la palabra existe (no hace falta esperar a la IA)
+            if (vocabId != null) {
+                val saveLabel = stringResource(
+                    if (isSaved) R.string.learning_saved_for_review else R.string.learning_save_for_review
+                )
+                if (isSaved) {
+                    OutlinedButton(
+                        onClick = { onToggleSave(vocabId, false) },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    ) {
+                        Icon(Icons.Default.Bookmark, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(saveLabel)
+                    }
+                } else {
+                    Button(
+                        onClick = { onToggleSave(vocabId, true) },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    ) {
+                        Icon(Icons.Default.BookmarkBorder, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(saveLabel)
                     }
                 }
             }
