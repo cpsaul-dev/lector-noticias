@@ -315,6 +315,9 @@ interface NewsDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertClaimReviews(entries: List<ClaimReviewEntity>)
 
+    @Query("DELETE FROM claim_reviews WHERE review_url IN (:urls)")
+    suspend fun deleteClaimReviewsByUrls(urls: List<String>)
+
     @Query("DELETE FROM claim_reviews")
     suspend fun clearClaimReviews()
 
