@@ -1,0 +1,33 @@
+# Catálogo de fuentes RSS por defecto
+
+Fuente en código: [`FeedCatalog.kt`](../app/src/main/java/dev/cpsaul/noticias/data/remote/FeedCatalog.kt).
+- **`defaultInitialSources`** (3 fuentes activadas en el primer arranque): **BBC News Mundo**, **El País** y **Xataka**.
+- **`curatedSources`** (16 fuentes disponibles en el directorio curado de 1 toque).
+
+> Verificación en vivo realizada el `2026-12-01` mediante petición HTTP `GET` (`User-Agent: PulsoNewsReader/0.5.4`).
+
+| Nombre | País | Idioma | Categoría | URL del feed | ¿Funciona hoy? | Contenido en el feed |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **BBC News Mundo** ★ | Reino Unido (Latinoamérica / Global) | `es` | Actualidad | `https://feeds.bbci.co.uk/mundo/rss.xml` | ✅ Sí (HTTP 200, 34 entradas) | **Solo resumen** (`description` ~158 car.) |
+| **El País** ★ | España | `es` | Actualidad | `https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/portada` | ✅ Sí (HTTP 200, 160 entradas) | **Resumen / extracto** (`content:encoded` ~785 car., `description` ~167 car.) |
+| **elDiario.es** | España | `es` | Actualidad | `https://www.eldiario.es/rss/` | ✅ Sí (HTTP 200, 113 entradas) | **Texto completo** (`description` ~6331 car.) |
+| **RTVE Noticias** | España | `es` | Actualidad | `https://api2.rtve.es/rss/temas_noticias.xml` | ✅ Sí (HTTP 200, 40 entradas) | **Solo resumen** (`description` ~243 car.) |
+| **Xataka** ★ | España | `es` | Tecnología | `https://www.xataka.com/feedburner.xml` | ✅ Sí (HTTP 200, 30 entradas) | **Texto completo** (`description` ~4948 car.) |
+| **Genbeta** | España | `es` | Tecnología | `https://www.genbeta.com/feedburner.xml` | ✅ Sí (HTTP 200, 16 entradas) | **Texto completo** (`description` ~3332 car.) |
+| **Agencia SINC** | España | `es` | Ciencia | `https://www.agenciasinc.es/rss/noticias` | ❌ **FALLA** (HTTP 504: Origin Timeout) | No disponible (error de origen) |
+| **Maldita.es** | España | `es` | Verificación | `https://maldita.es/feed/` | ✅ Sí (HTTP 200, 50 entradas) | **Texto completo** (`description` ~10268 car.) |
+| **Full Fact** | Reino Unido | `en` | Verificación | `https://fullfact.org/feed/all/` | ✅ Sí (HTTP 200, 10 entradas) | **Solo resumen** (`description` ~156 car.) |
+| **Ars Technica** | Estados Unidos | `en` | Tecnología | `https://feeds.arstechnica.com/arstechnica/index` | ✅ Sí (HTTP 200, 20 entradas) | **Resumen / extracto** (`content:encoded` ~1013 car., `description` ~75 car.) |
+| **The Verge** | Estados Unidos | `en` | Tecnología | `https://www.theverge.com/rss/index.xml` | ✅ Sí (HTTP 200, 10 entradas, Atom) | **Resumen / extracto** (`content` ~982 car., `summary` ~336 car.) |
+| **Hacker News** | Estados Unidos | `en` | Tecnología | `https://hnrss.org/frontpage` | ✅ Sí (HTTP 200, 20 entradas) | **Solo resumen / enlaces** (`description` ~166 car.) |
+| **ORF.at News** | Austria | `de` | Austria | `https://rss.orf.at/news.xml` | ✅ Sí (HTTP 200, 27 entradas, RSS 1.0 / RDF) | **Solo resumen** (`description` ~355 car.) |
+| **Der Standard** | Austria | `de` | Austria | `https://www.derstandard.at/rss` | ✅ Sí (HTTP 200, 160 entradas) | **Solo resumen** (`description` ~151 car.) |
+| **Die Presse** | Austria | `de` | Austria | `https://www.diepresse.com/rss/` | ✅ Sí (HTTP 200, 81 entradas) | **Solo resumen** (`description` ~182 car.) |
+| **Kurier** | Austria | `de` | Austria | `https://kurier.at/xml/rss` | ✅ Sí (HTTP 200, 20 entradas) | **Solo resumen** (`description` ~133 car.) |
+
+★ = Incluida en `FeedCatalog.defaultInitialSources` (arranque inicial).
+
+## Incidencias detectadas y sustituto propuesto
+- **Agencia SINC** (`https://www.agenciasinc.es/rss/noticias`): devuelve **HTTP 504 (Origin Timeout)** de forma consistente al consultar el feed.
+  - **Sustituto propuesto (verificado hoy HTTP 200):** **The Conversation España** (`https://theconversation.com/es/articles.atom`, Atom, 50 entradas, divulgación científica y académica en español) o, como alternativa en el mismo idioma y categoría Ciencia, **Materia / El País Ciencia** (`https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/ciencia/portada`, HTTP 200, 40 entradas).
+- **ORF.at News** (`https://rss.orf.at/news.xml`): responde en formato **RSS 1.0 (`rdf:RDF`)** en lugar de RSS 2.0 o Atom, lo cual conviene tener en cuenta en el parser de feeds.
