@@ -551,7 +551,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     },
                     onOpenAiHub = {
                         viewModel.aiHubSettingsIntent()?.let { intent ->
-                            runCatching { startActivity(intent) }
+                            runCatching { context.startActivity(intent) }
                         }
                     }
                 )
