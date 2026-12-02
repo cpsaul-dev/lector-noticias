@@ -83,7 +83,6 @@ class ChatGptResponsesConnector(
                 .put("model", model)
                 .put("store", false)
                 .put("stream", true)
-                .put("max_output_tokens", prompt.maxOutputTokens)
                 .put("instructions", prompt.systemPrompt)
                 .put("input", inputArray)
 
@@ -110,8 +109,7 @@ class ChatGptResponsesConnector(
             } catch (e: IOException) {
                 val msg = e.message ?: "Error de conexión con ChatGPT"
                 lastError = AIException.RemoteError(msg)
-                val isModelUnsupported = msg.contains("not supported", ignoreCase = true) ||
-                    msg.contains("model_not_found", ignoreCase = true)
+                val isModelUnsupported = isModelError(msg)
                 if (!isModelUnsupported) {
                     return AIResult.Error(lastError)
                 }
@@ -120,6 +118,21 @@ class ChatGptResponsesConnector(
             }
         }
         return AIResult.Error(lastError ?: AIException.RemoteError("No hay ningún modelo compatible disponible en tu cuenta de ChatGPT."))
+    }
+
+    /** Modelos disponibles con el plan de la cuenta conectada; vacía si no hay sesión o falla. */
+    suspend fun listModels(): List<String> = withContext(Dispatchers.IO) {
+        val token = oauthManager.getValidAccessToken() ?: return@withContext emptyList()
+        val request = Request.Builder()
+            .url(MODELS_ENDPOINT)
+            .header("Authorization", "Bearer $token")
+            .get()
+            .build()
+        runCatching {
+            httpClient.newCall(request).execute().use { res ->
+                if (res.isSuccessful) parseModelList(res.body.string()) else emptyList()
+            }
+        }.getOrDefault(emptyList())
     }
 
     private suspend fun executeCancellableRequest(request: Request): String? = withContext(Dispatchers.IO) {
@@ -135,27 +148,26 @@ class ChatGptResponsesConnector(
                     response.use { res ->
                         if (!res.isSuccessful) {
                             val errBody = runCatching { res.body.string() }.getOrDefault("")
-                            val errMsg = runCatching {
-                                val json = JSONObject(errBody)
-                                json.optJSONObject("error")?.optString("message")
-                                    ?.takeIf { it.isNotBlank() }
-                                    ?: json.optString("detail")
-                            }.getOrNull().orEmpty()
                             if (cont.isActive) {
-                                cont.resumeWithException(
-                                    IOException("ChatGPT API HTTP ${res.code}${if (errMsg.isNotBlank()) ": $errMsg" else ""}")
-                                )
+                                cont.resumeWithException(IOException(describeHttpError(res.code, errBody)))
                             }
                             return
                         }
                         val contentType = res.header("Content-Type").orEmpty()
                         val body = res.body
-                        val parsed = if (contentType.contains("text/event-stream", ignoreCase = true)) {
-                            parseSseResponsesStream(body.source().readUtf8())
+                        val raw = if (contentType.contains("text/event-stream", ignoreCase = true)) {
+                            body.source().readUtf8()
                         } else {
-                            parseJsonResponseText(body.string())
+                            null
                         }
-                        if (cont.isActive) cont.resume(parsed)
+                        val parsed = if (raw != null) parseSseResponsesStream(raw) else parseJsonResponseText(body.string())
+                        val streamFailure = raw?.let { extractSseFailure(it) }
+                        if (!cont.isActive) return
+                        if (parsed.isBlank() && streamFailure != null) {
+                            cont.resumeWithException(IOException(streamFailure))
+                        } else {
+                            cont.resume(parsed)
+                        }
                     }
                 }
             })
@@ -173,6 +185,98 @@ class ChatGptResponsesConnector(
             "gpt-5-mini"
         )
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+        const val MODELS_ENDPOINT = "https://api.openai.com/v1/models"
+        private val NON_TEXT_MODEL_HINTS = listOf("embedding", "audio", "realtime", "image", "tts", "transcribe", "search")
+
+        /** true si el error dice que el modelo no vale para la cuenta, y conviene probar el siguiente. */
+        internal fun isModelError(message: String): Boolean =
+            message.contains("not supported", ignoreCase = true) ||
+                message.contains("model_not_found", ignoreCase = true) ||
+                message.contains("does not exist", ignoreCase = true) ||
+                message.contains("(param: model)", ignoreCase = true)
+
+        /**
+         * Texto en español para un error de «Sign in with ChatGPT» (Responses con el plan del usuario).
+         * Lleva siempre «ChatGPT» delante, el código HTTP y el código de OpenAI, para poder diagnosticar.
+         */
+        internal fun describeHttpError(httpCode: Int, body: String): String {
+            val json = runCatching { JSONObject(body) }.getOrNull()
+            val err = json?.optJSONObject("error")
+            val code = err?.optString("code").orEmpty()
+            val param = err?.optString("param").orEmpty()
+            val message = err?.optString("message")?.takeIf { it.isNotBlank() }
+                ?: json?.optString("detail").orEmpty()
+            return describeError(httpCode, code, param, message)
+        }
+
+        internal fun describeError(httpCode: Int?, code: String, param: String, message: String): String {
+            val friendly = when (code) {
+                "subscription_sharing_user_not_eligible" ->
+                    "tu cuenta o tu plan no permiten usarlo desde otras apps."
+                "subscription_sharing_usage_limit_exceeded" ->
+                    "has llegado al límite de uso de tu plan. Míralo en ChatGPT › Ajustes › Uso."
+                "subscription_sharing_usage_unavailable", "subscription_sharing_user_unavailable" ->
+                    "el uso con tu plan no está disponible ahora. Inténtalo en unos minutos."
+                "subscription_sharing_unsupported_capability" ->
+                    "la petición usa algo que el plan no admite${if (param.isNotBlank()) " ($param)" else ""}."
+                "subscription_sharing_invalid_user" ->
+                    "la sesión no es válida. Desconecta y vuelve a conectar ChatGPT en Ajustes › IA."
+                "chatpass_v2_scope_not_authorized", "chatpass_v2_invalid_authorization_context" ->
+                    "la sesión no tiene permiso para usar el plan. Vuelve a conectar ChatGPT en Ajustes › IA."
+                else -> when (httpCode) {
+                    401 -> "la sesión no es válida o ha caducado. Vuelve a conectar ChatGPT en Ajustes › IA."
+                    403 -> "OpenAI no permite el uso del plan desde aquí (cuenta, región o permiso)."
+                    429 -> "demasiadas peticiones o límite del plan alcanzado. Espera un poco."
+                    503 -> "el uso con tu plan no está disponible ahora. Inténtalo en unos minutos."
+                    else -> null
+                }
+            }
+            val technical = buildString {
+                if (httpCode != null) append("HTTP ").append(httpCode)
+                if (code.isNotBlank()) append(if (isNotEmpty()) ", " else "").append(code)
+                if (param.isNotBlank()) append(" (param: ").append(param).append(")")
+                if (friendly == null && message.isNotBlank()) append(if (isNotEmpty()) ": " else "").append(message.take(200))
+            }
+            return "ChatGPT: ${friendly ?: "error"} [$technical]"
+        }
+
+        /** Si el stream acabó en `response.failed` o `error`, el motivo; null si no hubo fallo. */
+        internal fun extractSseFailure(ssePayload: String): String? {
+            for (line in ssePayload.lineSequence()) {
+                val trimmed = line.trim()
+                if (!trimmed.startsWith("data:")) continue
+                val obj = runCatching { JSONObject(trimmed.removePrefix("data:").trim()) }.getOrNull() ?: continue
+                val type = obj.optString("type")
+                val err = when (type) {
+                    "response.failed" -> obj.optJSONObject("response")?.optJSONObject("error")
+                    "error" -> obj.optJSONObject("error") ?: obj
+                    else -> null
+                } ?: continue
+                return describeError(
+                    httpCode = null,
+                    code = err.optString("code"),
+                    param = err.optString("param"),
+                    message = err.optString("message")
+                )
+            }
+            return null
+        }
+
+        /**
+         * Modelos que la cuenta puede usar con su plan (`GET /v1/models`, los de `visibility: list`).
+         * Lista vacía si no se pudo consultar.
+         */
+        fun parseModelList(json: String): List<String> = runCatching {
+            val data = JSONObject(json).optJSONArray("data") ?: return@runCatching emptyList<String>()
+            (0 until data.length()).mapNotNull { i ->
+                val item = data.optJSONObject(i) ?: return@mapNotNull null
+                val visibility = item.optString("visibility")
+                item.optString("id").takeIf { it.isNotBlank() && (visibility.isBlank() || visibility == "list") }
+            }.filter { id ->
+                // Solo modelos de texto: fuera embeddings, audio, imagen y tiempo real.
+                id.startsWith("gpt-") && NON_TEXT_MODEL_HINTS.none { id.contains(it) }
+            }
+        }.getOrDefault(emptyList())
 
         internal fun parseSseResponsesStream(ssePayload: String): String {
             val deltaBuilder = StringBuilder()

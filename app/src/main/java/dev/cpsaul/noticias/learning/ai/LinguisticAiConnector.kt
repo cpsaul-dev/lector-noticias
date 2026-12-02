@@ -160,7 +160,6 @@ class ChatGptLinguisticConnector(
                 .put("model", model)
                 .put("store", false)
                 .put("stream", true)
-                .put("max_output_tokens", request.maxOutputTokens)
                 .put("instructions", systemWithSchema)
                 .put("input", inputArray)
 
@@ -194,8 +193,7 @@ class ChatGptLinguisticConnector(
             } catch (e: IOException) {
                 val msg = e.message.orEmpty()
                 lastErr = LinguisticException.Typed("CHATGPT_HTTP", msg)
-                val isModelUnsupported = msg.contains("not supported", ignoreCase = true) ||
-                    msg.contains("model_not_found", ignoreCase = true)
+                val isModelUnsupported = ChatGptResponsesConnector.isModelError(msg)
                 if (!isModelUnsupported) throw lastErr
             }
         }
@@ -215,25 +213,28 @@ class ChatGptLinguisticConnector(
                     response.use { res ->
                         if (!res.isSuccessful) {
                             val errBody = runCatching { res.body.string() }.getOrDefault("")
-                            val errMsg = runCatching {
-                                val json = JSONObject(errBody)
-                                json.optJSONObject("error")?.optString("message")
-                                    ?.takeIf { it.isNotBlank() }
-                                    ?: json.optString("detail")
-                            }.getOrNull().orEmpty()
                             if (cont.isActive) {
-                                cont.resumeWithException(IOException("HTTP ${res.code}: $errMsg"))
+                                cont.resumeWithException(
+                                    IOException(ChatGptResponsesConnector.describeHttpError(res.code, errBody))
+                                )
                             }
                             return
                         }
                         val ct = res.header("Content-Type").orEmpty()
                         val body = res.body
-                        val parsed = if (ct.contains("text/event-stream", ignoreCase = true)) {
-                            ChatGptResponsesConnector.parseSseResponsesStream(body.source().readUtf8())
+                        val raw = if (ct.contains("text/event-stream", ignoreCase = true)) body.source().readUtf8() else null
+                        val parsed = if (raw != null) {
+                            ChatGptResponsesConnector.parseSseResponsesStream(raw)
                         } else {
                             ChatGptResponsesConnector.parseJsonResponseText(body.string())
                         }
-                        if (cont.isActive) cont.resume(parsed)
+                        val streamFailure = raw?.let { ChatGptResponsesConnector.extractSseFailure(it) }
+                        if (!cont.isActive) return
+                        if (parsed.isBlank() && streamFailure != null) {
+                            cont.resumeWithException(IOException(streamFailure))
+                        } else {
+                            cont.resume(parsed)
+                        }
                     }
                 }
             })

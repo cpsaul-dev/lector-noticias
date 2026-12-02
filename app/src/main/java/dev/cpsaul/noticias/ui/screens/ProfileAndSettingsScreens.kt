@@ -563,7 +563,10 @@ fun SettingsScreen(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    listOf("gpt-5.3-codex", "gpt-5.2-codex", "gpt-5.1-codex", "gpt-5-codex").forEach { modelId ->
+                                    // Los modelos de la cuenta (/v1/models); si aún no se saben, los de siempre.
+                                    uiState.chatGptModels.ifEmpty {
+                                        listOf("gpt-5.3-codex", "gpt-5.2-codex", "gpt-5.1-codex", "gpt-5-codex")
+                                    }.forEach { modelId ->
                                         FilterChip(
                                             selected = uiState.settings.chatGptModel == modelId,
                                             onClick = { onSelectChatGptModel(modelId) },

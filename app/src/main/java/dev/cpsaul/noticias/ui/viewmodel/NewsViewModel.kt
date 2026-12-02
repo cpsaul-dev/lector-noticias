@@ -146,6 +146,8 @@ data class NewsUiState(
     val aiHubInstalled: Boolean = false,
     val aiHubConnected: Boolean = false,
     val chatGptSession: ChatGptOAuthSession? = null,
+    /** Modelos que la cuenta de ChatGPT puede usar con su plan (`/v1/models`); vacía si no se sabe. */
+    val chatGptModels: List<String> = emptyList(),
     val isAuthInProgress: Boolean = false,
     val savedErrorReportsCount: Int = 0,
     val cacheSizeBytes: Long = 0L,
@@ -280,6 +282,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                 refreshLearningStats()
             }
         }
+        if (chatGptOAuthManager.session.value != null) refreshChatGptModels()
         viewModelScope.launch {
             repository.ensureSeedData(appContext)
             refreshDiagnosticsAndCloudState()
@@ -719,6 +722,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                 is ChatGptAuthResult.Success -> {
                     preferences.setAiSourceMode(AiSourceMode.CHATGPT_OAUTH)
                     refreshDiagnosticsAndCloudState()
+                    refreshChatGptModels()
                     _uiState.update {
                         it.copy(
                             isAuthInProgress = false,
@@ -779,6 +783,20 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     fun setChatGptConsentAccepted(accepted: Boolean) {
         preferences.setChatGptConsentAccepted(accepted)
         refreshDiagnosticsAndCloudState()
+    }
+
+    /**
+     * Pide a OpenAI los modelos que la cuenta puede usar con su plan. Si el elegido no está entre
+     * ellos (por ejemplo, un nombre antiguo), se elige el primero disponible.
+     */
+    fun refreshChatGptModels() {
+        viewModelScope.launch {
+            val models = runCatching { chatGptConnector.listModels() }.getOrDefault(emptyList())
+            _uiState.update { it.copy(chatGptModels = models) }
+            if (models.isNotEmpty() && preferences.state.value.chatGptModel !in models) {
+                preferences.setChatGptModel(models.first())
+            }
+        }
     }
 
     fun setChatGptModel(model: String) {
