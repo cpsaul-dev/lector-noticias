@@ -13,7 +13,6 @@ Cada tarea declarada por el Lector de Noticias a **Núcleo IA** mediante `setRul
 | ID de tarea (`task`) | Opción (`option`) | Privacidad (`privacy`) | Tiempo máx. (`maxWaitMillis`) | Política de Degradación Offline (§4 Manifiesto) |
 |---|---|---|---|---|
 | `resumen_ejecutivo` (`Summarize`, incluye «Cifras y plazos» si el artículo los trae) | `LOCAL` | `ALLOW_CLOUD` (solo si el permiso de Núcleo lo autoriza; por defecto ejecuta en local) | `45_000` | Fallback determinista al primer párrafo extraído (*lead*) sin bloquear la UI. |
-| `accion_rapida_explicar` (`QuickAction: EXPLAIN_CONCEPT`) | `LOCAL` | `LOCAL_ONLY` | `25_000` | Se inhabilita la acción e informa del estado `aiUnavailable` (§8.4). |
 | `accion_rapida_traducir` (`QuickAction: TRANSLATE`) | `LOCAL` | `LOCAL_ONLY` | `25_000` | Glosario/diccionario local determinista offline. |
 | `accion_rapida_fuentes` (`QuickAction: SOURCE_AUDIT`) | `LOCAL` | `LOCAL_ONLY` | `30_000` | Se informa del estado de disponibilidad de IA sin bloquear el lector. |
 | `accion_rapida_contexto` (`QuickAction: BACKGROUND_CONTEXT`) | `LOCAL` | `LOCAL_ONLY` | `30_000` | Se informa del estado de disponibilidad de IA sin bloquear el lector. |
@@ -33,5 +32,9 @@ Cada tarea declarada por el Lector de Noticias a **Núcleo IA** mediante `setRul
 ### Catálogo de Plantillas de Prompts (Issue #1)
 - Plantillas vacías con placeholders: `app/src/main/assets/ai-templates/templates_empty.json`
 - Plantillas rellenas de ejemplo para benchmark de tokens en AiHub: `app/src/main/assets/ai-templates/templates_examples.json`
-- Cada plantilla reproduce en español el prompt real que envía la app (`AiPromptBuilder` y `LinguisticService`), con sus límites de entrada y salida. El tier sale del `AiOption` declarado: `LOCAL` → `task-simple` y `COMPLEX` → `task-complex`. `AiTemplatesCatalogTest` falla si una tarea no tiene plantilla y ejemplo o si el tier no cuadra.
+- El campo `system` de cada plantilla es el prompt exacto que envía la app (`AiPromptBuilder` y `LinguisticService`), en inglés como en el código, con sus límites de entrada y salida. `descripcion` y `formato_salida` lo explican en español. El tier sale del `AiOption` declarado: `LOCAL` → `task-simple` y `COMPLEX` → `task-complex`.
+- Cada ejemplo trae un `output_example`: una respuesta válida que los tests pasan por el mismo parser que usa la app (`CoverageMatrixFormatter`, `VariantChunker.parseChunk`, `ArticleTranslationBlocks.clean`).
+- `AiTemplatesCatalogTest` falla si una tarea no tiene plantilla y ejemplo o si el tier no cuadra. `AiTemplatesPromptsTest` falla si una plantilla deja de coincidir con el prompt del código, si una acción rápida no tiene botón o si un ejemplo de respuesta no pasa su parser.
+- Idioma de salida: todos los prompts del lector piden el idioma del móvil (`Locale`), no español fijo. Traducir no llama a la IA si el artículo ya está en ese idioma.
+- Matriz de cobertura: el prompt pide exactamente `{"ejes_tematicos": [...], "medios": [{"medio", "que_dice", "que_omite"}]}` (`AiPromptBuilder.COVERAGE_JSON_SHAPE`), que es lo que lee `CoverageMatrixFormatter`.
 

@@ -56,7 +56,6 @@
     <string name="summary_title">Resumen ejecutivo</string>
     <string name="summary_generate">Resumir</string>
     <string name="summary_lead_fallback">Extracto determinista</string>
-    <string name="quick_action_explain">Explicar conceptos</string>
     <string name="quick_action_translate">Traducir</string>
     <string name="action_stop_ai">Detener</string>
     <string name="ai_operation_cancelled">Operación cancelada</string>
@@ -181,6 +180,7 @@
     <string name="ai_err_cloud_blocked">La inferencia en nube no está habilitada para esta tarea. Revísalo en AiHub o Ajustes.</string>
     <string name="ai_err_offline_cloud">Esta acción requiere conexión y un motor de IA en nube activo (AiHub o ChatGPT).</string>
     <string name="ai_err_no_engine">No hay motor de IA disponible o sin memoria suficiente. Activa AiHub o conecta ChatGPT en Ajustes.</string>
+    <string name="translation_already_in_language">El artículo ya está en el idioma de tu móvil.</string>
     <string name="ai_err_timeout">La tarea de IA tardó demasiado en responder (%1$ds). Inténtalo de nuevo.</string>
 
     <!-- Consistencia y reducción de pasos -->

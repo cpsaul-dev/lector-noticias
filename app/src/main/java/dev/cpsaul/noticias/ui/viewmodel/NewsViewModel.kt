@@ -638,6 +638,15 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             updateArticleAi(article.id) { it.copy(showTranslation = true, statusMessage = null) }
             return
         }
+        // Si el artículo ya está en el idioma del móvil no hay nada que traducir: se avisa sin llamar a la IA.
+        val targetLang = repository.aiOutputLanguage()
+        val articleLang = dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer.detectLanguage(article.contentMarkdown)
+        if (articleLang == targetLang) {
+            updateArticleAi(article.id) {
+                it.copy(statusMessage = appContext.getString(R.string.translation_already_in_language))
+            }
+            return
+        }
         val blocks = dev.cpsaul.noticias.ai.ArticleTranslationBlocks.split(article.contentMarkdown)
         updateArticleAi(article.id) {
             it.copy(isTranslating = true, translationComplete = false, statusMessage = null)
