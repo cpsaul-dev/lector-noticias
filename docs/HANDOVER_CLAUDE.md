@@ -23,7 +23,7 @@
    - `ReadabilityMarkdownExtractor`, `VisualStoryClusterer` (TF-IDF + coseno), `DailyBriefingSelector` (5–7 artículos), `ClaimReviewMatcher`, `MarkdownExporter` (`N8`), `ClusterComparator` (`N3`), `VerifiedCitationMatcher` (`N4`) y `DiagnosticReportBuilder` por *allowlist*.
 3. **Capa de IA y Seguridad (`ai/`, `data/security/`)**:
    - **AiHub / Núcleo IA (`conectoria:client:1.9.0`):** Contrato `AIHubConnector` / `DefaultAiHubConnector` con resolución dinámica de `NucleoTarget`, `PromptData.wrapUntrusted` con *nonce* aleatorio, degradación determinista al *lead* en `Summarize` y errores tipados.
-   - **Sign in with ChatGPT (OAuth 2.0 + PKCE):** Proveedor opcional que también hace de respaldo de AiHub (y al revés) solo si está activado y con el consentimiento de envío aceptado, con interruptor local, consentimiento explícito, selector de modelo configurable, `PayloadRedactor` y API Responses (`input` como lista JSON).
+   - **Sign in with ChatGPT (OAuth 2.0 + PKCE):** Proveedor opcional e independiente (sin conmutación automática) con interruptor local, consentimiento explícito, selector de modelo configurable, `PayloadRedactor` y API Responses (`input` como lista JSON).
    - **Botón Detener (`Stop`):** Ya implementado (`NewsViewModel.cancelActiveAiTask` + indicador de carga con botón `Stop` en `FloatingAiActionHub`).
    - **Cero claves de nube en la app (`AGENTS.md`):** No se almacena ni solicita ninguna API key de Gemini ni de otros proveedores comerciales en el código ni en Ajustes; todo almacenamiento cifrado usa `SecretStore` (`AndroidKeyStore` AES-256-GCM).
 4. **Modo Aprendizaje de Idiomas (`learning/`)**:

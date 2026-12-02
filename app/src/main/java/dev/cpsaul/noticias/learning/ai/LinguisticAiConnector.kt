@@ -253,66 +253,45 @@ class ChatGptLinguisticConnector(
 }
 
 /**
- * Enrutador lingüístico con respaldo entre fuentes, con las mismas reglas que `CompositeAiConnector`:
- * si la fuente elegida falla y la otra está lista, se usa la otra. ChatGPT solo se usa (como fuente
- * elegida o de respaldo) si está conectado, activado y con el consentimiento de envío aceptado.
- * Los errores se traducen a un texto para el usuario que dice qué fuente falló y por qué.
+ * Enrutador lingüístico sin conmutación automática entre fuentes (regla D.1 / D.6, confirmada por el
+ * propietario el 2026-12-02): usa solo la fuente elegida. ChatGPT solo se usa si está activado y con el
+ * envío aceptado. Los errores se traducen a un texto que dice qué fuente falló y por qué.
  */
 class CompositeLinguisticConnector(
     private val aiHubConnector: LinguisticAiConnector,
     private val chatGptConnector: LinguisticAiConnector,
     private val activeSourceProvider: () -> AiSourceMode,
-    private val aiHubReady: suspend () -> Boolean = { true },
     private val chatGptReady: suspend () -> Boolean = { true },
     private val aiHubUnavailableReason: () -> String? = { null }
 ) : LinguisticAiConnector {
     override suspend fun run(request: LinguisticRequest, onEvent: (AiProgress) -> Unit): LinguisticResult =
         when (activeSourceProvider()) {
-            AiSourceMode.AIHUB -> runWithBackup(request, onEvent, preferChatGpt = false)
-            AiSourceMode.CHATGPT_OAUTH -> runWithBackup(request, onEvent, preferChatGpt = true)
+            AiSourceMode.AIHUB -> runSource(SOURCE_AIHUB, request, onEvent)
+            AiSourceMode.CHATGPT_OAUTH -> {
+                if (request.noCloud || !runCatching { chatGptReady() }.getOrDefault(false)) {
+                    throw LinguisticException.Typed(
+                        "CHATGPT_OFF",
+                        "$SOURCE_CHATGPT: está desactivado o falta aceptar el envío a OpenAI en Ajustes › IA."
+                    )
+                }
+                runSource(SOURCE_CHATGPT, request, onEvent)
+            }
             AiSourceMode.DISABLED -> throw LinguisticException.Disabled
         }
 
-    private suspend fun runWithBackup(
+    private suspend fun runSource(
+        source: String,
         request: LinguisticRequest,
-        onEvent: (AiProgress) -> Unit,
-        preferChatGpt: Boolean
-    ): LinguisticResult {
-        val chatGptOk = !request.noCloud && runCatching { chatGptReady() }.getOrDefault(false)
-        val order = if (preferChatGpt) listOf(SOURCE_CHATGPT, SOURCE_AIHUB) else listOf(SOURCE_AIHUB, SOURCE_CHATGPT)
-        var firstError: Throwable? = null
-        var firstSource: String? = null
-        for ((index, source) in order.withIndex()) {
-            val isPrimary = index == 0
-            if (source == SOURCE_CHATGPT && !chatGptOk) {
-                if (isPrimary) {
-                    firstSource = source
-                    firstError = LinguisticException.Typed(
-                        "CHATGPT_OFF",
-                        "está desactivado o falta aceptar el envío a OpenAI en Ajustes › IA."
-                    )
-                }
-                continue
-            }
-            // AiHub solo entra de respaldo si está lista; como fuente elegida se intenta siempre.
-            if (source == SOURCE_AIHUB && !isPrimary && !runCatching { aiHubReady() }.getOrDefault(false)) continue
-            try {
-                return if (source == SOURCE_AIHUB) aiHubConnector.run(request, onEvent) else chatGptConnector.run(request, onEvent)
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (e: Exception) {
-                if (firstError == null) {
-                    firstError = e
-                    firstSource = source
-                }
-            }
-        }
+        onEvent: (AiProgress) -> Unit
+    ): LinguisticResult = try {
+        if (source == SOURCE_AIHUB) aiHubConnector.run(request, onEvent) else chatGptConnector.run(request, onEvent)
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (e: LinguisticException.InvalidOutput) {
         // Una salida no válida se propaga tal cual: LinguisticService decide si reintenta (regla D.6).
-        (firstError as? LinguisticException.InvalidOutput)?.let { throw it }
-        throw LinguisticException.Typed(
-            "AI_UNAVAILABLE",
-            describe(firstSource ?: order.first(), firstError)
-        )
+        throw e
+    } catch (e: Exception) {
+        throw LinguisticException.Typed("AI_UNAVAILABLE", describe(source, e))
     }
 
     private fun describe(source: String, error: Throwable?): String {
@@ -322,12 +301,11 @@ class CompositeLinguisticConnector(
         val detail = when (error) {
             is LinguisticException.Typed -> error.reason?.takeIf { it.isNotBlank() } ?: error.code
             is LinguisticException.Timeout -> "tardó demasiado en responder (${error.timeoutMs / 1000} s). Inténtalo de nuevo."
-            is LinguisticException.InvalidOutput -> "la respuesta no tenía el formato esperado. Inténtalo de nuevo."
             is LinguisticException.OfflineOrUnavailable -> "no está disponible ahora."
             null -> "no está disponible ahora."
             else -> error.message?.takeIf { it.isNotBlank() } ?: "no está disponible ahora."
         }
-        return "$source: ${detail.take(240)}"
+        return if (detail.startsWith(source)) detail.take(240) else "$source: ${detail.take(240)}"
     }
 
     companion object {

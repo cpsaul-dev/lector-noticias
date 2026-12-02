@@ -14,8 +14,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 
-/** Respaldo entre AiHub y ChatGPT y errores que dicen qué fuente falló. */
-class AiSourceBackupTest {
+/** Sin cambio automático entre AiHub y ChatGPT, y errores que dicen qué fuente falló. */
+class AiSourceRoutingTest {
 
     private class FakeConnector(
         private val healthy: Boolean,
@@ -32,34 +32,9 @@ class AiSourceBackupTest {
     private val translate = AITaskType.QuickAction(ActionKind.TRANSLATE, "Hello world")
 
     @Test
-    fun aiHubFails_chatGptReady_usesChatGpt() = runBlocking {
-        val hub = FakeConnector(healthy = true, result = AIResult.Error(AIException.RemoteError("NEEDS_CONSENT")))
-        val gpt = FakeConnector(healthy = true, result = AIResult.Success("Hola mundo", ExecutionTarget.CHATGPT_OAUTH))
-        val composite = CompositeAiConnector(hub, gpt, { AiSourceMode.AIHUB })
-
-        val res = composite.executeTask(translate, AIExecutionPreference.PREFER_LOCAL)
-
-        assertTrue(res is AIResult.Success)
-        assertEquals(ExecutionTarget.CHATGPT_OAUTH, (res as AIResult.Success).executedOn)
-        assertEquals(1, hub.calls)
-        assertEquals(1, gpt.calls)
-    }
-
-    @Test
-    fun aiHubOnlyDeterministic_chatGptReady_usesChatGpt() = runBlocking {
-        val hub = FakeConnector(healthy = false, result = AIResult.Success("lead", ExecutionTarget.DETERMINISTIC_FALLBACK))
-        val gpt = FakeConnector(healthy = true, result = AIResult.Success("resumen", ExecutionTarget.CHATGPT_OAUTH))
-        val composite = CompositeAiConnector(hub, gpt, { AiSourceMode.AIHUB })
-
-        val res = composite.executeTask(AITaskType.Summarize("a", "texto"), AIExecutionPreference.PREFER_LOCAL)
-
-        assertEquals("resumen", (res as AIResult.Success).data)
-    }
-
-    @Test
-    fun chatGptWithoutConsent_isNeverUsedAsBackup() = runBlocking {
+    fun aiHubFails_neverSwitchesToChatGpt() = runBlocking {
         val hub = FakeConnector(healthy = true, result = AIResult.Error(AIException.RemoteError("fallo")))
-        val gpt = FakeConnector(healthy = false, result = AIResult.Success("no", ExecutionTarget.CHATGPT_OAUTH))
+        val gpt = FakeConnector(healthy = true, result = AIResult.Success("no", ExecutionTarget.CHATGPT_OAUTH))
         val composite = CompositeAiConnector(
             hub, gpt, { AiSourceMode.AIHUB },
             aiHubUnavailableReason = { "Pulso no está conectada con AiHub. Conéctala en Ajustes › IA." }
@@ -72,6 +47,18 @@ class AiSourceBackupTest {
         assertTrue(detail.startsWith("AiHub:"))
         assertTrue(detail.contains("no está conectada"))
         assertTrue(AiOpinionLabeler.friendlyRemoteErrorMessage(detail).contains("no está conectada"))
+    }
+
+    @Test
+    fun aiHubOnlyDeterministic_staysDeterministic() = runBlocking {
+        val hub = FakeConnector(healthy = false, result = AIResult.Success("lead", ExecutionTarget.DETERMINISTIC_FALLBACK))
+        val gpt = FakeConnector(healthy = true, result = AIResult.Success("resumen", ExecutionTarget.CHATGPT_OAUTH))
+        val composite = CompositeAiConnector(hub, gpt, { AiSourceMode.AIHUB })
+
+        val res = composite.executeTask(AITaskType.Summarize("a", "texto"), AIExecutionPreference.PREFER_LOCAL)
+
+        assertEquals("lead", (res as AIResult.Success).data)
+        assertEquals(0, gpt.calls)
     }
 
     @Test
@@ -122,24 +109,12 @@ class AiSourceBackupTest {
     )
 
     @Test
-    fun learning_aiHubFails_usesChatGptWhenReady() = runBlocking {
-        val hub = FakeLinguistic { throw LinguisticException.Typed("AIHUB_ERROR", "NEEDS_CONSENT") }
-        val gpt = FakeLinguistic { LinguisticResult("{}", "m", Origin.CLOUD, null) }
-        val composite = CompositeLinguisticConnector(hub, gpt, { AiSourceMode.AIHUB }, chatGptReady = { true })
-
-        val res = composite.run(request) {}
-
-        assertEquals(Origin.CLOUD, res.origin)
-        assertEquals(1, gpt.calls)
-    }
-
-    @Test
-    fun learning_chatGptNotReady_errorExplainsAiHub() = runBlocking {
+    fun learning_aiHubFails_neverSwitchesToChatGpt() = runBlocking {
         val hub = FakeLinguistic { throw LinguisticException.OfflineOrUnavailable }
         val gpt = FakeLinguistic { LinguisticResult("{}", "m", Origin.CLOUD, null) }
         val composite = CompositeLinguisticConnector(
             hub, gpt, { AiSourceMode.AIHUB },
-            chatGptReady = { false },
+            chatGptReady = { true },
             aiHubUnavailableReason = { "AiHub no está instalada en este móvil." }
         )
         try {
@@ -153,15 +128,17 @@ class AiSourceBackupTest {
     }
 
     @Test
-    fun learning_noCloudRequest_neverGoesToChatGpt() = runBlocking {
-        val hub = FakeLinguistic { throw LinguisticException.OfflineOrUnavailable }
+    fun learning_chatGptWithoutConsent_isNotCalled() = runBlocking {
+        val hub = FakeLinguistic { LinguisticResult("{}", "m", Origin.ON_DEVICE, null) }
         val gpt = FakeLinguistic { LinguisticResult("{}", "m", Origin.CLOUD, null) }
-        val composite = CompositeLinguisticConnector(hub, gpt, { AiSourceMode.AIHUB }, chatGptReady = { true })
+        val composite = CompositeLinguisticConnector(hub, gpt, { AiSourceMode.CHATGPT_OAUTH }, chatGptReady = { false })
         try {
-            composite.run(request.copy(noCloud = true)) {}
+            composite.run(request) {}
             fail("debía fallar")
-        } catch (_: LinguisticException) {
+        } catch (e: LinguisticException.Typed) {
             assertEquals(0, gpt.calls)
+            assertEquals(0, hub.calls)
+            assertTrue(e.reason!!.contains("Ajustes"))
         }
     }
 

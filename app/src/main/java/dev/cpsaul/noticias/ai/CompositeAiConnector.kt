@@ -8,12 +8,8 @@ import dev.cpsaul.noticias.data.local.AiSourceMode
  * - CHATGPT_OAUTH (Sign in with ChatGPT Open Source Token Sharing)
  * - DISABLED (degradación determinista Nivel 0 sin IA generativa)
  *
- * Respaldo entre fuentes: si la fuente elegida falla (o solo da el texto determinista) y la otra
- * está lista, se usa la otra. ChatGPT solo entra de respaldo si el usuario lo tiene conectado,
- * activado y con el consentimiento de envío aceptado (`checkHealth()`), así que nunca se manda
- * texto a OpenAI sin ese permiso explícito. El origen real queda en `ExecutionTarget`.
- *
- * Los errores llevan el nombre de la fuente que falló, para no culpar a AiHub de un fallo de ChatGPT.
+ * Sin conmutación automática: si la fuente elegida falla, no se prueba con la otra
+ * (decisión del propietario, 2026-12-02). Los errores llevan el nombre de la fuente que falló, para no culpar a AiHub de un fallo de ChatGPT.
  */
 class CompositeAiConnector(
     private val aiHubConnector: AIHubConnector,
@@ -24,8 +20,8 @@ class CompositeAiConnector(
 ) : AIHubConnector {
 
     override suspend fun checkHealth(): Boolean = when (activeSourceProvider()) {
-        AiSourceMode.AIHUB -> aiHubConnector.checkHealth() || chatGptConnector.checkHealth()
-        AiSourceMode.CHATGPT_OAUTH -> chatGptConnector.checkHealth() || aiHubConnector.checkHealth()
+        AiSourceMode.AIHUB -> aiHubConnector.checkHealth()
+        AiSourceMode.CHATGPT_OAUTH -> chatGptConnector.checkHealth()
         AiSourceMode.DISABLED -> false
     }
 
@@ -39,47 +35,14 @@ class CompositeAiConnector(
         task: AITaskType,
         preference: AIExecutionPreference
     ): AIResult<String> = when (activeSourceProvider()) {
-        AiSourceMode.AIHUB -> runWithBackup(
-            primary = aiHubConnector,
-            primaryName = SOURCE_AIHUB,
-            backup = chatGptConnector,
-            backupName = SOURCE_CHATGPT,
-            task = task,
-            preference = preference
-        )
-        AiSourceMode.CHATGPT_OAUTH -> runWithBackup(
-            primary = chatGptConnector,
-            primaryName = SOURCE_CHATGPT,
-            backup = aiHubConnector,
-            backupName = SOURCE_AIHUB,
-            task = task,
-            preference = preference
-        )
+        AiSourceMode.AIHUB -> label(aiHubConnector.executeTask(task, preference), SOURCE_AIHUB)
+        AiSourceMode.CHATGPT_OAUTH -> label(chatGptConnector.executeTask(task, preference), SOURCE_CHATGPT)
         AiSourceMode.DISABLED -> DeterministicAiFallback.resolve(task, preference, cloudPolicyBlocked = true)
     }
 
-    private suspend fun runWithBackup(
-        primary: AIHubConnector,
-        primaryName: String,
-        backup: AIHubConnector,
-        backupName: String,
-        task: AITaskType,
-        preference: AIExecutionPreference
-    ): AIResult<String> {
-        val first = primary.executeTask(task, preference)
-        if (first is AIResult.Success && first.executedOn != ExecutionTarget.DETERMINISTIC_FALLBACK) {
-            return first
-        }
-        if (runCatching { backup.checkHealth() }.getOrDefault(false)) {
-            val second = backup.executeTask(task, preference)
-            if (second is AIResult.Success && second.executedOn != ExecutionTarget.DETERMINISTIC_FALLBACK) {
-                return second
-            }
-        }
-        return when (first) {
-            is AIResult.Success -> first
-            is AIResult.Error -> AIResult.Error(labelError(first.exception, primaryName))
-        }
+    private fun label(result: AIResult<String>, sourceName: String): AIResult<String> = when (result) {
+        is AIResult.Success -> result
+        is AIResult.Error -> AIResult.Error(labelError(result.exception, sourceName))
     }
 
     private fun labelError(exception: AIException, sourceName: String): AIException {

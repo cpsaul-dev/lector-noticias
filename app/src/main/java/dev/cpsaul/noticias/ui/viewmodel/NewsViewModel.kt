@@ -245,7 +245,6 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             selectedModelProvider = { preferences.state.value.chatGptModel }
         ),
         activeSourceProvider = { preferences.state.value.aiSourceMode },
-        aiHubReady = { aiHubConnector.unavailableReason() == null },
         chatGptReady = { runCatching { chatGptConnector.checkHealth() }.getOrDefault(false) },
         aiHubUnavailableReason = { aiHubConnector.unavailableReason() }
     )

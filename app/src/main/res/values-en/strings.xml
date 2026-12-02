@@ -259,7 +259,7 @@
     <string name="learning_state_learning">Learning</string>
     <string name="learning_state_encountered">Encountered</string>
     <string name="settings_chatgpt_local_toggle">Enable ChatGPT OAuth connector</string>
-    <string name="settings_chatgpt_local_toggle_sub">When on and sending is accepted, ChatGPT answers when AiHub cannot</string>
+    <string name="settings_chatgpt_local_toggle_sub">Local switch; no automatic switching with AiHub</string>
     <string name="settings_chatgpt_consent">Consent to send data to OpenAI</string>
     <string name="settings_chatgpt_consent_sub">Allow sending redacted excerpts (store: false)</string>
     <string name="settings_chatgpt_model">ChatGPT model</string>
