@@ -2,7 +2,6 @@ package dev.cpsaul.noticias
 
 import dev.cpsaul.noticias.data.factcheck.ClaimReviewDumpClient
 import dev.cpsaul.noticias.data.factcheck.ClaimReviewJsonLdParser
-import dev.cpsaul.noticias.data.factcheck.FullFactApiClient
 import dev.cpsaul.noticias.data.factcheck.GoogleFactCheckApiClient
 import dev.cpsaul.noticias.domain.engine.ClaimReviewEntry
 import dev.cpsaul.noticias.domain.engine.ClaimReviewMatcher
@@ -58,44 +57,10 @@ class FactCheckEnginesAndApisTest {
     }
 
     @Test
-    fun fullFactApiClientParsesResultsFromMockServer() = runBlocking {
-        val server = MockWebServer()
-        server.enqueue(
-            MockResponse.Builder()
-                .code(200)
-                .body(
-                    """
-                    {
-                      "results": [
-                        {
-                          "claim": "La generación renovable provoca apagones",
-                          "verdict": "Engañoso",
-                          "publisher": "Full Fact",
-                          "url": "https://fullfact.org/energy/1",
-                          "published_at": "2026-03-01"
-                        }
-                      ]
-                    }
-                    """.trimIndent()
-                )
-                .build()
-        )
-        server.start()
-        try {
-            val client = FullFactApiClient()
-            val results = client.searchClaims(
-                query = "generación renovable",
-                endpointUrl = server.url("/api/v1/claims/search").toString(),
-                apiToken = "test-token"
-            )
-            assertEquals(1, results.size)
-            assertEquals("Engañoso", results[0].ratingLabel)
-            assertEquals("Full Fact API", results[0].sourceProvider)
-            val recorded = server.takeRequest()
-            assertEquals("Bearer test-token", recorded.headers["Authorization"])
-        } finally {
-            server.close()
-        }
+    fun fullFactRssFeedRemainsInCatalog() {
+        val fullFactFeed = dev.cpsaul.noticias.data.remote.FeedCatalog.curatedSources
+            .firstOrNull { it.url == "https://fullfact.org/feed/all/" }
+        assertTrue("El feed RSS de Full Fact debe mantenerse en FeedCatalog", fullFactFeed != null)
     }
 
     @Test
