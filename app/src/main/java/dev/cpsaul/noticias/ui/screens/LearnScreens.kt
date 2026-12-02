@@ -68,7 +68,7 @@ import dev.cpsaul.noticias.learning.engine.LearningDailyActivity
 import dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer
 import dev.cpsaul.noticias.learning.engine.UnknownWordMarker
 import dev.cpsaul.noticias.learning.model.FsrsRating
-import dev.cpsaul.noticias.learning.model.LexicalCoverageEstimate
+import dev.cpsaul.noticias.learning.engine.ArticleWordStats
 import dev.cpsaul.noticias.ui.components.SubScreenTopAppBar
 import dev.cpsaul.noticias.ui.viewmodel.DictationUi
 import dev.cpsaul.noticias.ui.viewmodel.ReviewSessionUi
@@ -785,22 +785,27 @@ fun DictationScreen(
     }
 }
 
-/** En el artículo (modo aprender): qué parte del texto ya conoces y qué significa el subrayado. */
+/** Texto del chip con lo que sabemos de verdad: contadores y, solo con datos suficientes, «al menos X %». */
 @Composable
-fun KnownWordsChip(coverage: LexicalCoverageEstimate?, showMarkedLegend: Boolean) {
-    if ((coverage == null || coverage.totalRunningWords == 0) && !showMarkedLegend) return
+fun articleWordStatsText(stats: ArticleWordStats): String {
+    val counts = stringResource(R.string.learn_article_counts, stats.knownWords, stats.learningWords)
+    val percent = stats.knownPercentAtLeast ?: return counts
+    return stringResource(R.string.learn_known_percent_at_least, percent) + " · " + counts
+}
+
+/** En el artículo (modo aprender): palabras que ya conoces y que estás aprendiendo, y qué significa el subrayado. */
+@Composable
+fun KnownWordsChip(stats: ArticleWordStats?, showMarkedLegend: Boolean) {
+    val hasStats = stats != null && !stats.isEmpty
+    if (!hasStats && !showMarkedLegend) return
     Column(
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        if (coverage != null && coverage.totalRunningWords > 0) {
+        if (stats != null && hasStats) {
             Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
                 Text(
-                    text = stringResource(
-                        R.string.learn_known_words,
-                        coverage.coveragePercentLow,
-                        coverage.coveragePercentHigh
-                    ),
+                    text = articleWordStatsText(stats),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)

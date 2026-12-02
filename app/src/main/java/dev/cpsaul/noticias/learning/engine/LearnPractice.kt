@@ -156,3 +156,43 @@ object UnknownWordMarker {
             .map { it.start until it.end }
     }
 }
+
+/**
+ * Lo que sabemos de verdad de un artículo según tus datos: palabras que ya conoces y que estás aprendiendo.
+ * Nunca se da por conocida una palabra que no está en tu vocabulario.
+ */
+data class ArticleWordStats(
+    /** Palabras distintas del artículo que ya conoces. */
+    val knownWords: Int,
+    /** Palabras distintas del artículo que guardaste y aún estás aprendiendo. */
+    val learningWords: Int,
+    /** Porcentaje mínimo del texto que conoces; null mientras no haya datos suficientes. */
+    val knownPercentAtLeast: Int?
+) {
+    val isEmpty: Boolean get() = knownWords == 0 && learningWords == 0 && knownPercentAtLeast == null
+}
+
+object ArticleWordCounter {
+    /** Hasta que no conoces al menos estas palabras, el porcentaje no dice nada y no se enseña. */
+    const val MIN_KNOWN_WORDS_FOR_PERCENT = 300
+
+    fun compute(
+        text: String,
+        locale: Locale,
+        knownForms: Set<String>,
+        learningForms: Set<String>,
+        knownVocabularySize: Int
+    ): ArticleWordStats {
+        val tokens = UnicodeTextTokenizer.tokenizeWords(text, locale).map { it.text.lowercase(locale) }
+        if (tokens.isEmpty()) return ArticleWordStats(0, 0, null)
+        val distinct = tokens.toSet()
+        val known = distinct.count { it in knownForms }
+        val learning = distinct.count { it !in knownForms && it in learningForms }
+        val percent = if (knownVocabularySize >= MIN_KNOWN_WORDS_FOR_PERCENT) {
+            (tokens.count { it in knownForms } * 100) / tokens.size
+        } else {
+            null
+        }
+        return ArticleWordStats(knownWords = known, learningWords = learning, knownPercentAtLeast = percent)
+    }
+}

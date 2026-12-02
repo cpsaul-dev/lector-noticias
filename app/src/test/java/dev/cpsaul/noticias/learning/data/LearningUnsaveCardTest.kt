@@ -87,6 +87,42 @@ class LearningUnsaveCardTest {
         // La palabra aún no dominada se marca al leer
         assertTrue("wahl" in repo.wordsToMark("de"))
     }
+
+    @Test
+    fun knownWords_comeOnlyFromYourData() = runBlocking {
+        val dao = FakeLearningDaoForUnsave()
+        val repo = LearningRepository(appContext = null, dao = dao, db = null)
+        fun lookup(word: String) = dev.cpsaul.noticias.learning.model.LexicalLookupResult(
+            selectedText = word,
+            spanStart = 0,
+            spanEnd = word.length,
+            lemma = word,
+            contextualTranslation = "t-$word",
+            partOfSpeech = "NOUN"
+        )
+        val now = 10L * 86_400_000L
+        val looked = repo.recordLookup(lookup("Steuer"), "Die Steuer steigt.", "a1", "de", "es", nowMillis = now)
+        val saved = repo.recordLookup(lookup("Wahl"), "Die Wahl kommt.", "a1", "de", "es", nowMillis = now)
+        val passed = repo.recordLookup(lookup("Regierung"), "Die Regierung plant.", "a1", "de", "es", nowMillis = now)
+        repo.toggleSaveVocabulary(saved.id, save = true, nowMillis = now)
+        repo.toggleSaveVocabulary(passed.id, save = true, nowMillis = now)
+        repo.submitReview(passed.id, dev.cpsaul.noticias.learning.model.FsrsRating.GOOD, nowMillis = now)
+
+        val sets = repo.knownWordSets("de", nowMillis = now + 1_000L)
+        // Solo consultada: ni conocida ni subrayada
+        assertFalse("steuer" in sets.known || "steuer" in sets.learning)
+        // Guardada sin repasar: la estás aprendiendo
+        assertTrue("wahl" in sets.learning)
+        // Acertada en el último repaso y aún sin tocar: conocida
+        assertTrue("regierung" in sets.known)
+        assertEquals(1, sets.knownCount)
+
+        val stats = repo.articleWordStats("Die Regierung und die Wahl", "de", nowMillis = now + 1_000L)
+        assertEquals(1, stats.knownWords)
+        assertEquals(1, stats.learningWords)
+        assertNull(stats.knownPercentAtLeast)
+        assertTrue(looked.id.isNotBlank())
+    }
 }
 
 private class FakeLearningDaoForUnsave : LearningDao {

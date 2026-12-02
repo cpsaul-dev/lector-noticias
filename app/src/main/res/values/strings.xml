@@ -257,7 +257,6 @@
     <string name="learning_data_deleted">Datos de aprendizaje borrados</string>
     <string name="learning_comprehension_title">Comprueba tu lectura</string>
     <string name="learning_comprehension_generate">Generar 2 preguntas</string>
-    <string name="learning_coverage_estimate">Cobertura léxica estimada: %1$d–%2$d %%</string>
     <string name="learning_stats_summary">%1$d palabras · %2$d consolidadas · %3$d%% retención</string>
     <string name="learning_state_consolidated">Consolidada</string>
     <string name="learning_state_learning">En estudio</string>
@@ -339,8 +338,9 @@
     <string name="review_interval_years">%1$d a</string>
     <string name="review_card_front_a11y">Anverso de la tarjeta</string>
     <string name="review_card_back_a11y">Reverso de la tarjeta</string>
-    <string name="learn_known_words">Conoces ~%1$d–%2$d %% de las palabras</string>
-    <string name="learn_marked_legend">Subrayadas: palabras que aún estás aprendiendo</string>
+    <string name="learn_article_counts">%1$d que ya conoces · %2$d que estás aprendiendo</string>
+    <string name="learn_known_percent_at_least">Conoces al menos el %1$d %% del texto</string>
+    <string name="learn_marked_legend">Subrayadas: palabras guardadas que aún estás aprendiendo</string>
     <plurals name="learn_due_cards">
         <item quantity="one">%1$d tarjeta para repasar</item>
         <item quantity="other">%1$d tarjetas para repasar</item>
