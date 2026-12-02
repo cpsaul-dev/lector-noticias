@@ -58,7 +58,6 @@
     <string name="quick_action_translate">Translate</string>
     <string name="action_stop_ai">Stop</string>
     <string name="ai_operation_cancelled">Operation cancelled</string>
-    <string name="ai_generating">Running AI…</string>
     <string name="coverage_matrix_title">Coverage and plurality matrix (Cloud)</string>
     <string name="coverage_matrix_analyze">Analyze coverage</string>
     <string name="article_bookmark">Save</string>
