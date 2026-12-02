@@ -1256,10 +1256,14 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         val variant = st?.variant
         val learnPrefs = preferences.state.value.learning
         val mode = runCatching { BimodalMode.valueOf(learnPrefs.bimodalMode) }.getOrDefault(BimodalMode.OFF)
-        val l2Sentences = variant?.sentences ?: UnicodeTextTokenizer.splitSentences(article.contentMarkdown).mapIndexed { idx, s ->
-            dev.cpsaul.noticias.learning.model.AlignedSentence("s_$idx", s.text, emptyList())
-        }
         val detected = UnicodeTextTokenizer.detectLanguage(article.contentMarkdown)
+        // Sin versión generada se lee el original frase a frase, con los mismos párrafos e ids
+        // que muestra el lector, para poder resaltar lo que suena y emparejar la versión L1.
+        val l2Sentences = variant?.sentences ?: LearningAudioController.originalSentences(
+            contentMarkdown = article.contentMarkdown,
+            title = article.title,
+            locale = UnicodeTextTokenizer.localeForLanguage(detected)
+        )
         val l2Lang = variant?.targetLanguage ?: if (detected != "unknown") detected else learnPrefs.targetLanguage
         val needsL1 = mode == BimodalMode.M1_SUBTITLED ||
             mode == BimodalMode.M3_REVERSED ||

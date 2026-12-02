@@ -12,6 +12,8 @@ import android.os.IBinder
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import dev.cpsaul.noticias.R
+import dev.cpsaul.noticias.learning.engine.ReadAlong
+import dev.cpsaul.noticias.learning.engine.VariantChunker
 import dev.cpsaul.noticias.learning.model.AlignedSentence
 import dev.cpsaul.noticias.learning.model.BimodalMode
 import kotlinx.coroutines.CoroutineScope
@@ -40,7 +42,12 @@ data class PlaybackUiState(
     val bimodalMode: BimodalMode = BimodalMode.OFF,
     val speechRate: Float = 1.0f,
     val totalItems: Int = 0,
-    val variantHash: String = ""
+    val variantHash: String = "",
+    /** true mientras la voz lee la frase en el idioma que se aprende (la que se ve en pantalla). */
+    val isSpeakingL2: Boolean = true,
+    /** Palabra que se está pronunciando, como posiciones dentro de [activeL2Text]; -1 si no se sabe. */
+    val spokenWordStart: Int = -1,
+    val spokenWordEnd: Int = -1
 )
 
 /**
@@ -58,6 +65,8 @@ class LearningAudioController(context: Context) {
     private var l2Lang: String = "de"
     private var l1Lang: String = "es"
     private var alternatingStep: Int = 0 // 0 = L2, 1 = L1 en M5
+    @Volatile
+    private var currentUtteranceId: String? = null
 
     init {
         tts = TextToSpeech(appContext) { status ->
@@ -66,12 +75,22 @@ class LearningAudioController(context: Context) {
             if (ready) {
                 tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {}
+
+                    // Lectura sincronizada: el motor avisa de cada palabra que va a pronunciar.
+                    override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: Int) {
+                        if (utteranceId == null || utteranceId != currentUtteranceId) return
+                        _state.update { st ->
+                            if (!st.isSpeakingL2 || start < 0 || end > st.activeL2Text.length || start >= end) st
+                            else st.copy(spokenWordStart = start, spokenWordEnd = end)
+                        }
+                    }
                     override fun onDone(utteranceId: String?) {
-                        advanceAfterUtterance()
+                        // Solo avanza la frase actual (no una palabra suelta ni una frase ya interrumpida).
+                        if (utteranceId != null && utteranceId == currentUtteranceId) advanceAfterUtterance()
                     }
                     @Deprecated("Deprecated in Java")
                     override fun onError(utteranceId: String?) {
-                        advanceAfterUtterance()
+                        if (utteranceId != null && utteranceId == currentUtteranceId) advanceAfterUtterance()
                     }
                 })
             }
@@ -130,6 +149,7 @@ class LearningAudioController(context: Context) {
 
     fun speakSingleWord(word: String, langCode: String) {
         if (!_state.value.isTtsReady || word.isBlank()) return
+        if (_state.value.isPlaying) pause()
         val engine = tts ?: return
         engine.language = Locale.forLanguageTag(langCode)
         engine.setSpeechRate(_state.value.speechRate)
@@ -144,8 +164,9 @@ class LearningAudioController(context: Context) {
     }
 
     fun pause() {
+        currentUtteranceId = null
         tts?.stop()
-        _state.update { it.copy(isPlaying = false) }
+        _state.update { it.copy(isPlaying = false, spokenWordStart = -1, spokenWordEnd = -1) }
     }
 
     fun nextSentence() {
@@ -172,7 +193,9 @@ class LearningAudioController(context: Context) {
                 currentIndex = index,
                 currentSentenceId = item.sentenceId,
                 activeL2Text = item.l2Text,
-                activeL1Subtitle = subtitleForMode(mode, item)
+                activeL1Subtitle = subtitleForMode(mode, item),
+                spokenWordStart = -1,
+                spokenWordEnd = -1
             )
         }
         if (_state.value.isPlaying) {
@@ -184,20 +207,14 @@ class LearningAudioController(context: Context) {
         val engine = tts ?: return
         val st = _state.value
         val item = playlist.getOrNull(st.currentIndex) ?: return
-        val (textToSpeak, lang) = when (st.bimodalMode) {
-            BimodalMode.M3_REVERSED -> (item.l1Text ?: item.l2Text) to (if (item.l1Text != null) l1Lang else l2Lang)
-            BimodalMode.M5_ALTERNATING -> {
-                if (alternatingStep == 0 || item.l1Text.isNullOrBlank()) {
-                    item.l2Text to l2Lang
-                } else {
-                    item.l1Text to l1Lang
-                }
-            }
-            else -> item.l2Text to l2Lang
-        }
+        val (textToSpeak, lang) = utteranceFor(st.bimodalMode, item, alternatingStep, l1Lang, l2Lang)
+        val speakingL2 = textToSpeak == item.l2Text && lang == l2Lang
+        val utteranceId = "sent_${st.currentIndex}_${alternatingStep}_${System.nanoTime()}"
+        currentUtteranceId = utteranceId
+        _state.update { it.copy(isSpeakingL2 = speakingL2, spokenWordStart = -1, spokenWordEnd = -1) }
         engine.language = Locale.forLanguageTag(lang)
         engine.setSpeechRate(st.speechRate)
-        engine.speak(textToSpeak, TextToSpeech.QUEUE_FLUSH, null, "sent_${st.currentIndex}_$alternatingStep")
+        engine.speak(textToSpeak, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
     }
 
     private fun advanceAfterUtterance() {
@@ -224,6 +241,35 @@ class LearningAudioController(context: Context) {
     }
 
     companion object {
+        /** Frases del artículo original tal como se ven en el lector, con ids `s_<párrafo>_<frase>`. */
+        fun originalSentences(contentMarkdown: String, title: String, locale: Locale): List<AlignedSentence> {
+            val paragraphs = VariantChunker.splitParagraphs(contentMarkdown, title, limit = Int.MAX_VALUE)
+                .map { ReadAlong.displayForm(it).first }
+            return VariantChunker.sourceSentences(paragraphs, locale)
+                .map { AlignedSentence(id = it.id, text = it.text, sourceRefs = listOf(it.id)) }
+        }
+
+        /** Qué texto y en qué idioma se pronuncia para una frase según el modo bimodal. */
+        internal fun utteranceFor(
+            mode: BimodalMode,
+            item: BilingualPlaylistItem,
+            step: Int,
+            l1Lang: String,
+            l2Lang: String
+        ): Pair<String, String> {
+            return when (mode) {
+                BimodalMode.M3_REVERSED -> (item.l1Text ?: item.l2Text) to (if (item.l1Text != null) l1Lang else l2Lang)
+                BimodalMode.M5_ALTERNATING -> {
+                    if (step == 0 || item.l1Text.isNullOrBlank()) {
+                        item.l2Text to l2Lang
+                    } else {
+                        item.l1Text to l1Lang
+                    }
+                }
+                else -> item.l2Text to l2Lang
+            }
+        }
+
         /**
          * Regla §13b: en segundo plano o sin líneas L1 pre-cacheadas, degrada a M2_CAPTIONED.
          */
