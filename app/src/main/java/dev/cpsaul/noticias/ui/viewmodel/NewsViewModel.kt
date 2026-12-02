@@ -67,6 +67,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -252,7 +253,9 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         viewModelScope.launch {
-            learningRepository.observeVocabulary(preferences.state.value.learning.targetLanguage).collect { vocab ->
+            learningRepository.observeVocabularyForLanguage(
+                preferences.state.map { it.learning.targetLanguage }
+            ).collect { vocab ->
                 _uiState.update { it.copy(learningVocabulary = vocab) }
                 refreshLearningStats()
             }

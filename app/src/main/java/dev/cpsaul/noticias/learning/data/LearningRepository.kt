@@ -9,7 +9,11 @@ import dev.cpsaul.noticias.learning.model.LexicalCoverageEstimate
 import dev.cpsaul.noticias.learning.model.LexicalLookupResult
 import dev.cpsaul.noticias.learning.model.VocabState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.util.UUID
@@ -45,6 +49,13 @@ class LearningRepository internal constructor(
 
     fun observeVocabulary(targetLang: String): Flow<List<VocabularyKnowledgeEntity>> =
         dao.observeVocabulary(targetLang)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun observeVocabularyForLanguage(languageFlow: Flow<String>): Flow<List<VocabularyKnowledgeEntity>> =
+        languageFlow
+            .map { it.trim().lowercase().ifBlank { "de" } }
+            .distinctUntilChanged()
+            .flatMapLatest { lang -> dao.observeVocabulary(lang) }
 
     suspend fun recordLookup(
         lookup: LexicalLookupResult,
