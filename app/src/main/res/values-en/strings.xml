@@ -280,4 +280,19 @@
     <string name="story_shared_terms">In common</string>
     <string name="story_unique_terms">Unique to each outlet</string>
     <string name="story_sources_title">Sources</string>
+    <string name="learning_ai_disabled">AI is turned off. Choose AiHub or ChatGPT in Settings › AI.</string>
+    <string name="learning_ai_invalid_output">The AI returned a response that could not be used. Try again.</string>
+    <string name="learning_variant_loading">Preparing the learning version…</string>
+    <string name="translation_in_progress">Translating…</string>
+    <string name="translation_label">Translated</string>
+    <string name="translation_available">Original text</string>
+    <string name="translation_show_original">Show original</string>
+    <string name="translation_show_translated">Show translation</string>
+    <string name="aihub_paired_msg">Pulso is now connected to AiHub</string>
+    <string name="aihub_not_installed_msg">AiHub is not installed on this phone</string>
+    <string name="aihub_pair_cancelled_msg">Not connected to AiHub</string>
+    <string name="settings_aihub_title">AiHub</string>
+    <string name="settings_aihub_connected">Connected</string>
+    <string name="settings_aihub_connect">Connect</string>
+    <string name="settings_aihub_open">Open</string>
 </resources>

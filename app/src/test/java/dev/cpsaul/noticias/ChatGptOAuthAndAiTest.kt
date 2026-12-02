@@ -210,6 +210,8 @@ class ChatGptOAuthAndAiTest {
             val bodyText = req.body?.utf8().orEmpty()
             assertTrue(bodyText.contains("\"store\":false"))
             assertTrue(bodyText.contains("\"stream\":true"))
+            // «Sign in with ChatGPT» rechaza max_output_tokens (preview-limitations de OpenAI).
+            assertFalse(bodyText.contains("max_output_tokens"))
         } finally {
             server.close()
         }
