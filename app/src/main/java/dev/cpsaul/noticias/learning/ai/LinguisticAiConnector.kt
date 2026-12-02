@@ -271,7 +271,7 @@ class CompositeLinguisticConnector(
                 if (request.noCloud || !runCatching { chatGptReady() }.getOrDefault(false)) {
                     throw LinguisticException.Typed(
                         "CHATGPT_OFF",
-                        "$SOURCE_CHATGPT: está desactivado o falta aceptar el envío a OpenAI en Ajustes › IA."
+                        "$SOURCE_CHATGPT: falta iniciar sesión o aceptar el envío a OpenAI en Ajustes › IA."
                     )
                 }
                 runSource(SOURCE_CHATGPT, request, onEvent)

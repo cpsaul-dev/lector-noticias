@@ -60,9 +60,10 @@ class ChatGptResponsesConnector(
         val token = oauthManager.getValidAccessToken()
         if (token.isNullOrBlank()) {
             return if (oauthManager.session.value != null) {
-                AIResult.Error(AIException.RemoteError("La sesión de ChatGPT ha caducado o no tiene token válido. Reconéctala en Ajustes."))
+                AIResult.Error(AIException.RemoteError("ChatGPT: la sesión ha caducado. Vuelve a iniciar sesión en Ajustes › IA."))
             } else {
-                DeterministicAiFallback.resolve(task, preference)
+                // Elegido ChatGPT sin sesión: error claro, nunca otra fuente ni una respuesta inventada.
+                AIResult.Error(AIException.RemoteError("ChatGPT: no has iniciado sesión. Hazlo en Ajustes › IA."))
             }
         }
 

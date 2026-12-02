@@ -249,7 +249,8 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     }
     private val chatGptConnector = ChatGptResponsesConnector(
         oauthManager = chatGptOAuthManager,
-        isEnabled = { preferences.state.value.chatGptEnabled },
+        // Sin interruptor propio: ChatGPT se usa cuando es la fuente elegida (CompositeAiConnector).
+        isEnabled = { true },
         hasConsent = { preferences.state.value.chatGptConsentAccepted },
         selectedModelProvider = { preferences.state.value.chatGptModel }
     )
