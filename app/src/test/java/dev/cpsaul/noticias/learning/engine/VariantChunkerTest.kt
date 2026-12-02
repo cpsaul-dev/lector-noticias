@@ -53,7 +53,8 @@ class VariantChunkerTest {
             assertTrue(budget in 512..2_048)
             // El texto del tramo viaja una sola vez (antes iba dos veces: por párrafos y por frases).
             val source = VariantChunker.formatChunkSource(chunk, null)
-            chunk.sentences.forEach { s -> assertEquals(1, source.split(s.text).size - 1) }
+            // Una línea por frase fuente, sin bloque de párrafos duplicado.
+            assertEquals(chunk.sentences.map { "${it.id}: ${it.text}" }, source.trim().lines())
         }
     }
 
