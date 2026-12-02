@@ -539,7 +539,11 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         launchCancellableAiTask(article.id) {
             when (val res = repository.rewriteHeadline(article)) {
                 is AIResult.Success -> updateArticleAi(article.id) {
-                    it.copy(isLoading = false, rewrittenTitle = res.data, statusMessage = null)
+                    it.copy(
+                        isLoading = false,
+                        rewrittenTitle = res.data,
+                        statusMessage = dev.cpsaul.noticias.ai.AiOpinionLabeler.LABEL_AI_UNVERIFIED
+                    )
                 }
                 is AIResult.Error -> updateArticleAi(article.id) {
                     it.copy(isLoading = false, statusMessage = formatAiError(res.exception))
@@ -554,7 +558,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                 is AIResult.Success -> updateArticleAi(article.id) {
                     it.copy(
                         isLoading = false,
-                        quickActionText = res.data,
+                        quickActionText = dev.cpsaul.noticias.ai.AiOpinionLabeler.labelQuickAction(action, res.data),
                         quickActionOrigin = res.executedOn,
                         statusMessage = null
                     )
@@ -577,7 +581,9 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                 is AIResult.Success -> updateArticleAi(article.id) {
                     it.copy(
                         isLoading = false,
-                        coverageMatrixText = dev.cpsaul.noticias.ai.CoverageMatrixFormatter.parseAndFormat(res.data),
+                        coverageMatrixText = dev.cpsaul.noticias.ai.AiOpinionLabeler.labelCoverageMatrix(
+                            dev.cpsaul.noticias.ai.CoverageMatrixFormatter.parseAndFormat(res.data)
+                        ),
                         statusMessage = null
                     )
                 }
@@ -751,7 +757,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             appContext.getString(R.string.ai_err_no_engine)
         is AIException.ExecutionTimeout ->
             appContext.getString(R.string.ai_err_timeout, (exception.timeoutMs / 1000L).toInt())
-        is AIException.RemoteError -> exception.detail
+        is AIException.RemoteError -> dev.cpsaul.noticias.ai.AiOpinionLabeler.friendlyNucleoUnavailableMessage()
     }
 
     fun updateFactCheckConfig(transform: (FactCheckConfig) -> FactCheckConfig) {
