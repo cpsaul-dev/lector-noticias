@@ -2103,19 +2103,20 @@ private fun AiActionGridTile(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     onClick: () -> Unit,
-    isPrimary: Boolean = false
+    @Suppress("UNUSED_PARAMETER") isPrimary: Boolean = false
 ) {
+    // Todas las acciones con la misma forma, tamaño y color: ninguna parece «seleccionada».
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(16.dp),
-        color = if (isPrimary) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
-        contentColor = if (isPrimary) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier
-            .width(92.dp)
-            .heightIn(min = 72.dp)
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.size(width = 92.dp, height = 84.dp)
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 6.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)
         ) {
@@ -2126,7 +2127,7 @@ private fun AiActionGridTile(
             )
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.copy(lineHeight = 14.sp),
                 fontWeight = FontWeight.SemiBold,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 maxLines = 2,
@@ -2159,15 +2160,33 @@ private fun androidx.compose.foundation.lazy.LazyListScope.readAlongItems(
     }
 }
 
+/** Líneas de texto (antetítulos) que puede haber antes del titular repetido. */
+private const val MAX_LINES_BEFORE_REPEATED_TITLE = 3
+
+/** Un antetítulo es corto («Tirol», «Wien · Politik»); una línea más larga ya es el texto del artículo. */
+private const val MAX_KICKER_LENGTH = 40
+
 internal fun stripRepeatedTitle(markdown: String, title: String): String {
     fun norm(text: String) = text.trim().trimStart('#').trim().trim('*', '_').trim().lowercase()
     val target = norm(title)
     if (target.isBlank()) return markdown
     val lines = markdown.lines()
-    // Se salta el bloque inicial de imágenes y líneas vacías: el titular repetido suele ir detrás de la foto.
+    // Se mira en las primeras líneas de texto (saltando imágenes y líneas vacías): el titular repetido
+    // suele ir detrás de la foto y a veces de un antetítulo corto como «Tirol».
     var i = 0
-    while (i < lines.size && (lines[i].isBlank() || lines[i].trimStart().startsWith("!["))) i++
-    if (i >= lines.size || norm(lines[i]) != target) return markdown
+    var textLinesSeen = 0
+    while (i < lines.size) {
+        val line = lines[i]
+        if (line.isBlank() || line.trimStart().startsWith("![")) {
+            i++
+            continue
+        }
+        if (norm(line) == target) break
+        textLinesSeen++
+        if (textLinesSeen >= MAX_LINES_BEFORE_REPEATED_TITLE || norm(line).length > MAX_KICKER_LENGTH) return markdown
+        i++
+    }
+    if (i >= lines.size) return markdown
     // Con el titular se va también la línea vacía que lo separaba del párrafo siguiente.
     val next = if (i + 1 < lines.size && lines[i + 1].isBlank()) i + 2 else i + 1
     return (lines.subList(0, i) + lines.subList(next, lines.size)).joinToString("\n").trimStart('\n')
