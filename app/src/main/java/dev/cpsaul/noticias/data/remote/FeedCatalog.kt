@@ -24,10 +24,18 @@ object FeedCatalog {
         CuratedFeedSource("Ars Technica", "https://feeds.arstechnica.com/arstechnica/index", "Tecnología", "en"),
         CuratedFeedSource("The Verge", "https://www.theverge.com/rss/index.xml", "Tecnología", "en"),
         CuratedFeedSource("Hacker News", "https://hnrss.org/frontpage", "Tecnología", "en"),
+        // Austria: todos estos feeds traen solo un resumen (sin content:encoded); el texto
+        // completo lo descarga FeedNetworkFetcher. Comprobados el 2026-12-02.
+        // ORF, Kontrast y MeinBezirk: abiertos. Der Standard: casi todo abierto.
+        // Die Presse, Kurier y Falter: muchos artículos tras muro de pago (solo teaser).
         CuratedFeedSource("ORF.at News", "https://rss.orf.at/news.xml", "Austria", "de"),
         CuratedFeedSource("Der Standard", "https://www.derstandard.at/rss", "Austria", "de"),
         CuratedFeedSource("Die Presse", "https://www.diepresse.com/rss/", "Austria", "de"),
-        CuratedFeedSource("Kurier", "https://kurier.at/xml/rss", "Austria", "de")
+        CuratedFeedSource("Kurier", "https://kurier.at/xml/rss", "Austria", "de"),
+        CuratedFeedSource("Falter", "https://www.falter.at/rss", "Austria", "de"),
+        // Kontrast.at lo edita el club parlamentario del SPÖ: medio de opinión, no neutral.
+        CuratedFeedSource("Kontrast.at", "https://kontrast.at/feed/", "Austria", "de"),
+        CuratedFeedSource("MeinBezirk Margareten (Wien 5.)", "https://www.meinbezirk.at/margareten/rss", "Austria", "de")
     )
 
     val defaultInitialSources: List<CuratedFeedSource> = listOf(
