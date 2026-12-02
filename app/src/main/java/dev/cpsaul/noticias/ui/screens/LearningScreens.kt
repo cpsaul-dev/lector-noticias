@@ -294,12 +294,8 @@ fun WordLookupBottomSheet(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.padding(vertical = 8.dp)
                 ) {
+                    // Solo el spinner, sin texto: así se muestra la IA en toda la app
                     LoadingIndicator(modifier = Modifier.size(22.dp))
-                    Text(
-                        text = stringResource(R.string.ai_generating),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
             }
 
