@@ -398,7 +398,9 @@ fun SettingsScreen(
     onDeleteLearningData: () -> Unit = {},
     onSetChatGptEnabled: (Boolean) -> Unit = {},
     onSetChatGptConsent: (Boolean) -> Unit = {},
-    onSelectChatGptModel: (String) -> Unit = {}
+    onSelectChatGptModel: (String) -> Unit = {},
+    onConnectAiHub: () -> Unit = {},
+    onOpenAiHub: () -> Unit = {}
 ) {
     var showFactCheckDialog by remember { mutableStateOf(false) }
     var showLearningPrivacyDialog by remember { mutableStateOf(false) }
@@ -495,7 +497,28 @@ fun SettingsScreen(
                                 }
                             }
                         }
-                        if (uiState.settings.aiSourceMode == AiSourceMode.CHATGPT_OAUTH) {
+                        // AiHub: estado del emparejamiento y botón para conectar o abrir AiHub (INTEGRACION, paso 5)
+                        SettingsDivider()
+                        SettingsRow(
+                            icon = Icons.Default.AutoAwesome,
+                            iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            title = stringResource(R.string.settings_aihub_title),
+                            subtitle = uiState.aiHubStatus ?: stringResource(R.string.settings_aihub_connected),
+                            trailing = {
+                                when {
+                                    !uiState.aiHubInstalled -> Unit
+                                    !uiState.aiHubConnected -> TextButton(onClick = onConnectAiHub) {
+                                        Text(stringResource(R.string.settings_aihub_connect))
+                                    }
+                                    else -> TextButton(onClick = onOpenAiHub) {
+                                        Text(stringResource(R.string.settings_aihub_open))
+                                    }
+                                }
+                            }
+                        )
+                        // ChatGPT: sus opciones se ven si está conectado o elegido, porque también hace de respaldo de AiHub
+                        if (uiState.settings.aiSourceMode == AiSourceMode.CHATGPT_OAUTH || uiState.chatGptSession != null) {
                             SettingsDivider()
                             SettingsRow(
                                 icon = Icons.Default.AutoAwesome,

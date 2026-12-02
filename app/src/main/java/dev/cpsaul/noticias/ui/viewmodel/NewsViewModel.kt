@@ -8,6 +8,7 @@ import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.cpsaul.noticias.R
+import dev.cpsaul.conectoria.NucleoAvailability
 import dev.cpsaul.noticias.ai.AIException
 import dev.cpsaul.noticias.ai.AIResult
 import dev.cpsaul.noticias.ai.ActionKind
@@ -82,7 +83,14 @@ data class ArticleAiState(
     val quickActionText: String? = null,
     val quickActionOrigin: ExecutionTarget? = null,
     val coverageMatrixText: String? = null,
-    val statusMessage: String? = null
+    val statusMessage: String? = null,
+    /** Traducción del cuerpo, por bloques, que sustituye al texto original en el lector. */
+    val translatedBody: String? = null,
+    val translationOrigin: ExecutionTarget? = null,
+    val isTranslating: Boolean = false,
+    val translationComplete: Boolean = false,
+    /** true: se enseña la traducción en lugar del original. */
+    val showTranslation: Boolean = false
 )
 
 data class StorySummaryState(
@@ -112,7 +120,9 @@ data class ArticleLearningState(
     val coverageEstimate: LexicalCoverageEstimate? = null,
     val isQuestionsLoading: Boolean = false,
     val comprehensionQuestions: List<ComprehensionQuestion> = emptyList(),
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    /** Pide al lector que abra la hoja «Aprender» (el botón de IA puede estar fuera del lector). */
+    val optionsSheetRequested: Boolean = false
 )
 
 data class NewsUiState(
@@ -131,6 +141,10 @@ data class NewsUiState(
     val settings: AppSettingsState = AppSettingsState(),
     val cloudAllowedInAiHub: Boolean = false,
     val isAiReady: Boolean = false,
+    /** Estado de AiHub para Ajustes › IA: null si está conectada y lista; si no, el motivo. */
+    val aiHubStatus: String? = null,
+    val aiHubInstalled: Boolean = false,
+    val aiHubConnected: Boolean = false,
     val chatGptSession: ChatGptOAuthSession? = null,
     val isAuthInProgress: Boolean = false,
     val savedErrorReportsCount: Int = 0,
@@ -210,7 +224,8 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     private val compositeAiConnector = CompositeAiConnector(
         aiHubConnector = aiHubConnector,
         chatGptConnector = chatGptConnector,
-        activeSourceProvider = { preferences.state.value.aiSourceMode }
+        activeSourceProvider = { preferences.state.value.aiSourceMode },
+        aiHubUnavailableReason = { aiHubConnector.unavailableReason() }
     )
     private val factCheckRepo = FactCheckRepository(database.newsDao())
     private val repository = NewsRepository(
@@ -225,8 +240,14 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     private val learningRepository = LearningRepository(appContext, learningDatabase)
     private val compositeLinguisticConnector = CompositeLinguisticConnector(
         aiHubConnector = AiHubLinguisticConnector(aiHubConnector.nucleoClient),
-        chatGptConnector = ChatGptLinguisticConnector(chatGptOAuthManager),
-        activeSourceProvider = { preferences.state.value.aiSourceMode }
+        chatGptConnector = ChatGptLinguisticConnector(
+            oauthManager = chatGptOAuthManager,
+            selectedModelProvider = { preferences.state.value.chatGptModel }
+        ),
+        activeSourceProvider = { preferences.state.value.aiSourceMode },
+        aiHubReady = { aiHubConnector.unavailableReason() == null },
+        chatGptReady = { runCatching { chatGptConnector.checkHealth() }.getOrDefault(false) },
+        aiHubUnavailableReason = { aiHubConnector.unavailableReason() }
     )
     private val linguisticService = LinguisticService(
         connector = compositeLinguisticConnector,
@@ -312,6 +333,9 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refreshDiagnosticsAndCloudState() {
         viewModelScope.launch {
+            // info() confirma si Pulso está emparejada; sin ella, availability dice Ready aunque no lo esté.
+            runCatching { aiHubConnector.refreshInfo() }
+            val hubAvailability = aiHubConnector.availability.value
             val cloudGranted = runCatching { aiHubConnector.isCloudGranted() }.getOrDefault(false)
             val aiReady = runCatching { compositeAiConnector.checkHealth() }.getOrDefault(false)
             val reports = ErrorLog.reportCount(appContext)
@@ -320,6 +344,9 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                 it.copy(
                     cloudAllowedInAiHub = cloudGranted,
                     isAiReady = aiReady,
+                    aiHubStatus = DefaultAiHubConnector.describeAvailability(hubAvailability),
+                    aiHubInstalled = hubAvailability !is NucleoAvailability.NotInstalled,
+                    aiHubConnected = hubAvailability == NucleoAvailability.Ready,
                     savedErrorReportsCount = reports,
                     cacheSizeBytes = cacheBytes
                 )
@@ -553,6 +580,10 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun runQuickAction(article: ArticleEntity, action: ActionKind) {
+        if (action == ActionKind.TRANSLATE) {
+            translateArticle(article)
+            return
+        }
         launchCancellableAiTask(article.id) {
             when (val res = repository.runQuickAction(article, action)) {
                 is AIResult.Success -> updateArticleAi(article.id) {
@@ -568,6 +599,71 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
+    }
+
+    /**
+     * Traduce el cuerpo entero por bloques y lo pone en el lector en lugar del original
+     * (no en una tarjeta aparte). Cada bloque aparece en cuanto llega.
+     */
+    fun translateArticle(article: ArticleEntity) {
+        val current = _uiState.value.articleAiStates[article.id]
+        if (current?.translatedBody != null && current.translationComplete) {
+            updateArticleAi(article.id) { it.copy(showTranslation = true, statusMessage = null) }
+            return
+        }
+        val blocks = dev.cpsaul.noticias.ai.ArticleTranslationBlocks.split(article.contentMarkdown)
+        updateArticleAi(article.id) {
+            it.copy(isTranslating = true, translationComplete = false, statusMessage = null)
+        }
+        launchCancellableAiTask(article.id) {
+            val translated = mutableMapOf<Int, String>()
+            var origin: ExecutionTarget? = null
+            try {
+                for ((index, block) in blocks.withIndex()) {
+                    if (!block.translatable) continue
+                    when (val res = repository.translateBlock(article.id, block.text)) {
+                        is AIResult.Success -> {
+                            if (res.executedOn != ExecutionTarget.DETERMINISTIC_FALLBACK) {
+                                translated[index] = dev.cpsaul.noticias.ai.ArticleTranslationBlocks.clean(res.data)
+                                if (origin == null || res.executedOn != ExecutionTarget.LOCAL_ONNX_GEMMA) origin = res.executedOn
+                                updateArticleAi(article.id) {
+                                    it.copy(
+                                        translatedBody = dev.cpsaul.noticias.ai.ArticleTranslationBlocks.join(blocks, translated),
+                                        translationOrigin = origin,
+                                        showTranslation = true
+                                    )
+                                }
+                            }
+                        }
+                        is AIResult.Error -> {
+                            updateArticleAi(article.id) {
+                                it.copy(
+                                    isLoading = false,
+                                    isTranslating = false,
+                                    statusMessage = formatAiError(res.exception, "Traducir")
+                                )
+                            }
+                            return@launchCancellableAiTask
+                        }
+                    }
+                }
+                updateArticleAi(article.id) {
+                    it.copy(
+                        isLoading = false,
+                        isTranslating = false,
+                        translationComplete = translated.isNotEmpty(),
+                        statusMessage = if (translated.isEmpty()) appContext.getString(R.string.ai_err_no_engine) else null
+                    )
+                }
+            } finally {
+                updateArticleAi(article.id) { it.copy(isTranslating = false) }
+            }
+        }
+    }
+
+    /** Vuelve al texto original del artículo (la traducción se queda guardada para volver a ella). */
+    fun showOriginalText(articleId: String) {
+        updateArticleAi(articleId) { it.copy(showTranslation = false) }
     }
 
     fun analyzeCoverageMatrix(article: ArticleEntity) {
@@ -648,6 +744,25 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         }
         refreshDiagnosticsAndCloudState()
         _uiState.update { it.copy(snackbarMessage = appContext.getString(R.string.chatgpt_disconnected_msg)) }
+    }
+
+    /** Intent «¿Añadir Pulso?» de AiHub (emparejamiento); null si AiHub no está instalada. */
+    fun aiHubPairIntent(): android.content.Intent? = runCatching { aiHubConnector.pairIntent() }.getOrNull()
+
+    /** Intent para abrir AiHub en la sección «Apps», con Pulso resaltada. */
+    fun aiHubSettingsIntent(): android.content.Intent? = runCatching {
+        aiHubConnector.openSettingsIntent(dev.cpsaul.conectoria.contract.Contrato.SECTION_APPS)
+            ?: aiHubConnector.openSettingsIntent()
+    }.getOrNull()
+
+    fun onAiHubPairResult(accepted: Boolean) {
+        refreshDiagnosticsAndCloudState()
+        val msg = when {
+            accepted -> R.string.aihub_paired_msg
+            aiHubConnector.availability.value is NucleoAvailability.NotInstalled -> R.string.aihub_not_installed_msg
+            else -> R.string.aihub_pair_cancelled_msg
+        }
+        _uiState.update { it.copy(snackbarMessage = appContext.getString(msg)) }
     }
 
     fun setThemeMode(mode: ThemeMode) = preferences.setThemeMode(mode)
@@ -748,7 +863,29 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             cloudGranted = _uiState.value.cloudAllowedInAiHub
         )
 
-    private fun formatAiError(exception: AIException): String = when (exception) {
+    private fun formatAiError(exception: AIException, action: String = "Tarea de IA"): String {
+        // Se guarda en Documentos › Errores › Pulso para poder diagnosticar fallos de IA sin cuelgue.
+        ErrorLog.record(appContext, action, exception)
+        return describeAiError(exception)
+    }
+
+    /** Texto para el usuario cuando falla una función de «Aprender»; el detalle técnico va al informe de errores. */
+    private fun learningErrorText(e: Exception): String {
+        ErrorLog.record(appContext, "Aprender idiomas", e)
+        return when (e) {
+            is dev.cpsaul.noticias.learning.ai.LinguisticException.Typed ->
+                e.reason?.takeIf { it.isNotBlank() } ?: appContext.getString(R.string.ai_unavailable)
+            is dev.cpsaul.noticias.learning.ai.LinguisticException.Disabled ->
+                appContext.getString(R.string.learning_ai_disabled)
+            is dev.cpsaul.noticias.learning.ai.LinguisticException.Timeout ->
+                appContext.getString(R.string.ai_err_timeout, (e.timeoutMs / 1000L).toInt())
+            is dev.cpsaul.noticias.learning.ai.LinguisticException.InvalidOutput ->
+                appContext.getString(R.string.learning_ai_invalid_output)
+            else -> appContext.getString(R.string.ai_unavailable)
+        }
+    }
+
+    private fun describeAiError(exception: AIException): String = when (exception) {
         is AIException.CloudPolicyBlocked ->
             appContext.getString(R.string.ai_err_cloud_blocked)
         is AIException.OfflineAndCloudRequired ->
@@ -757,7 +894,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             appContext.getString(R.string.ai_err_no_engine)
         is AIException.ExecutionTimeout ->
             appContext.getString(R.string.ai_err_timeout, (exception.timeoutMs / 1000L).toInt())
-        is AIException.RemoteError -> dev.cpsaul.noticias.ai.AiOpinionLabeler.friendlyNucleoUnavailableMessage()
+        is AIException.RemoteError -> dev.cpsaul.noticias.ai.AiOpinionLabeler.friendlyRemoteErrorMessage(exception.detail)
     }
 
     fun updateFactCheckConfig(transform: (FactCheckConfig) -> FactCheckConfig) {
@@ -878,6 +1015,16 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** El botón «Aprender» del botón de IA fijo: pide al lector que abra su hoja de opciones. */
+    fun openLearningOptions(article: ArticleEntity) {
+        estimateCoverageForArticle(article)
+        updateArticleLearning(article.id) { it.copy(optionsSheetRequested = true, errorMessage = null) }
+    }
+
+    fun consumeLearningSheetRequest(articleId: String) {
+        updateArticleLearning(articleId) { it.copy(optionsSheetRequested = false) }
+    }
+
     fun selectOriginalVersion(articleId: String) {
         updateArticleLearning(articleId) { it.copy(activeVersion = ArticleVersionType.ORIGINAL, errorMessage = null) }
     }
@@ -924,7 +1071,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                 updateArticleLearning(article.id) { it.copy(isVariantLoading = false) }
             } catch (e: Exception) {
                 updateArticleLearning(article.id) {
-                    it.copy(isVariantLoading = false, errorMessage = e.message ?: "Error al generar variante")
+                    it.copy(isVariantLoading = false, errorMessage = learningErrorText(e))
                 }
             }
         }
@@ -987,7 +1134,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                 updateArticleLearning(article.id) { it.copy(isLookupLoading = false) }
             } catch (e: Exception) {
                 updateArticleLearning(article.id) {
-                    it.copy(isLookupLoading = false, errorMessage = e.message)
+                    it.copy(isLookupLoading = false, errorMessage = learningErrorText(e))
                 }
             }
         }
@@ -1018,7 +1165,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                 updateArticleLearning(article.id) { it.copy(isSentenceLoading = false) }
             } catch (e: Exception) {
                 updateArticleLearning(article.id) {
-                    it.copy(isSentenceLoading = false, errorMessage = e.message)
+                    it.copy(isSentenceLoading = false, errorMessage = learningErrorText(e))
                 }
             }
         }
@@ -1099,7 +1246,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                 val qs = linguisticService.generateComprehensionQuestions(article, learnPrefs.targetLanguage, level)
                 updateArticleLearning(article.id) { it.copy(isQuestionsLoading = false, comprehensionQuestions = qs) }
             } catch (e: Exception) {
-                updateArticleLearning(article.id) { it.copy(isQuestionsLoading = false, errorMessage = e.message) }
+                updateArticleLearning(article.id) { it.copy(isQuestionsLoading = false, errorMessage = learningErrorText(e)) }
             }
         }
     }
