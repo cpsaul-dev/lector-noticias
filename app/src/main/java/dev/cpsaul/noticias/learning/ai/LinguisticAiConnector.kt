@@ -197,6 +197,8 @@ class ChatGptLinguisticConnector(
                 )
             } catch (ce: CancellationException) {
                 throw ce
+            } catch (e: dev.cpsaul.noticias.ai.EmptyResponseException) {
+                lastErr = LinguisticException.InvalidOutput("${e.message} (modelo $model)")
             } catch (e: IOException) {
                 val msg = e.message.orEmpty()
                 lastErr = LinguisticException.Typed("CHATGPT_HTTP", msg)
@@ -227,21 +229,11 @@ class ChatGptLinguisticConnector(
                             }
                             return
                         }
-                        val ct = res.header("Content-Type").orEmpty()
-                        val body = res.body
-                        val raw = if (ct.contains("text/event-stream", ignoreCase = true)) body.source().readUtf8() else null
-                        val parsed = if (raw != null) {
-                            ChatGptResponsesConnector.parseSseResponsesStream(raw)
-                        } else {
-                            ChatGptResponsesConnector.parseJsonResponseText(body.string())
+                        val outcome = runCatching {
+                            ChatGptResponsesConnector.readResponseText(res.header("Content-Type").orEmpty(), res.body.string())
                         }
-                        val streamFailure = raw?.let { ChatGptResponsesConnector.extractSseFailure(it) }
                         if (!cont.isActive) return
-                        if (parsed.isBlank() && streamFailure != null) {
-                            cont.resumeWithException(IOException(streamFailure))
-                        } else {
-                            cont.resume(parsed)
-                        }
+                        outcome.fold(onSuccess = { cont.resume(it) }, onFailure = { cont.resumeWithException(it) })
                     }
                 }
             })

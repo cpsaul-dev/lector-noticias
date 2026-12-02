@@ -61,4 +61,55 @@ class ChatGptErrorsTest {
         val json = """{"data":[{"id":"gpt-a"},{"id":"gpt-b","visibility":"hidden"}]}"""
         assertEquals(listOf("gpt-a", "gpt-b"), ChatGptResponsesConnector.parseModelList(json))
     }
+
+    @Test
+    fun sseWithoutEventStreamHeader_isStillRead() {
+        val sse = """
+            event: response.output_text.delta
+            data: {"type":"response.output_text.delta","delta":"Hola "}
+
+            data: {"type":"response.output_text.delta","delta":"mundo"}
+        """.trimIndent()
+        assertEquals("Hola mundo", ChatGptResponsesConnector.readResponseText("application/json", sse))
+        assertEquals("Hola mundo", ChatGptResponsesConnector.readResponseText("", sse))
+    }
+
+    @Test
+    fun incompleteResponse_givesTheReason() {
+        val sse = """
+            data: {"type":"response.created"}
+            data: {"type":"response.incomplete","response":{"incomplete_details":{"reason":"max_output_tokens"}}}
+        """.trimIndent()
+        val error = runCatching { ChatGptResponsesConnector.readResponseText("text/event-stream", sse) }.exceptionOrNull()
+        assertTrue(error is java.io.IOException)
+        assertTrue(error!!.message!!.contains("max_output_tokens"))
+        assertTrue(error !is EmptyResponseException)
+    }
+
+    @Test
+    fun refusal_isAnErrorNotATranslation() {
+        val sse = """
+            data: {"type":"response.refusal.delta","delta":"No puedo ayudar con eso."}
+            data: {"type":"response.completed","response":{"output":[{"content":[{"type":"refusal","refusal":"No puedo ayudar con eso."}]}]}}
+        """.trimIndent()
+        val error = runCatching { ChatGptResponsesConnector.readResponseText("text/event-stream", sse) }.exceptionOrNull()
+        assertTrue(error!!.message!!.contains("no quiso responder"))
+    }
+
+    @Test
+    fun emptyResponse_listsTheEventsThatArrived() {
+        val sse = """
+            data: {"type":"response.created"}
+            data: {"type":"response.completed","response":{"output":[]}}
+        """.trimIndent()
+        val error = runCatching { ChatGptResponsesConnector.readResponseText("text/event-stream", sse) }.exceptionOrNull()
+        assertTrue(error is EmptyResponseException)
+        assertTrue(error!!.message!!.contains("response.created, response.completed"))
+    }
+
+    @Test
+    fun completedEventText_isUsedWhenThereAreNoDeltas() {
+        val sse = """data: {"type":"response.completed","response":{"output":[{"content":[{"type":"output_text","text":"Traducido"}]}]}}"""
+        assertEquals("Traducido", ChatGptResponsesConnector.readResponseText("text/event-stream", sse))
+    }
 }

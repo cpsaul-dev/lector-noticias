@@ -107,6 +107,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -1305,10 +1307,10 @@ fun ArticleDetailScreen(
                     }
                 }
 
-                // Estado de «Aprender» (generando versión, o el error si falla), visible en el lector
-                if (learningPrefs.enabled && (learningState.isVariantLoading ||
-                        (!learningState.errorMessage.isNullOrBlank() && !learningState.isLookupLoading &&
-                            learningState.activeLookup == null && learningState.activeSentenceAnalysis == null))
+                // Error de «Aprender», visible en el lector (mientras genera, solo gira el botón de IA)
+                if (learningPrefs.enabled && !learningState.isVariantLoading &&
+                    !learningState.errorMessage.isNullOrBlank() && !learningState.isLookupLoading &&
+                    learningState.activeLookup == null && learningState.activeSentenceAnalysis == null
                 ) {
                     item {
                         Surface(
@@ -1345,7 +1347,8 @@ fun ArticleDetailScreen(
                 // Traducción en el lugar del texto original (con «Ver original» para volver)
                 val translatedBody = aiState.translatedBody
                 val hasTranslation = !translatedBody.isNullOrBlank()
-                if (hasTranslation || aiState.isTranslating) {
+                // Mientras traduce no hay cabecera: el trabajo de la IA se ve solo en el botón que gira.
+                if (hasTranslation) {
                     item {
                         val translationOriginLabel = when (aiState.translationOrigin) {
                             ExecutionTarget.LOCAL_ONNX_GEMMA -> stringResource(R.string.ai_origin_on_device)
@@ -1363,21 +1366,16 @@ fun ArticleDetailScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
-                                if (aiState.isTranslating) {
-                                    LoadingIndicator(modifier = Modifier.size(18.dp))
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Default.Translate,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
+                                Icon(
+                                    imageVector = Icons.Default.Translate,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
                                 Text(
                                     text = buildString {
                                         append(
-                                            if (aiState.isTranslating) stringResource(R.string.translation_in_progress)
-                                            else if (aiState.showTranslation) stringResource(R.string.translation_label)
+                                            if (aiState.showTranslation) stringResource(R.string.translation_label)
                                             else stringResource(R.string.translation_available)
                                         )
                                         if (translationOriginLabel != null) append(" · ").append(translationOriginLabel)
@@ -1473,7 +1471,8 @@ fun ArticleDetailScreen(
                         )
                     }
                 } else if (learningPrefs.enabled) {
-                    val rawParagraphs = article.contentMarkdown
+                    // Sin el titular repetido al principio del cuerpo, igual que en la lectura normal.
+                    val rawParagraphs = stripRepeatedTitle(article.contentMarkdown, article.title)
                         .split(Regex("""\n{2,}"""))
                         .map { it.trim() }
                         .filter { it.isNotBlank() && !it.startsWith("![") }
@@ -1596,6 +1595,7 @@ fun ArticleDetailScreen(
             ) {
                 FloatingAiActionHub(
                     aiState = aiState,
+                    isWorking = aiState.isLoading || learningState.isVariantLoading,
                     learningEnabled = learningPrefs.enabled,
                     cancelledText = cancelledText,
                     expanded = showAiMenu,
@@ -1962,6 +1962,8 @@ fun AddFeedDialog(
 @Composable
 fun FloatingAiActionHub(
     aiState: ArticleAiState,
+    /** La IA está trabajando (tarea del lector o versión de «Aprender»): el botón gira. */
+    isWorking: Boolean,
     learningEnabled: Boolean,
     cancelledText: String,
     expanded: Boolean,
@@ -1981,7 +1983,7 @@ fun FloatingAiActionHub(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         AnimatedVisibility(
-            visible = expanded && !aiState.isLoading,
+            visible = expanded && !isWorking,
             enter = fadeIn() + androidx.compose.animation.expandVertically(expandFrom = Alignment.Bottom),
             exit = fadeOut() + androidx.compose.animation.shrinkVertically(shrinkTowards = Alignment.Bottom)
         ) {
@@ -2059,80 +2061,34 @@ fun FloatingAiActionHub(
             }
         }
 
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+        // La IA trabajando se ve solo en el botón: el icono de carga gira en lugar de las estrellas.
+        // Tocarlo mientras gira detiene la IA.
+        val stopLabel = stringResource(R.string.action_stop_ai)
+        val aiLabel = stringResource(R.string.ai_sheet_title)
+        Surface(
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                if (aiState.isLoading) onStopAi() else onToggleExpanded()
+            },
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.inverseSurface,
+            contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+            tonalElevation = 4.dp,
+            shadowElevation = 8.dp,
+            modifier = Modifier
+                .size(60.dp)
+                .semantics { contentDescription = if (aiState.isLoading) stopLabel else aiLabel }
         ) {
-            // Solo fundido: el despliegue horizontal recortaba la pastilla contra el borde derecho
-            // mientras se medía, y el botón de IA daba saltos. Texto siempre en una línea.
-            // weight(fill = false): la pastilla usa solo el ancho que sobra, y el botón de IA
-            // conserva sus 60 dp en lugar de quedar aplastado contra el borde derecho.
-            AnimatedVisibility(
-                visible = aiState.isLoading,
-                enter = fadeIn(),
-                exit = fadeOut(),
-                modifier = Modifier.weight(1f, fill = false)
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    tonalElevation = 4.dp,
-                    shadowElevation = 8.dp,
-                    modifier = Modifier.height(52.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(start = 14.dp, end = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        LoadingIndicator(modifier = Modifier.size(20.dp))
-                        Text(
-                            text = stringResource(R.string.ai_generating),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        Surface(
-                            onClick = onStopAi,
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surface
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(Icons.Default.Stop, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Text(
-                                    stringResource(R.string.action_stop_ai),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            Surface(
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onToggleExpanded()
-                },
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.inverseSurface,
-                contentColor = MaterialTheme.colorScheme.inverseOnSurface,
-                tonalElevation = 4.dp,
-                shadowElevation = 8.dp,
-                modifier = Modifier.size(60.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
+            Box(contentAlignment = Alignment.Center) {
+                if (isWorking) {
+                    LoadingIndicator(
+                        color = MaterialTheme.colorScheme.inverseOnSurface,
+                        modifier = Modifier.size(32.dp)
+                    )
+                } else {
                     Icon(
                         imageVector = if (expanded) Icons.Default.Close else Icons.Default.AutoAwesome,
-                        contentDescription = stringResource(R.string.ai_sheet_title),
+                        contentDescription = null,
                         modifier = Modifier.size(24.dp)
                     )
                 }

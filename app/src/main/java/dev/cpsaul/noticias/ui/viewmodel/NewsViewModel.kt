@@ -364,11 +364,20 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Último fallo de conexión con AiHub guardado en el registro, para no repetirlo en cada refresco. */
+    @Volatile
+    private var lastRecordedAiHubError: String? = null
+
     fun refreshDiagnosticsAndCloudState() {
         viewModelScope.launch {
             // info() confirma si Pulso está emparejada; sin ella, availability dice Ready aunque no lo esté.
             runCatching { aiHubConnector.refreshInfo() }
             val hubAvailability = aiHubConnector.availability.value
+            val infoError = aiHubConnector.lastInfoError
+            if (infoError != null && infoError != lastRecordedAiHubError) {
+                lastRecordedAiHubError = infoError
+                ErrorLog.record(appContext, "Conexión con AiHub", IllegalStateException(infoError))
+            }
             val cloudGranted = runCatching { aiHubConnector.isCloudGranted() }.getOrDefault(false)
             val aiReady = runCatching { compositeAiConnector.checkHealth() }.getOrDefault(false)
             val reports = ErrorLog.reportCount(appContext)
@@ -377,9 +386,9 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                 it.copy(
                     cloudAllowedInAiHub = cloudGranted,
                     isAiReady = aiReady,
-                    aiHubStatus = DefaultAiHubConnector.describeAvailability(hubAvailability),
+                    aiHubStatus = aiHubConnector.unavailableReason(),
                     aiHubInstalled = hubAvailability !is NucleoAvailability.NotInstalled,
-                    aiHubConnected = hubAvailability == NucleoAvailability.Ready,
+                    aiHubConnected = aiHubConnector.isPaired(),
                     savedErrorReportsCount = reports,
                     cacheSizeBytes = cacheBytes
                 )
@@ -572,7 +581,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         activeAiJob?.cancel()
         activeAiJob = null
         updateArticleAi(articleId) {
-            it.copy(isLoading = false, statusMessage = cancelledMessage)
+            it.copy(isLoading = false, isTranslating = false, statusMessage = cancelledMessage)
         }
         _uiState.update { it.copy(snackbarMessage = cancelledMessage) }
     }
@@ -997,7 +1006,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 block()
             } catch (_: CancellationException) {
-                updateArticleAi(articleId) { it.copy(isLoading = false) }
+                updateArticleAi(articleId) { it.copy(isLoading = false, isTranslating = false) }
             } catch (e: Exception) {
                 ErrorLog.record(appContext, "Tarea de IA", e)
                 updateArticleAi(articleId) { it.copy(isLoading = false, statusMessage = e.message) }
