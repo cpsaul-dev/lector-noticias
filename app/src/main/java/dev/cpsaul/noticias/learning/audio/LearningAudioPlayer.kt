@@ -248,6 +248,29 @@ class LearningAudioController(context: Context) {
                 l1Text = l1BySentenceId[s.id]
             )
         }
+
+        fun buildL1SentenceMap(
+            l1Variant: dev.cpsaul.noticias.learning.model.ArticleVariantContent?,
+            l2Sentences: List<AlignedSentence>
+        ): Map<String, String> {
+            val l1Sentences = l1Variant?.sentences.orEmpty()
+            if (l1Sentences.isEmpty()) return emptyMap()
+            val byId = l1Sentences.associateBy { it.id }
+            val bySourceRef = mutableMapOf<String, String>()
+            l1Sentences.forEach { s ->
+                s.sourceRefs.forEach { ref -> bySourceRef.putIfAbsent(ref, s.text) }
+            }
+            return buildMap {
+                l2Sentences.forEachIndexed { idx, l2 ->
+                    val matched = byId[l2.id]?.text
+                        ?: l2.sourceRefs.firstNotNullOfOrNull { bySourceRef[it] }
+                        ?: l1Sentences.getOrNull(idx)?.text
+                    if (!matched.isNullOrBlank()) {
+                        put(l2.id, matched)
+                    }
+                }
+            }
+        }
     }
 }
 

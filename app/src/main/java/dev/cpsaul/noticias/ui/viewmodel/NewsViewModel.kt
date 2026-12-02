@@ -886,11 +886,24 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                     cefrLevel = level,
                     versionType = versionType
                 )
+                val l1Variant = if (!learnPrefs.explanationLanguage.equals(learnPrefs.targetLanguage, ignoreCase = true)) {
+                    runCatching {
+                        linguisticService.generateVariant(
+                            article = article,
+                            targetLang = learnPrefs.explanationLanguage,
+                            cefrLevel = CefrLevel.B2,
+                            versionType = ArticleVersionType.TRANSLATED
+                        )
+                    }.getOrNull()
+                } else {
+                    variant
+                }
                 updateArticleLearning(article.id) {
                     it.copy(
                         isVariantLoading = false,
                         activeVersion = versionType,
                         variant = variant,
+                        l1Variant = l1Variant,
                         errorMessage = null
                     )
                 }
@@ -1086,18 +1099,40 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         val l2Sentences = variant?.sentences ?: UnicodeTextTokenizer.splitSentences(article.contentMarkdown).mapIndexed { idx, s ->
             dev.cpsaul.noticias.learning.model.AlignedSentence("s_$idx", s.text, emptyList())
         }
-        val l1Map = st?.l1Variant?.sentences?.associate { it.id to it.text }.orEmpty()
-        val playlist = LearningAudioController.buildPlaylist(l2Sentences, l1Map)
         val detected = UnicodeTextTokenizer.detectLanguage(article.contentMarkdown)
         val l2Lang = variant?.targetLanguage ?: if (detected != "unknown") detected else learnPrefs.targetLanguage
-        audioController.loadPlaylist(
-            items = playlist,
-            l2Lang = l2Lang,
-            l1Lang = learnPrefs.explanationLanguage,
-            bimodalMode = mode,
-            variantHash = LinguisticService.sha256(article.id + l2Lang)
-        )
-        audioController.play()
+        val needsL1 = mode == BimodalMode.M1_SUBTITLED ||
+            mode == BimodalMode.M3_REVERSED ||
+            mode == BimodalMode.M4_BOTH ||
+            mode == BimodalMode.M5_ALTERNATING
+
+        viewModelScope.launch {
+            val resolvedL1Variant = st?.l1Variant ?: if (needsL1) {
+                runCatching {
+                    linguisticService.generateVariant(
+                        article = article,
+                        targetLang = learnPrefs.explanationLanguage,
+                        cefrLevel = CefrLevel.B2,
+                        versionType = ArticleVersionType.TRANSLATED
+                    )
+                }.getOrNull()?.also { fetchedL1 ->
+                    updateArticleLearning(article.id) { it.copy(l1Variant = fetchedL1) }
+                }
+            } else {
+                null
+            }
+
+            val l1Map = LearningAudioController.buildL1SentenceMap(resolvedL1Variant, l2Sentences)
+            val playlist = LearningAudioController.buildPlaylist(l2Sentences, l1Map)
+            audioController.loadPlaylist(
+                items = playlist,
+                l2Lang = l2Lang,
+                l1Lang = learnPrefs.explanationLanguage,
+                bimodalMode = mode,
+                variantHash = LinguisticService.sha256(article.id + l2Lang)
+            )
+            audioController.play()
+        }
     }
 
     fun pauseArticleAudio() = audioController.pause()
