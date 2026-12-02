@@ -1,6 +1,7 @@
 package dev.cpsaul.noticias.data.factcheck
 
 import dev.cpsaul.noticias.data.local.ClaimReviewEntity
+import dev.cpsaul.noticias.domain.engine.ClaimReviewMatcher
 import org.json.JSONArray
 import org.json.JSONObject
 import org.jsoup.Jsoup
@@ -80,7 +81,14 @@ object ClaimReviewJsonLdParser {
             val claim = obj.optString("claimReviewed").trim()
             if (claim.isBlank()) return@mapNotNull null
 
-            val url = obj.optString("url").trim().ifBlank { fallbackUrl.trim() }
+            // Si el JSON-LD apunta a una portada, etiqueta o búsqueda (p. ej. la página de un
+            // político), se enlaza la página de la verificación que se ha descargado.
+            val declaredUrl = obj.optString("url").trim()
+            val url = when {
+                ClaimReviewMatcher.isSpecificReviewUrl(declaredUrl) -> declaredUrl
+                fallbackUrl.isNotBlank() -> fallbackUrl.trim()
+                else -> declaredUrl
+            }
             val ratingObj = obj.optJSONObject("reviewRating")
             val ratingLabel = ratingObj?.optString("alternateName").orEmpty().trim()
                 .ifBlank { ratingObj?.optString("ratingValue").orEmpty().trim() }
