@@ -128,7 +128,7 @@ class LearningRepository internal constructor(
     suspend fun markDeclaredKnown(vocabId: String, known: Boolean, nowMillis: Long = System.currentTimeMillis()) =
         withContext(Dispatchers.IO) {
             val existing = dao.getVocabularyById(vocabId) ?: return@withContext
-            val nextState = if (known) VocabState.LEARNING.name else VocabState.ENCOUNTERED.name
+            val nextState = if (known) VocabState.CONSOLIDATED.name else VocabState.ENCOUNTERED.name
             dao.setDeclaredKnown(vocabId, known, nextState, nowMillis)
         }
 
