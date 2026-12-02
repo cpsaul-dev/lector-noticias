@@ -47,13 +47,18 @@ class ChatGptErrorsTest {
     }
 
     @Test
-    fun modelList_keepsOnlyListedTextModels() {
-        val json = """{"data":[
-            {"id":"gpt-6.1-sol","visibility":"list"},
-            {"id":"gpt-6-hidden","visibility":"hidden"},
-            {"id":"text-embedding-3-small","visibility":"list"},
-            {"id":"gpt-realtime","visibility":"list"}
+    fun modelList_readsThePlanShapeWithSlugAndVisibility() {
+        val json = """{"models":[
+            {"slug":"gpt-6.1-sol","visibility":"list"},
+            {"slug":"gpt-6-hidden","visibility":"hidden"},
+            {"slug":"gpt-6-luna","visibility":"list"}
         ]}"""
-        assertEquals(listOf("gpt-6.1-sol"), ChatGptResponsesConnector.parseModelList(json))
+        assertEquals(listOf("gpt-6.1-sol", "gpt-6-luna"), ChatGptResponsesConnector.parseModelList(json))
+    }
+
+    @Test
+    fun modelList_withoutListedModels_returnsAll_andAcceptsClassicShape() {
+        val json = """{"data":[{"id":"gpt-a"},{"id":"gpt-b","visibility":"hidden"}]}"""
+        assertEquals(listOf("gpt-a", "gpt-b"), ChatGptResponsesConnector.parseModelList(json))
     }
 }

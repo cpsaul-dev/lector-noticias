@@ -244,7 +244,8 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         aiHubConnector = AiHubLinguisticConnector(aiHubConnector.nucleoClient),
         chatGptConnector = ChatGptLinguisticConnector(
             oauthManager = chatGptOAuthManager,
-            selectedModelProvider = { preferences.state.value.chatGptModel }
+            selectedModelProvider = { preferences.state.value.chatGptModel },
+            accountModels = { chatGptConnector.availableModels() }
         ),
         activeSourceProvider = { preferences.state.value.aiSourceMode },
         chatGptReady = { runCatching { chatGptConnector.checkHealth() }.getOrDefault(false) },

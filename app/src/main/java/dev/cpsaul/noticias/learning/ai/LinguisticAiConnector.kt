@@ -130,7 +130,9 @@ class ChatGptLinguisticConnector(
     private val httpClient: OkHttpClient = ChatGptResponsesConnector.defaultInferenceClient(),
     private val responsesEndpoint: String = ChatGptResponsesConnector.DEFAULT_RESPONSES_ENDPOINT,
     /** El modelo elegido en Ajustes › IA (el mismo que usan resumen y traducción). */
-    private val selectedModelProvider: () -> String = { "" }
+    private val selectedModelProvider: () -> String = { "" },
+    /** Los modelos de la cuenta (`/v1/models`); vacía si aún no se saben. */
+    private val accountModels: suspend () -> List<String> = { emptyList() }
 ) : LinguisticAiConnector {
 
     @Volatile
@@ -146,7 +148,12 @@ class ChatGptLinguisticConnector(
         }
 
         val preferred = selectedModelProvider().ifBlank { activeModel }
-        val candidates = (listOf(preferred, activeModel) + FALLBACK_MODELS).distinct()
+        val available = runCatching { accountModels() }.getOrDefault(emptyList())
+        val candidates = if (available.isNotEmpty()) {
+            (listOfNotNull(preferred.takeIf { it in available }) + available).distinct().take(3)
+        } else {
+            (listOf(preferred, activeModel) + FALLBACK_MODELS).distinct()
+        }
         var lastErr: LinguisticException = LinguisticException.OfflineOrUnavailable
 
         for (model in candidates) {

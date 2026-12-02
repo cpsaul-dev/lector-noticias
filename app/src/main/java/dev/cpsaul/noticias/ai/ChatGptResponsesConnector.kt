@@ -31,7 +31,9 @@ class ChatGptResponsesConnector(
     private val defaultModel: String = DEFAULT_MODEL,
     private val isEnabled: () -> Boolean = { true },
     private val hasConsent: () -> Boolean = { true },
-    private val selectedModelProvider: () -> String = { defaultModel }
+    private val selectedModelProvider: () -> String = { defaultModel },
+    /** Dónde pedir los modelos de la cuenta; null = no pedirlos (p. ej. con un endpoint de pruebas). */
+    private val modelsEndpoint: String? = if (responsesEndpoint == DEFAULT_RESPONSES_ENDPOINT) MODELS_ENDPOINT else null
 ) : AIHubConnector {
 
     @Volatile
@@ -67,7 +69,13 @@ class ChatGptResponsesConnector(
         val prompt = AiPromptBuilder.build(task, redactForCloud = true)
         val preferred = selectedModelProvider().ifBlank { activeModel }
         val candidates = if (defaultModel == DEFAULT_MODEL) {
-            (listOf(preferred, activeModel) + FALLBACK_MODELS).distinct()
+            val available = availableModels()
+            if (available.isNotEmpty()) {
+                // Los modelos que da la cuenta, con el elegido delante si está entre ellos.
+                (listOfNotNull(preferred.takeIf { it in available }) + available).distinct().take(MAX_MODEL_ATTEMPTS)
+            } else {
+                (listOf(preferred, activeModel) + FALLBACK_MODELS).distinct()
+            }
         } else {
             listOf(defaultModel)
         }
@@ -120,11 +128,21 @@ class ChatGptResponsesConnector(
         return AIResult.Error(lastError ?: AIException.RemoteError("No hay ningún modelo compatible disponible en tu cuenta de ChatGPT."))
     }
 
+    @Volatile
+    private var cachedModels: List<String> = emptyList()
+
+    /** Los modelos de la cuenta, pedidos una vez por sesión de la app (se vuelven a pedir si falló). */
+    suspend fun availableModels(): List<String> {
+        if (cachedModels.isEmpty()) cachedModels = listModels()
+        return cachedModels
+    }
+
     /** Modelos disponibles con el plan de la cuenta conectada; vacía si no hay sesión o falla. */
     suspend fun listModels(): List<String> = withContext(Dispatchers.IO) {
+        val endpoint = modelsEndpoint ?: return@withContext emptyList()
         val token = oauthManager.getValidAccessToken() ?: return@withContext emptyList()
         val request = Request.Builder()
-            .url(MODELS_ENDPOINT)
+            .url(endpoint)
             .header("Authorization", "Bearer $token")
             .get()
             .build()
@@ -132,7 +150,7 @@ class ChatGptResponsesConnector(
             httpClient.newCall(request).execute().use { res ->
                 if (res.isSuccessful) parseModelList(res.body.string()) else emptyList()
             }
-        }.getOrDefault(emptyList())
+        }.getOrDefault(emptyList()).also { if (it.isNotEmpty()) cachedModels = it }
     }
 
     private suspend fun executeCancellableRequest(request: Request): String? = withContext(Dispatchers.IO) {
@@ -186,7 +204,7 @@ class ChatGptResponsesConnector(
         )
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
         const val MODELS_ENDPOINT = "https://api.openai.com/v1/models"
-        private val NON_TEXT_MODEL_HINTS = listOf("embedding", "audio", "realtime", "image", "tts", "transcribe", "search")
+        private const val MAX_MODEL_ATTEMPTS = 3
 
         /** true si el error dice que el modelo no vale para la cuenta, y conviene probar el siguiente. */
         internal fun isModelError(message: String): Boolean =
@@ -267,14 +285,14 @@ class ChatGptResponsesConnector(
          * Lista vacía si no se pudo consultar.
          */
         fun parseModelList(json: String): List<String> = runCatching {
-            val data = JSONObject(json).optJSONArray("data") ?: return@runCatching emptyList<String>()
-            (0 until data.length()).mapNotNull { i ->
-                val item = data.optJSONObject(i) ?: return@mapNotNull null
-                val visibility = item.optString("visibility")
-                item.optString("id").takeIf { it.isNotBlank() && (visibility.isBlank() || visibility == "list") }
-            }.filter { id ->
-                // Solo modelos de texto: fuera embeddings, audio, imagen y tiempo real.
-                id.startsWith("gpt-") && NON_TEXT_MODEL_HINTS.none { id.contains(it) }
+            // Con el token del plan, /v1/models responde {"models":[{"slug":…,"visibility":"list"}]}
+            // (así lo lee Rabb4fit, donde funciona); se acepta también la forma clásica {"data":[{"id":…}]}.
+            val root = JSONObject(json)
+            val items = root.optJSONArray("models") ?: root.optJSONArray("data") ?: return@runCatching emptyList<String>()
+            val all = (0 until items.length()).mapNotNull { items.optJSONObject(it) }
+            val listed = all.filter { it.optString("visibility") == "list" }
+            listed.ifEmpty { all }.mapNotNull { item ->
+                item.optString("slug").ifBlank { item.optString("id") }.takeIf { it.isNotBlank() }
             }
         }.getOrDefault(emptyList())
 
