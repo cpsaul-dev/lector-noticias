@@ -108,9 +108,12 @@ object AiPromptBuilder {
                 )
                 ActionKind.TRANSLATE -> AiPromptSpec(
                     taskId = NewsAiRules.TASK_QUICK_TRANSLATE,
-                    systemPrompt = "Translate faithfully into $lang preserving journalistic tone and factual accuracy. $UNTRUSTED_GUARD",
+                    systemPrompt = "Translate the text faithfully into $lang, preserving journalistic tone and factual accuracy. " +
+                        "Keep the same paragraphs and Markdown formatting (headings, lists, links, line breaks). " +
+                        "Return only the translated text, without notes, explanations or the delimiters. " +
+                        "If the text is already in $lang, return it unchanged. $UNTRUSTED_GUARD",
                     userPrompt = PromptData.wrapUntrusted(task.textSegment, maxChars = 4_000),
-                    maxOutputTokens = 512
+                    maxOutputTokens = 1_200
                 )
                 ActionKind.SOURCE_AUDIT -> AiPromptSpec(
                     taskId = NewsAiRules.TASK_QUICK_SOURCE_AUDIT,

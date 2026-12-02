@@ -41,7 +41,16 @@ class CoverageMatrixFormatterTest {
     @Test
     fun unavailableMessage_providesFriendlyMessageWhenNucleoUnavailable() {
         val msg = CoverageMatrixFormatter.unavailableMessage(AIException.RemoteError("nucleo missing"))
-        assertTrue(msg.contains("Núcleo IA", ignoreCase = true))
+        assertTrue(msg.contains("AiHub", ignoreCase = true))
         assertFalse(msg.contains("Exception", ignoreCase = true))
+    }
+
+    @Test
+    fun unavailableMessage_keepsTheSourceAndReasonWhenKnown() {
+        val msg = CoverageMatrixFormatter.unavailableMessage(
+            AIException.RemoteError("ChatGPT: ChatGPT API HTTP 401: token caducado")
+        )
+        assertTrue(msg.startsWith("ChatGPT:"))
+        assertTrue(msg.contains("401"))
     }
 }

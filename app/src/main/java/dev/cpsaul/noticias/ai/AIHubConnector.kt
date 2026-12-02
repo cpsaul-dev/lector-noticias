@@ -5,6 +5,7 @@ import dev.cpsaul.conectoria.AiOption
 import dev.cpsaul.conectoria.AppRules
 import dev.cpsaul.conectoria.ChatMessage
 import dev.cpsaul.conectoria.ChatRequest
+import dev.cpsaul.conectoria.ConsentReason
 import dev.cpsaul.conectoria.ConectorIa
 import dev.cpsaul.conectoria.NucleoAvailability
 import dev.cpsaul.conectoria.NucleoIaClient
@@ -162,6 +163,29 @@ class DefaultAiHubConnector(
             client.availability.collect { emit(it == NucleoAvailability.Ready) }
         }
 
+    /** Estado de AiHub tal como lo da el conector (instalada, emparejada, compatible…). */
+    val availability: kotlinx.coroutines.flow.StateFlow<NucleoAvailability>
+        get() = client.availability
+
+    /**
+     * Pide `info()` a AiHub para saber si Pulso está emparejada de verdad: `availability` empieza en
+     * `Ready` en cuanto AiHub está instalada, aunque no haya emparejamiento (INTEGRACION, paso 5).
+     */
+    suspend fun refreshInfo() {
+        if (client.availability.value is NucleoAvailability.NotInstalled) return
+        runCatching { client.info() }
+    }
+
+    /** Intent del emparejamiento «¿Añadir Pulso?» de AiHub; null si AiHub no está instalada. */
+    fun pairIntent(): android.content.Intent? = client.pairIntent()
+
+    /** Intent para abrir AiHub (en la sección de apps si se pide). */
+    fun openSettingsIntent(section: String? = null): android.content.Intent? =
+        if (section == null) client.openSettingsIntent() else client.openSettingsIntent(section)
+
+    /** Motivo legible por el que AiHub no puede atender ahora; null si está lista. */
+    fun unavailableReason(): String? = describeAvailability(client.availability.value)
+
     override suspend fun isCloudGranted(): Boolean = try {
         userAllowsCloud() && client.info().grants?.cloud == true
     } catch (_: Exception) {
@@ -179,7 +203,12 @@ class DefaultAiHubConnector(
         }
 
         if (client.availability.value is NucleoAvailability.NotInstalled) {
-            return DeterministicAiFallback.resolve(task, effectivePref, cloudPolicyBlocked = !userAllowsCloud())
+            val fallback = DeterministicAiFallback.resolve(task, effectivePref, cloudPolicyBlocked = !userAllowsCloud())
+            return if (fallback is AIResult.Error && fallback.exception is AIException.LocalModelOutOfMemory) {
+                AIResult.Error(AIException.RemoteError(describeAvailability(NucleoAvailability.NotInstalled).orEmpty()))
+            } else {
+                fallback
+            }
         }
 
         // §5 Protocolo de Manejo de Excepciones: Control de Bloqueo de Nube
@@ -209,6 +238,8 @@ class DefaultAiHubConnector(
                     AIResult.Error(AIException.CloudPolicyBlocked)
                 task is AITaskType.Summarize && effectivePref == AIExecutionPreference.PREFER_LOCAL ->
                     DeterministicAiFallback.resolve(task, effectivePref, cloudPolicyBlocked = !userAllowsCloud())
+                e.consentReason != null ->
+                    AIResult.Error(AIException.RemoteError(describeConsent(e.consentReason!!)))
                 else ->
                     AIResult.Error(AIException.RemoteError(detail.ifBlank { e::class.java.simpleName }))
             }
@@ -244,6 +275,25 @@ class DefaultAiHubConnector(
     }
 
     companion object {
+        /** Texto para el usuario según el estado de AiHub; null si está lista. */
+        fun describeAvailability(availability: NucleoAvailability): String? = when (availability) {
+            NucleoAvailability.Ready -> null
+            NucleoAvailability.NotInstalled ->
+                "AiHub no está instalada en este móvil."
+            NucleoAvailability.Incompatible ->
+                "La versión de AiHub no es compatible con Pulso. Actualiza AiHub."
+            is NucleoAvailability.NeedsConsent -> describeConsent(availability.reason)
+        }
+
+        fun describeConsent(reason: ConsentReason): String = when (reason) {
+            ConsentReason.NOT_PAIRED ->
+                "Pulso no está conectada con AiHub. Conéctala en Ajustes › IA."
+            ConsentReason.CERT_CHANGED ->
+                "Hay que volver a conectar Pulso con AiHub (cambió la firma de la app). Hazlo en Ajustes › IA."
+            ConsentReason.RULES_EXPANDED ->
+                "AiHub tiene pendiente aprobar los nuevos permisos de Pulso. Revísalos en AiHub."
+        }
+
         fun create(
             context: Context,
             userAllowsCloud: () -> Boolean = { true }
