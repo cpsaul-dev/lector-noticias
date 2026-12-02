@@ -45,6 +45,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FactCheck
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
@@ -996,6 +998,8 @@ fun ArticleDetailScreen(
     onPauseAudio: () -> Unit = {},
     onNextSentence: () -> Unit = {},
     onPrevSentence: () -> Unit = {},
+    onStopAudio: () -> Unit = {},
+    onCycleAudioSpeed: () -> Unit = {},
     onSelectBimodal: (dev.cpsaul.noticias.learning.model.BimodalMode) -> Unit = {},
     onGenerateComprehension: () -> Unit = {},
     onEstimateCoverage: () -> Unit = {},
@@ -1063,6 +1067,16 @@ fun ArticleDetailScreen(
                     onBack = onBack,
                     scrollBehavior = scrollBehavior,
                     actions = {
+                        // Escuchar el artículo (o su traducción) está siempre disponible, no solo en el modo aprender.
+                        val isPlayingHere = playbackState.isPlaying && playbackState.articleId == article.id
+                        IconButton(onClick = { if (isPlayingHere) onPauseAudio() else onPlayAudio() }) {
+                            Icon(
+                                imageVector = if (isPlayingHere) Icons.Default.Pause else Icons.AutoMirrored.Filled.VolumeUp,
+                                contentDescription = stringResource(
+                                    if (isPlayingHere) R.string.audio_pause else R.string.audio_listen
+                                )
+                            )
+                        }
                         IconButton(onClick = {
                             showAiMenu = false
                             onVerifyClaims(localeLang)
@@ -1395,7 +1409,15 @@ fun ArticleDetailScreen(
                     learningState.variant
                 } else null
 
-                if (hasTranslation && aiState.showTranslation) {
+                val audioLoadedHere = playbackState.articleId == article.id && playbackState.totalItems > 0
+                if (hasTranslation && aiState.showTranslation && audioLoadedHere) {
+                    // Mientras se escucha, el texto se muestra por párrafos para resaltar lo que suena.
+                    readAlongItems(
+                        markdown = translatedBody.orEmpty(),
+                        imageLocalPath = article.imageLocalPath,
+                        playback = playbackState
+                    )
+                } else if (hasTranslation && aiState.showTranslation) {
                     item {
                         MarkdownArticleBody(
                             markdown = translatedBody.orEmpty(),
@@ -1489,6 +1511,12 @@ fun ArticleDetailScreen(
                             }
                         )
                     }
+                } else if (audioLoadedHere) {
+                    readAlongItems(
+                        markdown = stripRepeatedTitle(article.contentMarkdown, article.title),
+                        imageLocalPath = article.imageLocalPath,
+                        playback = playbackState
+                    )
                 } else {
                     // Cuerpo Markdown offline completo como protagonista absoluto (§2 10.A)
                     item {
@@ -1584,7 +1612,8 @@ fun ArticleDetailScreen(
                 )
             }
 
-            if (learningPrefs.enabled && playbackState.totalItems > 0 && playbackState.isPlaying && !isZenMode) {
+            // El minirreproductor sigue visible en pausa para poder reanudar; la X detiene la lectura.
+            if (playbackState.articleId == article.id && playbackState.totalItems > 0 && !isZenMode) {
                 BimodalMiniPlayerStrip(
                     playback = playbackState,
                     onTogglePlayPause = {
@@ -1592,7 +1621,8 @@ fun ArticleDetailScreen(
                     },
                     onPrev = onPrevSentence,
                     onNext = onNextSentence,
-                    onClose = onPauseAudio,
+                    onClose = onStopAudio,
+                    onCycleSpeed = onCycleAudioSpeed,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
@@ -2153,6 +2183,25 @@ private fun AiActionGridTile(
  * Quita del principio del cuerpo el titular si el extractor lo repite (como «# Titular» o como
  * primera línea igual al título), para no enseñarlo dos veces debajo de la cabecera.
  */
+/** Cuerpo del artículo por párrafos, con la frase y la palabra que suenan resaltadas. */
+private fun androidx.compose.foundation.lazy.LazyListScope.readAlongItems(
+    markdown: String,
+    imageLocalPath: String?,
+    playback: dev.cpsaul.noticias.learning.audio.PlaybackUiState
+) {
+    val paragraphs = dev.cpsaul.noticias.learning.engine.VariantChunker.splitParagraphs(
+        contentMarkdown = markdown,
+        fallbackTitle = "",
+        limit = Int.MAX_VALUE
+    ).filter { it.isNotBlank() }
+    item(key = "read_along_image") {
+        MarkdownArticleBody(markdown = "", imageLocalPath = imageLocalPath)
+    }
+    items(paragraphs.size, key = { "ra_$it" }) { idx ->
+        ReadAlongParagraph(text = paragraphs[idx], playback = playback)
+    }
+}
+
 internal fun stripRepeatedTitle(markdown: String, title: String): String {
     fun norm(text: String) = text.trim().trimStart('#').trim().trim('*', '_').trim().lowercase()
     val target = norm(title)

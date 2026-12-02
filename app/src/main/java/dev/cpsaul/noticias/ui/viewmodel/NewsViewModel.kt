@@ -622,6 +622,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
      * (no en una tarjeta aparte). Cada bloque aparece en cuanto llega.
      */
     fun translateArticle(article: ArticleEntity) {
+        stopAudioIfLoaded(article.id)
         val current = _uiState.value.articleAiStates[article.id]
         if (current?.translatedBody != null && current.translationComplete) {
             updateArticleAi(article.id) { it.copy(showTranslation = true, statusMessage = null) }
@@ -679,6 +680,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Vuelve al texto original del artículo (la traducción se queda guardada para volver a ella). */
     fun showOriginalText(articleId: String) {
+        stopAudioIfLoaded(articleId)
         updateArticleAi(articleId) { it.copy(showTranslation = false) }
     }
 
@@ -1177,6 +1179,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun selectOriginalVersion(articleId: String) {
+        stopAudioIfLoaded(articleId)
         updateArticleLearning(articleId) { it.copy(activeVersion = ArticleVersionType.ORIGINAL, errorMessage = null) }
     }
 
@@ -1185,6 +1188,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             selectOriginalVersion(article.id)
             return
         }
+        stopAudioIfLoaded(article.id)
         val learnPrefs = preferences.state.value.learning
         val level = cefrOverride ?: runCatching { CefrLevel.valueOf(learnPrefs.cefrLevel) }.getOrDefault(CefrLevel.B1)
         activeLearningJob?.cancel()
@@ -1402,20 +1406,70 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /**
+     * Lee en voz alta lo que se ve en pantalla: la traducción si está abierta, la versión del modo
+     * aprender si hay una activa o, si no, el original. Si ya estaba cargado y en pausa, reanuda.
+     */
     fun playArticleAudio(article: ArticleEntity) {
-        val st = _uiState.value.articleLearningStates[article.id]
-        val variant = st?.variant
         val learnPrefs = preferences.state.value.learning
-        val mode = runCatching { BimodalMode.valueOf(learnPrefs.bimodalMode) }.getOrDefault(BimodalMode.OFF)
-        val detected = UnicodeTextTokenizer.detectLanguage(article.contentMarkdown)
-        // Sin versión generada se lee el original frase a frase, con los mismos párrafos e ids
-        // que muestra el lector, para poder resaltar lo que suena y emparejar la versión L1.
-        val l2Sentences = variant?.sentences ?: LearningAudioController.originalSentences(
-            contentMarkdown = article.contentMarkdown,
-            title = article.title,
-            locale = UnicodeTextTokenizer.localeForLanguage(detected)
-        )
-        val l2Lang = variant?.targetLanguage ?: if (detected != "unknown") detected else learnPrefs.targetLanguage
+        val st = _uiState.value.articleLearningStates[article.id]
+        val ai = _uiState.value.articleAiStates[article.id]
+        val translated = ai?.translatedBody?.takeIf { ai?.showTranslation == true && it.isNotBlank() }
+        val variant = st?.variant?.takeIf { learnPrefs.enabled && st?.activeVersion != ArticleVersionType.ORIGINAL }
+        val sourceKey = when {
+            translated != null -> "translation"
+            variant != null -> "variant:${variant.targetLanguage}:${variant.versionType}:${variant.estimatedCefr}"
+            learnPrefs.enabled -> "original:learning"
+            else -> "original"
+        }
+        val current = audioController.state.value
+        if (current.articleId == article.id && current.sourceKey == sourceKey && current.totalItems > 0) {
+            if (!current.isPlaying) audioController.play()
+            return
+        }
+
+        val deviceLang = java.util.Locale.getDefault().language.ifBlank { "es" }
+        val l2Sentences: List<dev.cpsaul.noticias.learning.model.AlignedSentence>
+        val l2Lang: String
+        when {
+            translated != null -> {
+                l2Lang = dev.cpsaul.noticias.learning.audio.SpeechVoices.resolveSpeechLanguage(translated, null, deviceLang)
+                l2Sentences = LearningAudioController.originalSentences(
+                    contentMarkdown = translated,
+                    title = article.title,
+                    locale = UnicodeTextTokenizer.localeForLanguage(l2Lang)
+                )
+            }
+            variant != null -> {
+                l2Lang = variant.targetLanguage
+                l2Sentences = variant.sentences
+            }
+            else -> {
+                // Idioma del artículo (voz alemana para un artículo en alemán); si no se detecta,
+                // el idioma que se aprende o el del móvil.
+                l2Lang = dev.cpsaul.noticias.learning.audio.SpeechVoices.resolveSpeechLanguage(
+                    text = article.contentMarkdown,
+                    explicit = null,
+                    fallback = if (learnPrefs.enabled) learnPrefs.targetLanguage else deviceLang
+                )
+                // Mismos párrafos e ids que muestra el lector, para resaltar lo que suena y emparejar la versión L1.
+                l2Sentences = LearningAudioController.originalSentences(
+                    contentMarkdown = if (learnPrefs.enabled) {
+                        article.contentMarkdown
+                    } else {
+                        dev.cpsaul.noticias.ui.screens.stripRepeatedTitle(article.contentMarkdown, article.title)
+                    },
+                    title = article.title,
+                    locale = UnicodeTextTokenizer.localeForLanguage(l2Lang)
+                )
+            }
+        }
+        // Los modos bimodales solo tienen sentido en el modo aprender y sobre el idioma que se aprende.
+        val mode = if (learnPrefs.enabled && translated == null) {
+            runCatching { BimodalMode.valueOf(learnPrefs.bimodalMode) }.getOrDefault(BimodalMode.OFF)
+        } else {
+            BimodalMode.OFF
+        }
         val needsL1 = mode == BimodalMode.M1_SUBTITLED ||
             mode == BimodalMode.M3_REVERSED ||
             mode == BimodalMode.M4_BOTH ||
@@ -1444,10 +1498,25 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                 l2Lang = l2Lang,
                 l1Lang = learnPrefs.explanationLanguage,
                 bimodalMode = mode,
-                variantHash = LinguisticService.sha256(article.id + l2Lang)
+                variantHash = LinguisticService.sha256(article.id + l2Lang),
+                articleId = article.id,
+                sourceKey = sourceKey
             )
             audioController.play()
         }
+    }
+
+    fun stopArticleAudio() = audioController.stop()
+
+    /** Al cambiar entre original, traducción o versión, el audio cargado ya no coincide con la pantalla. */
+    private fun stopAudioIfLoaded(articleId: String) {
+        if (audioController.state.value.articleId == articleId) audioController.stop()
+    }
+
+    /** Cambia la velocidad en ciclo: 0,8× → 1× → 1,25× → 1,5× → 0,8×. */
+    fun cycleAudioSpeed() {
+        val next = LearningAudioController.nextSpeechRate(audioController.state.value.speechRate)
+        audioController.setSpeechRate(next)
     }
 
     fun pauseArticleAudio() = audioController.pause()

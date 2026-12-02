@@ -228,6 +228,15 @@
     <string name="learning_pause_audio">Pausar audio</string>
     <string name="learning_audio_channel">Reproducción de idiomas</string>
     <string name="learning_audio_playing">Leyendo artículo en segundo plano</string>
+    <string name="audio_listen">Escuchar</string>
+    <string name="audio_pause">Pausar</string>
+    <string name="audio_play">Reanudar</string>
+    <string name="audio_prev">Frase anterior</string>
+    <string name="audio_next">Frase siguiente</string>
+    <string name="audio_stop">Detener lectura</string>
+    <string name="audio_speed">Velocidad de lectura: %1$s</string>
+    <string name="audio_missing_voice">No hay voz de %1$s en el móvil; se usa la voz por defecto.</string>
+    <string name="audio_install_voice">Instalar voz</string>
     <string name="learning_vocab_and_progress">Vocabulario y progreso</string>
     <string name="learning_vocab_empty">Toca cualquier palabra en un artículo con el modo activado para consultarla y guardarla.</string>
     <string name="learning_review_start">Repasar (%1$d pendientes)</string>
