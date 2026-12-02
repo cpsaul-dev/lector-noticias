@@ -26,11 +26,6 @@ sealed class AITaskType {
         val preference: AIExecutionPreference = AIExecutionPreference.PREFER_LOCAL
     ) : AITaskType()
 
-    data class RewriteHeadline(
-        val originalHeadline: String,
-        val context: String
-    ) : AITaskType()
-
     data class QuickAction(
         val action: ActionKind,
         val textSegment: String
@@ -56,7 +51,6 @@ data class StorySourceItem(
 
 enum class ActionKind {
     EXPLAIN_CONCEPT,
-    EXTRACTION_FACTS,
     TRANSLATE,
     SOURCE_AUDIT,
     BACKGROUND_CONTEXT
@@ -114,9 +108,7 @@ interface AIHubConnector {
  */
 object NewsAiRules {
     const val TASK_SUMMARIZE = "resumen_ejecutivo"
-    const val TASK_REWRITE_HEADLINE = "reescribir_titular"
     const val TASK_QUICK_EXPLAIN = "accion_rapida_explicar"
-    const val TASK_QUICK_FACTS = "accion_rapida_datos"
     const val TASK_QUICK_TRANSLATE = "accion_rapida_traducir"
     const val TASK_QUICK_SOURCE_AUDIT = "accion_rapida_fuentes"
     const val TASK_QUICK_CONTEXT = "accion_rapida_contexto"
@@ -131,9 +123,7 @@ object NewsAiRules {
     fun appRules(): AppRules = AppRules(
         listOf(
             TaskRule(TASK_SUMMARIZE, AiOption.LOCAL, Privacy.ALLOW_CLOUD, maxWaitMillis = 45_000L),
-            TaskRule(TASK_REWRITE_HEADLINE, AiOption.LOCAL, Privacy.LOCAL_ONLY, maxWaitMillis = 20_000L),
             TaskRule(TASK_QUICK_EXPLAIN, AiOption.LOCAL, Privacy.LOCAL_ONLY, maxWaitMillis = 25_000L),
-            TaskRule(TASK_QUICK_FACTS, AiOption.LOCAL, Privacy.LOCAL_ONLY, maxWaitMillis = 25_000L),
             TaskRule(TASK_QUICK_TRANSLATE, AiOption.LOCAL, Privacy.LOCAL_ONLY, maxWaitMillis = 25_000L),
             TaskRule(TASK_QUICK_SOURCE_AUDIT, AiOption.LOCAL, Privacy.LOCAL_ONLY, maxWaitMillis = 30_000L),
             TaskRule(TASK_QUICK_CONTEXT, AiOption.LOCAL, Privacy.LOCAL_ONLY, maxWaitMillis = 30_000L),

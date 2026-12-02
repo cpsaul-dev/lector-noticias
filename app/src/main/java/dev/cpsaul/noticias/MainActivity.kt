@@ -313,7 +313,6 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                         onBack = {},
                                         onToggleBookmark = { viewModel.toggleBookmark(wideArticle) },
                                         onSummarize = { viewModel.summarizeArticle(wideArticle) },
-                                        onRewriteHeadline = { viewModel.rewriteHeadline(wideArticle) },
                                         onQuickAction = { viewModel.runQuickAction(wideArticle, it) },
                                         onAnalyzeCoverage = { viewModel.analyzeCoverageMatrix(wideArticle) },
                                         onStopAi = { viewModel.cancelActiveAiTask(wideArticle.id, it) },
@@ -398,7 +397,6 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                     onBack = { currentRoute = detailReturnRoute },
                                     onToggleBookmark = { viewModel.toggleBookmark(article) },
                                     onSummarize = { viewModel.summarizeArticle(article) },
-                                    onRewriteHeadline = { viewModel.rewriteHeadline(article) },
                                     onQuickAction = { viewModel.runQuickAction(article, it) },
                                     onAnalyzeCoverage = { viewModel.analyzeCoverageMatrix(article) },
                                     onStopAi = { viewModel.cancelActiveAiTask(article.id, it) },
@@ -434,7 +432,6 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                     onToggleExpanded = { showFixedAiMenu = !showFixedAiMenu },
                                     onDismiss = { showFixedAiMenu = false },
                                     onSummarize = { viewModel.summarizeArticle(currentArticle) },
-                                    onRewriteHeadline = { viewModel.rewriteHeadline(currentArticle) },
                                     onQuickAction = { viewModel.runQuickAction(currentArticle, it) },
                                     onAnalyzeCoverage = { viewModel.analyzeCoverageMatrix(currentArticle) },
                                     onOpenLearning = {

@@ -78,7 +78,6 @@ data class ArticleAiState(
     val isLoading: Boolean = false,
     val summaryText: String? = null,
     val summaryOrigin: ExecutionTarget? = null,
-    val rewrittenTitle: String? = null,
     val quickActionText: String? = null,
     val quickActionOrigin: ExecutionTarget? = null,
     val coverageMatrixText: String? = null,
@@ -526,23 +525,6 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                         summaryText = res.data,
                         summaryOrigin = res.executedOn,
                         statusMessage = null
-                    )
-                }
-                is AIResult.Error -> updateArticleAi(article.id) {
-                    it.copy(isLoading = false, statusMessage = formatAiError(res.exception))
-                }
-            }
-        }
-    }
-
-    fun rewriteHeadline(article: ArticleEntity) {
-        launchCancellableAiTask(article.id) {
-            when (val res = repository.rewriteHeadline(article)) {
-                is AIResult.Success -> updateArticleAi(article.id) {
-                    it.copy(
-                        isLoading = false,
-                        rewrittenTitle = res.data,
-                        statusMessage = dev.cpsaul.noticias.ai.AiOpinionLabeler.LABEL_AI_UNVERIFIED
                     )
                 }
                 is AIResult.Error -> updateArticleAi(article.id) {

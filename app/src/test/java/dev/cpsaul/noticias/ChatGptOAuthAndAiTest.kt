@@ -267,7 +267,7 @@ class ChatGptOAuthAndAiTest {
     }
 
     @Test
-    fun deterministicFallbackExtractsLeadAndKeyFiguresWithoutCrashing() {
+    fun deterministicFallbackExtractsLeadWithoutCrashing() {
         val text = "El 45% de la electricidad en 2026 proviene de fuentes renovables.\n\n" +
             "La inversión alcanzó 1.200 millones de euros en el primer trimestre."
         val summary = dev.cpsaul.noticias.ai.DeterministicAiFallback.resolve(
@@ -276,18 +276,6 @@ class ChatGptOAuthAndAiTest {
         assertTrue(summary is AIResult.Success)
         assertEquals(ExecutionTarget.DETERMINISTIC_FALLBACK, (summary as AIResult.Success).executedOn)
         assertTrue(summary.data.contains("45%"))
-
-        val facts = dev.cpsaul.noticias.ai.DeterministicAiFallback.resolve(
-            AITaskType.QuickAction(dev.cpsaul.noticias.ai.ActionKind.EXTRACTION_FACTS, text)
-        )
-        assertTrue(facts is AIResult.Success)
-        assertEquals(ExecutionTarget.DETERMINISTIC_FALLBACK, (facts as AIResult.Success).executedOn)
-        assertTrue(facts.data.contains("1.200"))
-
-        val rewrite = dev.cpsaul.noticias.ai.DeterministicAiFallback.resolve(
-            AITaskType.RewriteHeadline("Titular", text)
-        )
-        assertTrue(rewrite is AIResult.Error)
     }
 
     @Test
