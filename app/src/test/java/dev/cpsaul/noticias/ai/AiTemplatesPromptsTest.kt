@@ -1,0 +1,177 @@
+package dev.cpsaul.noticias.ai
+
+import dev.cpsaul.noticias.learning.engine.VariantChunker
+import java.io.File
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Las plantillas de `assets/ai-templates/` deben ser el prompt que la app envía de verdad,
+ * cada acción rápida debe tener su botón y cada `output_example` debe pasar por el parser
+ * que usa la app con esa respuesta.
+ */
+class AiTemplatesPromptsTest {
+
+    private val dir = File("src/main/assets/ai-templates")
+    private val templates = JSONObject(File(dir, "templates_empty.json").readText()).getJSONObject("templates")
+    private val examples = JSONObject(File(dir, "templates_examples.json").readText()).getJSONObject("examples")
+    private val placeholder = Regex("""\$\{[a-z_]+\}""")
+
+    private fun fill(template: String, values: Map<String, String>): String =
+        values.entries.fold(template) { acc, (k, v) -> acc.replace("\${$k}", v) }
+
+    private val readerTasks: Map<String, AITaskType> by lazy {
+        val sources = listOf(StorySourceItem("A", "t", "l"), StorySourceItem("B", "t", "l"), StorySourceItem("C", "t", "l"))
+        linkedMapOf(
+            NewsAiRules.TASK_SUMMARIZE to AITaskType.Summarize("a", "x", outputLanguageCode = "de"),
+            NewsAiRules.TASK_QUICK_TRANSLATE to AITaskType.QuickAction(ActionKind.TRANSLATE, "x", "de"),
+            NewsAiRules.TASK_QUICK_SOURCE_AUDIT to AITaskType.QuickAction(ActionKind.SOURCE_AUDIT, "x", "de"),
+            NewsAiRules.TASK_QUICK_CONTEXT to AITaskType.QuickAction(ActionKind.BACKGROUND_CONTEXT, "x", "de"),
+            NewsAiRules.TASK_COVERAGE_MATRIX to AITaskType.FetchCoverageMatrix("c", mapOf("A" to "t"), "de"),
+            NewsAiRules.TASK_STORY_SUMMARY to AITaskType.SummarizeStory("s", sources, "de")
+        )
+    }
+
+    @Test
+    fun readerTemplatesAreTheExactPromptTheAppSends() {
+        readerTasks.forEach { (taskId, task) ->
+            val spec = AiPromptBuilder.build(task)
+            assertEquals("$taskId: taskId", taskId, spec.taskId)
+            val t = templates.getJSONObject(taskId)
+            val filled = fill(
+                t.getString("system"),
+                mapOf("output_language" to "German", "figures_label" to AiPromptBuilder.figuresLabel("de"), "sources_count" to "3")
+            )
+            assertEquals("$taskId: system", spec.systemPrompt, filled)
+            assertEquals("$taskId: max_output_tokens", spec.maxOutputTokens, t.getInt("max_output_tokens"))
+            assertEquals("$taskId: expects_json", spec.expectJson, t.optBoolean("expects_json", false))
+        }
+    }
+
+    /** Cada trozo literal de las plantillas de Aprender debe estar en LinguisticService. */
+    @Test
+    fun learningTemplatesMatchLinguisticService() {
+        val source = File("src/main/java/dev/cpsaul/noticias/learning/ai/LinguisticService.kt").readText()
+            .replace(Regex(""""\s*\+\s*""""), "")
+        listOf(
+            NewsAiRules.TASK_LEARN_WORD, NewsAiRules.TASK_LEARN_SENTENCE, NewsAiRules.TASK_LEARN_TRANSLATE,
+            NewsAiRules.TASK_LEARN_ADAPT, NewsAiRules.TASK_LEARN_QUESTIONS
+        ).forEach { taskId ->
+            val system = templates.getJSONObject(taskId).getString("system")
+            val pieces = system.split(placeholder).flatMap { it.split(". ", ": ") }
+                .map { it.trim().removeSuffix(".").trim() }
+                .filter { it.length >= 8 }
+            assertTrue("$taskId: sin texto que comparar", pieces.isNotEmpty())
+            pieces.forEach { piece ->
+                assertTrue("$taskId: «$piece» no está en LinguisticService", source.contains(piece))
+            }
+        }
+        mapOf(
+            NewsAiRules.TASK_LEARN_WORD to 384,
+            NewsAiRules.TASK_LEARN_SENTENCE to 448,
+            NewsAiRules.TASK_LEARN_QUESTIONS to 640
+        ).forEach { (taskId, tokens) ->
+            assertEquals("$taskId: max_output_tokens", tokens, templates.getJSONObject(taskId).getInt("max_output_tokens"))
+            assertTrue("$taskId: LinguisticService ya no usa $tokens tokens", source.contains("maxOutputTokens = $tokens"))
+        }
+    }
+
+    /** Cada acción rápida tiene botón en el lector y una tarea declarada a Núcleo. */
+    @Test
+    fun everyQuickActionHasButtonAndTask() {
+        val screens = File("src/main/java/dev/cpsaul/noticias/ui/screens/NewsScreens.kt").readText()
+        ActionKind.values().forEach { kind ->
+            assertTrue("$kind: no hay botón en NewsScreens", screens.contains("onQuickAction(ActionKind.${kind.name})"))
+            val taskId = AiPromptBuilder.build(AITaskType.QuickAction(kind, "x")).taskId
+            assertTrue("$kind: tarea $taskId sin plantilla", templates.has(taskId))
+        }
+    }
+
+    @Test
+    fun promptsUseTheRequestedOutputLanguage() {
+        val en = AiPromptBuilder.build(AITaskType.Summarize("a", "x", outputLanguageCode = "en")).systemPrompt
+        assertTrue(en.contains("Write in English"))
+        assertTrue(en.contains("Figures and deadlines:"))
+        val de = AiPromptBuilder.build(AITaskType.QuickAction(ActionKind.TRANSLATE, "x", "de")).systemPrompt
+        assertTrue(de.contains("into German"))
+        val override = AiPromptBuilder.build(AITaskType.QuickAction(ActionKind.TRANSLATE, "x", "de"), outputLanguageCode = "en")
+        assertTrue(override.systemPrompt.contains("into English"))
+        val matrix = AiPromptBuilder.build(AITaskType.FetchCoverageMatrix("c", mapOf("A" to "t"))).systemPrompt
+        assertTrue(matrix.contains(AiPromptBuilder.COVERAGE_JSON_SHAPE))
+    }
+
+    @Test
+    fun filledExamplesHaveNoPlaceholders() {
+        examples.keys().forEach { task ->
+            val e = examples.getJSONObject(task)
+            assertFalse("$task: system_filled conserva marcadores", placeholder.containsMatchIn(e.getString("system_filled")))
+            assertTrue("$task: falta output_example", e.optString("output_example").isNotBlank())
+        }
+    }
+
+    @Test
+    fun coverageExampleOutputIsFormattedPerOutlet() {
+        val e = examples.getJSONObject(NewsAiRules.TASK_COVERAGE_MATRIX)
+        val raw = e.getString("output_example")
+        val outlets = e.getString("prompt_filled").lines().filter { ": " in it }.map { it.substringBefore(": ") }
+        listOf(raw, "```json\n$raw\n```").forEach { response ->
+            val formatted = CoverageMatrixFormatter.parseAndFormat(response)
+            assertFalse("Se ve JSON crudo:\n$formatted", formatted.contains("{") || formatted.contains("```"))
+            assertTrue(formatted.contains("Ejes temáticos:"))
+            outlets.forEach { assertTrue("Falta $it en:\n$formatted", formatted.contains("• $it")) }
+            assertTrue(formatted.contains("Qué dice:"))
+        }
+    }
+
+    @Test
+    fun variantExampleOutputsPassChunkParser() {
+        listOf(NewsAiRules.TASK_LEARN_TRANSLATE, NewsAiRules.TASK_LEARN_ADAPT).forEach { taskId ->
+            val e = examples.getJSONObject(taskId)
+            val line = Regex("""^(s_(\d+)_\d+): (.*)$""")
+            val sentences = e.getString("prompt_filled").lines().mapNotNull { line.matchEntire(it) }.map {
+                VariantChunker.SourceSentence(it.groupValues[1], it.groupValues[2].toInt(), it.groupValues[3])
+            }
+            val chunk = VariantChunker.Chunk(0, sentences.map { it.paragraphIndex }.distinct(), sentences)
+            assertEquals("$taskId: max_output_tokens del tramo", VariantChunker.maxOutputTokensFor(chunk), e.getInt("max_output_tokens"))
+            val parsed = VariantChunker.parseChunk(e.getString("output_example"), chunk, expectTitle = true)
+            assertTrue("$taskId: $parsed", parsed is VariantChunker.ChunkParseResult.Valid)
+        }
+    }
+
+    @Test
+    fun summaryExampleHasThreeBulletsAndFigures() {
+        val out = examples.getJSONObject(NewsAiRules.TASK_SUMMARIZE).getString("output_example")
+        val (bullets, figures) = out.split(AiPromptBuilder.figuresLabel("es")).let { it[0] to it.getOrElse(1) { "" } }
+        assertEquals(3, bullets.lines().count { it.startsWith("- ") })
+        assertTrue(figures.lines().any { it.startsWith("- ") })
+    }
+
+    @Test
+    fun learningJsonExamplesHaveRequiredKeys() {
+        mapOf(
+            NewsAiRules.TASK_LEARN_WORD to listOf("lemma", "contextualTranslation", "partOfSpeech"),
+            NewsAiRules.TASK_LEARN_SENTENCE to listOf("translation", "grammarExplanation")
+        ).forEach { (taskId, keys) ->
+            val json = JSONObject(examples.getJSONObject(taskId).getString("output_example"))
+            keys.forEach { assertTrue("$taskId: falta $it", json.optString(it).isNotBlank()) }
+        }
+        val q = examples.getJSONObject(NewsAiRules.TASK_LEARN_QUESTIONS)
+        val article = q.getString("prompt_filled")
+        val questions = JSONObject(q.getString("output_example")).getJSONArray("questions")
+        assertEquals(2, questions.length())
+        for (i in 0 until questions.length()) {
+            val item = questions.getJSONObject(i)
+            assertTrue("evidenceSpan no literal", article.contains(item.getString("evidenceSpan")))
+            assertTrue(item.getInt("correctIndex") in 0 until item.getJSONArray("options").length())
+        }
+    }
+
+    @Test
+    fun translationExampleIsCleanText() {
+        val out = examples.getJSONObject(NewsAiRules.TASK_QUICK_TRANSLATE).getString("output_example")
+        assertEquals(out.trim(), ArticleTranslationBlocks.clean(out).trim())
+    }
+}

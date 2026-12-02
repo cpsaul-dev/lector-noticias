@@ -21,27 +21,38 @@ import dev.cpsaul.noticias.BuildConfig
  * Contrato de servicio IPC para el AI Hub según la sección 5 del Manifiesto Técnico.
  */
 sealed class AITaskType {
+    /** Idioma de la respuesta (código ISO 639-1, p. ej. «es» o «de»): el del sistema del móvil. */
+    abstract val outputLanguageCode: String
+
     data class Summarize(
         val articleId: String,
         val content: String,
-        val preference: AIExecutionPreference = AIExecutionPreference.PREFER_LOCAL
+        val preference: AIExecutionPreference = AIExecutionPreference.PREFER_LOCAL,
+        override val outputLanguageCode: String = DEFAULT_OUTPUT_LANGUAGE
     ) : AITaskType()
 
     data class QuickAction(
         val action: ActionKind,
-        val textSegment: String
+        val textSegment: String,
+        override val outputLanguageCode: String = DEFAULT_OUTPUT_LANGUAGE
     ) : AITaskType()
 
     data class FetchCoverageMatrix(
         val clusterId: String,
-        val headlinesBySource: Map<String, String> = emptyMap()
+        val headlinesBySource: Map<String, String> = emptyMap(),
+        override val outputLanguageCode: String = DEFAULT_OUTPUT_LANGUAGE
     ) : AITaskType()
 
     /** Resumen combinado de una historia contada por varios medios (solo titulares y entradillas). */
     data class SummarizeStory(
         val storyId: String,
-        val sources: List<StorySourceItem>
+        val sources: List<StorySourceItem>,
+        override val outputLanguageCode: String = DEFAULT_OUTPUT_LANGUAGE
     ) : AITaskType()
+
+    companion object {
+        const val DEFAULT_OUTPUT_LANGUAGE = "es"
+    }
 }
 
 data class StorySourceItem(
@@ -51,7 +62,6 @@ data class StorySourceItem(
 )
 
 enum class ActionKind {
-    EXPLAIN_CONCEPT,
     TRANSLATE,
     SOURCE_AUDIT,
     BACKGROUND_CONTEXT
@@ -109,7 +119,6 @@ interface AIHubConnector {
  */
 object NewsAiRules {
     const val TASK_SUMMARIZE = "resumen_ejecutivo"
-    const val TASK_QUICK_EXPLAIN = "accion_rapida_explicar"
     const val TASK_QUICK_TRANSLATE = "accion_rapida_traducir"
     const val TASK_QUICK_SOURCE_AUDIT = "accion_rapida_fuentes"
     const val TASK_QUICK_CONTEXT = "accion_rapida_contexto"
@@ -124,7 +133,6 @@ object NewsAiRules {
     fun appRules(): AppRules = AppRules(
         listOf(
             TaskRule(TASK_SUMMARIZE, AiOption.LOCAL, Privacy.ALLOW_CLOUD, maxWaitMillis = 45_000L),
-            TaskRule(TASK_QUICK_EXPLAIN, AiOption.LOCAL, Privacy.LOCAL_ONLY, maxWaitMillis = 25_000L),
             TaskRule(TASK_QUICK_TRANSLATE, AiOption.LOCAL, Privacy.LOCAL_ONLY, maxWaitMillis = 25_000L),
             TaskRule(TASK_QUICK_SOURCE_AUDIT, AiOption.LOCAL, Privacy.LOCAL_ONLY, maxWaitMillis = 30_000L),
             TaskRule(TASK_QUICK_CONTEXT, AiOption.LOCAL, Privacy.LOCAL_ONLY, maxWaitMillis = 30_000L),

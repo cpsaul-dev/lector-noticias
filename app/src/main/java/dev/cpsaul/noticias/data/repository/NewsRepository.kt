@@ -50,8 +50,13 @@ class NewsRepository(
     private val fetcher: FeedNetworkFetcher,
     private val imageDiskCache: ImageDiskCache,
     val factCheckRepository: FactCheckRepository,
-    val aiConnector: AIHubConnector
+    val aiConnector: AIHubConnector,
+    /** Idioma en el que responde la IA: el del sistema del móvil. */
+    private val outputLanguage: () -> String = { java.util.Locale.getDefault().language.ifBlank { "es" } }
 ) {
+    /** Idioma de salida de la IA para las tareas del lector (código ISO 639-1). */
+    fun aiOutputLanguage(): String = outputLanguage().lowercase().take(2)
+
     fun observeFeeds(): Flow<List<FeedEntity>> = dao.observeFeeds()
     fun observeArticles(): Flow<List<ArticleEntity>> = dao.observeArticles()
     fun observeBookmarkedArticles(): Flow<List<ArticleEntity>> = dao.observeBookmarkedArticles()
@@ -219,7 +224,7 @@ class NewsRepository(
 
     suspend fun summarizeArticle(article: ArticleEntity): AIResult<String> {
         val result = aiConnector.executeTask(
-            task = AITaskType.Summarize(article.id, article.contentMarkdown),
+            task = AITaskType.Summarize(article.id, article.contentMarkdown, outputLanguageCode = aiOutputLanguage()),
             preference = AIExecutionPreference.PREFER_LOCAL
         )
         if (result is AIResult.Success && result.executedOn != ExecutionTarget.DETERMINISTIC_FALLBACK) {
@@ -229,13 +234,14 @@ class NewsRepository(
     }
 
     suspend fun runQuickAction(article: ArticleEntity, action: ActionKind): AIResult<String> {
-        val inputHash = sha256(article.contentMarkdown.take(4_000)).take(16)
+        val lang = aiOutputLanguage()
+        val inputHash = sha256("$lang|" + article.contentMarkdown.take(4_000)).take(16)
         val cached = dao.getQuickActionCache(article.id, action.name, inputHash)
         if (cached != null) {
             return AIResult.Success(cached.outputResult, ExecutionTarget.LOCAL_ONNX_GEMMA)
         }
         val result = aiConnector.executeTask(
-            task = AITaskType.QuickAction(action, article.contentMarkdown),
+            task = AITaskType.QuickAction(action, article.contentMarkdown, outputLanguageCode = lang),
             preference = AIExecutionPreference.PREFER_LOCAL
         )
         if (result is AIResult.Success && result.executedOn != ExecutionTarget.DETERMINISTIC_FALLBACK) {
@@ -258,13 +264,14 @@ class NewsRepository(
      * Cada bloque se guarda en la caché de acciones rápidas con su propio hash.
      */
     suspend fun translateBlock(articleId: String, block: String): AIResult<String> {
-        val inputHash = sha256(block).take(16)
+        val lang = aiOutputLanguage()
+        val inputHash = sha256("$lang|$block").take(16)
         val cached = dao.getQuickActionCache(articleId, TRANSLATE_BLOCK_ACTION, inputHash)
         if (cached != null) {
             return AIResult.Success(cached.outputResult, ExecutionTarget.LOCAL_ONNX_GEMMA)
         }
         val result = aiConnector.executeTask(
-            task = AITaskType.QuickAction(ActionKind.TRANSLATE, block),
+            task = AITaskType.QuickAction(ActionKind.TRANSLATE, block, outputLanguageCode = lang),
             preference = AIExecutionPreference.PREFER_LOCAL
         )
         if (result is AIResult.Success && result.executedOn != ExecutionTarget.DETERMINISTIC_FALLBACK && result.data.isNotBlank()) {
@@ -284,7 +291,7 @@ class NewsRepository(
 
     suspend fun fetchCoverageMatrix(clusterId: String, headlinesBySource: Map<String, String>): AIResult<String> =
         aiConnector.executeTask(
-            task = AITaskType.FetchCoverageMatrix(clusterId, headlinesBySource),
+            task = AITaskType.FetchCoverageMatrix(clusterId, headlinesBySource, outputLanguageCode = aiOutputLanguage()),
             preference = AIExecutionPreference.PREFER_LOCAL
         )
 
@@ -303,13 +310,14 @@ class NewsRepository(
                 lead = ReadabilityMarkdownExtractor.extractLeadParagraph(article.contentMarkdown.take(2_000))
             )
         }
-        val inputHash = sha256(items.joinToString("\n") { "${it.sourceName}|${it.title}|${it.lead}" }).take(16)
+        val lang = aiOutputLanguage()
+        val inputHash = sha256("$lang|" + items.joinToString("\n") { "${it.sourceName}|${it.title}|${it.lead}" }).take(16)
         val cached = dao.getQuickActionCache(story.lead.id, STORY_SUMMARY_ACTION, inputHash)
         if (cached != null) {
             return AIResult.Success(cached.outputResult, ExecutionTarget.LOCAL_ONNX_GEMMA)
         }
         val result = aiConnector.executeTask(
-            task = AITaskType.SummarizeStory(story.lead.id, items),
+            task = AITaskType.SummarizeStory(story.lead.id, items, outputLanguageCode = lang),
             preference = AIExecutionPreference.PREFER_LOCAL
         )
         if (result is AIResult.Success && result.executedOn != ExecutionTarget.DETERMINISTIC_FALLBACK && result.data.isNotBlank()) {
