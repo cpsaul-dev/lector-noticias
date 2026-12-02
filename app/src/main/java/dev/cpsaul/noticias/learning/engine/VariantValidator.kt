@@ -143,13 +143,42 @@ object VariantValidator {
     }
 
     fun verifyComprehensionQuestion(question: ComprehensionQuestion, sourceArticleText: String): Boolean {
+        if (question.options.size < 2 || question.correctIndex !in question.options.indices) {
+            return false
+        }
+        val paragraphs = sourceArticleText
+            .split(Regex("""\n\s*\n+"""))
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+
+        val ref = question.paragraphRef?.trim().orEmpty()
+        if (ref.isNotEmpty() && isValidParagraphRef(ref, paragraphs.size)) {
+            return true
+        }
+
         val span = question.evidenceSpan.trim()
-        if (span.length < 12 || question.options.size < 2 || question.correctIndex !in question.options.indices) {
+        if (isValidParagraphRef(span, paragraphs.size)) {
+            return true
+        }
+        if (span.length < 12) {
             return false
         }
         val cleanSource = sourceArticleText.replace(Regex("""\s+"""), " ")
         val cleanSpan = span.replace(Regex("""\s+"""), " ")
-        return cleanSource.contains(cleanSpan, ignoreCase = false)
+        return cleanSource.contains(cleanSpan, ignoreCase = true)
+    }
+
+    private fun isValidParagraphRef(ref: String, paragraphCount: Int): Boolean {
+        if (paragraphCount <= 0 || ref.isBlank()) return false
+        val pUnderscore = Regex("""^(?:p_|p|§|p[aá]rr(?:afo)?\s*|paragraph\s*)(\d+)$""", RegexOption.IGNORE_CASE)
+            .matchEntire(ref.trim())
+        if (pUnderscore != null) {
+            val idx = pUnderscore.groupValues[1].toIntOrNull() ?: return false
+            // Acepta índice 0-based (0..count-1) o 1-based (1..count)
+            return idx in 0 until paragraphCount || idx in 1..paragraphCount
+        }
+        val plainInt = ref.trim().toIntOrNull()
+        return plainInt != null && (plainInt in 0 until paragraphCount || plainInt in 1..paragraphCount)
     }
 
     fun extractNormalizedNumbers(text: String): Set<String> =
