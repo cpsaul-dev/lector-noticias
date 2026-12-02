@@ -1,7 +1,11 @@
 package dev.cpsaul.noticias.learning.data
 
 import android.content.Context
+import dev.cpsaul.noticias.learning.engine.DictationEngine
+import dev.cpsaul.noticias.learning.engine.DictationExercise
 import dev.cpsaul.noticias.learning.engine.FsrsCardState
+import dev.cpsaul.noticias.learning.engine.LearningDailyActivity
+import dev.cpsaul.noticias.learning.engine.LearningStreak
 import dev.cpsaul.noticias.learning.engine.FsrsScheduler
 import dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer
 import dev.cpsaul.noticias.learning.model.FsrsRating
@@ -37,12 +41,41 @@ data class DueReviewItem(
     val card: ReviewCardEntity
 )
 
+/** Una tarjeta de repaso: la palabra con la frase del artículo donde la encontraste. */
+data class ReviewCardItem(
+    val vocab: VocabularyKnowledgeEntity,
+    val card: ReviewCardEntity,
+    val contextSentence: String
+) {
+    val grammar: Map<String, String>
+        get() = runCatching {
+            val obj = JSONObject(vocab.grammarJson)
+            obj.keys().asSequence().associateWith { obj.optString(it) }.filterValues { it.isNotBlank() }
+        }.getOrDefault(emptyMap())
+
+    fun fsrsState(): FsrsCardState = FsrsCardState(
+        stabilityDays = card.stabilityDays,
+        difficulty = card.difficulty,
+        reps = card.reps,
+        lapses = card.lapses,
+        consecutiveGoodWithoutLapse = card.consecutiveGood,
+        lastReviewMillis = card.lastReviewMillis,
+        nextReviewMillis = card.nextReviewMillis,
+        state = runCatching { VocabState.valueOf(vocab.state) }.getOrDefault(VocabState.LEARNING)
+    )
+}
+
 class LearningRepository internal constructor(
     private val appContext: Context?,
     private val dao: LearningDao,
     private val db: LearningDatabase? = null
 ) {
     constructor(appContext: Context, db: LearningDatabase) : this(appContext, db.learningDao(), db)
+
+    private companion object {
+        const val STREAK_LOOKBACK_DAYS = 400L
+        const val MAX_DICTATION_SENTENCE_CHARS = 220
+    }
 
     private val freqCache = ConcurrentHashMap<String, Set<String>>()
     private val seenParagraphsInSession = ConcurrentHashMap.newKeySet<String>()
@@ -157,6 +190,87 @@ class LearningRepository internal constructor(
             val vocab = dao.getVocabularyById(card.vocabId) ?: return@mapNotNull null
             DueReviewItem(vocab = vocab, card = card)
         }
+    }
+
+    /** Tarjetas pendientes para una sesión de repaso, cada una con su frase de contexto. */
+    suspend fun getReviewSessionItems(
+        targetLang: String,
+        nowMillis: Long = System.currentTimeMillis(),
+        limit: Int = 50
+    ): List<ReviewCardItem> = withContext(Dispatchers.IO) {
+        dao.getDueReviewCards(targetLang, nowMillis, limit).mapNotNull { card ->
+            val vocab = dao.getVocabularyById(card.vocabId) ?: return@mapNotNull null
+            ReviewCardItem(vocab = vocab, card = card, contextSentence = contextSentenceFor(vocab))
+        }
+    }
+
+    suspend fun getReviewCardItem(vocabId: String): ReviewCardItem? = withContext(Dispatchers.IO) {
+        val vocab = dao.getVocabularyById(vocabId) ?: return@withContext null
+        val card = dao.getReviewCard(vocabId) ?: return@withContext null
+        ReviewCardItem(vocab = vocab, card = card, contextSentence = contextSentenceFor(vocab))
+    }
+
+    /** La frase más reciente del artículo que contiene la palabra; si no hay, la de ejemplo. */
+    private suspend fun contextSentenceFor(vocab: VocabularyKnowledgeEntity): String {
+        val contexts = dao.getContextsForVocab(vocab.id).map { it.sentence.trim() }.filter { it.isNotBlank() }
+        return contexts.firstOrNull { it.contains(vocab.surfaceForm, ignoreCase = true) }
+            ?: vocab.exampleSentence.takeIf { it.isNotBlank() }
+            ?: contexts.firstOrNull()
+            ?: ""
+    }
+
+    suspend fun getDailyActivity(
+        targetLang: String,
+        nowMillis: Long = System.currentTimeMillis(),
+        zone: java.time.ZoneId = java.time.ZoneId.systemDefault()
+    ): LearningDailyActivity = withContext(Dispatchers.IO) {
+        val since = nowMillis - STREAK_LOOKBACK_DAYS * 86_400_000L
+        LearningStreak.compute(dao.getReviewTimestampsSince(targetLang, since), nowMillis, zone)
+    }
+
+    /** Formas (en minúscula) de las palabras que aún no dominas, para marcarlas en el artículo. */
+    suspend fun wordsToMark(targetLang: String): Set<String> = withContext(Dispatchers.IO) {
+        val locale = java.util.Locale.forLanguageTag(targetLang.ifBlank { "de" })
+        dao.getVocabulary(targetLang)
+            .filter { !it.declaredKnown && it.state != VocabState.CONSOLIDATED.name }
+            .flatMap { listOf(it.surfaceForm, it.lemma) }
+            .map { it.trim().lowercase(locale) }
+            .filter { it.isNotBlank() }
+            .toSet()
+    }
+
+    /**
+     * Ejercicios de dictado con frases de tus lecturas: primero las palabras que estás aprendiendo.
+     * Los distractores salen de tu vocabulario y de la lista de frecuencia del idioma.
+     */
+    suspend fun buildDictationExercises(
+        targetLang: String,
+        count: Int = 10,
+        seed: Long = System.currentTimeMillis()
+    ): List<DictationExercise> = withContext(Dispatchers.IO) {
+        val locale = dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer.localeForLanguage(targetLang)
+        val random = kotlin.random.Random(seed)
+        val vocab = dao.getVocabulary(targetLang)
+        val pool = vocab.map { it.surfaceForm } + loadFrequencySet(targetLang).filter { it.length >= 3 }
+        val ordered = vocab
+            .shuffled(random)
+            .sortedBy { if (it.state == VocabState.CONSOLIDATED.name || it.declaredKnown) 1 else 0 }
+        val exercises = mutableListOf<DictationExercise>()
+        for (entry in ordered) {
+            if (exercises.size >= count) break
+            val sentence = contextSentenceFor(entry)
+            if (sentence.length > MAX_DICTATION_SENTENCE_CHARS) continue
+            DictationEngine.build(
+                vocabId = entry.id,
+                sentence = sentence,
+                answer = entry.surfaceForm,
+                translation = entry.contextualMeaning,
+                distractorPool = pool,
+                locale = locale,
+                random = random
+            )?.let { exercises += it }
+        }
+        exercises
     }
 
     suspend fun submitReview(
@@ -337,7 +451,7 @@ class LearningRepository internal constructor(
             val freq = loadFrequencySet(targetLang)
             val vocab = dao.getVocabulary(targetLang)
             val knownLemmas = vocab
-                .filter { it.declaredKnown || it.state == VocabState.CONSOLIDATED.name || it.state == VocabState.LEARNING.name }
+                .filter { it.declaredKnown || it.state == VocabState.CONSOLIDATED.name }
                 .map { it.lemma.lowercase() }
                 .toSet()
             val surfaceMap = vocab.associate { it.surfaceForm.lowercase() to it.lemma.lowercase() }

@@ -98,6 +98,8 @@ private class FakeLearningDaoForKnown : LearningDao {
     override suspend fun deleteReviewCard(vocabId: String) { cards.remove(vocabId) }
 
     override suspend fun insertReviewEvent(event: ReviewEventEntity) { events += event }
+    override suspend fun getReviewTimestampsSince(targetLang: String, sinceMillis: Long): List<Long> =
+        events.filter { it.targetLang == targetLang && it.reviewedAtMillis >= sinceMillis }.map { it.reviewedAtMillis }
     override suspend fun upsertReadingSession(session: ReadingSessionEntity) { sessions += session }
     override suspend fun getReadingSessions(targetLang: String) = sessions.filter { it.targetLang == targetLang }
 

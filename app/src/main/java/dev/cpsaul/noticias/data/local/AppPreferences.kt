@@ -54,7 +54,9 @@ data class LearningPreferences(
     val bimodalMode: String = "OFF",
     val privacyNoticeAccepted: Boolean = false,
     val learningAwareRecommendations: Boolean = false,
-    val desiredRetention: Double = 0.90
+    val desiredRetention: Double = 0.90,
+    /** Objetivo diario de tarjetas repasadas en la sección Aprender. */
+    val dailyReviewGoal: Int = 10
 )
 
 data class AppSettingsState(
@@ -120,6 +122,7 @@ class AppPreferences(context: Context) {
             .putBoolean(KEY_LEARN_PRIVACY_ACCEPTED, updated.privacyNoticeAccepted)
             .putBoolean(KEY_LEARN_RECS, updated.learningAwareRecommendations)
             .putFloat(KEY_LEARN_RETENTION, updated.desiredRetention.toFloat())
+            .putInt(KEY_LEARN_DAILY_GOAL, updated.dailyReviewGoal)
             .apply()
         _state.value = _state.value.copy(learning = updated)
     }
@@ -194,7 +197,8 @@ class AppPreferences(context: Context) {
                 bimodalMode = prefs.getString(KEY_LEARN_BIMODAL, "OFF").orEmpty().ifBlank { "OFF" },
                 privacyNoticeAccepted = prefs.getBoolean(KEY_LEARN_PRIVACY_ACCEPTED, false),
                 learningAwareRecommendations = prefs.getBoolean(KEY_LEARN_RECS, false),
-                desiredRetention = prefs.getFloat(KEY_LEARN_RETENTION, 0.90f).toDouble().coerceIn(0.75, 0.97)
+                desiredRetention = prefs.getFloat(KEY_LEARN_RETENTION, 0.90f).toDouble().coerceIn(0.75, 0.97),
+                dailyReviewGoal = prefs.getInt(KEY_LEARN_DAILY_GOAL, 10).coerceIn(1, 200)
             )
         )
     }
@@ -233,5 +237,6 @@ class AppPreferences(context: Context) {
         private const val KEY_LEARN_PRIVACY_ACCEPTED = "learn_privacy_accepted"
         private const val KEY_LEARN_RECS = "learn_aware_recs"
         private const val KEY_LEARN_RETENTION = "learn_desired_retention"
+        private const val KEY_LEARN_DAILY_GOAL = "learn_daily_review_goal"
     }
 }
