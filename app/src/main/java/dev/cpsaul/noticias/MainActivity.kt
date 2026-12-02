@@ -71,6 +71,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
 import dev.cpsaul.noticias.diagnostics.ErrorLog
 import dev.cpsaul.noticias.sync.PeriodicSyncWorker
 import dev.cpsaul.noticias.ui.components.MainHeader
@@ -734,14 +735,35 @@ private fun HomeTabScaffold(
     val existingFeedUrls = remember(uiState.feeds) { uiState.feeds.map { it.url }.toSet() }
     val pagerState = rememberPagerState(initialPage = selectedTab, pageCount = { 3 })
 
+    val currentSelectedTab by androidx.compose.runtime.rememberUpdatedState(selectedTab)
+    val pagerScope = androidx.compose.runtime.rememberCoroutineScope()
+
     LaunchedEffect(selectedTab) {
-        if (pagerState.currentPage != selectedTab) {
+        if (pagerState.currentPage != selectedTab || pagerState.currentPageOffsetFraction != 0f) {
             pagerState.animateScrollToPage(selectedTab)
         }
     }
-    LaunchedEffect(pagerState.currentPage) {
-        if (pagerState.currentPage != selectedTab) {
-            onTabChange(pagerState.currentPage)
+    // La pestaña se sincroniza solo cuando el pager se asienta: reaccionar a currentPage
+    // cambiaba la pestaña a mitad de animación y la cortaba, dejando dos páginas a medias.
+    LaunchedEffect(pagerState.settledPage) {
+        if (pagerState.settledPage != currentSelectedTab) {
+            onTabChange(pagerState.settledPage)
+        }
+    }
+    // Red de seguridad: si una animación o un gesto se interrumpe (p. ej. al pasar a segundo
+    // plano) y el pager queda quieto entre dos páginas, se recoloca en la pestaña activa.
+    LaunchedEffect(pagerState) {
+        androidx.compose.runtime.snapshotFlow {
+            pagerState.isScrollInProgress to pagerState.currentPageOffsetFraction
+        }.collect { (scrolling, fraction) ->
+            if (!scrolling && fraction != 0f) {
+                pagerState.scrollToPage(currentSelectedTab)
+            }
+        }
+    }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+        if (pagerState.currentPage != currentSelectedTab || pagerState.currentPageOffsetFraction != 0f) {
+            pagerScope.launch { pagerState.scrollToPage(currentSelectedTab) }
         }
     }
 

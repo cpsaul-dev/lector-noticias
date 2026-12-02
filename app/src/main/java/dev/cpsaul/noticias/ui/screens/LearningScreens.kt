@@ -53,6 +53,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,6 +78,7 @@ import dev.cpsaul.noticias.learning.audio.PlaybackUiState
 import dev.cpsaul.noticias.learning.data.DueReviewItem
 import dev.cpsaul.noticias.learning.data.LearningProgressSummary
 import dev.cpsaul.noticias.learning.data.VocabularyKnowledgeEntity
+import dev.cpsaul.noticias.learning.engine.ReadAlong
 import dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer
 import dev.cpsaul.noticias.learning.model.ArticleVersionType
 import dev.cpsaul.noticias.learning.model.BimodalMode
@@ -90,80 +97,99 @@ import dev.cpsaul.noticias.ui.viewmodel.ArticleLearningState
  * Usa `TextLayoutResult.getOffsetForPosition` sobre un único `Text` por párrafo (sin `SelectionContainer`
  * ni un composable por palabra) y expone acciones personalizadas de TalkBack.
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun InteractiveLearningParagraph(
     text: String,
     targetLang: String,
     markedWords: Set<String> = emptySet(),
     isActiveAudioSentence: Boolean = false,
+    spokenSentence: String? = null,
+    spokenWordStart: Int = -1,
+    spokenWordEnd: Int = -1,
     onTapWord: (word: String, spanStart: Int, spanEnd: Int, sentence: String) -> Unit,
     onLongPressSentence: (sentence: String, surrounding: String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val (displayText, textStyle) = remember(text) {
-        val trimmed = text.trim()
-        when {
-            trimmed.startsWith("### ") -> trimmed.removePrefix("### ").trim() to "h3"
-            trimmed.startsWith("## ") -> trimmed.removePrefix("## ").trim() to "h2"
-            trimmed.startsWith("# ") -> trimmed.removePrefix("# ").trim() to "h1"
-            trimmed.startsWith("> ") -> trimmed.removePrefix("> ").trim() to "quote"
-            trimmed.startsWith("- ") -> "• ${trimmed.removePrefix("- ").trim()}" to "body"
-            else -> text to "body"
+    val (displayText, textStyle) = remember(text) { ReadAlong.displayForm(text) }
+    val locale = remember(targetLang) { UnicodeTextTokenizer.localeForLanguage(targetLang) }
+    // Lectura sincronizada: frase que suena con fondo suave y palabra actual subrayada.
+    val highlight = remember(displayText, spokenSentence, spokenWordStart, spokenWordEnd) {
+        spokenSentence?.let { ReadAlong.locate(displayText, it, spokenWordStart, spokenWordEnd) }
+    }
+    val sentenceHighlightColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+    val wordHighlightColor = MaterialTheme.colorScheme.tertiaryContainer
+    // Palabras que aún no dominas: subrayado discreto en el azul de la app
+    val markColor = MaterialTheme.colorScheme.primary
+    val annotatedText = remember(displayText, highlight, sentenceHighlightColor, wordHighlightColor, markedWords, locale, markColor) {
+        buildAnnotatedString {
+            append(displayText)
+            dev.cpsaul.noticias.learning.engine.UnknownWordMarker.spansToMark(displayText, markedWords, locale).forEach { range ->
+                addStyle(
+                    SpanStyle(color = markColor, textDecoration = TextDecoration.Underline),
+                    range.first,
+                    range.last + 1
+                )
+            }
+            if (highlight != null) {
+                addStyle(
+                    SpanStyle(background = sentenceHighlightColor),
+                    highlight.sentence.first,
+                    highlight.sentence.last + 1
+                )
+                highlight.word?.let { w ->
+                    addStyle(
+                        SpanStyle(
+                            background = wordHighlightColor,
+                            textDecoration = TextDecoration.Underline,
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        w.first,
+                        w.last + 1
+                    )
+                }
+            }
         }
     }
+    val bringIntoViewRequester = remember { BringIntoViewRequester() }
+    LaunchedEffect(isActiveAudioSentence) {
+        if (isActiveAudioSentence) bringIntoViewRequester.bringIntoView()
+    }
     var layoutResult by remember(displayText) { mutableStateOf<TextLayoutResult?>(null) }
-    val locale = remember(targetLang) { UnicodeTextTokenizer.localeForLanguage(targetLang) }
     val a11yActionLabel = stringResource(R.string.learning_lookup_a11y)
     val resolvedStyle = when (textStyle) {
-        "h1" -> MaterialTheme.typography.headlineSmall.copy(
+        ReadAlong.ParagraphStyle.H1 -> MaterialTheme.typography.headlineSmall.copy(
             fontFamily = dev.cpsaul.noticias.ui.theme.EditorialSerifFamily,
             fontWeight = FontWeight.Bold
         )
-        "h2" -> MaterialTheme.typography.titleLarge.copy(
+        ReadAlong.ParagraphStyle.H2 -> MaterialTheme.typography.titleLarge.copy(
             fontFamily = dev.cpsaul.noticias.ui.theme.EditorialSerifFamily,
             fontWeight = FontWeight.SemiBold
         )
-        "h3" -> MaterialTheme.typography.titleMedium.copy(
+        ReadAlong.ParagraphStyle.H3 -> MaterialTheme.typography.titleMedium.copy(
             fontFamily = dev.cpsaul.noticias.ui.theme.EditorialSerifFamily,
             fontWeight = FontWeight.SemiBold
         )
-        "quote" -> MaterialTheme.typography.bodyLarge.copy(
+        ReadAlong.ParagraphStyle.QUOTE -> MaterialTheme.typography.bodyLarge.copy(
             fontFamily = dev.cpsaul.noticias.ui.theme.EditorialSerifFamily,
             fontStyle = androidx.compose.ui.text.font.FontStyle.Italic
         )
         else -> MaterialTheme.typography.bodyLarge
     }
 
-    // Palabras que aún no dominas: subrayado discreto en el azul de la app
-    val markColor = MaterialTheme.colorScheme.primary
-    val annotated = remember(displayText, markedWords, locale, markColor) {
-        val spans = dev.cpsaul.noticias.learning.engine.UnknownWordMarker.spansToMark(displayText, markedWords, locale)
-        androidx.compose.ui.text.buildAnnotatedString {
-            append(displayText)
-            spans.forEach { range ->
-                addStyle(
-                    androidx.compose.ui.text.SpanStyle(
-                        color = markColor,
-                        textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline
-                    ),
-                    range.first,
-                    range.last + 1
-                )
-            }
-        }
-    }
-
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = if (isActiveAudioSentence) {
+        color = if (isActiveAudioSentence && highlight == null) {
             MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
         } else {
             androidx.compose.ui.graphics.Color.Transparent
         },
-        modifier = modifier.fillMaxWidth()
+        modifier = modifier
+            .fillMaxWidth()
+            .bringIntoViewRequester(bringIntoViewRequester)
     ) {
         Text(
-            text = annotated,
+            text = annotatedText,
             style = resolvedStyle,
             color = MaterialTheme.colorScheme.onSurface,
             onTextLayout = { layoutResult = it },

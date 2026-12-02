@@ -1436,7 +1436,10 @@ fun ArticleDetailScreen(
                             markedWords = learningMarkedWords,
                             isActiveAudioSentence = playbackState.isPlaying &&
                                 playbackState.activeL2Text.isNotBlank() &&
-                                p.text.contains(playbackState.activeL2Text),
+                                p.text.contains(playbackState.activeL2Text.trim()),
+                            spokenSentence = playbackState.activeL2Text.takeIf { playbackState.isPlaying },
+                            spokenWordStart = playbackState.spokenWordStart,
+                            spokenWordEnd = playbackState.spokenWordEnd,
                             onTapWord = { word, start, end, sentence ->
                                 tappedWordPreview = word
                                 tappedSentenceContext = sentence
@@ -1472,7 +1475,10 @@ fun ArticleDetailScreen(
                             markedWords = learningMarkedWords,
                             isActiveAudioSentence = playbackState.isPlaying &&
                                 playbackState.activeL2Text.isNotBlank() &&
-                                pText.contains(playbackState.activeL2Text),
+                                pText.contains(playbackState.activeL2Text.trim()),
+                            spokenSentence = playbackState.activeL2Text.takeIf { playbackState.isPlaying },
+                            spokenWordStart = playbackState.spokenWordStart,
+                            spokenWordEnd = playbackState.spokenWordEnd,
                             onTapWord = { word, start, end, sentence ->
                                 tappedWordPreview = word
                                 tappedSentenceContext = sentence
