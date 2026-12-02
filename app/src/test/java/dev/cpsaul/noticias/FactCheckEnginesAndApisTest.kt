@@ -279,4 +279,28 @@ class FactCheckEnginesAndApisTest {
         assertTrue(v2Text.contains("idx_claim_reviews_synced_at"))
         assertTrue(v3.readText().contains("summary_origin"))
     }
+
+    @Test
+    fun jsonLdPointingToTagPageFallsBackToTheCheckPage() {
+        val html = """
+            <html><head>
+              <script type="application/ld+json">
+                {
+                  "@type": "ClaimReview",
+                  "url": "https://maldita.es/tag/feijoo/",
+                  "claimReviewed": "Feijóo ha dicho que congelará las pensiones",
+                  "author": { "name": "Maldita.es" },
+                  "reviewRating": { "alternateName": "Falso" }
+                }
+              </script>
+            </head><body></body></html>
+        """.trimIndent()
+
+        val extracted = ClaimReviewJsonLdParser.extractFromHtml(
+            html = html,
+            sourceProvider = "Maldita.es",
+            fallbackUrl = "https://maldita.es/desinfo/20261101/feijoo-congelar-pensiones/"
+        )
+        assertEquals("https://maldita.es/desinfo/20261101/feijoo-congelar-pensiones/", extracted.single().reviewUrl)
+    }
 }

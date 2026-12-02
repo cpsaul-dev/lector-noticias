@@ -224,16 +224,54 @@ object ClaimReviewMatcher {
         "el", "la", "los", "las", "un", "una", "unos", "unas", "de", "del", "en", "y", "o", "a",
         "por", "para", "con", "sin", "sobre", "entre", "desde", "hasta", "se", "su", "sus", "al",
         "es", "son", "fue", "han", "que", "como", "mas", "pero", "este", "esta", "estos", "estas",
-        "the", "of", "in", "and", "or", "to", "for", "on", "with", "at", "by", "from", "is", "are", "that", "this"
+        "esto", "eso", "esos", "esas", "ese", "esa", "tras", "ante", "contra", "segun", "porque",
+        "cuando", "donde", "todo", "todos", "toda", "todas", "otro", "otra", "otros", "otras",
+        "tiene", "tienen", "puede", "hace", "dice", "dijo", "haya", "habia", "sido", "estan",
+        "the", "of", "in", "and", "or", "to", "for", "on", "with", "at", "by", "from", "is", "are", "that", "this",
+        "what", "about", "have", "says", "said", "does", "were", "been"
+    )
+
+    /**
+     * Palabras propias del formato de una verificación («No, este vídeo no muestra…»). Aparecen en
+     * casi todos los titulares de Maldita, Newtral o Full Fact y no dicen nada del tema concreto.
+     */
+    private val factCheckBoilerplate = setOf(
+        "bulo", "bulos", "falso", "falsa", "falsos", "falsas", "real", "reales", "imagen", "imagenes",
+        "video", "videos", "foto", "fotos", "fotografia", "fotografias", "muestra", "muestran",
+        "circula", "circulan", "mensaje", "mensajes", "sabemos", "verificacion", "verificado",
+        "desinformacion", "desinformaciones", "contexto", "captura", "supuesto",
+        "supuesta", "supuestamente", "afirma", "afirmacion", "asegura", "claim", "claims", "false",
+        "fake", "image", "shows", "viral"
     )
 
     private val genericHubPrefixes = listOf(
         "bulos, desinformaciones y contexto sobre",
         "bulos y desinformaciones sobre",
+        "bulos sobre",
+        "desinformaciones sobre",
         "recopilacion de bulos",
-        "todo lo que sabemos sobre"
+        "todo lo que sabemos sobre",
+        "todo sobre",
+        "lo que sabemos sobre",
+        "preguntas y respuestas sobre",
+        "las claves de",
+        "minuto a minuto"
     )
 
+    /** Rutas de páginas de etiqueta, autor, sección o búsqueda: no son una verificación concreta. */
+    private val hubPathSegments = setOf(
+        "tag", "tags", "temas", "tema", "etiqueta", "etiquetas", "category", "categoria", "categorias",
+        "autor", "autores", "author", "search", "buscar", "busqueda", "topics", "topic", "personajes", "page"
+    )
+
+    private const val MIN_SCORE = 0.60
+    private const val MIN_TOPIC_SCORE = 0.50
+
+    /**
+     * Cruza un artículo con el catálogo. Una verificación solo cuenta si coincide en el tema, no solo en
+     * los nombres propios: «Feijóo» en el artículo no basta para enlazar cualquier verificación sobre Feijóo.
+     * Además se descartan las páginas recopilatorias y las que no enlazan a una verificación concreta.
+     */
     fun findMatchingClaims(articleText: String, catalog: List<ClaimReviewEntry>): List<ClaimReviewEntry> {
         if (articleText.isBlank() || catalog.isEmpty()) return emptyList()
         val articleTokens = normalizeTokens(articleText)
@@ -242,21 +280,51 @@ object ClaimReviewMatcher {
         return catalog
             .mapNotNull { entry ->
                 if (isGenericHubTitle(entry.claimText)) return@mapNotNull null
+                if (!isSpecificReviewUrl(entry.reviewUrl)) return@mapNotNull null
                 val claimTokens = normalizeTokens(entry.claimText)
                 if (claimTokens.isEmpty()) return@mapNotNull null
                 val overlap = claimTokens.count { it in articleTokens }
                 val score = overlap.toDouble() / claimTokens.size.toDouble()
                 val minOverlap = minOf(4, claimTokens.size)
-                if (score >= 0.60 && overlap >= minOverlap) entry to score else null
+                if (score < MIN_SCORE || overlap < minOverlap) return@mapNotNull null
+
+                // Tema: palabras de la afirmación que no son nombres propios ni muletillas de verificación.
+                val topicTokens = claimTokens - properNameTokens(entry.claimText) - factCheckBoilerplate
+                if (topicTokens.isEmpty()) return@mapNotNull null
+                val topicOverlap = topicTokens.count { it in articleTokens }
+                val topicScore = topicOverlap.toDouble() / topicTokens.size.toDouble()
+                if (topicOverlap < minOf(2, topicTokens.size) || topicScore < MIN_TOPIC_SCORE) {
+                    return@mapNotNull null
+                }
+                entry to (score + topicScore)
             }
             .sortedByDescending { it.second }
             .map { it.first }
     }
 
     private fun isGenericHubTitle(claimText: String): Boolean {
-        val normalized = java.text.Normalizer.normalize(claimText.trim().lowercase(), java.text.Normalizer.Form.NFD)
-            .replace(Regex("""\p{InCombiningDiacriticalMarks}+"""), "")
+        val normalized = stripAccents(claimText.trim().lowercase())
         return genericHubPrefixes.any { normalized.startsWith(it) }
+    }
+
+    /**
+     * `true` si la URL apunta a una pieza concreta. Descarta portadas, páginas de etiqueta/tema
+     * (p. ej. `maldita.es/tag/feijoo`), de autor y de búsqueda (`?s=`, `/buscar`).
+     */
+    fun isSpecificReviewUrl(url: String): Boolean {
+        val trimmed = url.trim()
+        if (!trimmed.startsWith("http://", ignoreCase = true) && !trimmed.startsWith("https://", ignoreCase = true)) {
+            return false
+        }
+        val afterScheme = trimmed.substringAfter("://")
+        val query = afterScheme.substringAfter('?', "")
+        if (query.split('&').any { it.substringBefore('=').lowercase() in setOf("s", "q", "query", "search", "tag") }) {
+            return false
+        }
+        val path = afterScheme.substringAfter('/', "").substringBefore('?').substringBefore('#')
+        val segments = path.split('/').filter { it.isNotBlank() }.map { stripAccents(it.lowercase()) }
+        if (segments.isEmpty()) return false
+        return segments.none { it in hubPathSegments }
     }
 
     internal fun computeMatchScore(articleTokens: Set<String>, claimText: String): Double {
@@ -267,13 +335,40 @@ object ClaimReviewMatcher {
     }
 
     internal fun normalizeTokens(text: String): Set<String> {
-        val normalized = java.text.Normalizer.normalize(text.lowercase(), java.text.Normalizer.Form.NFD)
-            .replace(Regex("""\p{InCombiningDiacriticalMarks}+"""), "")
         return Regex("""[a-z0-9]{4,}""")
-            .findAll(normalized)
+            .findAll(stripAccents(text.lowercase()))
             .map { it.value }
             .filter { it !in stopWords }
             .toSet()
     }
+
+    /**
+     * Palabras que en la afirmación solo aparecen con mayúscula fuera de inicio de frase:
+     * nombres de personas, partidos o lugares («Feijóo», «PSOE», «Moncloa»).
+     */
+    internal fun properNameTokens(text: String): Set<String> {
+        val capitalized = mutableSetOf<String>()
+        val lowercase = mutableSetOf<String>()
+        val words = Regex("""[\p{L}\p{N}]+""").findAll(text).toList()
+        words.forEachIndexed { index, match ->
+            val word = match.value
+            val token = stripAccents(word.lowercase())
+            val before = text.substring(0, match.range.first).trimEnd()
+            val sentenceStart = before.isEmpty() || before.last() in ".:;!?¿¡\"«“'(—-"
+            // Al inicio de frase la mayúscula no dice nada, salvo que siga otro nombre («Alberto Núñez…»).
+            val startsName = sentenceStart && words.getOrNull(index + 1)?.let { next ->
+                next.value.first().isUpperCase() && text.substring(match.range.last + 1, next.range.first).isBlank()
+            } == true
+            when {
+                word.first().isUpperCase() && (!sentenceStart || startsName) -> capitalized += token
+                word.first().isLowerCase() -> lowercase += token
+            }
+        }
+        return capitalized - lowercase
+    }
+
+    private fun stripAccents(text: String): String =
+        java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFD)
+            .replace(Regex("""\p{InCombiningDiacriticalMarks}+"""), "")
 }
 
