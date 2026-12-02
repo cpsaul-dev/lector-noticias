@@ -406,7 +406,6 @@ fun SentenceAnalysisBottomSheet(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     LoadingIndicator(modifier = Modifier.size(22.dp))
-                    Text(stringResource(R.string.ai_generating), style = MaterialTheme.typography.bodyMedium)
                 }
             }
             if (!errorMessage.isNullOrBlank()) {
@@ -515,7 +514,6 @@ fun LearningOptionsBottomSheet(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     LoadingIndicator(modifier = Modifier.size(22.dp))
-                    Text(stringResource(R.string.ai_generating), style = MaterialTheme.typography.bodyMedium)
                 }
             }
 
