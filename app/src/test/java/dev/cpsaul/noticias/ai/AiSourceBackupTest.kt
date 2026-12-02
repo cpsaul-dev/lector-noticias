@@ -84,7 +84,8 @@ class AiSourceBackupTest {
 
         assertEquals(0, hub.calls)
         val detail = ((res as AIResult.Error).exception as AIException.RemoteError).detail
-        assertTrue(detail.startsWith("ChatGPT:"))
+        // El conector ya nombra a ChatGPT («ChatGPT API HTTP 401…»): no se duplica la etiqueta.
+        assertTrue(detail.startsWith("ChatGPT"))
         assertTrue(detail.contains("401"))
     }
 
