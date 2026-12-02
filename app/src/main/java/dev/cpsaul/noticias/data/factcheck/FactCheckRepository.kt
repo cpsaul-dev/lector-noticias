@@ -46,12 +46,13 @@ class FactCheckRepository(
      * Sincroniza verificaciones recientes desde feeds abiertos IFCN (Full Fact, Maldita.es,
      * Newtral y Chequeado) extrayendo Schema.org ClaimReview JSON-LD sin claves API.
      */
-    suspend fun syncOpenFactCheckFeeds(maxItemsPerFeed: Int = 5): Int {
+    suspend fun syncOpenFactCheckFeeds(maxItemsPerFeed: Int = MAX_ITEMS_PER_FEED): Int {
         val fetched = runCatching {
             openFeedSyncClient.fetchRecentClaims(maxItemsPerFeed = maxItemsPerFeed)
         }.getOrDefault(emptyList())
         if (fetched.isNotEmpty()) {
             dao.upsertClaimReviews(fetched)
+            dao.trimOldestClaimReviews(MAX_TOTAL_CLAIM_REVIEWS)
         }
         return fetched.size
     }
@@ -61,6 +62,7 @@ class FactCheckRepository(
         val downloaded = runCatching { dumpClient.fetchDump(dumpUrl) }.getOrDefault(emptyList())
         if (downloaded.isNotEmpty()) {
             dao.upsertClaimReviews(downloaded)
+            dao.trimOldestClaimReviews(MAX_TOTAL_CLAIM_REVIEWS)
         }
         return downloaded.size
     }
@@ -118,6 +120,8 @@ class FactCheckRepository(
     companion object {
         private const val SEED_ASSET_PATH = "factcheck/claim_review_seed.json"
         private const val SEED_ONLY_THRESHOLD = 0
+        const val MAX_ITEMS_PER_FEED = 200
+        const val MAX_TOTAL_CLAIM_REVIEWS = 800
         val LEGACY_SEED_URLS = listOf(
             "https://fullfact.org/health/hot-water-virus-claim/",
             "https://datacommons.org/factcheck/renewable-grid-blackout-myth",

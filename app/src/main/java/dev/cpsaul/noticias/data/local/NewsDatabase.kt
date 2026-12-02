@@ -318,6 +318,18 @@ interface NewsDao {
     @Query("DELETE FROM claim_reviews WHERE review_url IN (:urls)")
     suspend fun deleteClaimReviewsByUrls(urls: List<String>)
 
+    @Query(
+        """
+        DELETE FROM claim_reviews
+        WHERE id NOT IN (
+            SELECT id FROM claim_reviews
+            ORDER BY synced_at DESC
+            LIMIT :maxCount
+        )
+        """
+    )
+    suspend fun trimOldestClaimReviews(maxCount: Int)
+
     @Query("DELETE FROM claim_reviews")
     suspend fun clearClaimReviews()
 
