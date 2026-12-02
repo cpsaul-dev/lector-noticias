@@ -180,7 +180,7 @@ class ChatGptLinguisticConnector(
 
             try {
                 val raw = withTimeoutOrNull(request.maxWaitMillis) {
-                    executeHttp(httpReq)
+                    ChatGptResponsesConnector.retryOnTransientNetworkError { executeHttp(httpReq) }
                 } ?: throw LinguisticException.Timeout(request.maxWaitMillis)
 
                 if (raw.isBlank()) {

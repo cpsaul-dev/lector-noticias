@@ -17,4 +17,17 @@ class StripRepeatedTitleTest {
         val md = "## Otra cosa\n\nTexto"
         assertEquals(md, stripRepeatedTitle(md, title))
     }
+
+    @Test
+    fun removesTitleThatComesAfterAShortKicker() {
+        val t = "Unbekannte warfen in Innsbruck Böller auf 13-Jährigen"
+        val md = "![foto](x.jpg)\n\n# Tirol\n\n# $t\n\nInnsbruck – Zwei E-Scooter-Fahrer"
+        assertEquals("![foto](x.jpg)\n\n# Tirol\n\nInnsbruck – Zwei E-Scooter-Fahrer", stripRepeatedTitle(md, t))
+    }
+
+    @Test
+    fun keepsBodyWhenTheTitleOnlyAppearsAfterALongParagraph() {
+        val md = "Ein langer erster Absatz, der schon zum Text des Artikels gehört und weitergeht.\n\n# $title"
+        assertEquals(md, stripRepeatedTitle(md, title))
+    }
 }
