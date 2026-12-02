@@ -26,15 +26,14 @@ object CoverageMatrixFormatter {
 
     fun unavailableMessage(exception: AIException): String = when (exception) {
         is AIException.CloudPolicyBlocked ->
-            "Núcleo IA bloqueó la ejecución en la nube según tu configuración de privacidad."
+            "AiHub no tiene permitida la nube para la matriz de cobertura. Permítela en AiHub o conecta ChatGPT en Ajustes › IA."
         is AIException.OfflineAndCloudRequired ->
             "No hay conexión para consultar la matriz de cobertura en la nube."
         is AIException.LocalModelOutOfMemory ->
-            "El modelo local de Núcleo IA no tiene memoria suficiente en este momento."
+            "El modelo local de AiHub no tiene memoria suficiente en este momento."
         is AIException.ExecutionTimeout ->
-            "Núcleo IA tardó demasiado en responder. Inténtalo de nuevo en unos segundos."
-        is AIException.RemoteError ->
-            "Núcleo IA no está disponible en este momento. Abre Núcleo IA para comprobar el servicio o el modelo activo."
+            "La IA tardó demasiado en responder. Inténtalo de nuevo en unos segundos."
+        is AIException.RemoteError -> AiOpinionLabeler.friendlyRemoteErrorMessage(exception.detail)
     }
 
     private fun formatJsonObject(obj: JSONObject): String? {

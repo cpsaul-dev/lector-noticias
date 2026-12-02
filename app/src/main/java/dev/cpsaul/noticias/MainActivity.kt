@@ -4,9 +4,11 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import dev.cpsaul.conectoria.NucleoPairContract
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Spring
@@ -68,6 +70,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
 import dev.cpsaul.noticias.diagnostics.ErrorLog
 import dev.cpsaul.noticias.sync.PeriodicSyncWorker
 import dev.cpsaul.noticias.ui.components.MainHeader
@@ -313,14 +316,15 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                         onBack = {},
                                         onToggleBookmark = { viewModel.toggleBookmark(wideArticle) },
                                         onSummarize = { viewModel.summarizeArticle(wideArticle) },
-                                        onRewriteHeadline = { viewModel.rewriteHeadline(wideArticle) },
                                         onQuickAction = { viewModel.runQuickAction(wideArticle, it) },
                                         onAnalyzeCoverage = { viewModel.analyzeCoverageMatrix(wideArticle) },
                                         onStopAi = { viewModel.cancelActiveAiTask(wideArticle.id, it) },
                                         onVerifyClaims = { viewModel.verifyArticle(wideArticle, it) },
                                         onOpenUrl = ::openUrl,
                                         onShareArticle = ::shareArticle,
-                                        onSelectRelatedArticle = { selectedArticleIdForWide = it.id }
+                                        onSelectRelatedArticle = { selectedArticleIdForWide = it.id },
+                                        onShowOriginal = { viewModel.showOriginalText(wideArticle.id) },
+                                        onShowTranslation = { viewModel.translateArticle(wideArticle) }
                                     )
                                 }
                             }
@@ -398,7 +402,6 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                     onBack = { currentRoute = detailReturnRoute },
                                     onToggleBookmark = { viewModel.toggleBookmark(article) },
                                     onSummarize = { viewModel.summarizeArticle(article) },
-                                    onRewriteHeadline = { viewModel.rewriteHeadline(article) },
                                     onQuickAction = { viewModel.runQuickAction(article, it) },
                                     onAnalyzeCoverage = { viewModel.analyzeCoverageMatrix(article) },
                                     onStopAi = { viewModel.cancelActiveAiTask(article.id, it) },
@@ -422,6 +425,9 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                     onSelectBimodal = viewModel::setBimodalMode,
                                     onGenerateComprehension = { viewModel.loadComprehensionQuestions(article) },
                                     onEstimateCoverage = { viewModel.estimateCoverageForArticle(article) },
+                                    onShowOriginal = { viewModel.showOriginalText(article.id) },
+                                    onShowTranslation = { viewModel.translateArticle(article) },
+                                    onLearningSheetShown = { viewModel.consumeLearningSheetRequest(article.id) },
                                     showFloatingAiButton = false
                                 )
                             }
@@ -434,18 +440,11 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                     onToggleExpanded = { showFixedAiMenu = !showFixedAiMenu },
                                     onDismiss = { showFixedAiMenu = false },
                                     onSummarize = { viewModel.summarizeArticle(currentArticle) },
-                                    onRewriteHeadline = { viewModel.rewriteHeadline(currentArticle) },
                                     onQuickAction = { viewModel.runQuickAction(currentArticle, it) },
                                     onAnalyzeCoverage = { viewModel.analyzeCoverageMatrix(currentArticle) },
                                     onOpenLearning = {
-                                        viewModel.estimateCoverageForArticle(currentArticle)
-                                        viewModel.requestArticleVariant(
-                                            currentArticle,
-                                            dev.cpsaul.noticias.learning.model.ArticleVersionType.ADAPTED,
-                                            runCatching {
-                                                dev.cpsaul.noticias.learning.model.CefrLevel.valueOf(uiState.settings.learning.cefrLevel)
-                                            }.getOrDefault(dev.cpsaul.noticias.learning.model.CefrLevel.B1)
-                                        )
+                                        // Abre la hoja «Aprender» del lector (versión, nivel y audio), igual que en tableta.
+                                        viewModel.openLearningOptions(currentArticle)
                                     },
                                     onStopAi = { viewModel.cancelActiveAiTask(currentArticle.id, cancelledText) },
                                     modifier = Modifier
@@ -517,7 +516,11 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     }
                 }
 
-                AppRoute.Settings -> SettingsScreen(
+                AppRoute.Settings -> {
+                val aiHubPairLauncher = rememberLauncherForActivityResult(NucleoPairContract()) { accepted ->
+                    viewModel.onAiHubPairResult(accepted)
+                }
+                SettingsScreen(
                     uiState = uiState,
                     onBack = { currentRoute = AppRoute.Profile },
                     onOpenAbout = { currentRoute = AppRoute.About },
@@ -534,8 +537,23 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     onDeleteLearningData = viewModel::deleteAllLearningData,
                     onSetChatGptEnabled = viewModel::setChatGptEnabled,
                     onSetChatGptConsent = viewModel::setChatGptConsentAccepted,
-                    onSelectChatGptModel = viewModel::setChatGptModel
+                    onSelectChatGptModel = viewModel::setChatGptModel,
+                    onConnectAiHub = {
+                        val intent = viewModel.aiHubPairIntent()
+                        if (intent != null) {
+                            runCatching { aiHubPairLauncher.launch(intent) }
+                                .onFailure { viewModel.onAiHubPairResult(false) }
+                        } else {
+                            viewModel.onAiHubPairResult(false)
+                        }
+                    },
+                    onOpenAiHub = {
+                        viewModel.aiHubSettingsIntent()?.let { intent ->
+                            runCatching { context.startActivity(intent) }
+                        }
+                    }
                 )
+                }
 
                 AppRoute.LearningVocab -> dev.cpsaul.noticias.ui.screens.VocabularyAndProgressScreen(
                     vocabulary = uiState.learningVocabulary,
@@ -586,14 +604,35 @@ private fun HomeTabScaffold(
     val existingFeedUrls = remember(uiState.feeds) { uiState.feeds.map { it.url }.toSet() }
     val pagerState = rememberPagerState(initialPage = selectedTab, pageCount = { 3 })
 
+    val currentSelectedTab by androidx.compose.runtime.rememberUpdatedState(selectedTab)
+    val pagerScope = androidx.compose.runtime.rememberCoroutineScope()
+
     LaunchedEffect(selectedTab) {
-        if (pagerState.currentPage != selectedTab) {
+        if (pagerState.currentPage != selectedTab || pagerState.currentPageOffsetFraction != 0f) {
             pagerState.animateScrollToPage(selectedTab)
         }
     }
-    LaunchedEffect(pagerState.currentPage) {
-        if (pagerState.currentPage != selectedTab) {
-            onTabChange(pagerState.currentPage)
+    // La pestaña se sincroniza solo cuando el pager se asienta: reaccionar a currentPage
+    // cambiaba la pestaña a mitad de animación y la cortaba, dejando dos páginas a medias.
+    LaunchedEffect(pagerState.settledPage) {
+        if (pagerState.settledPage != currentSelectedTab) {
+            onTabChange(pagerState.settledPage)
+        }
+    }
+    // Red de seguridad: si una animación o un gesto se interrumpe (p. ej. al pasar a segundo
+    // plano) y el pager queda quieto entre dos páginas, se recoloca en la pestaña activa.
+    LaunchedEffect(pagerState) {
+        androidx.compose.runtime.snapshotFlow {
+            pagerState.isScrollInProgress to pagerState.currentPageOffsetFraction
+        }.collect { (scrolling, fraction) ->
+            if (!scrolling && fraction != 0f) {
+                pagerState.scrollToPage(currentSelectedTab)
+            }
+        }
+    }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+        if (pagerState.currentPage != currentSelectedTab || pagerState.currentPageOffsetFraction != 0f) {
+            pagerScope.launch { pagerState.scrollToPage(currentSelectedTab) }
         }
     }
 
