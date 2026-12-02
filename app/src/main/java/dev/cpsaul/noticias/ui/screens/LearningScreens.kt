@@ -86,7 +86,6 @@ import dev.cpsaul.noticias.learning.model.BimodalMode
 import dev.cpsaul.noticias.learning.model.CefrLevel
 import dev.cpsaul.noticias.learning.model.ComprehensionQuestion
 import dev.cpsaul.noticias.learning.model.FsrsRating
-import dev.cpsaul.noticias.learning.model.LexicalCoverageEstimate
 import dev.cpsaul.noticias.learning.model.LexicalLookupResult
 import dev.cpsaul.noticias.learning.model.SentenceAnalysisResult
 import dev.cpsaul.noticias.learning.model.VocabState
@@ -437,7 +436,7 @@ fun LearningOptionsBottomSheet(
     cefrLevel: CefrLevel,
     bimodalMode: BimodalMode,
     playbackState: PlaybackUiState,
-    coverageEstimate: LexicalCoverageEstimate?,
+    wordStats: dev.cpsaul.noticias.learning.engine.ArticleWordStats?,
     onSelectVersion: (ArticleVersionType, CefrLevel?) -> Unit,
     onSelectBimodal: (BimodalMode) -> Unit,
     onPlayAudio: () -> Unit,
@@ -469,13 +468,9 @@ fun LearningOptionsBottomSheet(
                 )
             }
 
-            if (coverageEstimate != null && coverageEstimate.totalRunningWords > 0) {
+            if (wordStats != null && !wordStats.isEmpty) {
                 Text(
-                    text = stringResource(
-                        R.string.learning_coverage_estimate,
-                        coverageEstimate.coveragePercentLow,
-                        coverageEstimate.coveragePercentHigh
-                    ),
+                    text = articleWordStatsText(wordStats),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary
                 )

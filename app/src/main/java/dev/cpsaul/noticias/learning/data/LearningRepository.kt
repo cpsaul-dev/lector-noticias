@@ -1,6 +1,8 @@
 package dev.cpsaul.noticias.learning.data
 
 import android.content.Context
+import dev.cpsaul.noticias.learning.engine.ArticleWordCounter
+import dev.cpsaul.noticias.learning.engine.ArticleWordStats
 import dev.cpsaul.noticias.learning.engine.DictationEngine
 import dev.cpsaul.noticias.learning.engine.DictationExercise
 import dev.cpsaul.noticias.learning.engine.FsrsCardState
@@ -9,7 +11,6 @@ import dev.cpsaul.noticias.learning.engine.LearningStreak
 import dev.cpsaul.noticias.learning.engine.FsrsScheduler
 import dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer
 import dev.cpsaul.noticias.learning.model.FsrsRating
-import dev.cpsaul.noticias.learning.model.LexicalCoverageEstimate
 import dev.cpsaul.noticias.learning.model.LexicalLookupResult
 import dev.cpsaul.noticias.learning.model.VocabState
 import kotlinx.coroutines.Dispatchers
@@ -39,6 +40,14 @@ data class LearningProgressSummary(
 data class DueReviewItem(
     val vocab: VocabularyKnowledgeEntity,
     val card: ReviewCardEntity
+)
+
+/** Formas (en minúscula) de las palabras que conoces y de las que estás aprendiendo. */
+data class KnownWordSets(
+    val known: Set<String>,
+    val learning: Set<String>,
+    /** Cuántas entradas de vocabulario conoces. */
+    val knownCount: Int
 )
 
 /** Una tarjeta de repaso: la palabra con la frase del artículo donde la encontraste. */
@@ -228,15 +237,58 @@ class LearningRepository internal constructor(
         LearningStreak.compute(dao.getReviewTimestampsSince(targetLang, since), nowMillis, zone)
     }
 
-    /** Formas (en minúscula) de las palabras que aún no dominas, para marcarlas en el artículo. */
-    suspend fun wordsToMark(targetLang: String): Set<String> = withContext(Dispatchers.IO) {
-        val locale = java.util.Locale.forLanguageTag(targetLang.ifBlank { "de" })
-        dao.getVocabulary(targetLang)
-            .filter { !it.declaredKnown && it.state != VocabState.CONSOLIDATED.name }
+    /**
+     * Qué palabras conoces de verdad, solo con tus datos:
+     * - conocidas: marcadas «Ya la conozco», consolidadas en los repasos, o acertadas en el último
+     *   repaso y aún sin tocar repasarlas;
+     * - aprendiendo: guardadas para repasar y todavía no conocidas.
+     * Las listas de frecuencia no cuentan.
+     */
+    suspend fun knownWordSets(
+        targetLang: String,
+        nowMillis: Long = System.currentTimeMillis()
+    ): KnownWordSets = withContext(Dispatchers.IO) {
+        val locale = dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer.localeForLanguage(targetLang)
+        val cards = dao.getAllReviewCards(targetLang).associateBy { it.vocabId }
+        val vocab = dao.getVocabulary(targetLang)
+        val knownEntries = vocab.filter { entry ->
+            val card = cards[entry.id]
+            entry.declaredKnown ||
+                entry.state == VocabState.CONSOLIDATED.name ||
+                (card != null && card.reps > 0 && card.consecutiveGood > 0 && card.nextReviewMillis > nowMillis)
+        }
+        val knownIds = knownEntries.map { it.id }.toSet()
+        val learningEntries = vocab.filter { it.isSaved && it.id !in knownIds }
+        fun forms(list: List<VocabularyKnowledgeEntity>) = list
             .flatMap { listOf(it.surfaceForm, it.lemma) }
             .map { it.trim().lowercase(locale) }
             .filter { it.isNotBlank() }
             .toSet()
+        val known = forms(knownEntries)
+        KnownWordSets(
+            known = known,
+            learning = forms(learningEntries) - known,
+            knownCount = knownEntries.size
+        )
+    }
+
+    /** Palabras guardadas que aún estás aprendiendo, para subrayarlas en el artículo. */
+    suspend fun wordsToMark(targetLang: String, nowMillis: Long = System.currentTimeMillis()): Set<String> =
+        knownWordSets(targetLang, nowMillis).learning
+
+    suspend fun articleWordStats(
+        text: String,
+        targetLang: String,
+        nowMillis: Long = System.currentTimeMillis()
+    ): ArticleWordStats = withContext(Dispatchers.IO) {
+        val sets = knownWordSets(targetLang, nowMillis)
+        ArticleWordCounter.compute(
+            text = text,
+            locale = dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer.localeForLanguage(targetLang),
+            knownForms = sets.known,
+            learningForms = sets.learning,
+            knownVocabularySize = sets.knownCount
+        )
     }
 
     /**
@@ -445,24 +497,6 @@ class LearningRepository internal constructor(
             lookupsPer100Words = lookupsPer100
         )
     }
-
-    suspend fun estimateCoverage(text: String, targetLang: String): LexicalCoverageEstimate =
-        withContext(Dispatchers.IO) {
-            val freq = loadFrequencySet(targetLang)
-            val vocab = dao.getVocabulary(targetLang)
-            val knownLemmas = vocab
-                .filter { it.declaredKnown || it.state == VocabState.CONSOLIDATED.name }
-                .map { it.lemma.lowercase() }
-                .toSet()
-            val surfaceMap = vocab.associate { it.surfaceForm.lowercase() to it.lemma.lowercase() }
-            UnicodeTextTokenizer.estimateLexicalCoverage(
-                text = text,
-                targetLang = targetLang,
-                frequentWords = freq,
-                knownLemmas = knownLemmas,
-                resolvedSurfaceToLemma = surfaceMap
-            )
-        }
 
     private fun loadFrequencySet(lang: String): Set<String> = freqCache.getOrPut(lang.lowercase()) {
         runCatching {

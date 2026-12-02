@@ -1012,8 +1012,9 @@ fun ArticleDetailScreen(
 ) {
     var showAiMenu by remember(article.id) { mutableStateOf(false) }
     // En modo aprender se calcula al abrir qué parte del texto ya conoces
-    LaunchedEffect(article.id, learningPrefs.enabled) {
-        if (learningPrefs.enabled && learningState.coverageEstimate == null) onEstimateCoverage()
+    // Se recalcula cuando cambian tus palabras (guardar, repasar o «Ya la conozco»)
+    LaunchedEffect(article.id, learningPrefs.enabled, learningMarkedWords) {
+        if (learningPrefs.enabled) onEstimateCoverage()
     }
     var showFactCheckSheet by remember(article.id) { mutableStateOf(false) }
     var showLearningSheet by remember(article.id) { mutableStateOf(false) }
@@ -1485,7 +1486,7 @@ fun ArticleDetailScreen(
                     }
                     item(key = "lp_known_words") {
                         KnownWordsChip(
-                            coverage = learningState.coverageEstimate,
+                            stats = learningState.wordStats,
                             showMarkedLegend = learningMarkedWords.isNotEmpty()
                         )
                     }
@@ -1668,7 +1669,7 @@ fun ArticleDetailScreen(
             cefrLevel = level,
             bimodalMode = bimodal,
             playbackState = playbackState,
-            coverageEstimate = learningState.coverageEstimate,
+            wordStats = learningState.wordStats,
             onSelectVersion = { v, c ->
                 showLearningSheet = false
                 onSelectVersion(v, c)
