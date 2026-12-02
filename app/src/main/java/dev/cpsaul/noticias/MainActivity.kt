@@ -93,6 +93,13 @@ import dev.cpsaul.noticias.ui.viewmodel.ArticleFactCheckState
 import dev.cpsaul.noticias.ui.viewmodel.NewsViewModel
 
 private sealed interface AppRoute {
+    fun depth(): Int = when (this) {
+        Home -> 0
+        Profile, Search -> 1
+        Saved, FeedsManage, LearningVocab, Settings, Dictation -> 2
+        Review, About, is ArticleDetail -> 3
+    }
+
     data object Home : AppRoute
     data class ArticleDetail(val articleId: String) : AppRoute
     data object Profile : AppRoute
@@ -274,7 +281,8 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
         AnimatedContent(
             targetState = currentRoute,
             transitionSpec = {
-                val forward = targetState != AppRoute.Home && initialState == AppRoute.Home
+                val forward = targetState.depth() > initialState.depth() ||
+                    (targetState is AppRoute.ArticleDetail && initialState is AppRoute.ArticleDetail)
                 if (forward) {
                     slideInHorizontally(pushSpec) { it } togetherWith slideOutHorizontally(pushSpec) { -it }
                 } else {
