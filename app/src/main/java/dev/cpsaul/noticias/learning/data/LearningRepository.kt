@@ -240,6 +240,47 @@ class LearningRepository internal constructor(
         dao.upsertReadingSession(session)
     }
 
+    suspend fun recordPlausibleParagraphExposure(
+        articleId: String,
+        paragraphIndex: Int,
+        paragraphText: String,
+        targetLang: String,
+        dwellMillis: Long,
+        visibleFraction: Float,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Boolean = withContext(Dispatchers.IO) {
+        val locale = java.util.Locale.forLanguageTag(targetLang.ifBlank { "de" })
+        val tokens = UnicodeTextTokenizer.tokenizeWords(paragraphText, locale)
+        val wordCount = tokens.size
+        if (!isPlausibleParagraphRead("$articleId#$paragraphIndex", wordCount, dwellMillis, visibleFraction)) {
+            return@withContext false
+        }
+
+        val tokenSet = tokens.map { it.text.lowercase(locale) }.toSet()
+        if (tokenSet.isNotEmpty()) {
+            val vocab = dao.getVocabulary(targetLang)
+            vocab.forEach { entry ->
+                val lemmaLower = entry.lemma.lowercase(locale)
+                val surfaceLower = entry.surfaceForm.lowercase(locale)
+                if (lemmaLower in tokenSet || surfaceLower in tokenSet) {
+                    dao.incrementExposureCount(entry.id, nowMillis)
+                }
+            }
+        }
+
+        dao.upsertReadingSession(
+            ReadingSessionEntity(
+                id = UUID.randomUUID().toString(),
+                articleId = articleId,
+                targetLang = targetLang,
+                activeMillis = dwellMillis,
+                wordsRead = wordCount,
+                startedAtMillis = (nowMillis - dwellMillis).coerceAtLeast(0L)
+            )
+        )
+        true
+    }
+
     suspend fun getProgressSummary(
         targetLang: String,
         nowMillis: Long = System.currentTimeMillis()
