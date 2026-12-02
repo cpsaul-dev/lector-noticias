@@ -43,6 +43,7 @@ sealed interface AddFeedResult {
 }
 
 private const val STORY_SUMMARY_ACTION = "STORY_SUMMARY"
+private const val TRANSLATE_BLOCK_ACTION = "TRANSLATE_BLOCK"
 
 class NewsRepository(
     private val dao: NewsDao,
@@ -227,17 +228,6 @@ class NewsRepository(
         return result
     }
 
-    suspend fun rewriteHeadline(article: ArticleEntity): AIResult<String> {
-        val result = aiConnector.executeTask(
-            task = AITaskType.RewriteHeadline(article.title, article.contentMarkdown),
-            preference = AIExecutionPreference.PREFER_LOCAL
-        )
-        if (result is AIResult.Success && result.executedOn != ExecutionTarget.DETERMINISTIC_FALLBACK) {
-            dao.updateArticleRewrittenTitle(article.id, result.data)
-        }
-        return result
-    }
-
     suspend fun runQuickAction(article: ArticleEntity, action: ActionKind): AIResult<String> {
         val inputHash = sha256(article.contentMarkdown.take(4_000)).take(16)
         val cached = dao.getQuickActionCache(article.id, action.name, inputHash)
@@ -254,6 +244,35 @@ class NewsRepository(
                     id = "${article.id}-${action.name}-$inputHash",
                     articleId = article.id,
                     actionType = action.name,
+                    inputHash = inputHash,
+                    outputResult = result.data,
+                    createdAt = System.currentTimeMillis()
+                )
+            )
+        }
+        return result
+    }
+
+    /**
+     * Traduce un bloque del cuerpo del artículo (el lector lo pone en lugar del original).
+     * Cada bloque se guarda en la caché de acciones rápidas con su propio hash.
+     */
+    suspend fun translateBlock(articleId: String, block: String): AIResult<String> {
+        val inputHash = sha256(block).take(16)
+        val cached = dao.getQuickActionCache(articleId, TRANSLATE_BLOCK_ACTION, inputHash)
+        if (cached != null) {
+            return AIResult.Success(cached.outputResult, ExecutionTarget.LOCAL_ONNX_GEMMA)
+        }
+        val result = aiConnector.executeTask(
+            task = AITaskType.QuickAction(ActionKind.TRANSLATE, block),
+            preference = AIExecutionPreference.PREFER_LOCAL
+        )
+        if (result is AIResult.Success && result.executedOn != ExecutionTarget.DETERMINISTIC_FALLBACK && result.data.isNotBlank()) {
+            dao.upsertQuickActionCache(
+                QuickActionCacheEntity(
+                    id = "$articleId-$TRANSLATE_BLOCK_ACTION-$inputHash",
+                    articleId = articleId,
+                    actionType = TRANSLATE_BLOCK_ACTION,
                     inputHash = inputHash,
                     outputResult = result.data,
                     createdAt = System.currentTimeMillis()

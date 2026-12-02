@@ -53,15 +53,10 @@
     <string name="sources_count">%d fuentes</string>
 
     <!-- Lector de artículos y acciones rápidas -->
-    <string name="headline_original">Original</string>
-    <string name="headline_rewritten">Fáctico (IA)</string>
-    <string name="headline_toggle">Comparar titular fáctico</string>
-    <string name="headline_generate">Reescribir titular</string>
     <string name="summary_title">Resumen ejecutivo</string>
     <string name="summary_generate">Resumir</string>
     <string name="summary_lead_fallback">Extracto determinista</string>
     <string name="quick_action_explain">Explicar conceptos</string>
-    <string name="quick_action_facts">Extraer cifras clave</string>
     <string name="quick_action_translate">Traducir</string>
     <string name="action_stop_ai">Detener</string>
     <string name="ai_operation_cancelled">Operación cancelada</string>
@@ -203,7 +198,6 @@
     <string name="ai_summary_3_keys">Resumen en 3 claves</string>
     <string name="quick_action_source_audit">Fuentes y qué omite</string>
     <string name="quick_action_context">Contexto rápido</string>
-    <string name="quick_action_facts_useful">Cifras y plazos</string>
     <string name="action_swipe_save">Guardar</string>
     <string name="action_swipe_unsave">Quitar</string>
     <string name="action_swipe_read">Leído</string>
@@ -281,4 +275,19 @@
     <string name="story_shared_terms">En común</string>
     <string name="story_unique_terms">Propio de cada medio</string>
     <string name="story_sources_title">Fuentes</string>
+    <string name="learning_ai_disabled">La IA está desactivada. Elige AiHub o ChatGPT en Ajustes › IA.</string>
+    <string name="learning_ai_invalid_output">La IA devolvió una respuesta que no se pudo usar. Inténtalo de nuevo.</string>
+    <string name="learning_variant_loading">Preparando la versión para aprender…</string>
+    <string name="translation_in_progress">Traduciendo…</string>
+    <string name="translation_label">Traducido</string>
+    <string name="translation_available">Texto original</string>
+    <string name="translation_show_original">Ver original</string>
+    <string name="translation_show_translated">Ver traducción</string>
+    <string name="aihub_paired_msg">Pulso ya está conectada con AiHub</string>
+    <string name="aihub_not_installed_msg">AiHub no está instalada en este móvil</string>
+    <string name="aihub_pair_cancelled_msg">No se conectó con AiHub</string>
+    <string name="settings_aihub_title">AiHub</string>
+    <string name="settings_aihub_connected">Conectada</string>
+    <string name="settings_aihub_connect">Conectar</string>
+    <string name="settings_aihub_open">Abrir</string>
 </resources>
