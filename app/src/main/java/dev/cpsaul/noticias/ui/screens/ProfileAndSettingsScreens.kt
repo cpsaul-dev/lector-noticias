@@ -404,6 +404,8 @@ fun SettingsScreen(
 ) {
     var showFactCheckDialog by remember { mutableStateOf(false) }
     var showLearningPrivacyDialog by remember { mutableStateOf(false) }
+    // Aviso de una sola vez antes de usar ChatGPT: lo que se manda a OpenAI.
+    var showChatGptConsentDialog by remember { mutableStateOf(false) }
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
 
     val currentLocaleTag = AppCompatDelegate.getApplicationLocales().toLanguageTags()
@@ -489,7 +491,13 @@ fun SettingsScreen(
                             aiOptions.forEachIndexed { idx, (mode, labelRes) ->
                                 SegmentedButton(
                                     selected = uiState.settings.aiSourceMode == mode,
-                                    onClick = { onSelectAiSource(mode) },
+                                    onClick = {
+                                        if (mode == AiSourceMode.CHATGPT_OAUTH && !uiState.settings.chatGptConsentAccepted) {
+                                            showChatGptConsentDialog = true
+                                        } else {
+                                            onSelectAiSource(mode)
+                                        }
+                                    },
                                     shape = SegmentedButtonDefaults.itemShape(idx, aiOptions.size),
                                     icon = {}
                                 ) {
@@ -517,36 +525,25 @@ fun SettingsScreen(
                                 }
                             }
                         )
-                        // ChatGPT: sus opciones se ven si está conectado o elegido, porque también hace de respaldo de AiHub
-                        if (uiState.settings.aiSourceMode == AiSourceMode.CHATGPT_OAUTH || uiState.chatGptSession != null) {
-                            SettingsDivider()
-                            SettingsRow(
-                                icon = Icons.Default.AutoAwesome,
-                                iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                title = stringResource(R.string.settings_chatgpt_local_toggle),
-                                subtitle = stringResource(R.string.settings_chatgpt_local_toggle_sub),
-                                trailing = {
-                                    Switch(
-                                        checked = uiState.settings.chatGptEnabled,
-                                        onCheckedChange = onSetChatGptEnabled
-                                    )
-                                }
-                            )
+                        // ChatGPT elegido: sin interruptores. Si aún no se aceptó el envío a OpenAI, se pide una vez;
+                        // con la sesión iniciada, el modelo.
+                        val chatGptSelected = uiState.settings.aiSourceMode == AiSourceMode.CHATGPT_OAUTH
+                        if (chatGptSelected && !uiState.settings.chatGptConsentAccepted) {
                             SettingsDivider()
                             SettingsRow(
                                 icon = Icons.Default.AutoAwesome,
                                 iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                                 iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                                 title = stringResource(R.string.settings_chatgpt_consent),
-                                subtitle = stringResource(R.string.settings_chatgpt_consent_sub),
+                                subtitle = stringResource(R.string.settings_chatgpt_consent_pending),
                                 trailing = {
-                                    Switch(
-                                        checked = uiState.settings.chatGptConsentAccepted,
-                                        onCheckedChange = onSetChatGptConsent
-                                    )
+                                    TextButton(onClick = { showChatGptConsentDialog = true }) {
+                                        Text(stringResource(R.string.settings_chatgpt_consent_review))
+                                    }
                                 }
                             )
+                        }
+                        if (chatGptSelected && uiState.chatGptSession != null) {
                             SettingsDivider()
                             Column(
                                 modifier = Modifier
@@ -895,6 +892,28 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    if (showChatGptConsentDialog) {
+        AlertDialog(
+            onDismissRequest = { showChatGptConsentDialog = false },
+            title = { Text(stringResource(R.string.settings_chatgpt_consent)) },
+            text = { Text(stringResource(R.string.settings_chatgpt_consent_body)) },
+            confirmButton = {
+                Button(onClick = {
+                    showChatGptConsentDialog = false
+                    onSetChatGptConsent(true)
+                    onSelectAiSource(AiSourceMode.CHATGPT_OAUTH)
+                }) {
+                    Text(stringResource(R.string.settings_chatgpt_consent_accept))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showChatGptConsentDialog = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
     }
 
     if (showLearningPrivacyDialog) {

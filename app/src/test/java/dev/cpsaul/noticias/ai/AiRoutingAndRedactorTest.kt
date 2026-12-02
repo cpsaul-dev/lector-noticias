@@ -244,6 +244,8 @@ class AiRoutingAndRedactorTest {
             throw buildNucleoException("Cloud policy disabled by user grant")
         }
         val connector = DefaultAiHubConnector(client, userAllowsCloud = { true })
+        assertFalse(connector.checkHealth()) // sin info() aún no se sabe si está emparejada
+        connector.refreshInfo()
         assertTrue(connector.checkHealth())
         assertFalse(connector.isCloudGranted())
 
