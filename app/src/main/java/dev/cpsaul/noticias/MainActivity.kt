@@ -421,6 +421,8 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                     onPlayAudio = { viewModel.playArticleAudio(article) },
                                     onPauseAudio = viewModel::pauseArticleAudio,
                                     onNextSentence = viewModel::nextAudioSentence,
+                                    onStopAudio = viewModel::stopArticleAudio,
+                                    onCycleAudioSpeed = viewModel::cycleAudioSpeed,
                                     onPrevSentence = viewModel::previousAudioSentence,
                                     onSelectBimodal = viewModel::setBimodalMode,
                                     onGenerateComprehension = { viewModel.loadComprehensionQuestions(article) },

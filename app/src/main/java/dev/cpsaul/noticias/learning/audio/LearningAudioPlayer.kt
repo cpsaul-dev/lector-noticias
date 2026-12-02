@@ -3,9 +3,13 @@ package dev.cpsaul.noticias.learning.audio
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.os.Binder
 import android.os.Build
 import android.os.IBinder
@@ -24,6 +28,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import java.lang.ref.WeakReference
 import java.util.Locale
 
 data class BilingualPlaylistItem(
@@ -47,7 +52,13 @@ data class PlaybackUiState(
     val isSpeakingL2: Boolean = true,
     /** Palabra que se está pronunciando, como posiciones dentro de [activeL2Text]; -1 si no se sabe. */
     val spokenWordStart: Int = -1,
-    val spokenWordEnd: Int = -1
+    val spokenWordEnd: Int = -1,
+    /** Artículo y texto (original, versión o traducción) cargados en el reproductor. */
+    val articleId: String = "",
+    val sourceKey: String = "",
+    /** Idioma de la voz actual y, si no hay voz instalada para él, ese idioma (se usa la voz por defecto). */
+    val speakingLang: String = "",
+    val missingVoiceLang: String? = null
 )
 
 /**
@@ -67,12 +78,27 @@ class LearningAudioController(context: Context) {
     private var alternatingStep: Int = 0 // 0 = L2, 1 = L1 en M5
     @Volatile
     private var currentUtteranceId: String? = null
+    private val voiceByLang = mutableMapOf<String, android.speech.tts.Voice?>()
+    private val audioManager = appContext.getSystemService(AudioManager::class.java)
+    private val audioAttributes = AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_MEDIA)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+        .build()
+    private val focusRequest: AudioFocusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+        .setAudioAttributes(audioAttributes)
+        .setOnAudioFocusChangeListener { change ->
+            // Una llamada u otra app con sonido pausa la lectura.
+            if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) pause()
+        }
+        .build()
 
     init {
+        activeInstance = WeakReference(this)
         tts = TextToSpeech(appContext) { status ->
             val ready = status == TextToSpeech.SUCCESS
             _state.update { it.copy(isTtsReady = ready) }
             if (ready) {
+                runCatching { tts?.setAudioAttributes(audioAttributes) }
                 tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {}
 
@@ -103,7 +129,9 @@ class LearningAudioController(context: Context) {
         l1Lang: String,
         bimodalMode: BimodalMode,
         variantHash: String,
-        startIndex: Int = 0
+        startIndex: Int = 0,
+        articleId: String = "",
+        sourceKey: String = ""
     ) {
         this.playlist = items
         this.l2Lang = l2Lang
@@ -120,7 +148,13 @@ class LearningAudioController(context: Context) {
                 activeL1Subtitle = subtitleForMode(effectiveMode, item),
                 bimodalMode = effectiveMode,
                 totalItems = items.size,
-                variantHash = variantHash
+                variantHash = variantHash,
+                articleId = articleId,
+                sourceKey = sourceKey,
+                speakingLang = l2Lang,
+                missingVoiceLang = null,
+                spokenWordStart = -1,
+                spokenWordEnd = -1
             )
         }
     }
@@ -151,7 +185,7 @@ class LearningAudioController(context: Context) {
         if (!_state.value.isTtsReady || word.isBlank()) return
         if (_state.value.isPlaying) pause()
         val engine = tts ?: return
-        engine.language = Locale.forLanguageTag(langCode)
+        applyLanguage(engine, langCode)
         engine.setSpeechRate(_state.value.speechRate)
         engine.speak(word, TextToSpeech.QUEUE_FLUSH, null, "word_${System.currentTimeMillis()}")
     }
@@ -159,14 +193,35 @@ class LearningAudioController(context: Context) {
     fun play() {
         if (playlist.isEmpty() || !_state.value.isTtsReady) return
         alternatingStep = 0
+        runCatching { audioManager?.requestAudioFocus(focusRequest) }
+        startBackgroundService()
         _state.update { it.copy(isPlaying = true) }
         speakCurrent()
+    }
+
+    /** Para la lectura y descarga el artículo: el minirreproductor desaparece. */
+    fun stop() {
+        pause()
+        playlist = emptyList()
+        _state.update {
+            it.copy(
+                currentIndex = 0,
+                currentSentenceId = null,
+                activeL2Text = "",
+                activeL1Subtitle = null,
+                totalItems = 0,
+                articleId = "",
+                sourceKey = "",
+                missingVoiceLang = null
+            )
+        }
     }
 
     fun pause() {
         currentUtteranceId = null
         tts?.stop()
         _state.update { it.copy(isPlaying = false, spokenWordStart = -1, spokenWordEnd = -1) }
+        onPlaybackStopped()
     }
 
     fun nextSentence() {
@@ -211,8 +266,16 @@ class LearningAudioController(context: Context) {
         val speakingL2 = textToSpeak == item.l2Text && lang == l2Lang
         val utteranceId = "sent_${st.currentIndex}_${alternatingStep}_${System.nanoTime()}"
         currentUtteranceId = utteranceId
-        _state.update { it.copy(isSpeakingL2 = speakingL2, spokenWordStart = -1, spokenWordEnd = -1) }
-        engine.language = Locale.forLanguageTag(lang)
+        val hasVoice = applyLanguage(engine, lang)
+        _state.update {
+            it.copy(
+                isSpeakingL2 = speakingL2,
+                spokenWordStart = -1,
+                spokenWordEnd = -1,
+                speakingLang = lang,
+                missingVoiceLang = if (hasVoice) null else lang
+            )
+        }
         engine.setSpeechRate(st.speechRate)
         engine.speak(textToSpeak, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
     }
@@ -230,17 +293,93 @@ class LearningAudioController(context: Context) {
         if (st.currentIndex + 1 < playlist.size) {
             jumpTo(st.currentIndex + 1)
         } else {
-            _state.update { it.copy(isPlaying = false) }
+            // Fin del artículo: vuelve al principio, en pausa.
+            currentUtteranceId = null
+            val first = playlist.firstOrNull()
+            _state.update {
+                it.copy(
+                    isPlaying = false,
+                    currentIndex = 0,
+                    currentSentenceId = first?.sentenceId,
+                    activeL2Text = first?.l2Text.orEmpty(),
+                    activeL1Subtitle = subtitleForMode(it.bimodalMode, first),
+                    spokenWordStart = -1,
+                    spokenWordEnd = -1
+                )
+            }
+            onPlaybackStopped()
         }
     }
 
+    /**
+     * Pone la mejor voz instalada para [langCode] (por ejemplo, voz alemana para un artículo en alemán).
+     * Devuelve false si el móvil no tiene voz para ese idioma y se queda la voz por defecto.
+     */
+    private fun applyLanguage(engine: TextToSpeech, langCode: String): Boolean {
+        val voice = synchronized(voiceByLang) { voiceByLang[langCode] } ?: run {
+            val voices = runCatching { engine.voices }.getOrNull().orEmpty()
+            val candidates = voices.map { v ->
+                VoiceCandidate(
+                    name = v.name,
+                    language = v.locale.language,
+                    country = v.locale.country,
+                    quality = v.quality,
+                    needsNetwork = v.isNetworkConnectionRequired,
+                    notInstalled = v.features?.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED) == true
+                )
+            }
+            val best = SpeechVoices.chooseVoice(candidates, langCode, SpeechVoices.defaultCountryFor(langCode))
+            voices.firstOrNull { it.name == best?.name }
+        }?.also { found -> synchronized(voiceByLang) { voiceByLang[langCode] = found } }
+        if (voice != null && runCatching { engine.setVoice(voice) }.getOrDefault(TextToSpeech.ERROR) == TextToSpeech.SUCCESS) {
+            return true
+        }
+        val result = runCatching { engine.setLanguage(Locale.forLanguageTag(langCode)) }.getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
+        return result != TextToSpeech.LANG_MISSING_DATA && result != TextToSpeech.LANG_NOT_SUPPORTED
+    }
+
+    private fun startBackgroundService() {
+        // Servicio en primer plano para que Android no corte la lectura con la pantalla apagada.
+        runCatching {
+            val intent = Intent(appContext, LearningPlaybackService::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                appContext.startForegroundService(intent)
+            } else {
+                appContext.startService(intent)
+            }
+        }
+    }
+
+    private fun onPlaybackStopped() {
+        runCatching { audioManager?.abandonAudioFocusRequest(focusRequest) }
+        runCatching { appContext.stopService(Intent(appContext, LearningPlaybackService::class.java)) }
+    }
+
     fun release() {
+        onPlaybackStopped()
+        if (activeInstance?.get() === this) activeInstance = null
         tts?.stop()
         tts?.shutdown()
         tts = null
     }
 
     companion object {
+        @Volatile
+        private var activeInstance: WeakReference<LearningAudioController>? = null
+
+        val SPEECH_RATES = listOf(0.8f, 1.0f, 1.25f, 1.5f)
+
+        /** Siguiente velocidad del ciclo; si la actual no está en la lista, vuelve a 1×. */
+        fun nextSpeechRate(current: Float): Float {
+            val idx = SPEECH_RATES.indexOfFirst { kotlin.math.abs(it - current) < 0.01f }
+            return if (idx < 0) 1.0f else SPEECH_RATES[(idx + 1) % SPEECH_RATES.size]
+        }
+
+        /** Lo usa la notificación para pausar la lectura. */
+        internal fun pauseActive() {
+            activeInstance?.get()?.pause()
+        }
+
         /** Frases del artículo original tal como se ven en el lector, con ids `s_<párrafo>_<frase>`. */
         fun originalSentences(contentMarkdown: String, title: String, locale: Locale): List<AlignedSentence> {
             val paragraphs = VariantChunker.splitParagraphs(contentMarkdown, title, limit = Int.MAX_VALUE)
@@ -336,7 +475,17 @@ class LearningPlaybackService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         ensureNotificationChannel()
         val notification = buildNotification()
-        startForeground(NOTIFICATION_ID, notification)
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(NOTIFICATION_ID, notification, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+        }
+        if (intent?.action == ACTION_PAUSE) {
+            LearningAudioController.pauseActive()
+            stopSelf()
+        }
         return START_NOT_STICKY
     }
 
@@ -362,11 +511,27 @@ class LearningPlaybackService : Service() {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
         }
+        val openApp = packageManager.getLaunchIntentForPackage(packageName)?.let { launch ->
+            PendingIntent.getActivity(this, 0, launch, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        }
+        val pauseIntent = PendingIntent.getService(
+            this,
+            1,
+            Intent(this, LearningPlaybackService::class.java).setAction(ACTION_PAUSE),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val pauseAction = Notification.Action.Builder(
+            android.graphics.drawable.Icon.createWithResource(this, android.R.drawable.ic_media_pause),
+            getString(R.string.audio_pause),
+            pauseIntent
+        ).build()
         return builder
             .setContentTitle(getString(R.string.app_name))
             .setContentText(getString(R.string.learning_audio_playing))
             .setSmallIcon(android.R.drawable.ic_media_play)
             .setOngoing(true)
+            .apply { if (openApp != null) setContentIntent(openApp) }
+            .addAction(pauseAction)
             .build()
     }
 
@@ -377,6 +542,7 @@ class LearningPlaybackService : Service() {
 
     companion object {
         private const val CHANNEL_ID = "pulse_learning_playback"
+        const val ACTION_PAUSE = "dev.cpsaul.noticias.audio.PAUSE"
         private const val NOTIFICATION_ID = 4201
     }
 }

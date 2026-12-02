@@ -67,6 +67,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
@@ -116,31 +117,7 @@ fun InteractiveLearningParagraph(
     val highlight = remember(displayText, spokenSentence, spokenWordStart, spokenWordEnd) {
         spokenSentence?.let { ReadAlong.locate(displayText, it, spokenWordStart, spokenWordEnd) }
     }
-    val sentenceHighlightColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-    val wordHighlightColor = MaterialTheme.colorScheme.tertiaryContainer
-    val annotatedText = remember(displayText, highlight, sentenceHighlightColor, wordHighlightColor) {
-        buildAnnotatedString {
-            append(displayText)
-            if (highlight != null) {
-                addStyle(
-                    SpanStyle(background = sentenceHighlightColor),
-                    highlight.sentence.first,
-                    highlight.sentence.last + 1
-                )
-                highlight.word?.let { w ->
-                    addStyle(
-                        SpanStyle(
-                            background = wordHighlightColor,
-                            textDecoration = TextDecoration.Underline,
-                            fontWeight = FontWeight.SemiBold
-                        ),
-                        w.first,
-                        w.last + 1
-                    )
-                }
-            }
-        }
-    }
+    val annotatedText = rememberReadAlongText(displayText, spokenSentence, spokenWordStart, spokenWordEnd)
     val bringIntoViewRequester = remember { BringIntoViewRequester() }
     LaunchedEffect(isActiveAudioSentence) {
         if (isActiveAudioSentence) bringIntoViewRequester.bringIntoView()
@@ -590,13 +567,49 @@ fun BimodalMiniPlayerStrip(
     onPrev: () -> Unit,
     onNext: () -> Unit,
     onClose: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onCycleSpeed: () -> Unit = {}
 ) {
     var hideSubtitle by remember(playback.currentSentenceId) { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
     Column(
         modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
+        val missingVoice = playback.missingVoiceLang
+        if (missingVoice != null) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.errorContainer,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(
+                            R.string.audio_missing_voice,
+                            dev.cpsaul.noticias.learning.audio.SpeechVoices.displayLanguage(missingVoice)
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = {
+                        runCatching {
+                            context.startActivity(
+                                android.content.Intent(android.speech.tts.TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA)
+                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }
+                    }) {
+                        Text(stringResource(R.string.audio_install_voice))
+                    }
+                }
+            }
+        }
+
         val subtitle = playback.activeL1Subtitle
         if (!subtitle.isNullOrBlank() && !hideSubtitle) {
             Surface(
@@ -637,24 +650,117 @@ fun BimodalMiniPlayerStrip(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onPrev) {
-                    Icon(Icons.Default.SkipPrevious, contentDescription = null)
+                    Icon(Icons.Default.SkipPrevious, contentDescription = stringResource(R.string.audio_prev))
                 }
                 IconButton(onClick = onTogglePlayPause) {
                     Icon(
                         imageVector = if (playback.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = null
+                        contentDescription = stringResource(
+                            if (playback.isPlaying) R.string.audio_pause else R.string.audio_play
+                        )
                     )
                 }
                 IconButton(onClick = onNext) {
-                    Icon(Icons.Default.SkipNext, contentDescription = null)
+                    Icon(Icons.Default.SkipNext, contentDescription = stringResource(R.string.audio_next))
                 }
                 Text(
                     text = "${playback.currentIndex + 1}/${playback.totalItems.coerceAtLeast(1)}",
                     style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier.weight(1f)
                 )
+                val speedLabel = formatSpeechRate(playback.speechRate)
+                val speedDescription = stringResource(R.string.audio_speed, speedLabel)
+                TextButton(
+                    onClick = onCycleSpeed,
+                    modifier = Modifier.semantics { contentDescription = speedDescription }
+                ) {
+                    Text(speedLabel, style = MaterialTheme.typography.labelLarge)
+                }
                 IconButton(onClick = onClose) {
-                    Icon(Icons.Default.Close, contentDescription = null)
+                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.audio_stop))
+                }
+            }
+        }
+    }
+}
+
+/** «1×», «1,25×»… para el botón de velocidad. */
+internal fun formatSpeechRate(rate: Float): String {
+    val rounded = kotlin.math.round(rate * 100f) / 100f
+    val text = if (rounded % 1f == 0f) rounded.toInt().toString() else rounded.toString().trimEnd('0')
+    return text + "×"
+}
+
+/**
+ * Párrafo de solo lectura que resalta la frase y la palabra que suenan.
+ * Se usa fuera del modo aprender mientras se escucha el artículo o su traducción.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+fun ReadAlongParagraph(
+    text: String,
+    playback: PlaybackUiState,
+    modifier: Modifier = Modifier
+) {
+    val (displayText, style) = remember(text) { ReadAlong.displayForm(text) }
+    val spoken = playback.activeL2Text.takeIf { playback.isPlaying }
+    val annotated = rememberReadAlongText(displayText, spoken, playback.spokenWordStart, playback.spokenWordEnd)
+    val isActive = spoken != null && spoken.isNotBlank() && displayText.contains(spoken.trim())
+    val bringIntoViewRequester = remember { BringIntoViewRequester() }
+    LaunchedEffect(isActive) {
+        if (isActive) bringIntoViewRequester.bringIntoView()
+    }
+    Text(
+        text = annotated,
+        style = when (style) {
+            ReadAlong.ParagraphStyle.H1 -> MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold)
+            ReadAlong.ParagraphStyle.H2 -> MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold)
+            ReadAlong.ParagraphStyle.H3 -> MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
+            ReadAlong.ParagraphStyle.QUOTE -> MaterialTheme.typography.bodyLarge.copy(
+                fontStyle = androidx.compose.ui.text.font.FontStyle.Italic
+            )
+            ReadAlong.ParagraphStyle.BODY -> MaterialTheme.typography.bodyLarge
+        },
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp)
+            .bringIntoViewRequester(bringIntoViewRequester)
+    )
+}
+
+/** Texto con la frase que suena resaltada y la palabra actual subrayada. */
+@Composable
+internal fun rememberReadAlongText(
+    displayText: String,
+    spokenSentence: String?,
+    spokenWordStart: Int,
+    spokenWordEnd: Int
+): androidx.compose.ui.text.AnnotatedString {
+    val highlight = remember(displayText, spokenSentence, spokenWordStart, spokenWordEnd) {
+        spokenSentence?.let { ReadAlong.locate(displayText, it, spokenWordStart, spokenWordEnd) }
+    }
+    val sentenceHighlightColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+    val wordHighlightColor = MaterialTheme.colorScheme.tertiaryContainer
+    return remember(displayText, highlight, sentenceHighlightColor, wordHighlightColor) {
+        buildAnnotatedString {
+            append(displayText)
+            if (highlight != null) {
+                addStyle(
+                    SpanStyle(background = sentenceHighlightColor),
+                    highlight.sentence.first,
+                    highlight.sentence.last + 1
+                )
+                highlight.word?.let { w ->
+                    addStyle(
+                        SpanStyle(
+                            background = wordHighlightColor,
+                            textDecoration = TextDecoration.Underline,
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        w.first,
+                        w.last + 1
+                    )
                 }
             }
         }
