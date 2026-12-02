@@ -95,7 +95,7 @@ class BriefingStoryBuilderTest {
         assertTrue(spec.userPrompt.startsWith("<<<DATO-"))
         assertTrue(spec.userPrompt.contains("Source: El País"))
         assertTrue(spec.systemPrompt.contains("2 different outlets"))
-        assertTrue(NewsAiRules.appRules().tasks.any { it.task == NewsAiRules.TASK_STORY_SUMMARY })
+        assertTrue(NewsAiRules.appRules().rules.any { it.task == NewsAiRules.TASK_STORY_SUMMARY })
         assertTrue(DeterministicAiFallback.resolve(task) is AIResult.Error)
     }
 }

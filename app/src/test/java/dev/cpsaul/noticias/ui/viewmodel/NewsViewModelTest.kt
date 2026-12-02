@@ -287,6 +287,8 @@ private class FakeNewsDao(
     override suspend fun deleteArticleById(articleId: String) {
         articlesFlow.value = articlesFlow.value.filterNot { it.id == articleId }
     }
+    override suspend fun trimArticlesToNewest(keep: Int): Int = 0
+    override suspend fun truncateOversizedContent(maxChars: Int): Int = 0
     override suspend fun updateArticleSummary(articleId: String, summary: String, summaryOrigin: String) {
         articlesFlow.value = articlesFlow.value.map {
             if (it.id == articleId) it.copy(summary = summary, summaryOrigin = summaryOrigin) else it
@@ -328,6 +330,8 @@ private class FakeNewsDao(
     override suspend fun upsertClaimReviews(entries: List<ClaimReviewEntity>) {
         claimReviewsFlow.value = entries
     }
+    override suspend fun deleteClaimReviewsByUrls(urls: List<String>) {}
+    override suspend fun trimOldestClaimReviews(maxCount: Int) {}
     override suspend fun clearClaimReviews() {
         claimReviewsFlow.value = emptyList()
     }

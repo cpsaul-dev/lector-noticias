@@ -99,6 +99,8 @@ private class FakeNewsDaoForCap : NewsDao {
     override suspend fun countPurgeCandidates(olderThanMs: Long) = 0
     override suspend fun purgeOldUnreadArticles(olderThanMs: Long) = 0
     override suspend fun deleteArticleById(articleId: String) {}
+    override suspend fun trimArticlesToNewest(keep: Int) = 0
+    override suspend fun truncateOversizedContent(maxChars: Int) = 0
     override suspend fun updateArticleSummary(articleId: String, summary: String, summaryOrigin: String) {}
     override suspend fun updateArticleRewrittenTitle(articleId: String, rewrittenTitle: String) {}
     override suspend fun updateArticleImageLocalPath(articleId: String, imageLocalPath: String?) {}
@@ -116,6 +118,7 @@ private class FakeNewsDaoForCap : NewsDao {
         entries.forEach { map[it.id] = it }
         claimsFlow.value = map.values.toList()
     }
+    override suspend fun deleteClaimReviewsByUrls(urls: List<String>) {}
     override suspend fun trimOldestClaimReviews(maxCount: Int) {
         claimsFlow.value = claimsFlow.value.sortedByDescending { it.syncedAt }.take(maxCount)
     }

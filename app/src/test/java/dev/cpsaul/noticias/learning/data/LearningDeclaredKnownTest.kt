@@ -82,6 +82,7 @@ private class FakeLearningDaoForKnown : LearningDao {
             if (it.id == id) it.copy(declaredKnown = known, state = state, updatedAt = now) else it
         }
     }
+    override suspend fun incrementExposureCount(id: String, now: Long) {}
     override suspend fun deleteVocabularyById(id: String) {
         vocabFlow.value = vocabFlow.value.filterNot { it.id == id }
     }
@@ -94,6 +95,7 @@ private class FakeLearningDaoForKnown : LearningDao {
     override suspend fun getReviewCard(vocabId: String) = cards[vocabId]
     override suspend fun getAllReviewCards(targetLang: String) = cards.values.filter { it.targetLang == targetLang }
     override suspend fun upsertReviewCard(card: ReviewCardEntity) { cards[card.vocabId] = card }
+    override suspend fun deleteReviewCard(vocabId: String) { cards.remove(vocabId) }
 
     override suspend fun insertReviewEvent(event: ReviewEventEntity) { events += event }
     override suspend fun upsertReadingSession(session: ReadingSessionEntity) { sessions += session }

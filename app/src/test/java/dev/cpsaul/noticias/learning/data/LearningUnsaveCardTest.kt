@@ -81,6 +81,7 @@ private class FakeLearningDaoForUnsave : LearningDao {
             if (it.id == id) it.copy(declaredKnown = known, state = state, updatedAt = now) else it
         }
     }
+    override suspend fun incrementExposureCount(id: String, now: Long) {}
     override suspend fun deleteVocabularyById(id: String) {
         vocabFlow.value = vocabFlow.value.filterNot { it.id == id }
     }

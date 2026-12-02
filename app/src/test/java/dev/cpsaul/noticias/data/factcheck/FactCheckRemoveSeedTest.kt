@@ -88,6 +88,8 @@ private class FakeNewsDaoForSeed : NewsDao {
     override suspend fun countPurgeCandidates(olderThanMs: Long) = 0
     override suspend fun purgeOldUnreadArticles(olderThanMs: Long) = 0
     override suspend fun deleteArticleById(articleId: String) {}
+    override suspend fun trimArticlesToNewest(keep: Int) = 0
+    override suspend fun truncateOversizedContent(maxChars: Int) = 0
     override suspend fun updateArticleSummary(articleId: String, summary: String, summaryOrigin: String) {}
     override suspend fun updateArticleRewrittenTitle(articleId: String, rewrittenTitle: String) {}
     override suspend fun updateArticleImageLocalPath(articleId: String, imageLocalPath: String?) {}
@@ -109,6 +111,7 @@ private class FakeNewsDaoForSeed : NewsDao {
         val set = urls.toSet()
         claimsFlow.value = claimsFlow.value.filterNot { it.reviewUrl in set }
     }
+    override suspend fun trimOldestClaimReviews(maxCount: Int) {}
     override suspend fun clearClaimReviews() { claimsFlow.value = emptyList() }
 
     override suspend fun getArticleVariant(
