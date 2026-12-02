@@ -42,6 +42,50 @@ object ClaimReviewJsonLdParser {
         return extracted.distinctBy { it.id }
     }
 
+    fun extractVerdictFromHtml(html: String): String? {
+        if (html.isBlank()) return null
+        val fromJsonLd = extractFromHtml(html, sourceProvider = "").firstOrNull()?.ratingLabel
+        if (!fromJsonLd.isNullOrBlank() && fromJsonLd != "Verificado") {
+            return fromJsonLd
+        }
+        val doc = Jsoup.parse(html)
+
+        // 1. Metadatos explícitos (meta[name=verdict], article:tag, keywords)
+        val metaCandidates = listOfNotNull(
+            doc.selectFirst("meta[name=verdict]")?.attr("content"),
+            doc.selectFirst("meta[property=verdict]")?.attr("content")
+        ) + doc.select("meta[property=article:tag], meta[name=keywords]").map { it.attr("content") }
+        for (raw in metaCandidates) {
+            normalizeVerdictLabel(raw)?.let { return it }
+        }
+
+        // 2. Atributos o clases de veredicto en el DOM (p. ej. Maldita.es)
+        val domCandidates = listOfNotNull(
+            doc.selectFirst("[data-verdict]")?.attr("data-verdict")
+        ) + doc.select(".verdict, .fact-check-verdict, .claim-verdict, [class*=verdict], [class*=rating]")
+            .map { it.text() }
+        for (raw in domCandidates) {
+            normalizeVerdictLabel(raw)?.let { return it }
+        }
+        return null
+    }
+
+    private fun normalizeVerdictLabel(raw: String): String? {
+        val text = raw.trim()
+        if (text.isBlank()) return null
+        val canonicalMap = listOf(
+            Regex("""\bfalso\b""", RegexOption.IGNORE_CASE) to "Falso",
+            Regex("""\bbulo\b""", RegexOption.IGNORE_CASE) to "Bulo",
+            Regex("""\benga[ñn]oso\b""", RegexOption.IGNORE_CASE) to "Engañoso",
+            Regex("""\bdescontextualizado\b""", RegexOption.IGNORE_CASE) to "Descontextualizado",
+            Regex("""\bsin\s+pruebas\b""", RegexOption.IGNORE_CASE) to "Sin pruebas",
+            Regex("""\bverdadero\b""", RegexOption.IGNORE_CASE) to "Verdadero",
+            Regex("""\bfalse\b""", RegexOption.IGNORE_CASE) to "Falso",
+            Regex("""\bmisleading\b""", RegexOption.IGNORE_CASE) to "Engañoso"
+        )
+        return canonicalMap.firstOrNull { (rx, _) -> rx.containsMatchIn(text) }?.second
+    }
+
     fun parse(
         jsonText: String,
         sourceProvider: String = "ClaimReview / Data Commons",
@@ -69,6 +113,7 @@ object ClaimReviewJsonLdParser {
                     objects += nested
                 }
             } else {
+                root.optJSONObject("mainEntity")?.let { objects += it }
                 objects += root
             }
         }

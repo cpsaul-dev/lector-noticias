@@ -42,18 +42,14 @@ class OpenFactCheckFeedSyncClient(
 
             for (item in parsed.items.take(maxItemsPerFeed)) {
                 val url = item.url.trim()
-                val htmlClaims = if (url.isNotBlank()) {
-                    val html = fetchText(url)
-                    if (!html.isNullOrBlank()) {
-                        ClaimReviewJsonLdParser.extractFromHtml(
-                            html = html,
-                            sourceProvider = source.name,
-                            fallbackUrl = url,
-                            nowMillis = nowMillis
-                        )
-                    } else {
-                        emptyList()
-                    }
+                val html = if (url.isNotBlank()) fetchText(url) else null
+                val htmlClaims = if (!html.isNullOrBlank()) {
+                    ClaimReviewJsonLdParser.extractFromHtml(
+                        html = html,
+                        sourceProvider = source.name,
+                        fallbackUrl = url,
+                        nowMillis = nowMillis
+                    )
                 } else {
                     emptyList()
                 }
@@ -64,10 +60,12 @@ class OpenFactCheckFeedSyncClient(
                     val publishedDate = item.publishedAt
                         .takeIf { it > 0L }
                         ?.let { dateFormat.format(Date(it)) }
+                    val verdict = html?.let { ClaimReviewJsonLdParser.extractVerdictFromHtml(it) }
+                        ?: "Verificación publicada"
                     collected += ClaimReviewEntity(
                         id = ClaimReviewJsonLdParser.stableClaimId(item.title, url, source.name),
                         claimText = item.title.trim(),
-                        ratingLabel = "Verificación publicada",
+                        ratingLabel = verdict,
                         publisherName = source.name,
                         reviewUrl = url,
                         sourceProvider = "${source.name} (IFCN)",
