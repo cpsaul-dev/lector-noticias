@@ -70,9 +70,7 @@ class AiRoutingAndRedactorTest {
     fun aiPromptBuilder_coversAllTasksAndOutputLanguages() {
         val tasks = listOf(
             AITaskType.Summarize("1", "Texto del artículo"),
-            AITaskType.RewriteHeadline("Titular", "Contexto"),
             AITaskType.QuickAction(ActionKind.EXPLAIN_CONCEPT, "Segmento"),
-            AITaskType.QuickAction(ActionKind.EXTRACTION_FACTS, "10% y 200 €"),
             AITaskType.QuickAction(ActionKind.TRANSLATE, "Hello world"),
             AITaskType.QuickAction(ActionKind.SOURCE_AUDIT, "Fuente primaria"),
             AITaskType.QuickAction(ActionKind.BACKGROUND_CONTEXT, "Antecedentes"),
@@ -84,6 +82,15 @@ class AiRoutingAndRedactorTest {
             assertTrue("Missing English instruction for ${task::class.simpleName}", enSpec.systemPrompt.contains("English"))
             assertTrue("Missing nonce delimiter for ${task::class.simpleName}", enSpec.userPrompt.contains("<<<DATO-"))
         }
+    }
+
+    @Test
+    fun summarizePrompt_asksForFiguresAndDeadlinesInOutputLanguage() {
+        val es = AiPromptBuilder.build(AITaskType.Summarize("1", "Texto"), outputLanguageCode = "es")
+        assertTrue(es.systemPrompt.contains("Cifras y plazos:"))
+        assertTrue(es.systemPrompt.contains("omit that part if there are none"))
+        val en = AiPromptBuilder.build(AITaskType.Summarize("1", "Text"), outputLanguageCode = "en")
+        assertTrue(en.systemPrompt.contains("Figures and deadlines:"))
     }
 
     @Test
@@ -204,11 +211,11 @@ class AiRoutingAndRedactorTest {
 
     @Test
     fun deterministicAiFallback_handlesAllTaskTypesPredictably() {
-        val facts = DeterministicAiFallback.resolve(
-            AITaskType.QuickAction(ActionKind.EXTRACTION_FACTS, "Subió un 14% en 2026."),
+        val summary = DeterministicAiFallback.resolve(
+            AITaskType.Summarize("a1", "Subió un 14% en 2026."),
             AIExecutionPreference.LOCAL_ONLY
         )
-        assertTrue(facts is AIResult.Success)
+        assertTrue(summary is AIResult.Success)
 
         val explain = DeterministicAiFallback.resolve(
             AITaskType.QuickAction(ActionKind.EXPLAIN_CONCEPT, "BCE"),

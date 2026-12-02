@@ -228,17 +228,6 @@ class NewsRepository(
         return result
     }
 
-    suspend fun rewriteHeadline(article: ArticleEntity): AIResult<String> {
-        val result = aiConnector.executeTask(
-            task = AITaskType.RewriteHeadline(article.title, article.contentMarkdown),
-            preference = AIExecutionPreference.PREFER_LOCAL
-        )
-        if (result is AIResult.Success && result.executedOn != ExecutionTarget.DETERMINISTIC_FALLBACK) {
-            dao.updateArticleRewrittenTitle(article.id, result.data)
-        }
-        return result
-    }
-
     suspend fun runQuickAction(article: ArticleEntity, action: ActionKind): AIResult<String> {
         val inputHash = sha256(article.contentMarkdown.take(4_000)).take(16)
         val cached = dao.getQuickActionCache(article.id, action.name, inputHash)

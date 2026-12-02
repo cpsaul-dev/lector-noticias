@@ -12,10 +12,8 @@ Cada tarea declarada por el Lector de Noticias a **Núcleo IA** mediante `setRul
 
 | ID de tarea (`task`) | Opción (`option`) | Privacidad (`privacy`) | Tiempo máx. (`maxWaitMillis`) | Política de Degradación Offline (§4 Manifiesto) |
 |---|---|---|---|---|
-| `resumen_ejecutivo` (`Summarize`) | `LOCAL` | `ALLOW_CLOUD` (solo si el permiso de Núcleo lo autoriza; por defecto ejecuta en local) | `45_000` | Fallback determinista al primer párrafo extraído (*lead*) sin bloquear la UI. |
-| `reescribir_titular` (`RewriteHeadline`) | `LOCAL` | `LOCAL_ONLY` | `20_000` | Se muestra únicamente el titular original firmado por el medio. |
+| `resumen_ejecutivo` (`Summarize`, incluye «Cifras y plazos» si el artículo los trae) | `LOCAL` | `ALLOW_CLOUD` (solo si el permiso de Núcleo lo autoriza; por defecto ejecuta en local) | `45_000` | Fallback determinista al primer párrafo extraído (*lead*) sin bloquear la UI. |
 | `accion_rapida_explicar` (`QuickAction: EXPLAIN_CONCEPT`) | `LOCAL` | `LOCAL_ONLY` | `25_000` | Se inhabilita la acción e informa del estado `aiUnavailable` (§8.4). |
-| `accion_rapida_datos` (`QuickAction: EXTRACTION_FACTS`) | `LOCAL` | `LOCAL_ONLY` | `25_000` | Extracción determinista local de cifras y porcentajes del texto Markdown. |
 | `accion_rapida_traducir` (`QuickAction: TRANSLATE`) | `LOCAL` | `LOCAL_ONLY` | `25_000` | Glosario/diccionario local determinista offline. |
 | `accion_rapida_fuentes` (`QuickAction: SOURCE_AUDIT`) | `LOCAL` | `LOCAL_ONLY` | `30_000` | Se informa del estado de disponibilidad de IA sin bloquear el lector. |
 | `accion_rapida_contexto` (`QuickAction: BACKGROUND_CONTEXT`) | `LOCAL` | `LOCAL_ONLY` | `30_000` | Se informa del estado de disponibilidad de IA sin bloquear el lector. |
@@ -23,7 +21,7 @@ Cada tarea declarada por el Lector de Noticias a **Núcleo IA** mediante `setRul
 | `resumen_combinado_fuentes` (`SummarizeStory`) | `COMPLEX` | `ALLOW_CLOUD` (la app la pide como `PREFER_LOCAL`: solo titulares y entradillas) | `60_000` | La vista de historia de la Edición muestra la comparación determinista de `ClusterComparator` (términos comunes y propios de cada medio) y la lista de fuentes. |
 | `aprender_palabra` / `aprender_frase` | `LOCAL` | `ALLOW_CLOUD` | `30_000` | Búsqueda en diccionario/vocabulario FSRS local; error tipado si requiere IA. |
 | `aprender_traducir` / `aprender_adaptar` | `COMPLEX` | `ALLOW_CLOUD` | `120_000` | Se conserva el texto original del artículo sin bloqueo. |
-| `aprender_ejercicio` / `aprender_preguntas` | `LOCAL` | `ALLOW_CLOUD` | `60_000` | Repaso FSRS determinista offline con tarjetas guardadas. |
+| `aprender_preguntas` | `LOCAL` | `ALLOW_CLOUD` | `60_000` | Repaso FSRS determinista offline con tarjetas guardadas. |
 
 ---
 
@@ -35,4 +33,5 @@ Cada tarea declarada por el Lector de Noticias a **Núcleo IA** mediante `setRul
 ### Catálogo de Plantillas de Prompts (Issue #1)
 - Plantillas vacías con placeholders: `app/src/main/assets/ai-templates/templates_empty.json`
 - Plantillas rellenas de ejemplo para benchmark de tokens en AiHub: `app/src/main/assets/ai-templates/templates_examples.json`
+- Cada plantilla reproduce en español el prompt real que envía la app (`AiPromptBuilder` y `LinguisticService`), con sus límites de entrada y salida. El tier sale del `AiOption` declarado: `LOCAL` → `task-simple` y `COMPLEX` → `task-complex`. `AiTemplatesCatalogTest` falla si una tarea no tiene plantilla y ejemplo o si el tier no cuadra.
 

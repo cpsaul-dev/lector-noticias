@@ -52,15 +52,10 @@
     <string name="sources_count">%d sources</string>
 
     <!-- Article reader and quick actions -->
-    <string name="headline_original">Original</string>
-    <string name="headline_rewritten">Factual (AI)</string>
-    <string name="headline_toggle">Compare factual headline</string>
-    <string name="headline_generate">Rewrite headline</string>
     <string name="summary_title">Executive summary</string>
     <string name="summary_generate">Summarize</string>
     <string name="summary_lead_fallback">Deterministic lead</string>
     <string name="quick_action_explain">Explain concepts</string>
-    <string name="quick_action_facts">Extract key figures</string>
     <string name="quick_action_translate">Translate</string>
     <string name="action_stop_ai">Stop</string>
     <string name="ai_operation_cancelled">Operation cancelled</string>
@@ -202,7 +197,6 @@
     <string name="ai_summary_3_keys">3-point summary</string>
     <string name="quick_action_source_audit">Sources &amp; gaps</string>
     <string name="quick_action_context">Quick context</string>
-    <string name="quick_action_facts_useful">Figures &amp; dates</string>
     <string name="action_swipe_save">Save</string>
     <string name="action_swipe_unsave">Remove</string>
     <string name="action_swipe_read">Read</string>

@@ -53,15 +53,10 @@
     <string name="sources_count">%d fuentes</string>
 
     <!-- Lector de artículos y acciones rápidas -->
-    <string name="headline_original">Original</string>
-    <string name="headline_rewritten">Fáctico (IA)</string>
-    <string name="headline_toggle">Comparar titular fáctico</string>
-    <string name="headline_generate">Reescribir titular</string>
     <string name="summary_title">Resumen ejecutivo</string>
     <string name="summary_generate">Resumir</string>
     <string name="summary_lead_fallback">Extracto determinista</string>
     <string name="quick_action_explain">Explicar conceptos</string>
-    <string name="quick_action_facts">Extraer cifras clave</string>
     <string name="quick_action_translate">Traducir</string>
     <string name="action_stop_ai">Detener</string>
     <string name="ai_operation_cancelled">Operación cancelada</string>
@@ -203,7 +198,6 @@
     <string name="ai_summary_3_keys">Resumen en 3 claves</string>
     <string name="quick_action_source_audit">Fuentes y qué omite</string>
     <string name="quick_action_context">Contexto rápido</string>
-    <string name="quick_action_facts_useful">Cifras y plazos</string>
     <string name="action_swipe_save">Guardar</string>
     <string name="action_swipe_unsave">Quitar</string>
     <string name="action_swipe_read">Leído</string>

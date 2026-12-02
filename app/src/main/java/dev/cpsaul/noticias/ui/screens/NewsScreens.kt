@@ -46,14 +46,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FactCheck
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DoneAll
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MarkEmailUnread
 import androidx.compose.material.icons.filled.Public
@@ -84,9 +82,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -980,7 +975,6 @@ fun ArticleDetailScreen(
     onBack: () -> Unit,
     onToggleBookmark: () -> Unit,
     onSummarize: () -> Unit,
-    onRewriteHeadline: () -> Unit,
     onQuickAction: (ActionKind) -> Unit,
     onAnalyzeCoverage: () -> Unit,
     onStopAi: (String) -> Unit,
@@ -1010,7 +1004,6 @@ fun ArticleDetailScreen(
     onShowTranslation: () -> Unit = {},
     onLearningSheetShown: () -> Unit = {}
 ) {
-    var showFactualHeadline by remember(article.id) { mutableStateOf(false) }
     var showAiMenu by remember(article.id) { mutableStateOf(false) }
     var showFactCheckSheet by remember(article.id) { mutableStateOf(false) }
     var showLearningSheet by remember(article.id) { mutableStateOf(false) }
@@ -1026,7 +1019,6 @@ fun ArticleDetailScreen(
     var isZenMode by remember(article.id) { mutableStateOf(false) }
     val localeLang = LocalConfiguration.current.locales[0].language.ifBlank { "es" }
     val cancelledText = stringResource(R.string.ai_operation_cancelled)
-    val effectiveRewrittenTitle = aiState.rewrittenTitle ?: article.rewrittenTitle
     val readingMins = remember(article.id, article.contentMarkdown.length) {
         estimateReadingMinutes(article.contentMarkdown)
     }
@@ -1118,7 +1110,7 @@ fun ArticleDetailScreen(
                 contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 108.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // Titular editorial serif (§6.3); el selector Original | Fáctico aparece solo cuando ya se ha generado
+                // Titular editorial serif (§6.3)
                 item {
                     SourceEyebrowRow(
                         sourceName = sourceName,
@@ -1126,37 +1118,11 @@ fun ArticleDetailScreen(
                         isHero = true
                     )
                     Spacer(modifier = Modifier.height(10.dp))
-                    val displayedTitle = if (showFactualHeadline && !effectiveRewrittenTitle.isNullOrBlank()) {
-                        effectiveRewrittenTitle
-                    } else {
-                        article.title
-                    }
                     Text(
-                        text = displayedTitle,
+                        text = article.title,
                         style = MaterialTheme.typography.headlineMedium.copy(fontFamily = EditorialSerifFamily),
                         fontWeight = FontWeight.Bold
                     )
-                    if (!effectiveRewrittenTitle.isNullOrBlank()) {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        SingleChoiceSegmentedButtonRow {
-                            SegmentedButton(
-                                selected = !showFactualHeadline,
-                                onClick = { showFactualHeadline = false },
-                                shape = SegmentedButtonDefaults.itemShape(0, 2),
-                                icon = {}
-                            ) {
-                                Text(stringResource(R.string.headline_original))
-                            }
-                            SegmentedButton(
-                                selected = showFactualHeadline,
-                                onClick = { showFactualHeadline = true },
-                                shape = SegmentedButtonDefaults.itemShape(1, 2),
-                                icon = {}
-                            ) {
-                                Text(stringResource(R.string.headline_rewritten))
-                            }
-                        }
-                    }
                 }
 
                 // Resumen IA solo si el usuario ya lo ha generado (sin duplicar el primer párrafo por defecto)
@@ -1588,7 +1554,6 @@ fun ArticleDetailScreen(
                     onToggleExpanded = { showAiMenu = !showAiMenu },
                     onDismiss = { showAiMenu = false },
                     onSummarize = onSummarize,
-                    onRewriteHeadline = onRewriteHeadline,
                     onQuickAction = onQuickAction,
                     onAnalyzeCoverage = onAnalyzeCoverage,
                     onOpenLearning = {
@@ -1953,7 +1918,6 @@ fun FloatingAiActionHub(
     onToggleExpanded: () -> Unit,
     onDismiss: () -> Unit,
     onSummarize: () -> Unit,
-    onRewriteHeadline: () -> Unit,
     onQuickAction: (ActionKind) -> Unit,
     onAnalyzeCoverage: () -> Unit,
     onOpenLearning: () -> Unit,
@@ -1995,30 +1959,12 @@ fun FloatingAiActionHub(
                         }
                     )
                     AiActionGridTile(
-                        icon = Icons.Default.Edit,
-                        label = stringResource(R.string.headline_generate),
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onDismiss()
-                            onRewriteHeadline()
-                        }
-                    )
-                    AiActionGridTile(
                         icon = Icons.Default.Translate,
                         label = stringResource(R.string.quick_action_translate),
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onDismiss()
                             onQuickAction(ActionKind.TRANSLATE)
-                        }
-                    )
-                    AiActionGridTile(
-                        icon = Icons.Default.Analytics,
-                        label = stringResource(R.string.quick_action_facts_useful),
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onDismiss()
-                            onQuickAction(ActionKind.EXTRACTION_FACTS)
                         }
                     )
                     AiActionGridTile(
