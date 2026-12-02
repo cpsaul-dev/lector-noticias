@@ -57,7 +57,6 @@ import dev.cpsaul.noticias.learning.model.BimodalMode
 import dev.cpsaul.noticias.learning.model.CefrLevel
 import dev.cpsaul.noticias.learning.model.ComprehensionQuestion
 import dev.cpsaul.noticias.learning.model.FsrsRating
-import dev.cpsaul.noticias.learning.model.LexicalCoverageEstimate
 import dev.cpsaul.noticias.learning.model.LexicalLookupResult
 import dev.cpsaul.noticias.learning.model.SentenceAnalysisResult
 import kotlinx.coroutines.CancellationException
@@ -141,7 +140,8 @@ data class ArticleLearningState(
     val activeLookupSaved: Boolean = false,
     val isSentenceLoading: Boolean = false,
     val activeSentenceAnalysis: SentenceAnalysisResult? = null,
-    val coverageEstimate: LexicalCoverageEstimate? = null,
+    /** Palabras del artículo que conoces o estás aprendiendo, según tus datos. */
+    val wordStats: dev.cpsaul.noticias.learning.engine.ArticleWordStats? = null,
     val isQuestionsLoading: Boolean = false,
     val comprehensionQuestions: List<ComprehensionQuestion> = emptyList(),
     val errorMessage: String? = null,
@@ -1397,8 +1397,8 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     fun estimateCoverageForArticle(article: ArticleEntity) {
         val lang = preferences.state.value.learning.targetLanguage
         viewModelScope.launch {
-            val est = learningRepository.estimateCoverage(article.contentMarkdown, lang)
-            updateArticleLearning(article.id) { it.copy(coverageEstimate = est) }
+            val stats = learningRepository.articleWordStats(article.contentMarkdown, lang)
+            updateArticleLearning(article.id) { it.copy(wordStats = stats) }
         }
     }
 

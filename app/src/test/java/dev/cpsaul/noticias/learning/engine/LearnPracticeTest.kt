@@ -103,4 +103,33 @@ class LearnPracticeTest {
         assertEquals(listOf(4 until 8), spans)
         assertTrue(UnknownWordMarker.spansToMark(text, emptySet(), Locale.GERMAN).isEmpty())
     }
+
+    @Test
+    fun articleWordCounter_onlyCountsYourWords_andHidesPercentWithoutEnoughData() {
+        val text = "Die Regierung plant neue Steuern. Die Steuern steigen."
+        val few = ArticleWordCounter.compute(
+            text = text,
+            locale = Locale.GERMAN,
+            knownForms = setOf("regierung"),
+            learningForms = setOf("steuern", "regierung"),
+            knownVocabularySize = 12
+        )
+        assertEquals(1, few.knownWords)
+        assertEquals(1, few.learningWords)
+        // «die», «plant» o «neue» no cuentan aunque sean frecuentes: no están en tu vocabulario
+        assertNull(few.knownPercentAtLeast)
+
+        val nothing = ArticleWordCounter.compute(text, Locale.GERMAN, emptySet(), emptySet(), 0)
+        assertTrue(nothing.isEmpty)
+
+        val enough = ArticleWordCounter.compute(
+            text = text,
+            locale = Locale.GERMAN,
+            knownForms = setOf("die", "steuern"),
+            learningForms = emptySet(),
+            knownVocabularySize = ArticleWordCounter.MIN_KNOWN_WORDS_FOR_PERCENT
+        )
+        // 4 de 8 palabras del texto: die, Steuern, Die, Steuern
+        assertEquals(50, enough.knownPercentAtLeast)
+    }
 }

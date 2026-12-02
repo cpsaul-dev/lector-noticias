@@ -256,7 +256,6 @@
     <string name="learning_data_deleted">Learning data deleted</string>
     <string name="learning_comprehension_title">Check your reading</string>
     <string name="learning_comprehension_generate">Generate 2 questions</string>
-    <string name="learning_coverage_estimate">Estimated lexical coverage: %1$d–%2$d%%</string>
     <string name="learning_stats_summary">%1$d words · %2$d consolidated · %3$d%% retention</string>
     <string name="learning_state_consolidated">Consolidated</string>
     <string name="learning_state_learning">Learning</string>
@@ -338,8 +337,9 @@
     <string name="review_interval_years">%1$d y</string>
     <string name="review_card_front_a11y">Card front</string>
     <string name="review_card_back_a11y">Card back</string>
-    <string name="learn_known_words">You know ~%1$d–%2$d %% of the words</string>
-    <string name="learn_marked_legend">Underlined: words you are still learning</string>
+    <string name="learn_article_counts">%1$d you know · %2$d you are learning</string>
+    <string name="learn_known_percent_at_least">You know at least %1$d %% of the text</string>
+    <string name="learn_marked_legend">Underlined: saved words you are still learning</string>
     <plurals name="learn_due_cards">
         <item quantity="one">%1$d card to review</item>
         <item quantity="other">%1$d cards to review</item>
