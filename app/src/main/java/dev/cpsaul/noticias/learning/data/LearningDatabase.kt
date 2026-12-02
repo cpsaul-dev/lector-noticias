@@ -197,6 +197,9 @@ interface LearningDao {
     @Upsert
     suspend fun upsertReviewCard(card: ReviewCardEntity)
 
+    @Query("DELETE FROM review_cards WHERE vocab_id = :vocabId")
+    suspend fun deleteReviewCard(vocabId: String)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertReviewEvent(event: ReviewEventEntity)
 
