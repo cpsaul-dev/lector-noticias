@@ -23,7 +23,7 @@ Cada tarea declarada por el Lector de Noticias a **Núcleo IA** mediante `setRul
 | `resumen_combinado_fuentes` (`SummarizeStory`) | `COMPLEX` | `ALLOW_CLOUD` (la app la pide como `PREFER_LOCAL`: solo titulares y entradillas) | `60_000` | La vista de historia de la Edición muestra la comparación determinista de `ClusterComparator` (términos comunes y propios de cada medio) y la lista de fuentes. |
 | `aprender_palabra` / `aprender_frase` | `LOCAL` | `ALLOW_CLOUD` | `30_000` | Búsqueda en diccionario/vocabulario FSRS local; error tipado si requiere IA. |
 | `aprender_traducir` / `aprender_adaptar` | `COMPLEX` | `ALLOW_CLOUD` | `120_000` | Se conserva el texto original del artículo sin bloqueo. |
-| `aprender_ejercicio` / `aprender_preguntas` | `LOCAL` | `ALLOW_CLOUD` | `60_000` | Repaso FSRS determinista offline con tarjetas guardadas. |
+| `aprender_preguntas` | `LOCAL` | `ALLOW_CLOUD` | `60_000` | Repaso FSRS determinista offline con tarjetas guardadas. |
 
 ---
 
@@ -35,4 +35,5 @@ Cada tarea declarada por el Lector de Noticias a **Núcleo IA** mediante `setRul
 ### Catálogo de Plantillas de Prompts (Issue #1)
 - Plantillas vacías con placeholders: `app/src/main/assets/ai-templates/templates_empty.json`
 - Plantillas rellenas de ejemplo para benchmark de tokens en AiHub: `app/src/main/assets/ai-templates/templates_examples.json`
+- Cada plantilla reproduce en español el prompt real que envía la app (`AiPromptBuilder` y `LinguisticService`), con sus límites de entrada y salida. El tier sale del `AiOption` declarado: `LOCAL` → `task-simple` y `COMPLEX` → `task-complex`. `AiTemplatesCatalogTest` falla si una tarea no tiene plantilla y ejemplo o si el tier no cuadra.
 
