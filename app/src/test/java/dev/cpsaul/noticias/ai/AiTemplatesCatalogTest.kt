@@ -17,13 +17,9 @@ class AiTemplatesCatalogTest {
     private val empty = JSONObject(File(dir, "templates_empty.json").readText())
     private val examples = JSONObject(File(dir, "templates_examples.json").readText())
 
-    private val validTiers = setOf("task-simple", "task-complex", "task-cloud")
+    private val validTiers = setOf("task-simple", "task-complex")
 
-    /** Declarada en las reglas, pero ningún código la invoca todavía: sin prompt real que copiar. */
-    private val declaredButUnused = setOf(NewsAiRules.TASK_LEARN_EXERCISE)
-
-    private val declaredTasks: List<String> =
-        appRulesTaskList().map { it.task }.filterNot { it in declaredButUnused }
+    private val declaredTasks: List<String> = appRulesTaskList().map { it.task }
 
     private fun appRulesTaskList(): List<dev.cpsaul.conectoria.TaskRule> {
         val rulesObj = NewsAiRules.appRules()
@@ -55,6 +51,21 @@ class AiTemplatesCatalogTest {
             val filled = e.optString("prompt_filled")
             assertTrue("$task: prompt_filled vacío", filled.isNotBlank())
             assertTrue("$task: prompt_filled conserva placeholders", !filled.contains("\${"))
+        }
+    }
+
+    /** El tier de cada plantilla sale del AiOption que la app declara: LOCAL -> task-simple, COMPLEX -> task-complex. */
+    @Test
+    fun templateTierMatchesDeclaredOption() {
+        val templates = empty.getJSONObject("templates")
+        appRulesTaskList().forEach { rule ->
+            val option = rule.javaClass.methods.first { it.name == "getOption" }.invoke(rule).toString()
+            val expected = when (option) {
+                "LOCAL" -> "task-simple"
+                "COMPLEX" -> "task-complex"
+                else -> error("AiOption sin tier asignado: $option")
+            }
+            assertEquals("${rule.task}: tier frente a AiOption.$option", expected, templates.getJSONObject(rule.task).getString("tier"))
         }
     }
 

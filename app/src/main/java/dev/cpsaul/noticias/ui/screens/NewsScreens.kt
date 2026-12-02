@@ -7,11 +7,9 @@ import dev.cpsaul.noticias.ui.components.StorySourcesStrip
 import dev.cpsaul.noticias.ui.viewmodel.StorySummaryState
 import android.graphics.BitmapFactory
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -48,14 +46,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FactCheck
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DoneAll
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MarkEmailUnread
 import androidx.compose.material.icons.filled.Public
@@ -86,9 +82,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -982,7 +975,6 @@ fun ArticleDetailScreen(
     onBack: () -> Unit,
     onToggleBookmark: () -> Unit,
     onSummarize: () -> Unit,
-    onRewriteHeadline: () -> Unit,
     onQuickAction: (ActionKind) -> Unit,
     onAnalyzeCoverage: () -> Unit,
     onStopAi: (String) -> Unit,
@@ -1007,18 +999,26 @@ fun ArticleDetailScreen(
     onSelectBimodal: (dev.cpsaul.noticias.learning.model.BimodalMode) -> Unit = {},
     onGenerateComprehension: () -> Unit = {},
     onEstimateCoverage: () -> Unit = {},
-    showFloatingAiButton: Boolean = true
+    showFloatingAiButton: Boolean = true,
+    onShowOriginal: () -> Unit = {},
+    onShowTranslation: () -> Unit = {},
+    onLearningSheetShown: () -> Unit = {}
 ) {
-    var showFactualHeadline by remember(article.id) { mutableStateOf(false) }
     var showAiMenu by remember(article.id) { mutableStateOf(false) }
     var showFactCheckSheet by remember(article.id) { mutableStateOf(false) }
     var showLearningSheet by remember(article.id) { mutableStateOf(false) }
+    // El botón de IA fijo (fuera del lector) pide abrir «Aprender» a través del estado.
+    LaunchedEffect(learningState.optionsSheetRequested) {
+        if (learningState.optionsSheetRequested) {
+            showLearningSheet = true
+            onLearningSheetShown()
+        }
+    }
     var tappedWordPreview by remember(article.id) { mutableStateOf("") }
     var tappedSentenceContext by remember(article.id) { mutableStateOf("") }
     var isZenMode by remember(article.id) { mutableStateOf(false) }
     val localeLang = LocalConfiguration.current.locales[0].language.ifBlank { "es" }
     val cancelledText = stringResource(R.string.ai_operation_cancelled)
-    val effectiveRewrittenTitle = aiState.rewrittenTitle ?: article.rewrittenTitle
     val readingMins = remember(article.id, article.contentMarkdown.length) {
         estimateReadingMinutes(article.contentMarkdown)
     }
@@ -1110,7 +1110,7 @@ fun ArticleDetailScreen(
                 contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 108.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // Titular editorial serif (§6.3); el selector Original | Fáctico aparece solo cuando ya se ha generado
+                // Titular editorial serif (§6.3)
                 item {
                     SourceEyebrowRow(
                         sourceName = sourceName,
@@ -1118,37 +1118,11 @@ fun ArticleDetailScreen(
                         isHero = true
                     )
                     Spacer(modifier = Modifier.height(10.dp))
-                    val displayedTitle = if (showFactualHeadline && !effectiveRewrittenTitle.isNullOrBlank()) {
-                        effectiveRewrittenTitle
-                    } else {
-                        article.title
-                    }
                     Text(
-                        text = displayedTitle,
+                        text = article.title,
                         style = MaterialTheme.typography.headlineMedium.copy(fontFamily = EditorialSerifFamily),
                         fontWeight = FontWeight.Bold
                     )
-                    if (!effectiveRewrittenTitle.isNullOrBlank()) {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        SingleChoiceSegmentedButtonRow {
-                            SegmentedButton(
-                                selected = !showFactualHeadline,
-                                onClick = { showFactualHeadline = false },
-                                shape = SegmentedButtonDefaults.itemShape(0, 2),
-                                icon = {}
-                            ) {
-                                Text(stringResource(R.string.headline_original))
-                            }
-                            SegmentedButton(
-                                selected = showFactualHeadline,
-                                onClick = { showFactualHeadline = true },
-                                shape = SegmentedButtonDefaults.itemShape(1, 2),
-                                icon = {}
-                            ) {
-                                Text(stringResource(R.string.headline_rewritten))
-                            }
-                        }
-                    }
                 }
 
                 // Resumen IA solo si el usuario ya lo ha generado (sin duplicar el primer párrafo por defecto)
@@ -1311,6 +1285,103 @@ fun ArticleDetailScreen(
                     }
                 }
 
+                // Estado de «Aprender» (generando versión, o el error si falla), visible en el lector
+                if (learningPrefs.enabled && (learningState.isVariantLoading ||
+                        (!learningState.errorMessage.isNullOrBlank() && !learningState.isLookupLoading &&
+                            learningState.activeLookup == null && learningState.activeSentenceAnalysis == null))
+                ) {
+                    item {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                if (learningState.isVariantLoading) {
+                                    LoadingIndicator(modifier = Modifier.size(20.dp))
+                                }
+                                Text(
+                                    text = if (learningState.isVariantLoading) {
+                                        stringResource(R.string.learning_variant_loading)
+                                    } else {
+                                        learningState.errorMessage.orEmpty()
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (learningState.isVariantLoading) {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    } else {
+                                        MaterialTheme.colorScheme.error
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Traducción en el lugar del texto original (con «Ver original» para volver)
+                val translatedBody = aiState.translatedBody
+                val hasTranslation = !translatedBody.isNullOrBlank()
+                if (hasTranslation || aiState.isTranslating) {
+                    item {
+                        val translationOriginLabel = when (aiState.translationOrigin) {
+                            ExecutionTarget.LOCAL_ONNX_GEMMA -> stringResource(R.string.ai_origin_on_device)
+                            ExecutionTarget.CLOUD_GATEWAY -> stringResource(R.string.ai_origin_cloud)
+                            ExecutionTarget.CHATGPT_OAUTH -> stringResource(R.string.ai_origin_chatgpt)
+                            ExecutionTarget.DETERMINISTIC_FALLBACK, null -> null
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                if (aiState.isTranslating) {
+                                    LoadingIndicator(modifier = Modifier.size(18.dp))
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Default.Translate,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Text(
+                                    text = buildString {
+                                        append(
+                                            if (aiState.isTranslating) stringResource(R.string.translation_in_progress)
+                                            else if (aiState.showTranslation) stringResource(R.string.translation_label)
+                                            else stringResource(R.string.translation_available)
+                                        )
+                                        if (translationOriginLabel != null) append(" · ").append(translationOriginLabel)
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            if (hasTranslation) {
+                                TextButton(onClick = if (aiState.showTranslation) onShowOriginal else onShowTranslation) {
+                                    Text(
+                                        stringResource(
+                                            if (aiState.showTranslation) R.string.translation_show_original
+                                            else R.string.translation_show_translated
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // Cuerpo del artículo: modo interactivo por párrafo si Aprender Idiomas está activo; Markdown estándar si no
                 val activeVariant = if (learningPrefs.enabled &&
                     learningState.activeVersion != dev.cpsaul.noticias.learning.model.ArticleVersionType.ORIGINAL
@@ -1318,7 +1389,14 @@ fun ArticleDetailScreen(
                     learningState.variant
                 } else null
 
-                if (learningPrefs.enabled && activeVariant != null) {
+                if (hasTranslation && aiState.showTranslation) {
+                    item {
+                        MarkdownArticleBody(
+                            markdown = translatedBody.orEmpty(),
+                            imageLocalPath = article.imageLocalPath
+                        )
+                    }
+                } else if (learningPrefs.enabled && activeVariant != null) {
                     item {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -1401,7 +1479,9 @@ fun ArticleDetailScreen(
                     // Cuerpo Markdown offline completo como protagonista absoluto (§2 10.A)
                     item {
                         MarkdownArticleBody(
-                            markdown = article.contentMarkdown,
+                            markdown = remember(article.id, article.contentMarkdown, article.title) {
+                                stripRepeatedTitle(article.contentMarkdown, article.title)
+                            },
                             imageLocalPath = article.imageLocalPath
                         )
                     }
@@ -1480,7 +1560,6 @@ fun ArticleDetailScreen(
                     onToggleExpanded = { showAiMenu = !showAiMenu },
                     onDismiss = { showAiMenu = false },
                     onSummarize = onSummarize,
-                    onRewriteHeadline = onRewriteHeadline,
                     onQuickAction = onQuickAction,
                     onAnalyzeCoverage = onAnalyzeCoverage,
                     onOpenLearning = {
@@ -1845,7 +1924,6 @@ fun FloatingAiActionHub(
     onToggleExpanded: () -> Unit,
     onDismiss: () -> Unit,
     onSummarize: () -> Unit,
-    onRewriteHeadline: () -> Unit,
     onQuickAction: (ActionKind) -> Unit,
     onAnalyzeCoverage: () -> Unit,
     onOpenLearning: () -> Unit,
@@ -1887,30 +1965,12 @@ fun FloatingAiActionHub(
                         }
                     )
                     AiActionGridTile(
-                        icon = Icons.Default.Edit,
-                        label = stringResource(R.string.headline_generate),
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onDismiss()
-                            onRewriteHeadline()
-                        }
-                    )
-                    AiActionGridTile(
                         icon = Icons.Default.Translate,
                         label = stringResource(R.string.quick_action_translate),
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onDismiss()
                             onQuickAction(ActionKind.TRANSLATE)
-                        }
-                    )
-                    AiActionGridTile(
-                        icon = Icons.Default.Analytics,
-                        label = stringResource(R.string.quick_action_facts_useful),
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onDismiss()
-                            onQuickAction(ActionKind.EXTRACTION_FACTS)
                         }
                     )
                     AiActionGridTile(
@@ -1959,20 +2019,25 @@ fun FloatingAiActionHub(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
         ) {
+            // Solo fundido: el despliegue horizontal recortaba la pastilla contra el borde derecho
+            // mientras se medía, y el botón de IA daba saltos. Texto siempre en una línea.
+            // weight(fill = false): la pastilla usa solo el ancho que sobra, y el botón de IA
+            // conserva sus 60 dp en lugar de quedar aplastado contra el borde derecho.
             AnimatedVisibility(
                 visible = aiState.isLoading,
-                enter = fadeIn() + expandHorizontally(expandFrom = Alignment.End),
-                exit = fadeOut() + shrinkHorizontally(shrinkTowards = Alignment.End)
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier.weight(1f, fill = false)
             ) {
                 Surface(
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.primaryContainer,
                     tonalElevation = 4.dp,
                     shadowElevation = 8.dp,
-                    modifier = Modifier.height(60.dp)
+                    modifier = Modifier.height(52.dp)
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 16.dp),
+                        modifier = Modifier.padding(start = 14.dp, end = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
@@ -1980,7 +2045,10 @@ fun FloatingAiActionHub(
                         Text(
                             text = stringResource(R.string.ai_generating),
                             style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
                         Surface(
                             onClick = onStopAi,
@@ -1993,7 +2061,12 @@ fun FloatingAiActionHub(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Icon(Icons.Default.Stop, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Text(stringResource(R.string.action_stop_ai), style = MaterialTheme.typography.labelMedium)
+                                Text(
+                                    stringResource(R.string.action_stop_ai),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
                             }
                         }
                     }
@@ -2060,4 +2133,22 @@ private fun AiActionGridTile(
             )
         }
     }
+}
+
+/**
+ * Quita del principio del cuerpo el titular si el extractor lo repite (como «# Titular» o como
+ * primera línea igual al título), para no enseñarlo dos veces debajo de la cabecera.
+ */
+internal fun stripRepeatedTitle(markdown: String, title: String): String {
+    fun norm(text: String) = text.trim().trimStart('#').trim().trim('*', '_').trim().lowercase()
+    val target = norm(title)
+    if (target.isBlank()) return markdown
+    val lines = markdown.lines()
+    // Se salta el bloque inicial de imágenes y líneas vacías: el titular repetido suele ir detrás de la foto.
+    var i = 0
+    while (i < lines.size && (lines[i].isBlank() || lines[i].trimStart().startsWith("!["))) i++
+    if (i >= lines.size || norm(lines[i]) != target) return markdown
+    // Con el titular se va también la línea vacía que lo separaba del párrafo siguiente.
+    val next = if (i + 1 < lines.size && lines[i + 1].isBlank()) i + 2 else i + 1
+    return (lines.subList(0, i) + lines.subList(next, lines.size)).joinToString("\n").trimStart('\n')
 }

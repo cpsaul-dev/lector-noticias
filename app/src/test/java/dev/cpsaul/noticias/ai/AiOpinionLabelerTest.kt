@@ -28,7 +28,7 @@ class AiOpinionLabelerTest {
     @Test
     fun friendlyNucleoUnavailableMessage_isClearAndNonTechnical() {
         val msg = AiOpinionLabeler.friendlyNucleoUnavailableMessage()
-        assertTrue(msg.contains("Núcleo IA"))
+        assertTrue(msg.contains("AiHub"))
         assertFalse(msg.contains("Exception"))
     }
 }

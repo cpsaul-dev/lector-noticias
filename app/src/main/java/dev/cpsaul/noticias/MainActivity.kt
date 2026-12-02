@@ -4,9 +4,11 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import dev.cpsaul.conectoria.NucleoPairContract
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Spring
@@ -313,14 +315,15 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                         onBack = {},
                                         onToggleBookmark = { viewModel.toggleBookmark(wideArticle) },
                                         onSummarize = { viewModel.summarizeArticle(wideArticle) },
-                                        onRewriteHeadline = { viewModel.rewriteHeadline(wideArticle) },
                                         onQuickAction = { viewModel.runQuickAction(wideArticle, it) },
                                         onAnalyzeCoverage = { viewModel.analyzeCoverageMatrix(wideArticle) },
                                         onStopAi = { viewModel.cancelActiveAiTask(wideArticle.id, it) },
                                         onVerifyClaims = { viewModel.verifyArticle(wideArticle, it) },
                                         onOpenUrl = ::openUrl,
                                         onShareArticle = ::shareArticle,
-                                        onSelectRelatedArticle = { selectedArticleIdForWide = it.id }
+                                        onSelectRelatedArticle = { selectedArticleIdForWide = it.id },
+                                        onShowOriginal = { viewModel.showOriginalText(wideArticle.id) },
+                                        onShowTranslation = { viewModel.translateArticle(wideArticle) }
                                     )
                                 }
                             }
@@ -398,7 +401,6 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                     onBack = { currentRoute = detailReturnRoute },
                                     onToggleBookmark = { viewModel.toggleBookmark(article) },
                                     onSummarize = { viewModel.summarizeArticle(article) },
-                                    onRewriteHeadline = { viewModel.rewriteHeadline(article) },
                                     onQuickAction = { viewModel.runQuickAction(article, it) },
                                     onAnalyzeCoverage = { viewModel.analyzeCoverageMatrix(article) },
                                     onStopAi = { viewModel.cancelActiveAiTask(article.id, it) },
@@ -422,6 +424,9 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                     onSelectBimodal = viewModel::setBimodalMode,
                                     onGenerateComprehension = { viewModel.loadComprehensionQuestions(article) },
                                     onEstimateCoverage = { viewModel.estimateCoverageForArticle(article) },
+                                    onShowOriginal = { viewModel.showOriginalText(article.id) },
+                                    onShowTranslation = { viewModel.translateArticle(article) },
+                                    onLearningSheetShown = { viewModel.consumeLearningSheetRequest(article.id) },
                                     showFloatingAiButton = false
                                 )
                             }
@@ -434,18 +439,11 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                     onToggleExpanded = { showFixedAiMenu = !showFixedAiMenu },
                                     onDismiss = { showFixedAiMenu = false },
                                     onSummarize = { viewModel.summarizeArticle(currentArticle) },
-                                    onRewriteHeadline = { viewModel.rewriteHeadline(currentArticle) },
                                     onQuickAction = { viewModel.runQuickAction(currentArticle, it) },
                                     onAnalyzeCoverage = { viewModel.analyzeCoverageMatrix(currentArticle) },
                                     onOpenLearning = {
-                                        viewModel.estimateCoverageForArticle(currentArticle)
-                                        viewModel.requestArticleVariant(
-                                            currentArticle,
-                                            dev.cpsaul.noticias.learning.model.ArticleVersionType.ADAPTED,
-                                            runCatching {
-                                                dev.cpsaul.noticias.learning.model.CefrLevel.valueOf(uiState.settings.learning.cefrLevel)
-                                            }.getOrDefault(dev.cpsaul.noticias.learning.model.CefrLevel.B1)
-                                        )
+                                        // Abre la hoja «Aprender» del lector (versión, nivel y audio), igual que en tableta.
+                                        viewModel.openLearningOptions(currentArticle)
                                     },
                                     onStopAi = { viewModel.cancelActiveAiTask(currentArticle.id, cancelledText) },
                                     modifier = Modifier
@@ -517,7 +515,11 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     }
                 }
 
-                AppRoute.Settings -> SettingsScreen(
+                AppRoute.Settings -> {
+                val aiHubPairLauncher = rememberLauncherForActivityResult(NucleoPairContract()) { accepted ->
+                    viewModel.onAiHubPairResult(accepted)
+                }
+                SettingsScreen(
                     uiState = uiState,
                     onBack = { currentRoute = AppRoute.Profile },
                     onOpenAbout = { currentRoute = AppRoute.About },
@@ -534,8 +536,23 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     onDeleteLearningData = viewModel::deleteAllLearningData,
                     onSetChatGptEnabled = viewModel::setChatGptEnabled,
                     onSetChatGptConsent = viewModel::setChatGptConsentAccepted,
-                    onSelectChatGptModel = viewModel::setChatGptModel
+                    onSelectChatGptModel = viewModel::setChatGptModel,
+                    onConnectAiHub = {
+                        val intent = viewModel.aiHubPairIntent()
+                        if (intent != null) {
+                            runCatching { aiHubPairLauncher.launch(intent) }
+                                .onFailure { viewModel.onAiHubPairResult(false) }
+                        } else {
+                            viewModel.onAiHubPairResult(false)
+                        }
+                    },
+                    onOpenAiHub = {
+                        viewModel.aiHubSettingsIntent()?.let { intent ->
+                            runCatching { context.startActivity(intent) }
+                        }
+                    }
                 )
+                }
 
                 AppRoute.LearningVocab -> dev.cpsaul.noticias.ui.screens.VocabularyAndProgressScreen(
                     vocabulary = uiState.learningVocabulary,

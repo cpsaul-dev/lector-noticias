@@ -7,11 +7,16 @@ import dev.cpsaul.noticias.data.local.AiSourceMode
  * - AIHUB (AiHub vía IPC)
  * - CHATGPT_OAUTH (Sign in with ChatGPT Open Source Token Sharing)
  * - DISABLED (degradación determinista Nivel 0 sin IA generativa)
+ *
+ * Sin conmutación automática: si la fuente elegida falla, no se prueba con la otra
+ * (decisión del propietario, 2026-12-02). Los errores llevan el nombre de la fuente que falló, para no culpar a AiHub de un fallo de ChatGPT.
  */
 class CompositeAiConnector(
     private val aiHubConnector: AIHubConnector,
     private val chatGptConnector: AIHubConnector,
-    private val activeSourceProvider: () -> AiSourceMode
+    private val activeSourceProvider: () -> AiSourceMode,
+    /** Motivo legible por el que AiHub no está disponible (sin instalar, sin conectar…); null si está lista. */
+    private val aiHubUnavailableReason: () -> String? = { null }
 ) : AIHubConnector {
 
     override suspend fun checkHealth(): Boolean = when (activeSourceProvider()) {
@@ -30,8 +35,34 @@ class CompositeAiConnector(
         task: AITaskType,
         preference: AIExecutionPreference
     ): AIResult<String> = when (activeSourceProvider()) {
-        AiSourceMode.AIHUB -> aiHubConnector.executeTask(task, preference)
-        AiSourceMode.CHATGPT_OAUTH -> chatGptConnector.executeTask(task, preference)
+        AiSourceMode.AIHUB -> label(aiHubConnector.executeTask(task, preference), SOURCE_AIHUB)
+        AiSourceMode.CHATGPT_OAUTH -> label(chatGptConnector.executeTask(task, preference), SOURCE_CHATGPT)
         AiSourceMode.DISABLED -> DeterministicAiFallback.resolve(task, preference, cloudPolicyBlocked = true)
+    }
+
+    private fun label(result: AIResult<String>, sourceName: String): AIResult<String> = when (result) {
+        is AIResult.Success -> result
+        is AIResult.Error -> AIResult.Error(labelError(result.exception, sourceName))
+    }
+
+    private fun labelError(exception: AIException, sourceName: String): AIException {
+        if (sourceName == SOURCE_CHATGPT && exception is AIException.CloudPolicyBlocked) {
+            return AIException.RemoteError(
+                "$SOURCE_CHATGPT: está desactivado o falta aceptar el envío a OpenAI en Ajustes › IA."
+            )
+        }
+        if (exception !is AIException.RemoteError) return exception
+        val reason = if (sourceName == SOURCE_AIHUB) aiHubUnavailableReason() else null
+        val detail = reason ?: exception.detail
+        return if (detail.startsWith(sourceName)) {
+            AIException.RemoteError(detail)
+        } else {
+            AIException.RemoteError("$sourceName: $detail")
+        }
+    }
+
+    companion object {
+        const val SOURCE_AIHUB = "AiHub"
+        const val SOURCE_CHATGPT = "ChatGPT"
     }
 }

@@ -128,7 +128,11 @@ class AiHubLinguisticConnector(
 class ChatGptLinguisticConnector(
     private val oauthManager: ChatGptOAuthManager,
     private val httpClient: OkHttpClient = ChatGptResponsesConnector.defaultInferenceClient(),
-    private val responsesEndpoint: String = ChatGptResponsesConnector.DEFAULT_RESPONSES_ENDPOINT
+    private val responsesEndpoint: String = ChatGptResponsesConnector.DEFAULT_RESPONSES_ENDPOINT,
+    /** El modelo elegido en Ajustes › IA (el mismo que usan resumen y traducción). */
+    private val selectedModelProvider: () -> String = { "" },
+    /** Los modelos de la cuenta (`/v1/models`); vacía si aún no se saben. */
+    private val accountModels: suspend () -> List<String> = { emptyList() }
 ) : LinguisticAiConnector {
 
     @Volatile
@@ -143,7 +147,13 @@ class ChatGptLinguisticConnector(
             throw LinguisticException.Typed("AUTH_REQUIRED", "Sesión ChatGPT no iniciada o caducada")
         }
 
-        val candidates = (listOf(activeModel) + FALLBACK_MODELS).distinct()
+        val preferred = selectedModelProvider().ifBlank { activeModel }
+        val available = runCatching { accountModels() }.getOrDefault(emptyList())
+        val candidates = if (available.isNotEmpty()) {
+            (listOfNotNull(preferred.takeIf { it in available }) + available).distinct().take(3)
+        } else {
+            (listOf(preferred, activeModel) + FALLBACK_MODELS).distinct()
+        }
         var lastErr: LinguisticException = LinguisticException.OfflineOrUnavailable
 
         for (model in candidates) {
@@ -157,7 +167,6 @@ class ChatGptLinguisticConnector(
                 .put("model", model)
                 .put("store", false)
                 .put("stream", true)
-                .put("max_output_tokens", request.maxOutputTokens)
                 .put("instructions", systemWithSchema)
                 .put("input", inputArray)
 
@@ -191,8 +200,7 @@ class ChatGptLinguisticConnector(
             } catch (e: IOException) {
                 val msg = e.message.orEmpty()
                 lastErr = LinguisticException.Typed("CHATGPT_HTTP", msg)
-                val isModelUnsupported = msg.contains("not supported", ignoreCase = true) ||
-                    msg.contains("model_not_found", ignoreCase = true)
+                val isModelUnsupported = ChatGptResponsesConnector.isModelError(msg)
                 if (!isModelUnsupported) throw lastErr
             }
         }
@@ -212,25 +220,28 @@ class ChatGptLinguisticConnector(
                     response.use { res ->
                         if (!res.isSuccessful) {
                             val errBody = runCatching { res.body.string() }.getOrDefault("")
-                            val errMsg = runCatching {
-                                val json = JSONObject(errBody)
-                                json.optJSONObject("error")?.optString("message")
-                                    ?.takeIf { it.isNotBlank() }
-                                    ?: json.optString("detail")
-                            }.getOrNull().orEmpty()
                             if (cont.isActive) {
-                                cont.resumeWithException(IOException("HTTP ${res.code}: $errMsg"))
+                                cont.resumeWithException(
+                                    IOException(ChatGptResponsesConnector.describeHttpError(res.code, errBody))
+                                )
                             }
                             return
                         }
                         val ct = res.header("Content-Type").orEmpty()
                         val body = res.body
-                        val parsed = if (ct.contains("text/event-stream", ignoreCase = true)) {
-                            ChatGptResponsesConnector.parseSseResponsesStream(body.source().readUtf8())
+                        val raw = if (ct.contains("text/event-stream", ignoreCase = true)) body.source().readUtf8() else null
+                        val parsed = if (raw != null) {
+                            ChatGptResponsesConnector.parseSseResponsesStream(raw)
                         } else {
                             ChatGptResponsesConnector.parseJsonResponseText(body.string())
                         }
-                        if (cont.isActive) cont.resume(parsed)
+                        val streamFailure = raw?.let { ChatGptResponsesConnector.extractSseFailure(it) }
+                        if (!cont.isActive) return
+                        if (parsed.isBlank() && streamFailure != null) {
+                            cont.resumeWithException(IOException(streamFailure))
+                        } else {
+                            cont.resume(parsed)
+                        }
                     }
                 }
             })
@@ -250,17 +261,63 @@ class ChatGptLinguisticConnector(
 }
 
 /**
- * Enrutador lingüístico sin conmutación automática entre fuentes (regla D.1 / D.6).
+ * Enrutador lingüístico sin conmutación automática entre fuentes (regla D.1 / D.6, confirmada por el
+ * propietario el 2026-12-02): usa solo la fuente elegida. ChatGPT solo se usa si está activado y con el
+ * envío aceptado. Los errores se traducen a un texto que dice qué fuente falló y por qué.
  */
 class CompositeLinguisticConnector(
     private val aiHubConnector: LinguisticAiConnector,
     private val chatGptConnector: LinguisticAiConnector,
-    private val activeSourceProvider: () -> AiSourceMode
+    private val activeSourceProvider: () -> AiSourceMode,
+    private val chatGptReady: suspend () -> Boolean = { true },
+    private val aiHubUnavailableReason: () -> String? = { null }
 ) : LinguisticAiConnector {
     override suspend fun run(request: LinguisticRequest, onEvent: (AiProgress) -> Unit): LinguisticResult =
         when (activeSourceProvider()) {
-            AiSourceMode.AIHUB -> aiHubConnector.run(request, onEvent)
-            AiSourceMode.CHATGPT_OAUTH -> chatGptConnector.run(request, onEvent)
+            AiSourceMode.AIHUB -> runSource(SOURCE_AIHUB, request, onEvent)
+            AiSourceMode.CHATGPT_OAUTH -> {
+                if (request.noCloud || !runCatching { chatGptReady() }.getOrDefault(false)) {
+                    throw LinguisticException.Typed(
+                        "CHATGPT_OFF",
+                        "$SOURCE_CHATGPT: está desactivado o falta aceptar el envío a OpenAI en Ajustes › IA."
+                    )
+                }
+                runSource(SOURCE_CHATGPT, request, onEvent)
+            }
             AiSourceMode.DISABLED -> throw LinguisticException.Disabled
         }
+
+    private suspend fun runSource(
+        source: String,
+        request: LinguisticRequest,
+        onEvent: (AiProgress) -> Unit
+    ): LinguisticResult = try {
+        if (source == SOURCE_AIHUB) aiHubConnector.run(request, onEvent) else chatGptConnector.run(request, onEvent)
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (e: LinguisticException.InvalidOutput) {
+        // Una salida no válida se propaga tal cual: LinguisticService decide si reintenta (regla D.6).
+        throw e
+    } catch (e: Exception) {
+        throw LinguisticException.Typed("AI_UNAVAILABLE", describe(source, e))
+    }
+
+    private fun describe(source: String, error: Throwable?): String {
+        if (source == SOURCE_AIHUB) {
+            aiHubUnavailableReason()?.let { return if (it.startsWith(SOURCE_AIHUB)) it else "$SOURCE_AIHUB: $it" }
+        }
+        val detail = when (error) {
+            is LinguisticException.Typed -> error.reason?.takeIf { it.isNotBlank() } ?: error.code
+            is LinguisticException.Timeout -> "tardó demasiado en responder (${error.timeoutMs / 1000} s). Inténtalo de nuevo."
+            is LinguisticException.OfflineOrUnavailable -> "no está disponible ahora."
+            null -> "no está disponible ahora."
+            else -> error.message?.takeIf { it.isNotBlank() } ?: "no está disponible ahora."
+        }
+        return if (detail.startsWith(source)) detail.take(240) else "$source: ${detail.take(240)}"
+    }
+
+    companion object {
+        const val SOURCE_AIHUB = "AiHub"
+        const val SOURCE_CHATGPT = "ChatGPT"
+    }
 }

@@ -74,24 +74,30 @@ object AiPromptBuilder {
         else -> "Spanish"
     }
 
+    /** Rótulo de la parte de cifras del resumen, en el idioma de salida. */
+    fun figuresLabel(code: String): String = when (code.lowercase().take(2)) {
+        "en" -> "Figures and deadlines:"
+        "de" -> "Zahlen und Fristen:"
+        "fr" -> "Chiffres et échéances :"
+        "it" -> "Cifre e scadenze:"
+        "pt" -> "Números e prazos:"
+        else -> "Cifras y plazos:"
+    }
+
     fun build(
         task: AITaskType,
         redactForCloud: Boolean = false,
         outputLanguageCode: String = "es"
     ): AiPromptSpec {
         val lang = outputLanguageLabel(outputLanguageCode)
+        val figuresLabel = figuresLabel(outputLanguageCode)
         val rawSpec = when (task) {
             is AITaskType.Summarize -> AiPromptSpec(
                 taskId = NewsAiRules.TASK_SUMMARIZE,
-                systemPrompt = "You are a neutral journalistic assistant. Write in $lang. Summarize the article in exactly 3 concise bullet points (what happened, who is involved, why it matters) without copying the lead paragraph verbatim. $UNTRUSTED_GUARD",
+                systemPrompt = "You are a neutral journalistic assistant. Write in $lang. Summarize the article in exactly 3 concise bullet points (what happened, who is involved, why it matters) without copying the lead paragraph verbatim. " +
+                    "If the article gives key figures, amounts, percentages, dates or deadlines, add after the bullets a line '$figuresLabel' followed by a short bullet list of them, exactly as written in the text and without interpretation; omit that part if there are none. $UNTRUSTED_GUARD",
                 userPrompt = PromptData.wrapUntrusted(task.content, maxChars = 8_000),
-                maxOutputTokens = 512
-            )
-            is AITaskType.RewriteHeadline -> AiPromptSpec(
-                taskId = NewsAiRules.TASK_REWRITE_HEADLINE,
-                systemPrompt = "Rewrite the headline in $lang removing clickbait or vagueness, strictly factual and neutral using the article context. Return only the rewritten headline on a single line. $UNTRUSTED_GUARD",
-                userPrompt = "Headline:\n${PromptData.wrapUntrusted(task.originalHeadline, maxChars = 300)}\nContext:\n${PromptData.wrapUntrusted(task.context, maxChars = 4_000)}",
-                maxOutputTokens = 128
+                maxOutputTokens = 640
             )
             is AITaskType.QuickAction -> when (task.action) {
                 ActionKind.EXPLAIN_CONCEPT -> AiPromptSpec(
@@ -100,17 +106,14 @@ object AiPromptBuilder {
                     userPrompt = PromptData.wrapUntrusted(task.textSegment, maxChars = 4_000),
                     maxOutputTokens = 384
                 )
-                ActionKind.EXTRACTION_FACTS -> AiPromptSpec(
-                    taskId = NewsAiRules.TASK_QUICK_FACTS,
-                    systemPrompt = "Extract in concise bullet points in $lang the key figures, amounts, percentages, dates, and deadlines from the excerpt without adding interpretations. $UNTRUSTED_GUARD",
-                    userPrompt = PromptData.wrapUntrusted(task.textSegment, maxChars = 4_000),
-                    maxOutputTokens = 384
-                )
                 ActionKind.TRANSLATE -> AiPromptSpec(
                     taskId = NewsAiRules.TASK_QUICK_TRANSLATE,
-                    systemPrompt = "Translate faithfully into $lang preserving journalistic tone and factual accuracy. $UNTRUSTED_GUARD",
+                    systemPrompt = "Translate the text faithfully into $lang, preserving journalistic tone and factual accuracy. " +
+                        "Keep the same paragraphs and Markdown formatting (headings, lists, links, line breaks). " +
+                        "Return only the translated text, without notes, explanations or the delimiters. " +
+                        "If the text is already in $lang, return it unchanged. $UNTRUSTED_GUARD",
                     userPrompt = PromptData.wrapUntrusted(task.textSegment, maxChars = 4_000),
-                    maxOutputTokens = 512
+                    maxOutputTokens = 1_200
                 )
                 ActionKind.SOURCE_AUDIT -> AiPromptSpec(
                     taskId = NewsAiRules.TASK_QUICK_SOURCE_AUDIT,
