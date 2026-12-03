@@ -69,6 +69,14 @@ class CardGrammarTest {
         assertEquals("der Jänner", card.headline)
         assertEquals("= Januar", card.regionalNote)
 
+        val decision = CardGrammarFormatter.format(
+            "Entscheidung", "Entscheidung", "noun",
+            mapOf("article" to "die", "plural" to "Entscheidungen", "collocation" to "eine Entscheidung treffen"),
+            "de"
+        )
+        assertEquals("eine Entscheidung treffen", decision.collocation)
+        assertTrue(decision.more.isEmpty())
+
         val french = CardGrammarFormatter.format("maison", "maisons", "noun", mapOf("gender" to "f"), "fr")
         assertEquals("maison", french.headline)
         assertEquals(listOf("Gender: f"), french.more)

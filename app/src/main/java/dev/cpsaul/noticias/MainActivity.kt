@@ -97,7 +97,7 @@ private sealed interface AppRoute {
     fun depth(): Int = when (this) {
         Home -> 0
         Profile, Search -> 1
-        Saved, FeedsManage, LearningVocab, Settings, Dictation -> 2
+        Saved, FeedsManage, LearningVocab, Settings, Dictation, Grammar, Writing -> 2
         Review, About, is ArticleDetail -> 3
     }
 
@@ -111,6 +111,8 @@ private sealed interface AppRoute {
     data object Search : AppRoute
     data object Review : AppRoute
     data object Dictation : AppRoute
+    data object Grammar : AppRoute
+    data object Writing : AppRoute
     data object About : AppRoute
 }
 
@@ -157,6 +159,8 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     AppRoute.Search -> "search"
                     AppRoute.Review -> "review"
                     AppRoute.Dictation -> "dictation"
+                    AppRoute.Grammar -> "grammar"
+                    AppRoute.Writing -> "writing"
                     AppRoute.About -> "about"
                 }
             },
@@ -171,6 +175,8 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     saved == "search" -> AppRoute.Search
                     saved == "review" -> AppRoute.Review
                     saved == "dictation" -> AppRoute.Dictation
+                    saved == "grammar" -> AppRoute.Grammar
+                    saved == "writing" -> AppRoute.Writing
                     saved == "about" -> AppRoute.About
                     else -> AppRoute.Home
                 }
@@ -245,6 +251,14 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
             }
             AppRoute.Dictation -> {
                 viewModel.endDictation()
+                AppRoute.Home
+            }
+            AppRoute.Grammar -> {
+                viewModel.endGrammarPractice()
+                AppRoute.Home
+            }
+            AppRoute.Writing -> {
+                viewModel.endWritingPractice()
                 AppRoute.Home
             }
             is AppRoute.ArticleDetail -> detailReturnRoute
@@ -324,6 +338,14 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                         onStartDictation = {
                             viewModel.startDictation()
                             currentRoute = AppRoute.Dictation
+                        },
+                        onStartGrammar = {
+                            viewModel.startGrammarPractice()
+                            currentRoute = AppRoute.Grammar
+                        },
+                        onStartWriting = {
+                            viewModel.startWritingPractice()
+                            currentRoute = AppRoute.Writing
                         }
                     )
 
@@ -714,6 +736,38 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     )
                 }
 
+                AppRoute.Grammar -> {
+                    LaunchedEffect(Unit) {
+                        if (uiState.grammarPractice == null) viewModel.startGrammarPractice()
+                    }
+                    dev.cpsaul.noticias.ui.screens.GrammarPracticeScreen(
+                        ui = uiState.grammarPractice,
+                        onSelect = viewModel::selectGrammarOption,
+                        onNext = viewModel::nextGrammarExercise,
+                        onRetry = viewModel::loadGrammarExercise,
+                        onClose = {
+                            viewModel.endGrammarPractice()
+                            currentRoute = AppRoute.Home
+                        }
+                    )
+                }
+
+                AppRoute.Writing -> {
+                    LaunchedEffect(Unit) {
+                        if (uiState.writingPractice == null) viewModel.startWritingPractice()
+                    }
+                    dev.cpsaul.noticias.ui.screens.WritingPracticeScreen(
+                        ui = uiState.writingPractice,
+                        onTextChange = viewModel::updateWritingText,
+                        onSubmit = viewModel::submitWriting,
+                        onRetry = viewModel::retryWriting,
+                        onClose = {
+                            viewModel.endWritingPractice()
+                            currentRoute = AppRoute.Home
+                        }
+                    )
+                }
+
                 AppRoute.FeedsManage -> FeedsManageScreen(
                     feeds = uiState.feeds,
                     isAddingFeed = uiState.isAddingFeed,
@@ -740,7 +794,9 @@ private class LearnNavigation(
     val onOpenSettings: () -> Unit,
     val onOpenVocabulary: () -> Unit,
     val onStartReview: () -> Unit,
-    val onStartDictation: () -> Unit
+    val onStartDictation: () -> Unit,
+    val onStartGrammar: () -> Unit,
+    val onStartWriting: () -> Unit
 )
 
 @Composable
@@ -884,6 +940,8 @@ private fun HomeTabScaffold(
                         vocabulary = uiState.learningVocabulary,
                         onStartReview = learnNav.onStartReview,
                         onStartDictation = learnNav.onStartDictation,
+                        onStartGrammar = learnNav.onStartGrammar,
+                        onStartWriting = learnNav.onStartWriting,
                         onOpenVocabulary = learnNav.onOpenVocabulary,
                         onOpenSettings = learnNav.onOpenSettings,
                         onSpeakWord = viewModel::speakWord,

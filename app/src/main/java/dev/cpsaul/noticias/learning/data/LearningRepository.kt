@@ -96,6 +96,9 @@ class LearningRepository internal constructor(
         const val STREAK_LOOKBACK_DAYS = 400L
         const val MAX_DICTATION_SENTENCE_CHARS = 220
         const val MAX_DUE_SCAN = 1_000
+        const val GRAMMAR_ROUND_SIZE = 5
+        const val MIN_GRAMMAR_SENTENCE_CHARS = 30
+        const val WRITING_WORDS = 3
 
         /** Aciertos seguidos para dar una palabra por conocida mientras no le toque repaso. */
         const val KNOWN_MIN_CONSECUTIVE_GOOD = 2
@@ -421,12 +424,14 @@ class LearningRepository internal constructor(
         vocabId: String,
         correct: Boolean,
         nowMillis: Long = System.currentTimeMillis(),
-        desiredRetention: Double = FsrsScheduler.DEFAULT_DESIRED_RETENTION
+        desiredRetention: Double = FsrsScheduler.DEFAULT_DESIRED_RETENTION,
+        /** false: solo cuenta para el objetivo y la racha (gramática, escribir), sin tocar el calendario. */
+        affectsSchedule: Boolean = true
     ): Unit = withContext(Dispatchers.IO) {
         val vocab = dao.getVocabularyById(vocabId) ?: return@withContext
         val card = dao.getReviewCard(vocabId)
         val rating = if (correct) FsrsRating.GOOD else FsrsRating.AGAIN
-        if (card != null && (!correct || card.nextReviewMillis <= nowMillis)) {
+        if (affectsSchedule && card != null && (!correct || card.nextReviewMillis <= nowMillis)) {
             submitReview(vocabId, rating, nowMillis, desiredRetention)
         } else {
             dao.insertReviewEvent(
@@ -441,6 +446,45 @@ class LearningRepository internal constructor(
             )
         }
         Unit
+    }
+
+    /**
+     * Frases de tus lecturas para gramática en contexto: las de las palabras que guardaste,
+     * ni muy cortas ni muy largas, sin repetir.
+     */
+    suspend fun grammarPracticeSentences(
+        targetLang: String,
+        count: Int = GRAMMAR_ROUND_SIZE,
+        seed: Long = System.currentTimeMillis()
+    ): List<Pair<String, String>> = withContext(Dispatchers.IO) {
+        val random = kotlin.random.Random(seed)
+        dao.getVocabulary(targetLang)
+            .filter { it.isSaved }
+            .shuffled(random)
+            .mapNotNull { entry ->
+                val sentence = contextSentenceFor(entry).trim()
+                if (sentence.length in MIN_GRAMMAR_SENTENCE_CHARS..MAX_DICTATION_SENTENCE_CHARS) entry.id to sentence else null
+            }
+            .distinctBy { it.second }
+            .take(count)
+    }
+
+    /**
+     * Las palabras para escribir hoy: hasta [count] guardadas que aún estás aprendiendo. Son las mismas
+     * todo el día (dependen de la fecha), primero las que más te cuestan.
+     */
+    suspend fun writingTargets(
+        targetLang: String,
+        count: Int = WRITING_WORDS,
+        nowMillis: Long = System.currentTimeMillis(),
+        zone: java.time.ZoneId = java.time.ZoneId.systemDefault()
+    ): List<VocabularyKnowledgeEntity> = withContext(Dispatchers.IO) {
+        val day = java.time.Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate().toEpochDay()
+        val cards = dao.getAllReviewCards(targetLang).associateBy { it.vocabId }
+        val learning = dao.getVocabulary(targetLang)
+            .filter { it.isSaved && !it.declaredKnown && it.state != VocabState.CONSOLIDATED.name }
+        val hardest = learning.sortedByDescending { cards[it.id]?.lapses ?: 0 }.take(count * 3)
+        hardest.shuffled(kotlin.random.Random(day)).take(count)
     }
 
     suspend fun submitReview(

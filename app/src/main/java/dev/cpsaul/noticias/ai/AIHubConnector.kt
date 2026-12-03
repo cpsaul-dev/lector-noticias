@@ -129,6 +129,8 @@ object NewsAiRules {
     const val TASK_LEARN_TRANSLATE = "aprender_traducir"
     const val TASK_LEARN_ADAPT = "aprender_adaptar"
     const val TASK_LEARN_QUESTIONS = "aprender_preguntas"
+    const val TASK_LEARN_GRAMMAR = "aprender_gramatica"
+    const val TASK_LEARN_WRITING = "aprender_escribir"
 
     fun appRules(): AppRules = AppRules(
         listOf(
@@ -142,7 +144,9 @@ object NewsAiRules {
             TaskRule(TASK_LEARN_SENTENCE, AiOption.LOCAL, Privacy.ALLOW_CLOUD, maxWaitMillis = 30_000L),
             TaskRule(TASK_LEARN_TRANSLATE, AiOption.COMPLEX, Privacy.ALLOW_CLOUD, maxWaitMillis = 120_000L),
             TaskRule(TASK_LEARN_ADAPT, AiOption.COMPLEX, Privacy.ALLOW_CLOUD, maxWaitMillis = 120_000L),
-            TaskRule(TASK_LEARN_QUESTIONS, AiOption.LOCAL, Privacy.ALLOW_CLOUD, maxWaitMillis = 60_000L)
+            TaskRule(TASK_LEARN_QUESTIONS, AiOption.LOCAL, Privacy.ALLOW_CLOUD, maxWaitMillis = 60_000L),
+            TaskRule(TASK_LEARN_GRAMMAR, AiOption.LOCAL, Privacy.ALLOW_CLOUD, maxWaitMillis = 30_000L),
+            TaskRule(TASK_LEARN_WRITING, AiOption.LOCAL, Privacy.ALLOW_CLOUD, maxWaitMillis = 45_000L)
         )
     )
 }
