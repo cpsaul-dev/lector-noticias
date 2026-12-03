@@ -2,12 +2,12 @@ package dev.cpsaul.noticias.ui.screens
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -28,7 +29,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -53,6 +53,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -69,18 +70,21 @@ import dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer
 import dev.cpsaul.noticias.learning.engine.UnknownWordMarker
 import dev.cpsaul.noticias.learning.model.FsrsRating
 import dev.cpsaul.noticias.learning.engine.ArticleWordStats
+import dev.cpsaul.noticias.learning.engine.CardGrammarFormatter
+import dev.cpsaul.noticias.learning.engine.GrammaticalGender
+import dev.cpsaul.noticias.learning.engine.ProductionStep
 import dev.cpsaul.noticias.ui.components.SubScreenTopAppBar
 import dev.cpsaul.noticias.ui.viewmodel.DictationUi
 import dev.cpsaul.noticias.ui.viewmodel.ReviewSessionUi
 
-private val DAILY_GOAL_OPTIONS = listOf(5, 10, 20, 30)
+/** Opciones del objetivo diario (se elige en Ajustes). */
+val DAILY_GOAL_OPTIONS = listOf(5, 10, 20, 30)
 private const val RECENT_WORDS_SHOWN = 5
 
 /**
  * Pestaña «Aprender» de la píldora: lo que haces fuera del artículo
  * (repasar con tarjetas, objetivo diario y racha, dictado, tus palabras y el progreso).
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LearnHomeScreen(
     learningPrefs: LearningPreferences,
@@ -91,7 +95,6 @@ fun LearnHomeScreen(
     onStartDictation: () -> Unit,
     onOpenVocabulary: () -> Unit,
     onOpenSettings: () -> Unit,
-    onSetDailyGoal: (Int) -> Unit,
     onSpeakWord: (String, String) -> Unit,
     bottomPadding: PaddingValues,
     modifier: Modifier = Modifier,
@@ -128,7 +131,7 @@ fun LearnHomeScreen(
         val due = progress?.dueCardsCount ?: 0
         val goal = learningPrefs.dailyReviewGoal.coerceAtLeast(1)
 
-        // Hoy: tarjetas pendientes, objetivo diario y racha
+        // Hoy: tarjetas pendientes, objetivo diario y racha. Sin tarjetas siempre queda algo que hacer
         item(key = "learn_today") {
             LearnSection(title = stringResource(R.string.learn_today)) {
                 Text(
@@ -140,12 +143,21 @@ fun LearnHomeScreen(
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.SemiBold
                 )
-                Button(
-                    onClick = onStartReview,
-                    enabled = due > 0,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
-                ) {
-                    Text(stringResource(R.string.learn_review_button))
+                if (due > 0) {
+                    Button(
+                        onClick = onStartReview,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                    ) {
+                        Text(stringResource(R.string.learn_review_button))
+                    }
+                } else {
+                    NextReviewLine(nextReviewMillis = progress?.nextReviewMillis)
+                    Button(
+                        onClick = onStartDictation,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                    ) {
+                        Text(stringResource(R.string.learn_no_due_dictation))
+                    }
                 }
                 LinearProgressIndicator(
                     progress = { (activity.reviewsToday.toFloat() / goal).coerceIn(0f, 1f) },
@@ -169,19 +181,17 @@ fun LearnHomeScreen(
                         )
                     }
                 }
-            }
-        }
-
-        item(key = "learn_goal") {
-            LearnSection(title = stringResource(R.string.learn_goal_title)) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DAILY_GOAL_OPTIONS.forEach { option ->
-                        FilterChip(
-                            selected = option == learningPrefs.dailyReviewGoal,
-                            onClick = { onSetDailyGoal(option) },
-                            label = { Text(option.toString()) }
-                        )
-                    }
+                // Días del mes en vez de un cero brusco cuando la racha se corta
+                if (activity.streakDays == 0 && activity.activeDaysThisMonth > 0) {
+                    Text(
+                        text = pluralStringResource(
+                            R.plurals.learn_active_days_month,
+                            activity.activeDaysThisMonth,
+                            activity.activeDaysThisMonth
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }
@@ -307,8 +317,11 @@ private fun LearnSection(
 @Composable
 fun ReviewSessionScreen(
     ui: ReviewSessionUi?,
+    goal: Int,
+    reviewsToday: Int,
     onGrade: (FsrsRating) -> Unit,
     onSpeak: (String, String) -> Unit,
+    onAnotherRound: () -> Unit,
     onClose: () -> Unit
 ) {
     Scaffold(
@@ -339,12 +352,19 @@ fun ReviewSessionScreen(
             }
             val current = ui.currentCard
             when {
-                current == null -> ReviewFinished(ui = ui, onClose = onClose)
+                current == null -> ReviewFinished(
+                    ui = ui,
+                    goal = goal,
+                    reviewsToday = reviewsToday,
+                    onAnotherRound = onAnotherRound,
+                    onClose = onClose
+                )
                 else -> ReviewCardStep(
                     item = current,
                     // La tarjeta se vuelve a mostrar boca arriba tras cada nota, aunque se repita
                     stepKey = ui.session.reviewed,
                     previews = ui.previews,
+                    gradingEnabled = !ui.isGrading,
                     onGrade = onGrade,
                     onSpeak = onSpeak
                 )
@@ -353,8 +373,32 @@ fun ReviewSessionScreen(
     }
 }
 
+/** Cuándo vuelve la próxima tarjeta («Próxima tarjeta en 2 h»), o que por ahora no queda nada. */
 @Composable
-private fun ReviewFinished(ui: ReviewSessionUi, onClose: () -> Unit) {
+private fun NextReviewLine(nextReviewMillis: Long?) {
+    val now = remember(nextReviewMillis) { System.currentTimeMillis() }
+    Text(
+        text = if (nextReviewMillis != null) {
+            stringResource(R.string.learn_next_review_in, formatReviewInterval(nextReviewMillis - now))
+        } else {
+            stringResource(R.string.review_all_done_today)
+        },
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center
+    )
+}
+
+/** Cierre de la ronda: lo hecho, el objetivo y qué viene después. Sin contar fallos. */
+@Composable
+private fun ReviewFinished(
+    ui: ReviewSessionUi,
+    goal: Int,
+    reviewsToday: Int,
+    onAnotherRound: () -> Unit,
+    onClose: () -> Unit
+) {
+    val more = ui.outlook?.availableNow ?: 0
     Column(
         modifier = Modifier.padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -367,19 +411,51 @@ private fun ReviewFinished(ui: ReviewSessionUi, onClose: () -> Unit) {
                 textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            NextReviewLine(nextReviewMillis = ui.outlook?.nextReviewMillis)
         } else {
             Text(
-                text = stringResource(R.string.review_done_title),
+                text = stringResource(
+                    if (reviewsToday >= goal) R.string.review_goal_met else R.string.review_round_done
+                ),
                 style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary
             )
             Text(
-                text = stringResource(R.string.review_done_body, ui.session.reviewed, ui.session.failed),
+                text = stringResource(R.string.review_done_body, ui.session.totalCards),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            Text(
+                text = stringResource(R.string.learn_goal_progress, reviewsToday, goal),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (more > 0) {
+                Text(
+                    text = pluralStringResource(R.plurals.review_more_today, more, more),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                NextReviewLine(nextReviewMillis = ui.outlook?.nextReviewMillis)
+            }
         }
-        Button(onClick = onClose) { Text(stringResource(R.string.learn_finish)) }
+        if (more > 0 && ui.session.totalCards > 0) {
+            Button(
+                onClick = onAnotherRound,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+            ) { Text(stringResource(R.string.review_another_round)) }
+            OutlinedButton(
+                onClick = onClose,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+            ) { Text(stringResource(R.string.learn_finish)) }
+        } else {
+            Button(
+                onClick = onClose,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+            ) { Text(stringResource(R.string.learn_finish)) }
+        }
     }
 }
 
@@ -388,10 +464,21 @@ private fun ReviewCardStep(
     item: ReviewCardItem,
     stepKey: Int,
     previews: Map<FsrsRating, Long>,
+    gradingEnabled: Boolean,
     onGrade: (FsrsRating) -> Unit,
     onSpeak: (String, String) -> Unit
 ) {
     var flipped by remember(stepKey) { mutableStateOf(false) }
+    // Paso de producción: en palabras ya dominadas, a veces se pide recordar la palabra antes de girar
+    val productionCloze = remember(item.vocab.id, stepKey) {
+        val epochDay = System.currentTimeMillis() / 86_400_000L
+        if (ProductionStep.shouldAsk(item.vocab.id, item.card.reps, item.card.consecutiveGood, epochDay)) {
+            val locale = UnicodeTextTokenizer.localeForLanguage(item.vocab.targetLang)
+            ProductionStep.cloze(item.contextSentence, setOf(item.vocab.surfaceForm, item.vocab.lemma), locale)
+        } else {
+            null
+        }
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -402,6 +489,7 @@ private fun ReviewCardStep(
         FlipCard(
             item = item,
             flipped = flipped,
+            productionCloze = productionCloze,
             onFlip = {
                 val wasFlipped = flipped
                 flipped = !flipped
@@ -411,7 +499,9 @@ private fun ReviewCardStep(
         )
         if (!flipped) {
             Text(
-                text = stringResource(R.string.review_tap_to_flip),
+                text = stringResource(
+                    if (productionCloze != null) R.string.review_production_hint else R.string.review_tap_to_flip
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.fillMaxWidth(),
@@ -427,7 +517,7 @@ private fun ReviewCardStep(
                 Text(stringResource(R.string.review_show_answer))
             }
         } else {
-            GradeButtons(previews = previews, onGrade = onGrade)
+            GradeButtons(previews = previews, enabled = gradingEnabled, onGrade = onGrade)
         }
     }
 }
@@ -436,6 +526,7 @@ private fun ReviewCardStep(
 private fun FlipCard(
     item: ReviewCardItem,
     flipped: Boolean,
+    productionCloze: String?,
     onFlip: () -> Unit,
     onSpeak: (String, String) -> Unit
 ) {
@@ -472,7 +563,11 @@ private fun FlipCard(
                 .padding(24.dp),
             contentAlignment = Alignment.Center
         ) {
-            if (showBack) CardBack(item = item, onSpeak = onSpeak) else CardFront(item = item)
+            when {
+                showBack -> CardBack(item = item, onSpeak = onSpeak)
+                productionCloze != null -> CardFrontProduction(item = item, cloze = productionCloze)
+                else -> CardFront(item = item)
+            }
         }
     }
 }
@@ -508,22 +603,96 @@ private fun CardFront(item: ReviewCardItem) {
     )
 }
 
+/** Anverso de producción: la traducción y la frase con el hueco; la palabra se recuerda antes de girar. */
+@Composable
+private fun CardFrontProduction(item: ReviewCardItem, cloze: String) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(
+            text = item.vocab.contextualMeaning,
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.primary,
+            textAlign = TextAlign.Center
+        )
+        Text(
+            text = cloze,
+            style = MaterialTheme.typography.titleLarge.copy(fontFamily = dev.cpsaul.noticias.ui.theme.EditorialSerifFamily),
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+/** Color de cada género (der, die, das), en tonos sobrios que se leen en claro y en oscuro. */
+@Composable
+private fun genderColor(gender: GrammaticalGender): Color {
+    val dark = isSystemInDarkTheme()
+    return when (gender) {
+        GrammaticalGender.MASCULINE -> if (dark) Color(0xFF8DB4D2) else Color(0xFF2E5A78)
+        GrammaticalGender.FEMININE -> if (dark) Color(0xFFE0928A) else Color(0xFFA3453B)
+        GrammaticalGender.NEUTER -> if (dark) Color(0xFF9CC596) else Color(0xFF4F7A4A)
+    }
+}
+
+/**
+ * Reverso: arriba la palabra como se aprende en alemán («die Regierung, -en», con el artículo en su
+ * color), debajo la traducción y la frase. El resto de la gramática, solo si se pide con «+ más».
+ */
 @Composable
 private fun CardBack(item: ReviewCardItem, onSpeak: (String, String) -> Unit) {
     val vocab = item.vocab
+    val grammar = remember(vocab.id, vocab.grammarJson, vocab.partOfSpeech, vocab.lemma) {
+        CardGrammarFormatter.format(
+            lemma = vocab.lemma,
+            surfaceForm = vocab.surfaceForm,
+            partOfSpeech = vocab.partOfSpeech,
+            grammar = item.grammar,
+            targetLang = vocab.targetLang
+        )
+    }
+    var showMore by remember(vocab.id) { mutableStateOf(false) }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        val gender = grammar.gender
+        val articleColor = gender?.let { genderColor(it) }
         Row(verticalAlignment = Alignment.CenterVertically) {
+            if (articleColor != null) {
+                Box(
+                    modifier = Modifier
+                        .padding(end = 8.dp)
+                        .size(10.dp)
+                        .background(articleColor, CircleShape)
+                )
+            }
+            val headline = remember(grammar.headline, articleColor) {
+                buildAnnotatedString {
+                    append(grammar.headline)
+                    if (gender != null && articleColor != null && grammar.headline.startsWith(gender.germanArticle + " ")) {
+                        addStyle(SpanStyle(color = articleColor), 0, gender.germanArticle.length)
+                    }
+                }
+            }
             Text(
-                text = vocab.surfaceForm,
+                text = headline,
                 style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f, fill = false)
             )
-            IconButton(onClick = { onSpeak(vocab.surfaceForm, vocab.targetLang) }) {
+            IconButton(onClick = { onSpeak(vocab.lemma.ifBlank { vocab.surfaceForm }, vocab.targetLang) }) {
                 Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = stringResource(R.string.review_listen))
             }
+        }
+        if (!vocab.lemma.equals(vocab.surfaceForm, ignoreCase = true) && vocab.surfaceForm.isNotBlank()) {
+            Text(
+                text = vocab.surfaceForm,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
         Text(
             text = vocab.contextualMeaning,
@@ -531,16 +700,17 @@ private fun CardBack(item: ReviewCardItem, onSpeak: (String, String) -> Unit) {
             color = MaterialTheme.colorScheme.primary,
             textAlign = TextAlign.Center
         )
-        val grammarLine = remember(vocab.id, vocab.grammarJson, vocab.partOfSpeech, vocab.lemma) {
-            buildList {
-                if (!vocab.lemma.equals(vocab.surfaceForm, ignoreCase = true) && vocab.lemma.isNotBlank()) add(vocab.lemma)
-                if (vocab.partOfSpeech.isNotBlank()) add(vocab.partOfSpeech)
-                addAll(item.grammar.values)
-            }.joinToString(" · ")
-        }
-        if (grammarLine.isNotBlank()) {
+        grammar.governs?.let {
             Text(
-                text = grammarLine,
+                text = it,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center
+            )
+        }
+        grammar.regionalNote?.let {
+            Text(
+                text = stringResource(R.string.review_regional_note, it),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
@@ -548,17 +718,34 @@ private fun CardBack(item: ReviewCardItem, onSpeak: (String, String) -> Unit) {
         }
         if (item.contextSentence.isNotBlank()) {
             Spacer(modifier = Modifier.height(4.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = item.contextSentence,
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontFamily = dev.cpsaul.noticias.ui.theme.EditorialSerifFamily
-                    ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-                IconButton(onClick = { onSpeak(item.contextSentence, vocab.targetLang) }) {
-                    Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = stringResource(R.string.review_listen))
+            // Tocar la frase la lee en voz alta
+            val listenSentence = stringResource(R.string.review_listen_sentence)
+            Text(
+                text = item.contextSentence,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontFamily = dev.cpsaul.noticias.ui.theme.EditorialSerifFamily
+                ),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .clickable(role = Role.Button, onClickLabel = listenSentence) {
+                        onSpeak(item.contextSentence, vocab.targetLang)
+                    }
+                    .padding(vertical = 4.dp)
+            )
+        }
+        if (grammar.more.isNotEmpty()) {
+            TextButton(onClick = { showMore = !showMore }) {
+                Text(stringResource(if (showMore) R.string.review_less_grammar else R.string.review_more_grammar))
+            }
+            if (showMore) {
+                grammar.more.forEach { line ->
+                    Text(
+                        text = line,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
                 }
             }
         }
@@ -566,7 +753,7 @@ private fun CardBack(item: ReviewCardItem, onSpeak: (String, String) -> Unit) {
 }
 
 @Composable
-private fun GradeButtons(previews: Map<FsrsRating, Long>, onGrade: (FsrsRating) -> Unit) {
+private fun GradeButtons(previews: Map<FsrsRating, Long>, enabled: Boolean, onGrade: (FsrsRating) -> Unit) {
     val grades = listOf(
         FsrsRating.AGAIN to R.string.learning_rating_again,
         FsrsRating.HARD to R.string.learning_rating_hard,
@@ -595,6 +782,7 @@ private fun GradeButtons(previews: Map<FsrsRating, Long>, onGrade: (FsrsRating) 
             if (rating == FsrsRating.GOOD) {
                 Button(
                     onClick = { onGrade(rating) },
+                    enabled = enabled,
                     colors = colors,
                     contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
                     modifier = Modifier.weight(1f).heightIn(min = 56.dp)
@@ -602,6 +790,7 @@ private fun GradeButtons(previews: Map<FsrsRating, Long>, onGrade: (FsrsRating) 
             } else {
                 OutlinedButton(
                     onClick = { onGrade(rating) },
+                    enabled = enabled,
                     colors = colors,
                     contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
                     modifier = Modifier.weight(1f).heightIn(min = 56.dp)
@@ -630,6 +819,7 @@ private fun formatReviewInterval(millis: Long): String {
 @Composable
 fun DictationScreen(
     ui: DictationUi?,
+    voiceReady: Boolean,
     onSelect: (Int) -> Unit,
     onNext: () -> Unit,
     onListen: (String) -> Unit,
@@ -718,14 +908,42 @@ fun DictationScreen(
                     ) {
                         Text(stringResource(R.string.learn_dictation_listen))
                     }
-                    Text(
-                        text = if (ui.selectedIndex != null) exercise.fullSentence else exercise.clozeSentence,
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontFamily = dev.cpsaul.noticias.ui.theme.EditorialSerifFamily
-                        ),
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    // Dictado de oído: la frase se ve al responder o si la pides (o si la voz no funciona)
+                    var showText by remember(ui.index) { mutableStateOf(false) }
+                    val textVisible = showText || ui.selectedIndex != null || !voiceReady
+                    if (!voiceReady) {
+                        Text(
+                            text = stringResource(R.string.learn_dictation_voice_not_ready),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    if (textVisible) {
+                        Text(
+                            text = if (ui.selectedIndex != null) exercise.fullSentence else exercise.clozeSentence,
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontFamily = dev.cpsaul.noticias.ui.theme.EditorialSerifFamily
+                            ),
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    } else {
+                        Text(
+                            text = stringResource(R.string.learn_dictation_listen_prompt),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        TextButton(
+                            onClick = { showText = true },
+                            modifier = Modifier.align(Alignment.CenterHorizontally)
+                        ) {
+                            Text(stringResource(R.string.learn_dictation_show_text))
+                        }
+                    }
                     exercise.options.forEachIndexed { index, option ->
                         val selected = ui.selectedIndex
                         val colors = when {

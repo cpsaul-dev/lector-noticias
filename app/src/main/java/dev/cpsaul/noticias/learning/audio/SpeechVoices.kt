@@ -37,12 +37,15 @@ object SpeechVoices {
             .firstOrNull()
     }
 
-    /** País habitual para cada idioma cuando el del móvil no coincide (alemán de Alemania, etc.). */
+    /**
+     * País habitual para cada idioma cuando el del móvil no coincide. El alemán prefiere la voz de
+     * Austria, porque se lee prensa austriaca; si no está instalada, se usa la de otro país.
+     */
     fun defaultCountryFor(langCode: String, deviceLocale: Locale = Locale.getDefault()): String? {
         val lang = Locale.forLanguageTag(langCode).language
         if (deviceLocale.language == lang && deviceLocale.country.isNotBlank()) return deviceLocale.country
         return when (lang) {
-            "de" -> "DE"
+            "de" -> "AT"
             "es" -> "ES"
             "fr" -> "FR"
             "en" -> "US"

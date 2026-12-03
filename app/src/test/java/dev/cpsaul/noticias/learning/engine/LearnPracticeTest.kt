@@ -92,8 +92,135 @@ class LearnPracticeTest {
         assertEquals(0, nextMorning.reviewsToday)
         assertEquals(3, nextMorning.streakDays)
 
-        // Un día entero sin repasar la corta
-        assertEquals(0, LearningStreak.compute(events, at(5, 7), ZoneOffset.UTC).streakDays)
+        // Un día sin practicar se perdona (uno por semana): la racha sigue
+        assertEquals(3, LearningStreak.compute(events, at(5, 7), ZoneOffset.UTC).streakDays)
+        // Dos días seguidos sin practicar la cortan, pero quedan los días del mes
+        val cut = LearningStreak.compute(events, at(6, 7), ZoneOffset.UTC)
+        assertEquals(0, cut.streakDays)
+        assertEquals(3, cut.activeDaysThisMonth)
+    }
+
+    @Test
+    fun streak_readingKeepsItAlive_butOnlyReviewsCountForTodaysGoal() {
+        fun at(day: Int, hour: Int) =
+            LocalDateTime.of(2026, 12, day, hour, 0).toInstant(ZoneOffset.UTC).toEpochMilli()
+        val activity = LearningStreak.compute(
+            reviewTimestamps = listOf(at(1, 9), at(3, 9)),
+            nowMillis = at(3, 20),
+            zone = ZoneOffset.UTC,
+            otherActivityTimestamps = listOf(at(2, 21))
+        )
+        assertEquals(3, activity.streakDays)
+        assertEquals(1, activity.reviewsToday)
+    }
+
+    @Test
+    fun streak_forgivesOnlyOneMissedDayPerWeek() {
+        fun at(day: Int) = LocalDateTime.of(2026, 12, day, 9, 0).toInstant(ZoneOffset.UTC).toEpochMilli()
+        // Huecos el 7 y el 4: el del 7 se perdona y el del 4 cae en la misma semana, así que corta
+        val events = listOf(at(1), at(2), at(3), at(5), at(6), at(8), at(9))
+        assertEquals(4, LearningStreak.compute(events, at(9), ZoneOffset.UTC).streakDays)
+    }
+
+    @Test
+    fun planner_roundsAreShort_reviewsFirst_andNewCardsAreCappedPerDay() {
+        val due = (1..15).map { ReviewSessionPlanner.Candidate("r$it", isNew = false, dueMillis = it.toLong()) } +
+            (1..30).map { ReviewSessionPlanner.Candidate("n$it", isNew = true, dueMillis = it.toLong()) }
+        val round = ReviewSessionPlanner.nextRound(due, newAlreadyToday = 0)
+        assertEquals(ReviewSessionPlanner.SESSION_SIZE, round.size)
+        assertTrue(round.all { it.startsWith("r") })
+
+        val available = ReviewSessionPlanner.availableToday(due, newAlreadyToday = 4)
+        assertEquals(15 + ReviewSessionPlanner.NEW_CARDS_PER_DAY - 4, available.size)
+        assertTrue(ReviewSessionPlanner.availableToday(due.filter { it.isNew }, newAlreadyToday = 10).isEmpty())
+    }
+
+    @Test
+    fun dictation_nounOnlyCompetesWithNouns_withoutFunctionWords() {
+        val pool = listOf(
+            DistractorCandidate("Wahlen", "noun"),
+            DistractorCandidate("Schulen", "NOUN"),
+            DistractorCandidate("Preise", "Substantiv"),
+            DistractorCandidate("Zeitung", "noun"),
+            DistractorCandidate("plant", "verb"),
+            DistractorCandidate("schnell", "adjective"),
+            DistractorCandidate("und"),
+            DistractorCandidate("nicht")
+        )
+        repeat(10) { seed ->
+            val exercise = DictationEngine.build(
+                vocabId = "v1",
+                sentence = "Die Regierung erhöht die Steuern im nächsten Jahr.",
+                answer = "Steuern",
+                translation = "impuestos",
+                answerPartOfSpeech = "noun",
+                candidates = pool,
+                locale = Locale.GERMAN,
+                random = Random(seed)
+            )!!
+            assertTrue(exercise.options.all { it.first().isUpperCase() })
+            assertFalse(exercise.options.any { it in setOf("Plant", "Schnell", "Und", "Nicht") })
+        }
+    }
+
+    @Test
+    fun dictation_nonNounNeverOffersCapitalisedNouns() {
+        val pool = listOf(
+            DistractorCandidate("Regierung", "noun"),
+            DistractorCandidate("Wahlen", "noun"),
+            DistractorCandidate("senkt", "verb"),
+            DistractorCandidate("plant", "verb"),
+            DistractorCandidate("fordert", "verb"),
+            DistractorCandidate("und"),
+            DistractorCandidate("prüft")
+        )
+        val exercise = DictationEngine.build(
+            vocabId = "v1",
+            sentence = "Die Stadt erhöht die Gebühren.",
+            answer = "erhöht",
+            translation = "sube",
+            answerPartOfSpeech = "verb",
+            candidates = pool,
+            locale = Locale.GERMAN,
+            random = Random(3)
+        )!!
+        assertTrue(exercise.options.all { it.first().isLowerCase() })
+        assertFalse("und" in exercise.options)
+    }
+
+    @Test
+    fun dictation_fillsNounsFromFrequencyListBySuffixWhenVocabularyIsShort() {
+        val pool = listOf(
+            DistractorCandidate("Wahlen", "noun"),
+            DistractorCandidate("forderung"),
+            DistractorCandidate("freiheit"),
+            DistractorCandidate("gegen")
+        )
+        val exercise = DictationEngine.build(
+            vocabId = "v1",
+            sentence = "Die Regierung plant neue Steuern.",
+            answer = "Steuern",
+            translation = "",
+            answerPartOfSpeech = "noun",
+            candidates = pool,
+            locale = Locale.GERMAN,
+            random = Random(1)
+        )!!
+        assertEquals(setOf("Wahlen", "Forderung", "Freiheit", "Steuern"), exercise.options.toSet())
+    }
+
+    @Test
+    fun productionStep_onlyForMasteredCards_andBlanksTheWord() {
+        assertFalse(ProductionStep.shouldAsk("v1", reps = 2, consecutiveGood = 2, epochDay = 1))
+        assertFalse(ProductionStep.shouldAsk("v1", reps = 5, consecutiveGood = 1, epochDay = 1))
+        // Una de cada tres días, más o menos, para la misma palabra
+        val asked = (0L until 30L).count { ProductionStep.shouldAsk("v1", reps = 5, consecutiveGood = 3, epochDay = it) }
+        assertEquals(10, asked)
+        assertEquals(
+            "Die _____ war knapp.",
+            ProductionStep.cloze("Die Wahl war knapp.", setOf("Wahl"), Locale.GERMAN)
+        )
+        assertNull(ProductionStep.cloze("Ohne das Wort.", setOf("Wahl"), Locale.GERMAN))
     }
 
     @Test

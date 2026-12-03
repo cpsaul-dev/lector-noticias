@@ -92,6 +92,10 @@ class LearningAudioController(context: Context) {
         }
         .build()
 
+    /** Palabra o frase pedida antes de que la voz estuviera lista. */
+    @Volatile
+    private var pendingSingle: Pair<String, String>? = null
+
     init {
         activeInstance = WeakReference(this)
         tts = TextToSpeech(appContext) { status ->
@@ -99,6 +103,10 @@ class LearningAudioController(context: Context) {
             _state.update { it.copy(isTtsReady = ready) }
             if (ready) {
                 runCatching { tts?.setAudioAttributes(audioAttributes) }
+                pendingSingle?.let { (word, lang) ->
+                    pendingSingle = null
+                    speakSingleWord(word, lang)
+                }
                 tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {}
 
@@ -182,7 +190,12 @@ class LearningAudioController(context: Context) {
     }
 
     fun speakSingleWord(word: String, langCode: String) {
-        if (!_state.value.isTtsReady || word.isBlank()) return
+        if (word.isBlank()) return
+        if (!_state.value.isTtsReady) {
+            // La voz aún arranca: se dice en cuanto esté lista (p. ej. la primera frase del dictado)
+            pendingSingle = word to langCode
+            return
+        }
         if (_state.value.isPlaying) pause()
         val engine = tts ?: return
         applyLanguage(engine, langCode)

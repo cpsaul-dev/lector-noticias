@@ -685,8 +685,11 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     }
                     dev.cpsaul.noticias.ui.screens.ReviewSessionScreen(
                         ui = uiState.reviewSession,
+                        goal = uiState.settings.learning.dailyReviewGoal.coerceAtLeast(1),
+                        reviewsToday = uiState.learningActivity.reviewsToday,
                         onGrade = viewModel::gradeReviewCard,
                         onSpeak = viewModel::speakWord,
+                        onAnotherRound = viewModel::startReviewSession,
                         onClose = {
                             viewModel.endReviewSession()
                             currentRoute = AppRoute.Home
@@ -700,6 +703,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     }
                     dev.cpsaul.noticias.ui.screens.DictationScreen(
                         ui = uiState.dictation,
+                        voiceReady = uiState.playbackState.isTtsReady,
                         onSelect = viewModel::selectDictationOption,
                         onNext = viewModel::nextDictationExercise,
                         onListen = viewModel::speakDictationSentence,
@@ -882,7 +886,6 @@ private fun HomeTabScaffold(
                         onStartDictation = learnNav.onStartDictation,
                         onOpenVocabulary = learnNav.onOpenVocabulary,
                         onOpenSettings = learnNav.onOpenSettings,
-                        onSetDailyGoal = viewModel::setDailyReviewGoal,
                         onSpeakWord = viewModel::speakWord,
                         bottomPadding = bottomPadding,
                         modifier = contentModifier,
