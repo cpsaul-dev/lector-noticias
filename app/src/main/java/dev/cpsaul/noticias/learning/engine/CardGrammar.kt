@@ -15,6 +15,7 @@ enum class GrammaticalGender(val germanArticle: String) {
  * - [gender]: para colorear el artículo;
  * - [governs]: qué caso o preposición pide («+ Dativ»);
  * - [regionalNote]: uso austriaco u otra nota regional;
+ * - [collocation]: combinaciones de palabras típicas («eine Entscheidung treffen»);
  * - [more]: el resto de la gramática, que solo se enseña si se pide.
  */
 data class CardGrammar(
@@ -22,6 +23,7 @@ data class CardGrammar(
     val gender: GrammaticalGender? = null,
     val governs: String? = null,
     val regionalNote: String? = null,
+    val collocation: String? = null,
     val more: List<String> = emptyList()
 )
 
@@ -36,6 +38,7 @@ object CardGrammarFormatter {
     private val PARTICIPLE_KEYS = listOf("partizipii", "partizip2", "partizip_ii", "pastparticiple", "participio")
     private val GOVERNS_KEYS = listOf("governs", "case", "kasus", "rektion", "caso")
     private val REGIONAL_KEYS = listOf("austrian", "regional", "austriaco", "österreichisch")
+    private val COLLOCATION_KEYS = listOf("collocation", "collocations", "kollokation", "colocacion", "colocación")
 
     fun format(
         lemma: String,
@@ -62,6 +65,7 @@ object CardGrammarFormatter {
 
         val governs = take(GOVERNS_KEYS)
         val regional = take(REGIONAL_KEYS)
+        val collocation = take(COLLOCATION_KEYS)
 
         var gender: GrammaticalGender? = null
         val headline = when {
@@ -103,6 +107,7 @@ object CardGrammarFormatter {
             gender = gender,
             governs = governs,
             regionalNote = regional,
+            collocation = collocation,
             more = more
         )
     }

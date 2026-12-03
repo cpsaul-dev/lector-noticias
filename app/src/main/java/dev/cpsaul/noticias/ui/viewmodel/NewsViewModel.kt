@@ -133,6 +133,30 @@ data class DictationUi(
     val isFinished: Boolean get() = !isLoading && index >= exercises.size
 }
 
+/** Gramática en contexto: ronda corta de preguntas sobre frases de tus lecturas. */
+data class GrammarPracticeUi(
+    val isLoading: Boolean = true,
+    /** (id de la palabra, frase) de cada pregunta de la ronda. */
+    val sentences: List<Pair<String, String>> = emptyList(),
+    val index: Int = 0,
+    val exercise: dev.cpsaul.noticias.learning.engine.GrammarExercise? = null,
+    val selectedIndex: Int? = null,
+    val correctCount: Int = 0,
+    val errorMessage: String? = null
+) {
+    val isFinished: Boolean get() = !isLoading && sentences.isNotEmpty() && index >= sentences.size
+}
+
+/** Escribir y corregir: 2 o 3 frases con las palabras de hoy. */
+data class WritingPracticeUi(
+    val isLoading: Boolean = true,
+    val words: List<VocabularyKnowledgeEntity> = emptyList(),
+    val text: String = "",
+    val isChecking: Boolean = false,
+    val feedback: dev.cpsaul.noticias.learning.engine.WritingFeedback? = null,
+    val errorMessage: String? = null
+)
+
 data class ArticleLearningState(
     val activeVersion: ArticleVersionType = ArticleVersionType.ORIGINAL,
     val isVariantLoading: Boolean = false,
@@ -191,6 +215,8 @@ data class NewsUiState(
     val learningMarkedWords: Set<String> = emptySet(),
     val reviewSession: ReviewSessionUi? = null,
     val dictation: DictationUi? = null,
+    val grammarPractice: GrammarPracticeUi? = null,
+    val writingPractice: WritingPracticeUi? = null,
     val playbackState: PlaybackUiState = PlaybackUiState(),
     val ftsMatchedIds: Set<String>? = null,
     val visibleFeedLimit: Int = 80
@@ -1225,6 +1251,152 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(dictation = null) }
     }
 
+    // --- Sección Aprender: gramática en contexto ---
+
+    private var practiceJob: Job? = null
+
+    fun startGrammarPractice() {
+        val lang = preferences.state.value.learning.targetLanguage
+        practiceJob?.cancel()
+        _uiState.update { it.copy(grammarPractice = GrammarPracticeUi(isLoading = true)) }
+        practiceJob = viewModelScope.launch {
+            val sentences = learningRepository.grammarPracticeSentences(lang)
+            _uiState.update { it.copy(grammarPractice = GrammarPracticeUi(isLoading = false, sentences = sentences)) }
+            if (sentences.isNotEmpty()) loadGrammarExercise()
+        }
+    }
+
+    /** Pide a la IA la pregunta de la frase actual (o la reintenta tras un error). */
+    fun loadGrammarExercise() {
+        val ui = _uiState.value.grammarPractice ?: return
+        val (_, sentence) = ui.sentences.getOrNull(ui.index) ?: return
+        val prefs = preferences.state.value.learning
+        _uiState.update { s -> s.copy(grammarPractice = s.grammarPractice?.copy(isLoading = true, errorMessage = null, exercise = null)) }
+        practiceJob?.cancel()
+        practiceJob = viewModelScope.launch {
+            try {
+                val level = runCatching { CefrLevel.valueOf(prefs.cefrLevel) }.getOrDefault(CefrLevel.B1)
+                val exercise = linguisticService.grammarExercise(
+                    sentence = sentence,
+                    sourceLang = prefs.targetLanguage,
+                    explanationLang = prefs.explanationLanguage,
+                    cefrLevel = level
+                )
+                _uiState.update { s -> s.copy(grammarPractice = s.grammarPractice?.copy(isLoading = false, exercise = exercise)) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val message = learningErrorText(e)
+                _uiState.update { s -> s.copy(grammarPractice = s.grammarPractice?.copy(isLoading = false, errorMessage = message)) }
+            }
+        }
+    }
+
+    fun selectGrammarOption(optionIndex: Int) {
+        var vocabId: String? = null
+        var correct = false
+        _uiState.update { state ->
+            val ui = state.grammarPractice ?: return@update state
+            val exercise = ui.exercise ?: return@update state
+            if (ui.selectedIndex != null) return@update state
+            correct = optionIndex == exercise.correctIndex
+            vocabId = ui.sentences.getOrNull(ui.index)?.first
+            state.copy(
+                grammarPractice = ui.copy(
+                    selectedIndex = optionIndex,
+                    correctCount = ui.correctCount + if (correct) 1 else 0
+                )
+            )
+        }
+        // Cuenta para el objetivo y la racha; no cambia el calendario de la palabra
+        val id = vocabId ?: return
+        viewModelScope.launch {
+            runCatching { learningRepository.recordPracticeResult(id, correct, affectsSchedule = false) }
+            refreshLearningStats()
+        }
+    }
+
+    fun nextGrammarExercise() {
+        var hasNext = false
+        _uiState.update { state ->
+            val ui = state.grammarPractice ?: return@update state
+            val next = ui.copy(index = ui.index + 1, selectedIndex = null, exercise = null, errorMessage = null)
+            hasNext = next.index < next.sentences.size
+            state.copy(grammarPractice = next)
+        }
+        if (hasNext) loadGrammarExercise()
+    }
+
+    fun endGrammarPractice() {
+        practiceJob?.cancel()
+        _uiState.update { it.copy(grammarPractice = null) }
+    }
+
+    // --- Sección Aprender: escribir y corregir ---
+
+    fun startWritingPractice() {
+        val lang = preferences.state.value.learning.targetLanguage
+        practiceJob?.cancel()
+        _uiState.update { it.copy(writingPractice = WritingPracticeUi(isLoading = true)) }
+        practiceJob = viewModelScope.launch {
+            val words = learningRepository.writingTargets(lang)
+            _uiState.update { it.copy(writingPractice = WritingPracticeUi(isLoading = false, words = words)) }
+        }
+    }
+
+    fun updateWritingText(text: String) {
+        _uiState.update { s -> s.copy(writingPractice = s.writingPractice?.copy(text = text.take(MAX_WRITING_CHARS))) }
+    }
+
+    fun submitWriting() {
+        val ui = _uiState.value.writingPractice ?: return
+        if (ui.isChecking || ui.text.isBlank()) return
+        val prefs = preferences.state.value.learning
+        _uiState.update { s -> s.copy(writingPractice = s.writingPractice?.copy(isChecking = true, errorMessage = null)) }
+        practiceJob?.cancel()
+        practiceJob = viewModelScope.launch {
+            try {
+                val level = runCatching { CefrLevel.valueOf(prefs.cefrLevel) }.getOrDefault(CefrLevel.B1)
+                val feedback = linguisticService.correctWriting(
+                    text = ui.text.trim(),
+                    targetWords = ui.words.map { it.lemma.ifBlank { it.surfaceForm } },
+                    sourceLang = prefs.targetLanguage,
+                    explanationLang = prefs.explanationLanguage,
+                    cefrLevel = level
+                )
+                _uiState.update { s -> s.copy(writingPractice = s.writingPractice?.copy(isChecking = false, feedback = feedback)) }
+                // Cada palabra que usaste cuenta para el objetivo y la racha
+                val locale = dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer.localeForLanguage(prefs.targetLanguage)
+                val used = dev.cpsaul.noticias.learning.engine.PracticeParsing.usedWords(
+                    feedback.corrected,
+                    ui.words.map { it.surfaceForm to it.lemma },
+                    locale
+                )
+                used.forEach { i ->
+                    runCatching {
+                        learningRepository.recordPracticeResult(ui.words[i].id, correct = true, affectsSchedule = false)
+                    }
+                }
+                refreshLearningStats()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val message = learningErrorText(e)
+                _uiState.update { s -> s.copy(writingPractice = s.writingPractice?.copy(isChecking = false, errorMessage = message)) }
+            }
+        }
+    }
+
+    /** Volver a escribir con las mismas palabras tras ver la corrección. */
+    fun retryWriting() {
+        _uiState.update { s -> s.copy(writingPractice = s.writingPractice?.copy(text = "", feedback = null, errorMessage = null)) }
+    }
+
+    fun endWritingPractice() {
+        practiceJob?.cancel()
+        _uiState.update { it.copy(writingPractice = null) }
+    }
+
     /** El botón «Aprender» del botón de IA fijo: pide al lector que abra su hoja de opciones. */
     fun openLearningOptions(article: ArticleEntity) {
         estimateCoverageForArticle(article)
@@ -1608,6 +1780,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
 
     private companion object {
         const val MAX_CLUSTERED_ARTICLES = 250
+        const val MAX_WRITING_CHARS = 600
     }
 
     private data class Tuple5<A, B, C, D, E>(val a: A, val b: B, val c: C, val d: D, val e: E)
