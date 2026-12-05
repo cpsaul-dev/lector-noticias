@@ -88,6 +88,8 @@ private class FakeNewsDaoForSeed : NewsDao {
     override suspend fun countPurgeCandidates(olderThanMs: Long) = 0
     override suspend fun purgeOldUnreadArticles(olderThanMs: Long) = 0
     override suspend fun deleteArticleById(articleId: String) {}
+    override suspend fun deleteUnsavedArticlesOfFeed(feedId: String) {}
+    override suspend fun getAllArticlesOnce(): List<ArticleEntity> = emptyList()
     override suspend fun trimArticlesToNewest(keep: Int) = 0
     override suspend fun truncateOversizedContent(maxChars: Int) = 0
     override suspend fun updateArticleSummary(articleId: String, summary: String, summaryOrigin: String) {}

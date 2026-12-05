@@ -17,6 +17,7 @@ import dev.cpsaul.noticias.data.local.FeedEntity
 import dev.cpsaul.noticias.data.local.ImageDiskCache
 import dev.cpsaul.noticias.data.local.NewsDao
 import dev.cpsaul.noticias.data.local.QuickActionCacheEntity
+import dev.cpsaul.noticias.data.remote.AustriaFeedPolicy
 import dev.cpsaul.noticias.data.remote.DiscoveredFeedResult
 import dev.cpsaul.noticias.data.remote.FeedCatalog
 import dev.cpsaul.noticias.data.remote.FeedNetworkFetcher
@@ -72,7 +73,11 @@ class NewsRepository(
      */
     suspend fun ensureSeedData(context: Context) {
         factCheckRepository.ensureSeedCatalogLoaded(context)
-        if (dao.getAllFeeds().isNotEmpty()) return
+        val stored = dao.getAllFeeds()
+        if (stored.isNotEmpty()) {
+            migrateAustrianFeeds(stored)
+            return
+        }
         val initialFeeds = FeedCatalog.defaultInitialSources.map { src ->
             FeedEntity(
                 id = OpmlParser.feedIdForUrl(src.url),
@@ -83,6 +88,24 @@ class NewsRepository(
             )
         }
         dao.upsertFeeds(initialFeeds)
+    }
+
+    /**
+     * Austria = política y actualidad: pasa los feeds generales antiguos a su sección de
+     * política y quita las noticias de deporte ya guardadas (nunca las guardadas en favoritos).
+     */
+    suspend fun migrateAustrianFeeds(stored: List<FeedEntity> = dao.getAllFeeds()) {
+        val migrated = stored.mapNotNull { AustriaFeedPolicy.migrated(it) }
+        if (migrated.isNotEmpty()) {
+            dao.upsertFeeds(migrated)
+            // Los generales mezclaban deporte sin marcarlo en la URL: se vacían y la sección los rellena.
+            migrated.forEach { dao.deleteUnsavedArticlesOfFeed(it.id) }
+        }
+        val austrianIds = stored.filter { AustriaFeedPolicy.isAustrian(it) }.map { it.id }.toSet()
+        if (austrianIds.isEmpty()) return
+        dao.getAllArticlesOnce()
+            .filter { it.feedId in austrianIds && !it.isBookmarked && AustriaFeedPolicy.isSport(it.url) }
+            .forEach { dao.deleteArticleById(it.id) }
     }
 
     /**

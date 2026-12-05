@@ -21,11 +21,13 @@ Fuente en código: [`FeedCatalog.kt`](../app/src/main/java/dev/cpsaul/noticias/d
 | **The Verge** | Estados Unidos | `en` | Tecnología | `https://www.theverge.com/rss/index.xml` | ✅ Sí (HTTP 200, 10 entradas, Atom) | **Resumen / extracto** (`content` ~982 car., `summary` ~336 car.) |
 | **Hacker News** | Estados Unidos | `en` | Tecnología | `https://hnrss.org/frontpage` | ✅ Sí (HTTP 200, 20 entradas) | **Solo resumen / enlaces** (`description` ~166 car.) |
 | **ORF.at News** | Austria | `de` | Austria | `https://rss.orf.at/news.xml` | ✅ Sí (HTTP 200, 27 entradas, RSS 1.0 / RDF) | **Solo resumen** (`description` ~355 car.) |
-| **Der Standard** | Austria | `de` | Austria | `https://www.derstandard.at/rss` | ✅ Sí (HTTP 200, 160 entradas) | **Solo resumen** (`description` ~151 car.) |
-| **Die Presse** | Austria | `de` | Austria | `https://www.diepresse.com/rss/` | ✅ Sí (HTTP 200, 81 entradas) | **Solo resumen** (`description` ~182 car.) |
-| **Kurier** | Austria | `de` | Austria | `https://kurier.at/xml/rss` | ✅ Sí (HTTP 200, 20 entradas) | **Solo resumen** (`description` ~133 car.) |
+| **Der Standard · Inland** | Austria | `de` | Austria | `https://www.derstandard.at/rss/inland` | ✅ Sí (2026-12-05) | **Solo resumen**. Sustituye al general `/rss`, que mezclaba deporte |
+| **Die Presse · Innenpolitik** | Austria | `de` | Austria | `https://www.diepresse.com/rss/innenpolitik` | ✅ Sí (2026-12-05) | **Solo resumen**, muchos con muro de pago. Sustituye al general `/rss/` |
+| **Kurier · Politik** | Austria | `de` | Austria | `https://kurier.at/politik/xml/rss` | ✅ Sí (2026-12-05, Inland y Ausland) | **Solo resumen**. Sustituye al general `/xml/rss` |
 
 ★ = Incluida en `FeedCatalog.defaultInitialSources` (arranque inicial).
+
+**Austria = política y actualidad, sin deportes** (Saúl, 2026-12-05): las fuentes austriacas (categoría Austria o dominio `.at`) descartan las noticias de deporte por la sección del feed (`<category>`, `dc:subject`) o por la URL (`/sport/`, `/c-sport/`, `sport.orf.at`). Las fuentes ya guardadas con la URL general se pasan solas a la sección de política al abrir la app (`AustriaFeedPolicy`).
 
 ## Incidencias detectadas y sustituto propuesto
 - **Agencia SINC** (`https://www.agenciasinc.es/rss/noticias`): devuelve **HTTP 504 (Origin Timeout)** de forma consistente al consultar el feed.

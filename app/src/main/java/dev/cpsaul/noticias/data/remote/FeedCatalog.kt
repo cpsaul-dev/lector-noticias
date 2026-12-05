@@ -28,10 +28,12 @@ object FeedCatalog {
         // completo lo descarga FeedNetworkFetcher. Comprobados el 2026-12-02.
         // ORF, Kontrast y MeinBezirk: abiertos. Der Standard: casi todo abierto.
         // Die Presse, Kurier y Falter: muchos artículos tras muro de pago (solo teaser).
+        // Solo política y actualidad, sin deportes (2026-12-05): secciones de política y
+        // filtro de deporte en AustriaFeedPolicy. ORF news.xml no trae deporte (va en sport.orf.at).
         CuratedFeedSource("ORF.at News", "https://rss.orf.at/news.xml", "Austria", "de"),
-        CuratedFeedSource("Der Standard", "https://www.derstandard.at/rss", "Austria", "de"),
-        CuratedFeedSource("Die Presse", "https://www.diepresse.com/rss/", "Austria", "de"),
-        CuratedFeedSource("Kurier", "https://kurier.at/xml/rss", "Austria", "de"),
+        AustriaFeedPolicy.derStandardInland,
+        AustriaFeedPolicy.diePresseInnenpolitik,
+        AustriaFeedPolicy.kurierPolitik,
         CuratedFeedSource("Falter", "https://www.falter.at/rss", "Austria", "de"),
         // Kontrast.at lo edita el club parlamentario del SPÖ: medio de opinión, no neutral.
         CuratedFeedSource("Kontrast.at", "https://kontrast.at/feed/", "Austria", "de"),
