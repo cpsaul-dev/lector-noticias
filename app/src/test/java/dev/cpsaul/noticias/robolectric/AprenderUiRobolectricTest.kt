@@ -182,6 +182,11 @@ class AprenderUiRobolectricTest {
         compose.onNodeWithText("135 min de lectura").assertIsDisplayed()
         compose.onAllNodesWithText("Repasar", substring = true).assertCountEquals(0)
         compose.onAllNodesWithText("Exportar", substring = true).assertCountEquals(0)
+        // Sin repetir la palabra cuando la forma es igual al lema, y sin la categoría en inglés
+        compose.onAllNodesWithText("Regierung (Regierung)").assertCountEquals(0)
+        compose.onNodeWithText("ankommen (kommt an)").assertExists()
+        compose.onAllNodesWithText("noun", substring = true).assertCountEquals(0)
+        compose.onNodeWithText("Buscar en tus palabras").assertExists()
     }
 
     @Test

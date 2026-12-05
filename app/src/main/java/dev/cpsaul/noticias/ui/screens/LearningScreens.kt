@@ -1005,7 +1005,7 @@ fun VocabularyAndProgressScreen(
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text(stringResource(R.string.feed_search_hint)) },
+                    placeholder = { Text(stringResource(R.string.learning_vocab_search_hint)) },
                     singleLine = true,
                     shape = CircleShape,
                     modifier = Modifier.fillMaxWidth()
@@ -1033,8 +1033,13 @@ fun VocabularyAndProgressScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                // La forma del texto solo si es distinta del lema («ankommen (kommt an)»)
                                 Text(
-                                    text = "${item.lemma} (${item.surfaceForm})",
+                                    text = if (item.surfaceForm.isBlank() || item.surfaceForm.equals(item.lemma, ignoreCase = true)) {
+                                        item.lemma
+                                    } else {
+                                        "${item.lemma} (${item.surfaceForm})"
+                                    },
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -1048,7 +1053,7 @@ fun VocabularyAndProgressScreen(
                                     else -> stringResource(R.string.learning_state_encountered)
                                 }
                                 Text(
-                                    text = "$stateLabel · ${item.partOfSpeech}",
+                                    text = stateLabel,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

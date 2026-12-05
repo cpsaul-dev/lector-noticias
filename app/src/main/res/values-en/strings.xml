@@ -431,4 +431,5 @@
     <string name="learning_audio_only">Audio only</string>
     <string name="learning_audio_written_translation">With written translation</string>
     <string name="learning_audio_spoken_translation">With spoken translation</string>
+    <string name="learning_vocab_search_hint">Search your words</string>
 </resources>
