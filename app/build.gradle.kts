@@ -16,7 +16,7 @@ room {
 
 android {
   namespace = "dev.cpsaul.noticias"
-  compileSdk { version = release(37) }
+  compileSdk { version = release(37) { minorApiLevel = 2 } }
 
   defaultConfig {
     applicationId = "dev.cpsaul.noticias"
