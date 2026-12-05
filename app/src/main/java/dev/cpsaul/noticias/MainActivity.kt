@@ -873,9 +873,11 @@ private fun HomeTabScaffold(
         contentWindowInsets = WindowInsets.statusBars
     ) { innerPadding ->
         val contentModifier = Modifier.padding(top = innerPadding.calculateTopPadding())
+        // Siempre deslizable: en Artículos el pager de categorías va primero y, al pasar de la
+        // primera («Todas») o de la última categoría, el gesto sigue hacia Edición o Aprender.
+        // Antes estaba bloqueado en Artículos y desde ahí no se podía salir deslizando.
         HorizontalPager(
             state = pagerState,
-            userScrollEnabled = selectedTab != 1,
             modifier = Modifier.fillMaxSize()
         ) { page ->
             when (page) {
