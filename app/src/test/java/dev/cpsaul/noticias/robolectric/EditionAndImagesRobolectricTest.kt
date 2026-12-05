@@ -2,7 +2,6 @@ package dev.cpsaul.noticias.robolectric
 
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -11,9 +10,11 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.cpsaul.noticias.R
 import dev.cpsaul.noticias.ui.components.DecodedImageCache
+import dev.cpsaul.noticias.ui.components.SizedLruCache
 import dev.cpsaul.noticias.ui.screens.BriefingScreen
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertSame
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -71,12 +72,22 @@ class EditionAndImagesRobolectricTest {
     }
 
     @Test
-    fun decodedThumbnailIsReusedFromMemory() {
-        val key = DecodedImageCache.key("/data/thumbs/a.jpg", 384)
-        assertNull(DecodedImageCache.get(key))
-        val bitmap = ImageBitmap(8, 8)
-        DecodedImageCache.put(key, bitmap)
-        assertSame(bitmap, DecodedImageCache.get(key))
-        assertNull(DecodedImageCache.get(DecodedImageCache.key("/data/thumbs/a.jpg", 1080)))
+    fun cacheKeyDependsOnPathAndSize() {
+        val small = DecodedImageCache.key("/data/thumbs/a.jpg", 384)
+        assertNotEquals(small, DecodedImageCache.key("/data/thumbs/a.jpg", 1080))
+        assertNull(DecodedImageCache.get(DecodedImageCache.key("/data/thumbs/nunca.jpg", 384)))
+    }
+
+    @Test
+    fun lruDropsTheOldestWhenFull() {
+        val cache = SizedLruCache<String>(maxBytes = 10) { it.length.toLong() }
+        cache.put("a", "12345")
+        cache.put("b", "12345")
+        assertEquals("12345", cache.get("a")) // «a» pasa a ser la más reciente
+        cache.put("c", "123")
+        assertNull(cache.get("b"))
+        assertEquals("12345", cache.get("a"))
+        assertEquals("123", cache.get("c"))
+        assertEquals(2, cache.size())
     }
 }

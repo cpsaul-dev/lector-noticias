@@ -1,7 +1,6 @@
 package dev.cpsaul.noticias.ui.components
 
 import android.graphics.BitmapFactory
-import android.util.LruCache
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -17,11 +16,9 @@ import java.io.File
  * Tope: 1/8 de la memoria de la app (lo que recomienda Android para cachés de bitmaps).
  */
 internal object DecodedImageCache {
-    private val maxBytes = (Runtime.getRuntime().maxMemory() / 8).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+    private val maxBytes = Runtime.getRuntime().maxMemory() / 8
 
-    private val cache = object : LruCache<String, ImageBitmap>(maxBytes) {
-        override fun sizeOf(key: String, value: ImageBitmap): Int = (value.width * value.height * 4).coerceAtLeast(1)
-    }
+    private val cache = SizedLruCache<ImageBitmap>(maxBytes) { (it.width.toLong() * it.height * 4).coerceAtLeast(1) }
 
     fun key(path: String, maxDimensionPx: Int): String = "$path@$maxDimensionPx"
 
@@ -30,6 +27,34 @@ internal object DecodedImageCache {
     fun put(key: String, bitmap: ImageBitmap) {
         cache.put(key, bitmap)
     }
+}
+
+/** LRU por tamaño en bytes: al pasarse del tope se descarta lo usado hace más tiempo. */
+internal class SizedLruCache<V : Any>(
+    private val maxBytes: Long,
+    private val sizeOf: (V) -> Long
+) {
+    private val map = LinkedHashMap<String, V>(16, 0.75f, true)
+    private var bytes = 0L
+
+    @Synchronized
+    fun get(key: String): V? = map[key]
+
+    @Synchronized
+    fun put(key: String, value: V) {
+        map.put(key, value)?.let { bytes -= sizeOf(it) }
+        bytes += sizeOf(value)
+        val iterator = map.entries.iterator()
+        while (bytes > maxBytes && iterator.hasNext()) {
+            val eldest = iterator.next()
+            if (eldest.key == key) continue
+            bytes -= sizeOf(eldest.value)
+            iterator.remove()
+        }
+    }
+
+    @Synchronized
+    fun size(): Int = map.size
 }
 
 @Composable
