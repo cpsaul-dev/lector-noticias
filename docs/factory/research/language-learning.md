@@ -1,7 +1,7 @@
 # Language Learning Mode — Phase 0 Discovery, Audit & ADRs (`Pulse`)
 
 ## 1. Existing Infrastructure Audit
-- **App:** Pulse (`dev.cpsaul.noticias`), `minSdk = 26`, `targetSdk = 37`, Compose + Material 3 Expressive, Room (`NewsDatabase` v3, `exportSchema = true`), WorkManager (`PeriodicSyncWorker`), `SharedPreferences` (`AppPreferences`).
+- **App:** Pulse (`dev.cpsaul.noticias`), `minSdk = 34`, `targetSdk = 37`, Compose + Material 3 Expressive, Room (`NewsDatabase` v3, `exportSchema = true`), WorkManager (`PeriodicSyncWorker`), `SharedPreferences` (`AppPreferences`).
 - **AI Integrations:**
   - `CompositeAiConnector` dispatches `AiSourceMode { AIHUB, CHATGPT_OAUTH, DISABLED }`.
   - `DefaultAiHubConnector` wraps `dev.cpsaul.conectoria:client:1.9.0` (`NucleoIaClient`). Previously `executeTask` only returned plain `String` without streaming `ChatEvent`, `JsonSchema`, `modelId`, `usage`, or typed `NucleoIaException` codes.

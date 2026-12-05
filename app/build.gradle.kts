@@ -20,7 +20,7 @@ android {
 
   defaultConfig {
     applicationId = "dev.cpsaul.noticias"
-    minSdk = 26
+    minSdk = 34
     targetSdk = 37
     versionCode = 27
     versionName = "0.8.0"
@@ -138,5 +138,5 @@ dependencies {
   testImplementation(libs.robolectric)
   testImplementation(libs.androidx.test.core)
   testImplementation(libs.androidx.test.ext.junit)
-  testImplementation("org.json:json:20240303")
+  testImplementation("org.json:json:20260814")
 }
