@@ -85,4 +85,27 @@ class AiArticleInputBugsTest {
         assertEquals("klima* gesetz*", ArticleSearch.ftsQuery("  klima, gesetz! "))
         assertNull(ArticleSearch.ftsQuery(" ¿? "))
     }
+
+    @Test
+    fun storedSummaryFollowsThePhoneLanguage() {
+        val es = article("t", summary = "- El Gobierno aprobó la ley.").copy(summaryOrigin = StoredSummary.encodeOrigin(ExecutionTarget.CHATGPT_OAUTH, "es"))
+        assertEquals("CHATGPT_OAUTH|es", es.summaryOrigin)
+        assertEquals(ExecutionTarget.CHATGPT_OAUTH, StoredSummary.originTarget(es.summaryOrigin))
+        assertTrue(StoredSummary.isCurrent(es, "es"))
+        assertTrue(StoredSummary.isStale(es, "de"))
+        // Resúmenes antiguos, sin idioma guardado: se juzga por el texto.
+        val legacyDe = article("t", summary = "- Die Regierung hat das Gesetz mit der Mehrheit beschlossen und die Opposition ist dagegen.")
+            .copy(summaryOrigin = "LOCAL_ONNX_GEMMA")
+        assertEquals(ExecutionTarget.LOCAL_ONNX_GEMMA, StoredSummary.originTarget(legacyDe.summaryOrigin))
+        assertTrue(StoredSummary.isStale(legacyDe, "es"))
+        assertTrue(StoredSummary.isCurrent(legacyDe, "de"))
+        assertFalse(StoredSummary.isStale(article("sin resumen"), "es"))
+    }
+
+    @Test
+    fun translatedTitleIsOneCleanLine() {
+        assertEquals("Austria sube las pensiones", ArticleTranslationBlocks.cleanTitle("# Austria sube las pensiones\n"))
+        assertEquals("Austria sube las pensiones", ArticleTranslationBlocks.cleanTitle("\"Austria sube las pensiones\""))
+        assertEquals("Austria sube las pensiones", ArticleTranslationBlocks.cleanTitle("```\nAustria sube las pensiones\n```"))
+    }
 }

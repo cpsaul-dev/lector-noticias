@@ -50,4 +50,14 @@ object ArticleTranslationBlocks {
         .removePrefix("```")
         .removeSuffix("```")
         .trim()
+
+    /** Titular traducido en una sola línea, sin «#» ni comillas que añaden algunos modelos. */
+    fun cleanTitle(output: String): String = clean(output)
+        .lineSequence()
+        .map { it.trim().trimStart('#').trim() }
+        .firstOrNull { it.isNotBlank() }
+        .orEmpty()
+        .removeSurrounding("\"")
+        .removeSurrounding("«", "»")
+        .trim()
 }

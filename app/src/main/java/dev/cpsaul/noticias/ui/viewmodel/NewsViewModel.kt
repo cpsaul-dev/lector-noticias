@@ -84,6 +84,8 @@ data class ArticleAiState(
     val statusMessage: String? = null,
     /** Traducción del cuerpo, por bloques, que sustituye al texto original en el lector. */
     val translatedBody: String? = null,
+    /** Titular traducido; con la traducción a la vista sustituye al original. */
+    val translatedTitle: String? = null,
     val translationOrigin: ExecutionTarget? = null,
     val isTranslating: Boolean = false,
     val translationComplete: Boolean = false,
@@ -673,6 +675,28 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             val translated = mutableMapOf<Int, String>()
             var origin: ExecutionTarget? = null
             try {
+                // El titular primero, para que el artículo no quede a medias en dos idiomas.
+                if (_uiState.value.articleAiStates[article.id]?.translatedTitle == null && article.title.isNotBlank()) {
+                    when (val res = repository.translateBlock(article.id, article.title)) {
+                        is AIResult.Success -> {
+                            val title = dev.cpsaul.noticias.ai.ArticleTranslationBlocks.cleanTitle(res.data)
+                            if (res.executedOn != ExecutionTarget.DETERMINISTIC_FALLBACK && title.isNotBlank()) {
+                                origin = res.executedOn
+                                updateArticleAi(article.id) { it.copy(translatedTitle = title, translationOrigin = origin) }
+                            }
+                        }
+                        is AIResult.Error -> {
+                            updateArticleAi(article.id) {
+                                it.copy(
+                                    isLoading = false,
+                                    isTranslating = false,
+                                    statusMessage = formatAiError(res.exception, "Traducir")
+                                )
+                            }
+                            return@launchCancellableAiTask
+                        }
+                    }
+                }
                 for ((index, block) in blocks.withIndex()) {
                     if (!block.translatable) continue
                     when (val res = repository.translateBlock(article.id, block.text)) {

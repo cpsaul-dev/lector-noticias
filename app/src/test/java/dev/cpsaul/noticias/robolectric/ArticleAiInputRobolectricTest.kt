@@ -83,7 +83,12 @@ class ArticleAiInputRobolectricTest {
         assertTrue(prompt.systemPrompt.contains("Write in German"))
         assertTrue(prompt.systemPrompt.contains("Zahlen und Fristen:"))
         // El resumen se guarda en Room para volver a mostrarlo.
-        assertEquals("Antwort 1", db.newsDao().getArticleById("a1")?.summary)
+        val stored = db.newsDao().getArticleById("a1")!!
+        assertEquals("Antwort 1", stored.summary)
+        // Guarda el idioma: con el móvil en alemán vale, en español hay que pedirlo otra vez.
+        assertEquals("CHATGPT_OAUTH|de", stored.summaryOrigin)
+        assertTrue(dev.cpsaul.noticias.ai.StoredSummary.isCurrent(stored, "de"))
+        assertTrue(dev.cpsaul.noticias.ai.StoredSummary.isStale(stored, "es"))
     }
 
     @Test
