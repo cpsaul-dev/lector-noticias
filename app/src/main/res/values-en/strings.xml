@@ -17,6 +17,9 @@
     <string name="briefing_progress">Daily briefing · %1$d of %2$d</string>
     <string name="briefing_subtitle">5 to 7 essential reads selected on your device.</string>
     <string name="briefing_empty">No articles yet. Sync your sources or add a feed.</string>
+    <string name="briefing_end">End of today\'s edition</string>
+    <string name="briefing_end_done">Edition read. You\'re up to date.</string>
+    <string name="briefing_end_hint">Everything else is in Articles, no rush.</string>
     <string name="reading_time_min">%d min</string>
     <string name="action_sync_now">Sync</string>
     <string name="sync_in_progress">Syncing feeds…</string>
@@ -109,6 +112,9 @@
     <!-- Appearance, Privacy, Data, and Profile -->
     <string name="settings_section_appearance">APPEARANCE</string>
     <string name="settings_theme">Theme</string>
+    <string name="settings_reader_text_size">Reading text size</string>
+    <string name="settings_reader_text_size_desc">Only changes the text of articles.</string>
+    <string name="settings_reader_text_size_percent">%1$d\u00A0%%</string>
     <string name="settings_theme_system">System</string>
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_dark">Dark</string>
@@ -203,6 +209,8 @@
     <string name="briefing_filter_unread">Unread only</string>
     <string name="article_mark_read">Mark as read</string>
     <string name="article_mark_unread">Mark as unread</string>
+    <string name="article_open_label">Open article</string>
+    <string name="article_more_options">More options</string>
 
     <!-- Language learning mode -->
     <string name="learning_section_title">Language learning</string>
@@ -265,6 +273,9 @@
     <string name="settings_section_privacy_data">PRIVACY AND DATA</string>
     <string name="profile_saved_see_all">See all</string>
     <string name="search_idle_hint">Search by word or topic across all your downloaded articles.</string>
+    <string name="search_recent_title">Recent searches</string>
+    <string name="search_recent_clear">Clear</string>
+    <string name="search_recent_use">Search again</string>
     <string name="profile_section_reading">YOUR READING</string>
     <string name="story_sources_count">%1$d sources</string>
     <string name="story_sheet_subtitle">Covered by %1$d outlets</string>

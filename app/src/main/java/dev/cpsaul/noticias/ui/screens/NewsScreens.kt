@@ -77,6 +77,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalFloatingToolbar
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
@@ -92,6 +93,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -106,11 +108,15 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -130,8 +136,21 @@ import dev.cpsaul.noticias.ui.viewmodel.ArticleAiState
 import dev.cpsaul.noticias.ui.viewmodel.ArticleFactCheckState
 import java.io.File
 
-private fun estimateReadingMinutes(markdown: String): Int {
-    val words = markdown.trim().split(Regex("""\s+""")).count { it.isNotBlank() }
+/**
+ * Minutos de lectura (190 palabras/min). Cuenta las palabras en una sola pasada, sin partir el
+ * texto en una lista: se llama al pintar cada tarjeta del feed.
+ */
+internal fun estimateReadingMinutes(markdown: String): Int {
+    var words = 0
+    var inWord = false
+    for (ch in markdown) {
+        if (ch.isWhitespace()) {
+            inWord = false
+        } else if (!inWord) {
+            inWord = true
+            words++
+        }
+    }
     return (words / 190).coerceAtLeast(1)
 }
 
@@ -352,6 +371,35 @@ fun BriefingScreen(
                         }
                     }
                 }
+                // Cierre de la edición: la lista termina, sin invitar a seguir haciendo scroll.
+                item(key = "briefing_end") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        HorizontalDivider(
+                            modifier = Modifier.width(48.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = stringResource(
+                                if (totalCount > 0 && readCount >= totalCount) R.string.briefing_end_done else R.string.briefing_end
+                            ),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = stringResource(R.string.briefing_end_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
             }
         }
     }
@@ -402,6 +450,8 @@ private fun SwipeableArticleWrapper(
             Modifier
                 .clip(RoundedCornerShape(cornerRadius))
                 .combinedClickable(
+                    onClickLabel = stringResource(R.string.article_open_label),
+                    onLongClickLabel = stringResource(R.string.article_more_options),
                     onClick = onSelect,
                     onLongClick = {
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -869,7 +919,10 @@ fun SearchScreen(
     bottomPadding: PaddingValues,
     modifier: Modifier = Modifier,
     header: @Composable () -> Unit = {},
-    onDeleteArticle: (ArticleEntity) -> Unit = {}
+    onDeleteArticle: (ArticleEntity) -> Unit = {},
+    recentSearches: List<String> = emptyList(),
+    onCommitSearch: (String) -> Unit = {},
+    onClearRecentSearches: () -> Unit = {}
 ) {
     val focusRequester = remember { androidx.compose.ui.focus.FocusRequester() }
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
@@ -905,7 +958,10 @@ fun SearchScreen(
                 imeAction = androidx.compose.ui.text.input.ImeAction.Search
             ),
             keyboardActions = androidx.compose.foundation.text.KeyboardActions(
-                onSearch = { focusManager.clearFocus() }
+                onSearch = {
+                    onCommitSearch(query)
+                    focusManager.clearFocus()
+                }
             ),
             modifier = Modifier
                 .fillMaxWidth()
@@ -921,6 +977,52 @@ fun SearchScreen(
             )
         ) {
             when {
+                query.isBlank() && recentSearches.isNotEmpty() -> {
+                    item(key = "recent_header") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 20.dp, end = 8.dp, top = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = stringResource(R.string.search_recent_title),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .semantics { heading() }
+                            )
+                            androidx.compose.material3.TextButton(onClick = onClearRecentSearches) {
+                                Text(stringResource(R.string.search_recent_clear))
+                            }
+                        }
+                    }
+                    items(recentSearches, key = { "recent_$it" }) { term ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clickable(onClickLabel = stringResource(R.string.search_recent_use)) { onQueryChange(term) }
+                                .padding(horizontal = 20.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.History,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = term,
+                                style = MaterialTheme.typography.bodyLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
                 query.isBlank() -> item {
                     Text(
                         text = stringResource(R.string.search_idle_hint),
@@ -972,6 +1074,8 @@ fun SearchScreen(
 fun ArticleDetailScreen(
     article: ArticleEntity,
     sourceName: String,
+    /** Tamaño del texto al leer (Ajustes › Apariencia); multiplica la escala del sistema. */
+    textScale: Float = 1f,
     timelineArticles: List<ArticleEntity>,
     aiState: ArticleAiState,
     factCheckState: ArticleFactCheckState,
@@ -1162,7 +1266,21 @@ fun ArticleDetailScreen(
             contentAlignment = Alignment.TopCenter
         ) {
             // Lectura en voz alta: la lista sigue a la frase que suena (ver followReadAlong).
-            val articleListState = androidx.compose.foundation.lazy.rememberLazyListState()
+            // Al volver a un artículo a medio leer se sigue donde lo dejaste (mientras la app siga abierta).
+            val articleListState = androidx.compose.foundation.lazy.rememberLazyListState(
+                initialFirstVisibleItemIndex = ReaderPositions.get(article.id)?.first ?: 0,
+                initialFirstVisibleItemScrollOffset = ReaderPositions.get(article.id)?.second ?: 0
+            )
+            androidx.compose.runtime.DisposableEffect(article.id) {
+                onDispose {
+                    ReaderPositions.save(
+                        articleId = article.id,
+                        index = articleListState.firstVisibleItemIndex,
+                        offset = articleListState.firstVisibleItemScrollOffset,
+                        finished = !articleListState.canScrollForward
+                    )
+                }
+            }
             var readAlongTop by remember(article.id) { mutableStateOf<Pair<String, Int>?>(null) }
             val readAlongParagraph = dev.cpsaul.noticias.learning.engine.ReadAlong
                 .paragraphIndexOf(playbackState.currentSentenceId)
@@ -1173,6 +1291,15 @@ fun ArticleDetailScreen(
                 val top = readAlongTop?.takeIf { it.first == playbackState.currentSentenceId }?.second
                 followReadAlong(articleListState, readAlongParagraph, top)
             }
+            // Progreso de lectura: una línea fina arriba, como en los lectores de «leer después».
+            val readProgress by remember(articleListState) {
+                derivedStateOf { readingProgressOf(articleListState) }
+            }
+            val baseDensity = LocalDensity.current
+            val readerDensity = remember(baseDensity, textScale) {
+                androidx.compose.ui.unit.Density(baseDensity.density, baseDensity.fontScale * textScale)
+            }
+            androidx.compose.runtime.CompositionLocalProvider(LocalDensity provides readerDensity) {
             LazyColumn(
                 state = articleListState,
                 modifier = Modifier
@@ -1642,6 +1769,23 @@ fun ArticleDetailScreen(
                         }
                     }
                 }
+            }
+
+            }
+
+            if (readProgress > 0f) {
+                androidx.compose.material3.LinearProgressIndicator(
+                    progress = { readProgress },
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .height(2.dp)
+                        // Lo dice la posición del scroll; TalkBack no necesita anunciarlo a cada paso.
+                        .clearAndSetSemantics {},
+                    trackColor = androidx.compose.ui.graphics.Color.Transparent,
+                    drawStopIndicator = {},
+                    gapSize = 0.dp
+                )
             }
 
             // §6.2 Botón único de IA en pastilla (60 dp) que despliega opciones horizontalmente hacia la izquierda
@@ -2301,6 +2445,39 @@ private const val MAX_LINES_BEFORE_REPEATED_TITLE = 3
 
 /** Un antetítulo es corto («Tirol», «Wien · Politik»); una línea más larga ya es el texto del artículo. */
 private const val MAX_KICKER_LENGTH = 40
+
+/**
+ * Dónde se quedó la lectura de cada artículo, en memoria y con tope (los 60 últimos).
+ * Si lo terminaste, se olvida y vuelve a abrirse por arriba.
+ */
+internal object ReaderPositions {
+    private const val MAX_ENTRIES = 60
+    private val positions = object : LinkedHashMap<String, Pair<Int, Int>>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<Int, Int>>?): Boolean =
+            size > MAX_ENTRIES
+    }
+
+    @Synchronized
+    fun get(articleId: String): Pair<Int, Int>? = positions[articleId]
+
+    @Synchronized
+    fun save(articleId: String, index: Int, offset: Int, finished: Boolean) {
+        if (finished || (index == 0 && offset == 0)) positions.remove(articleId) else positions[articleId] = index to offset
+    }
+}
+
+/**
+ * Fracción leída del artículo (0..1) según lo que hay en pantalla. Al llegar al final vale 1.
+ */
+internal fun readingProgressOf(state: androidx.compose.foundation.lazy.LazyListState): Float {
+    val info = state.layoutInfo
+    val total = info.totalItemsCount
+    val first = info.visibleItemsInfo.firstOrNull() ?: return 0f
+    if (total <= 0) return 0f
+    if (!state.canScrollForward) return if (state.canScrollBackward) 1f else 0f
+    val insideFirst = if (first.size > 0) (-first.offset).toFloat() / first.size else 0f
+    return ((first.index + insideFirst.coerceIn(0f, 1f)) / total).coerceIn(0f, 1f)
+}
 
 internal fun stripRepeatedTitle(markdown: String, title: String): String {
     fun norm(text: String) = text.trim().trimStart('#').trim().trim('*', '_').trim().lowercase()
