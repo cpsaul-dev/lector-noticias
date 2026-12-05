@@ -1,0 +1,554 @@
+package dev.cpsaul.noticias.robolectric
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.hasScrollAction
+import dev.cpsaul.noticias.data.local.LearningPreferences
+import dev.cpsaul.noticias.data.local.ThemeMode
+import dev.cpsaul.noticias.learning.data.LearningProgressSummary
+import dev.cpsaul.noticias.learning.data.ReviewCardEntity
+import dev.cpsaul.noticias.learning.data.ReviewCardItem
+import dev.cpsaul.noticias.learning.data.ReviewOutlook
+import dev.cpsaul.noticias.learning.data.VocabularyKnowledgeEntity
+import dev.cpsaul.noticias.learning.engine.DictationExercise
+import dev.cpsaul.noticias.learning.engine.GrammarExercise
+import dev.cpsaul.noticias.learning.engine.LearningDailyActivity
+import dev.cpsaul.noticias.learning.engine.ReviewSessionState
+import dev.cpsaul.noticias.learning.engine.WritingCorrection
+import dev.cpsaul.noticias.learning.engine.WritingFeedback
+import dev.cpsaul.noticias.learning.model.FsrsRating
+import dev.cpsaul.noticias.ui.screens.DictationScreen
+import dev.cpsaul.noticias.ui.screens.GrammarPracticeScreen
+import dev.cpsaul.noticias.ui.screens.LearnHomeScreen
+import dev.cpsaul.noticias.ui.screens.ReviewSessionScreen
+import dev.cpsaul.noticias.ui.screens.WritingPracticeScreen
+import dev.cpsaul.noticias.ui.theme.PulsoTheme
+import dev.cpsaul.noticias.ui.viewmodel.DictationUi
+import dev.cpsaul.noticias.ui.viewmodel.GrammarPracticeUi
+import dev.cpsaul.noticias.ui.viewmodel.ReviewSessionUi
+import dev.cpsaul.noticias.ui.viewmodel.WritingPracticeUi
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * La sección Aprender en la JVM: cada pantalla con datos de ejemplo, en español y con el tema Fiordo.
+ * Comprueba lo que se ve y qué hace cada botón, y guarda una captura de cada estado en
+ * `app/build/capturas-aprender/` (la CI la sube como artefacto para revisar la interfaz).
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "es-w411dp-h891dp-xxhdpi")
+class AprenderUiRobolectricTest {
+
+    @get:Rule
+    val compose = createComposeRule()
+
+    // ---------- Inicio de Aprender ----------
+
+    @Test
+    fun inicio_conTarjetasPendientes_repasarEsLaAccionPrincipal() {
+        var review = 0
+        showHome(due = 7, onStartReview = { review++ })
+        capture("01-inicio-con-pendientes")
+
+        compose.onNodeWithText("7 tarjetas para repasar").assertIsDisplayed()
+        compose.onNodeWithText("Repasar").performClick()
+        assertEquals(1, review)
+        compose.onNodeWithText("4 de 10 prácticas hoy").assertIsDisplayed()
+    }
+
+    @Test
+    fun inicio_sinPendientes_proponeUnDictado() {
+        var dictation = 0
+        showHome(due = 0, onStartDictation = { dictation++ })
+        capture("02-inicio-sin-pendientes")
+
+        compose.onNodeWithText("No tienes tarjetas pendientes").assertIsDisplayed()
+        compose.onNodeWithText("Haz un dictado").performClick()
+        assertEquals(1, dictation)
+    }
+
+    @Test
+    fun inicio_cadaPracticaSeAbreConSuBoton() {
+        var dictation = 0
+        var grammar = 0
+        var writing = 0
+        showHome(
+            due = 3,
+            onStartDictation = { dictation++ },
+            onStartGrammar = { grammar++ },
+            onStartWriting = { writing++ }
+        )
+        // Hoy, las tres prácticas tienen el mismo texto «Empezar»: se pulsan en el orden de la lista
+        val starts = compose.onAllNodesWithText("Empezar")
+        starts.assertCountEquals(3)
+        starts[0].performClick()
+        starts[1].performClick()
+        starts[2].performClick()
+        assertEquals(listOf(1, 1, 1), listOf(dictation, grammar, writing))
+    }
+
+    @Test
+    fun inicio_palabrasRecientesYProgreso() {
+        var vocab = 0
+        val spoken = mutableListOf<String>()
+        showHome(due = 2, onOpenVocabulary = { vocab++ }, onSpeakWord = { w, _ -> spoken += w })
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Ver todas"))
+        capture("03-inicio-palabras")
+        compose.onNodeWithText("Ver todas").performClick()
+        assertEquals(1, vocab)
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Regierung"))
+        compose.onNodeWithText("Regierung").assertIsDisplayed()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("VOCABULARIO Y PROGRESO"))
+        capture("04-inicio-progreso")
+    }
+
+    @Test
+    fun inicio_conRacha_seVeLaRachaYNoLosDiasDelMes() {
+        showHome(due = 2, activity = LearningDailyActivity(reviewsToday = 12, streakDays = 5, activeDaysThisMonth = 9))
+        compose.onNodeWithText("Racha de 5 días").assertExists()
+        compose.onAllNodesWithText("este mes", substring = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun inicio_rachaCortada_muestraLosDiasDelMesSinCero() {
+        showHome(due = 2, activity = LearningDailyActivity(reviewsToday = 0, streakDays = 0, activeDaysThisMonth = 6))
+        capture("05-inicio-racha-cortada")
+        compose.onAllNodesWithText("0 días", substring = true).assertCountEquals(0)
+        compose.onNodeWithText("6 días practicados este mes").assertExists()
+    }
+
+    @Test
+    fun inicio_modoApagado_soloLlevaAAjustes() {
+        var settings = 0
+        showHome(due = 0, enabled = false, onOpenSettings = { settings++ })
+        capture("06-inicio-apagado")
+        compose.onNodeWithText("Activa el modo aprender").assertIsDisplayed()
+        compose.onAllNodes(hasClickAction()).assertCountEquals(1)
+        compose.onNodeWithText("Abrir Ajustes").performClick()
+        assertEquals(1, settings)
+    }
+
+    // ---------- Repaso con tarjetas ----------
+
+    @Test
+    fun repaso_anverso_fraseYVerRespuesta() {
+        showReview()
+        capture("10-repaso-anverso")
+        compose.onNodeWithText("Die Regierung", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Ver respuesta").assertIsDisplayed()
+        compose.onNodeWithText("Quedan 3").assertIsDisplayed()
+        compose.onAllNodesWithText("Bien").assertCountEquals(0)
+    }
+
+    @Test
+    fun repaso_girar_leeLaPalabraYMuestraLasNotas() {
+        val spoken = mutableListOf<String>()
+        val grades = mutableListOf<FsrsRating>()
+        showReview(onSpeak = { t, _ -> spoken += t }, onGrade = { grades += it })
+        compose.onNodeWithText("Ver respuesta").performClick()
+        compose.waitForIdle()
+        capture("11-repaso-reverso")
+
+        assertEquals(listOf("Regierung"), spoken)
+        compose.onNodeWithText("Regierung, -en", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("gobierno").assertIsDisplayed()
+        listOf("Otra vez", "Difícil", "Bien", "Fácil").forEach { compose.onNodeWithText(it).assertIsDisplayed() }
+        compose.onNodeWithText("Bien").performClick()
+        assertEquals(listOf(FsrsRating.GOOD), grades)
+    }
+
+    @Test
+    fun repaso_tocarLaTarjeta_tambienLaGira() {
+        showReview()
+        compose.onNodeWithContentDescription("Anverso de la tarjeta").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Reverso de la tarjeta").assertExists()
+        compose.onAllNodesWithText("Ver respuesta").assertCountEquals(0)
+    }
+
+    @Test
+    fun repaso_masGramatica_seDespliegaSoloSiSePide() {
+        showReview()
+        compose.onNodeWithText("Ver respuesta").performClick()
+        compose.waitForIdle()
+        compose.onAllNodesWithText("Genitive: der Regierung", substring = true).assertCountEquals(0)
+        compose.onNodeWithText("+ más").performClick()
+        compose.onNodeWithText("− menos").assertExists()
+        compose.onNodeWithText("der Regierung", substring = true).assertExists()
+        capture("12-repaso-mas-gramatica")
+    }
+
+    @Test
+    fun repaso_rondaHecha_sinContarFallos() {
+        var another = 0
+        showReview(finished = true, availableNow = 4, onAnotherRound = { another++ })
+        capture("13-repaso-ronda-hecha")
+        compose.onNodeWithText("Ronda hecha ✓").assertIsDisplayed()
+        compose.onAllNodesWithText("fall", substring = true, ignoreCase = true).assertCountEquals(0)
+        compose.onAllNodesWithText("error", substring = true, ignoreCase = true).assertCountEquals(0)
+        compose.onNodeWithText("Otra ronda").performClick()
+        assertEquals(1, another)
+        compose.onNodeWithText("Terminar").assertIsDisplayed()
+    }
+
+    @Test
+    fun repaso_objetivoCumplido_cuandoSeLlegaAlObjetivo() {
+        showReview(finished = true, availableNow = 0, reviewsToday = 10)
+        capture("14-repaso-objetivo-cumplido")
+        compose.onNodeWithText("Objetivo cumplido ✓").assertIsDisplayed()
+        compose.onAllNodesWithText("Otra ronda").assertCountEquals(0)
+    }
+
+    // ---------- Dictado ----------
+
+    @Test
+    fun dictado_deOido_laFraseNoSeVeHastaPedirla() {
+        val heard = mutableListOf<String>()
+        showDictation(onListen = { heard += it })
+        capture("20-dictado-oido")
+        compose.onAllNodesWithText(DICT_FULL).assertCountEquals(0)
+        compose.onAllNodesWithText(DICT_CLOZE).assertCountEquals(0)
+        compose.onNodeWithText("Ver la frase").performClick()
+        compose.onNodeWithText(DICT_CLOZE).assertIsDisplayed()
+        // El icono grande y el texto «Escuchar otra vez» hacen lo mismo
+        compose.onNodeWithContentDescription("Escuchar otra vez").performClick()
+        compose.onNodeWithText("Escuchar otra vez").performClick()
+        assertEquals(listOf(DICT_FULL, DICT_FULL), heard)
+    }
+
+    @Test
+    fun dictado_vozNoLista_muestraLaFraseConHueco() {
+        showDictation(voiceReady = false)
+        capture("21-dictado-sin-voz")
+        compose.onNodeWithText("La voz aún no está lista", substring = true).assertIsDisplayed()
+        compose.onNodeWithText(DICT_CLOZE).assertIsDisplayed()
+    }
+
+    @Test
+    fun dictado_fallo_daLaRespuestaYDejaSeguir() {
+        var next = 0
+        showDictation(selected = 0, onNext = { next++ })
+        capture("22-dictado-fallo")
+        compose.onNodeWithText("Era «Regierung»").assertIsDisplayed()
+        compose.onNodeWithText(DICT_FULL).assertIsDisplayed()
+        compose.onNodeWithText("Regierung · gobierno").assertIsDisplayed()
+        // Las opciones que no son ni la elegida ni la correcta quedan apagadas
+        compose.onNodeWithText("Richtung").assertIsNotEnabled()
+        compose.onNodeWithText("Siguiente").performClick()
+        assertEquals(1, next)
+    }
+
+    @Test
+    fun dictado_final_muestraAciertosSobreElTotal() {
+        showDictation(finished = true)
+        capture("23-dictado-final")
+        // Hoy el cierre dice «Has acertado 3 de 5» (los fallos se deducen): ver el informe de expertos
+        compose.onNodeWithText("Has acertado 3 de 5").assertIsDisplayed()
+    }
+
+    // ---------- Gramática en contexto ----------
+
+    @Test
+    fun gramatica_pregunta_yExplicacionAlResponder() {
+        var picked = -1
+        showGrammar(onSelect = { picked = it })
+        capture("30-gramatica-pregunta")
+        compose.onNodeWithText("¿Por qué «der»?").assertIsDisplayed()
+        compose.onNodeWithText("Dativo tras «mit»").performClick()
+        assertEquals(1, picked)
+    }
+
+    @Test
+    fun gramatica_respondida_explicaYSigue() {
+        showGrammar(selected = 1)
+        capture("31-gramatica-respondida")
+        compose.onNodeWithText("¡Bien!").assertIsDisplayed()
+        compose.onNodeWithText("«mit» siempre pide dativo", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Siguiente").assertIsDisplayed()
+    }
+
+    @Test
+    fun gramatica_errorDeIa_permiteReintentar() {
+        var retry = 0
+        showGrammar(error = "AiHub no respondió.", onRetry = { retry++ })
+        capture("32-gramatica-error")
+        compose.onNodeWithText("Reintentar").performClick()
+        assertEquals(1, retry)
+    }
+
+    // ---------- Escribir ----------
+
+    @Test
+    fun escribir_corregirApagadoSinTexto() {
+        showWriting(text = "")
+        capture("40-escribir-vacio")
+        compose.onNodeWithText("Corregir").assertIsNotEnabled()
+    }
+
+    @Test
+    fun escribir_corrigiendo_soloElSpinnerDelBoton() {
+        showWriting(text = "Die Regierung hat ein Gesetz beschlossen.", checking = true)
+        capture("41-escribir-corrigiendo")
+        compose.onAllNodesWithText("Corregir").assertCountEquals(0)
+        compose.onAllNodesWithText("Corrigiendo", substring = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun escribir_correccion_elogioCambiosYDosSalidas() {
+        var close = 0
+        var again = 0
+        showWriting(text = "x", feedback = true, onClose = { close++ }, onRetry = { again++ })
+        capture("42-escribir-correccion")
+        compose.onNodeWithText("Buen uso del perfecto", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("hat beschliesst → hat beschlossen").assertIsDisplayed()
+        compose.onNodeWithText("Terminar").performClick()
+        compose.onNodeWithText("Escribir otra vez").performClick()
+        assertEquals(listOf(1, 1), listOf(close, again))
+    }
+
+    // ---------- Montaje ----------
+
+    private fun showHome(
+        due: Int,
+        enabled: Boolean = true,
+        activity: LearningDailyActivity = LearningDailyActivity(reviewsToday = 4, streakDays = 3, activeDaysThisMonth = 8),
+        onStartReview: () -> Unit = {},
+        onStartDictation: () -> Unit = {},
+        onStartGrammar: () -> Unit = {},
+        onStartWriting: () -> Unit = {},
+        onOpenVocabulary: () -> Unit = {},
+        onOpenSettings: () -> Unit = {},
+        onSpeakWord: (String, String) -> Unit = { _, _ -> }
+    ) = setContent {
+        LearnHomeScreen(
+            learningPrefs = LearningPreferences(enabled = enabled, targetLanguage = "de", dailyReviewGoal = 10),
+            progress = progress(due),
+            activity = activity,
+            vocabulary = VOCAB,
+            onStartReview = onStartReview,
+            onStartDictation = onStartDictation,
+            onStartGrammar = onStartGrammar,
+            onStartWriting = onStartWriting,
+            onOpenVocabulary = onOpenVocabulary,
+            onOpenSettings = onOpenSettings,
+            onSpeakWord = onSpeakWord,
+            bottomPadding = PaddingValues()
+        )
+    }
+
+    private fun showReview(
+        finished: Boolean = false,
+        availableNow: Int = 0,
+        reviewsToday: Int = 4,
+        onGrade: (FsrsRating) -> Unit = {},
+        onSpeak: (String, String) -> Unit = { _, _ -> },
+        onAnotherRound: () -> Unit = {}
+    ) {
+        val card = reviewCard(VOCAB[0], "Die Regierung hat am Montag ein neues Klimagesetz vorgelegt.")
+        val ui = ReviewSessionUi(
+            isLoading = false,
+            session = if (finished) {
+                ReviewSessionState(queue = emptyList(), totalCards = 8, reviewed = 8)
+            } else {
+                ReviewSessionState(queue = listOf(card.vocab.id, "v2", "v3"), totalCards = 3)
+            },
+            cards = mapOf(card.vocab.id to card),
+            previews = mapOf(
+                FsrsRating.AGAIN to 10 * MINUTE,
+                FsrsRating.HARD to 6 * HOUR,
+                FsrsRating.GOOD to 3 * DAY,
+                FsrsRating.EASY to 9 * DAY
+            ),
+            outlook = if (finished) ReviewOutlook(availableNow = availableNow, nextReviewMillis = null) else null
+        )
+        setContent {
+            ReviewSessionScreen(
+                ui = ui,
+                goal = 10,
+                reviewsToday = reviewsToday,
+                onGrade = onGrade,
+                onSpeak = onSpeak,
+                onAnotherRound = onAnotherRound,
+                onClose = {}
+            )
+        }
+    }
+
+    private fun showDictation(
+        voiceReady: Boolean = true,
+        selected: Int? = null,
+        finished: Boolean = false,
+        onListen: (String) -> Unit = {},
+        onNext: () -> Unit = {}
+    ) {
+        val exercise = DictationExercise(
+            vocabId = "v1",
+            fullSentence = DICT_FULL,
+            clozeSentence = DICT_CLOZE,
+            answer = "Regierung",
+            options = listOf("Zeitung", "Regierung", "Richtung", "Rechnung"),
+            correctIndex = 1,
+            translation = "gobierno"
+        )
+        val ui = DictationUi(
+            isLoading = false,
+            exercises = List(5) { exercise },
+            index = if (finished) 5 else 0,
+            selectedIndex = selected,
+            correctCount = 3
+        )
+        setContent {
+            DictationScreen(ui = ui, voiceReady = voiceReady, onSelect = {}, onNext = onNext, onListen = onListen, onClose = {})
+        }
+    }
+
+    private fun showGrammar(
+        selected: Int? = null,
+        error: String? = null,
+        onSelect: (Int) -> Unit = {},
+        onRetry: () -> Unit = {}
+    ) {
+        val sentence = "Der Kanzler sprach mit der Ministerin über das Budget."
+        val ui = GrammarPracticeUi(
+            isLoading = false,
+            sentences = listOf("v1" to sentence, "v2" to sentence, "v3" to sentence),
+            index = 0,
+            exercise = if (error != null) null else GrammarExercise(
+                sentence = sentence,
+                focus = "der Ministerin",
+                point = "Dativ",
+                question = "¿Por qué «der»?",
+                options = listOf("Nominativo femenino", "Dativo tras «mit»", "Genitivo", "Plural"),
+                correctIndex = 1,
+                explanation = "«mit» siempre pide dativo: die Ministerin → der Ministerin."
+            ),
+            selectedIndex = selected,
+            errorMessage = error
+        )
+        setContent { GrammarPracticeScreen(ui = ui, onSelect = onSelect, onNext = {}, onRetry = onRetry, onClose = {}) }
+    }
+
+    private fun showWriting(
+        text: String,
+        checking: Boolean = false,
+        feedback: Boolean = false,
+        onClose: () -> Unit = {},
+        onRetry: () -> Unit = {}
+    ) {
+        val ui = WritingPracticeUi(
+            isLoading = false,
+            words = VOCAB.take(3),
+            text = text,
+            isChecking = checking,
+            feedback = if (!feedback) null else WritingFeedback(
+                corrected = "Die Regierung hat das Gesetz beschlossen.",
+                corrections = listOf(
+                    WritingCorrection("hat beschliesst", "hat beschlossen", "El perfecto usa el participio: beschlossen.")
+                ),
+                praise = "Buen uso del perfecto con «haben»."
+            )
+        )
+        setContent { WritingPracticeScreen(ui = ui, onTextChange = {}, onSubmit = {}, onRetry = onRetry, onClose = onClose) }
+    }
+
+    private fun setContent(content: @Composable () -> Unit) {
+        compose.setContent { PulsoTheme(themeMode = ThemeMode.LIGHT) { content() } }
+        compose.waitForIdle()
+    }
+
+    /** Guarda lo que se ve ahora en `build/capturas-aprender/<nombre>.png`. */
+    private fun capture(name: String) {
+        compose.waitForIdle()
+        val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
+        val dir = File("build/capturas-aprender").apply { mkdirs() }
+        File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        assertTrue(File(dir, "$name.png").length() > 0)
+    }
+
+    private companion object {
+        const val MINUTE = 60_000L
+        const val HOUR = 60 * MINUTE
+        const val DAY = 24 * HOUR
+        const val DICT_FULL = "Die Regierung will die Steuern im Herbst senken."
+        const val DICT_CLOZE = "Die ____ will die Steuern im Herbst senken."
+
+        val VOCAB = listOf(
+            word("v1", "Regierung", "Regierung", "gobierno", "noun", """{"article":"die","plural":"-en","genitive":"der Regierung"}"""),
+            word("v2", "ankommen", "kommt an", "llegar", "verb", """{"separablePrefix":"an","auxiliary":"sein","partizipII":"angekommen"}"""),
+            word("v3", "Jänner", "Jänner", "enero", "noun", """{"article":"der","plural":"-","austrian":"Jänner (AT) = Januar (DE)"}"""),
+            word("v4", "beschließen", "beschlossen", "decidir, aprobar", "verb", """{"auxiliary":"haben","partizipII":"beschlossen"}"""),
+            word("v5", "Gesetz", "Gesetz", "ley", "noun", """{"article":"das","plural":"-e"}"""),
+            word("v6", "Wahl", "Wahl", "elección", "noun", """{"article":"die","plural":"-en"}""")
+        )
+
+        fun word(id: String, lemma: String, surface: String, meaning: String, pos: String, grammar: String) =
+            VocabularyKnowledgeEntity(
+                id = id,
+                targetLang = "de",
+                explanationLang = "es",
+                lemma = lemma,
+                surfaceForm = surface,
+                senseKey = "$lemma#1",
+                contextualMeaning = meaning,
+                partOfSpeech = pos,
+                grammarJson = grammar,
+                state = "LEARNING",
+                isSaved = true,
+                updatedAt = 0L
+            )
+
+        fun reviewCard(vocab: VocabularyKnowledgeEntity, sentence: String) = ReviewCardItem(
+            vocab = vocab,
+            card = ReviewCardEntity(
+                vocabId = vocab.id,
+                targetLang = "de",
+                stabilityDays = 2.0,
+                difficulty = 5.0,
+                reps = 1,
+                lapses = 0,
+                consecutiveGood = 0,
+                lastReviewMillis = 0L,
+                nextReviewMillis = 0L,
+                fsrsVersion = "fsrs-6"
+            ),
+            contextSentence = sentence
+        )
+
+        fun progress(due: Int) = LearningProgressSummary(
+            targetLang = "de",
+            totalVocabulary = 42,
+            learningCount = 30,
+            consolidatedCount = 12,
+            dueCardsCount = due,
+            averageDerivedRetentionPercent = 87,
+            totalActiveReadingMinutes = 135,
+            totalAudioOnlyMinutes = 20,
+            totalReadAndHeardMinutes = 40,
+            lookupsPer100Words = 3.5,
+            nextReviewMillis = if (due == 0) System.currentTimeMillis() + 2 * HOUR else null
+        )
+    }
+}

@@ -138,5 +138,10 @@ dependencies {
   testImplementation(libs.robolectric)
   testImplementation(libs.androidx.test.core)
   testImplementation(libs.androidx.test.ext.junit)
+  // Robolectric: la app arrancada en la JVM, con Compose, Room y WorkManager de verdad.
+  testImplementation(platform(libs.androidx.compose.bom))
+  testImplementation(libs.androidx.compose.ui.test.junit4)
+  testImplementation(libs.androidx.work.testing)
+  debugImplementation(libs.androidx.compose.ui.test.manifest)
   testImplementation("org.json:json:20260814")
 }
