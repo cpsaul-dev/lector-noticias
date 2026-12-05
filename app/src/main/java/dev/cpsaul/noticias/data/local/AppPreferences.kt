@@ -69,6 +69,8 @@ data class AppSettingsState(
     val chatGptModel: String = "gpt-5.3-codex",
     val factCheckConfig: FactCheckConfig = FactCheckConfig(),
     val saveErrorReports: Boolean = true,
+    /** Tamaño del texto al leer un artículo (1 = el del sistema). */
+    val readerTextScale: Float = 1f,
     val userProfile: UserProfile = UserProfile(),
     val learning: LearningPreferences = LearningPreferences()
 )
@@ -106,6 +108,12 @@ class AppPreferences(context: Context) {
         val clean = model.trim().ifBlank { "gpt-5.3-codex" }
         prefs.edit().putString(KEY_CHATGPT_MODEL, clean).apply()
         _state.value = _state.value.copy(chatGptModel = clean)
+    }
+
+    fun setReaderTextScale(scale: Float) {
+        val clean = scale.coerceIn(READER_TEXT_SCALE_MIN, READER_TEXT_SCALE_MAX)
+        prefs.edit().putFloat(KEY_READER_TEXT_SCALE, clean).apply()
+        _state.value = _state.value.copy(readerTextScale = clean)
     }
 
     fun setSaveErrorReports(enabled: Boolean) {
@@ -188,6 +196,8 @@ class AppPreferences(context: Context) {
                 claimReviewDumpUrl = prefs.getString(KEY_FC_DUMP_URL, "").orEmpty()
             ),
             saveErrorReports = prefs.getBoolean(KEY_ERROR_REPORTS, true),
+            readerTextScale = prefs.getFloat(KEY_READER_TEXT_SCALE, 1f)
+                .coerceIn(READER_TEXT_SCALE_MIN, READER_TEXT_SCALE_MAX),
             userProfile = UserProfile(
                 displayName = prefs.getString(KEY_PROFILE_NAME, "").orEmpty(),
                 photoBytes = photo
@@ -224,6 +234,12 @@ class AppPreferences(context: Context) {
         private const val KEY_CHATGPT_CONSENT = "chatgpt_consent_accepted"
         private const val KEY_CHATGPT_MODEL = "chatgpt_model"
         private const val KEY_ERROR_REPORTS = "save_error_reports"
+        private const val KEY_READER_TEXT_SCALE = "reader_text_scale"
+        const val READER_TEXT_SCALE_MIN = 0.9f
+        const val READER_TEXT_SCALE_MAX = 1.3f
+
+        /** Tamaños que ofrece Ajustes para leer: 90 %, 100 %, 115 % y 130 %. */
+        val READER_TEXT_SCALES = listOf(0.9f, 1f, 1.15f, 1.3f)
         private const val KEY_PROFILE_NAME = "profile_display_name"
         private const val KEY_FC_OFFLINE = "fc_offline_enabled"
         private const val KEY_FC_FULLFACT_ENABLED = "fc_fullfact_enabled"

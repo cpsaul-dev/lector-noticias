@@ -108,6 +108,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -1007,6 +1008,8 @@ fun SearchScreen(
 fun ArticleDetailScreen(
     article: ArticleEntity,
     sourceName: String,
+    /** Tamaño del texto al leer (Ajustes › Apariencia); multiplica la escala del sistema. */
+    textScale: Float = 1f,
     timelineArticles: List<ArticleEntity>,
     aiState: ArticleAiState,
     factCheckState: ArticleFactCheckState,
@@ -1212,6 +1215,11 @@ fun ArticleDetailScreen(
             val readProgress by remember(articleListState) {
                 derivedStateOf { readingProgressOf(articleListState) }
             }
+            val baseDensity = LocalDensity.current
+            val readerDensity = remember(baseDensity, textScale) {
+                androidx.compose.ui.unit.Density(baseDensity.density, baseDensity.fontScale * textScale)
+            }
+            androidx.compose.runtime.CompositionLocalProvider(LocalDensity provides readerDensity) {
             LazyColumn(
                 state = articleListState,
                 modifier = Modifier
@@ -1681,6 +1689,8 @@ fun ArticleDetailScreen(
                         }
                     }
                 }
+            }
+
             }
 
             if (readProgress > 0f) {

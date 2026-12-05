@@ -846,6 +846,8 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setThemeMode(mode: ThemeMode) = preferences.setThemeMode(mode)
 
+    fun setReaderTextScale(scale: Float) = preferences.setReaderTextScale(scale)
+
     fun setAiSourceMode(mode: AiSourceMode) {
         preferences.setAiSourceMode(mode)
         refreshDiagnosticsAndCloudState()

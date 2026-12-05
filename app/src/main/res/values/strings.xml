@@ -113,6 +113,9 @@
     <!-- Apariencia, Privacidad, Datos y Perfil -->
     <string name="settings_section_appearance">APARIENCIA</string>
     <string name="settings_theme">Tema</string>
+    <string name="settings_reader_text_size">Tamaño del texto al leer</string>
+    <string name="settings_reader_text_size_desc">Cambia solo el texto de los artículos.</string>
+    <string name="settings_reader_text_size_percent">%1$d\u00A0%%</string>
     <string name="settings_theme_system">Sistema</string>
     <string name="settings_theme_light">Claro</string>
     <string name="settings_theme_dark">Oscuro</string>
