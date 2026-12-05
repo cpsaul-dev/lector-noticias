@@ -702,21 +702,43 @@ internal fun formatSpeechRate(rate: Float): String {
 /**
  * Párrafo de solo lectura que resalta la frase y la palabra que suenan.
  * Se usa fuera del modo aprender mientras se escucha el artículo o su traducción.
+ *
+ * [paragraphIndex] es la posición del párrafo en el cuerpo: la frase activa se reconoce por su id
+ * (`s_<párrafo>_<frase>`), no solo por el texto, así una frase repetida no se ilumina dos veces.
+ * [onActiveSentenceTop] avisa de a qué altura (px dentro del párrafo) empieza la frase que suena,
+ * para que la pantalla la siga con el scroll.
  */
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun ReadAlongParagraph(
     text: String,
     playback: PlaybackUiState,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    paragraphIndex: Int = -1,
+    onActiveSentenceTop: (sentenceId: String, topPx: Int) -> Unit = { _, _ -> }
 ) {
     val (displayText, style) = remember(text) { ReadAlong.displayForm(text) }
-    val spoken = playback.activeL2Text.takeIf { playback.isPlaying }
-    val annotated = rememberReadAlongText(displayText, spoken, playback.spokenWordStart, playback.spokenWordEnd)
-    val isActive = spoken != null && spoken.isNotBlank() && displayText.contains(spoken.trim())
-    val bringIntoViewRequester = remember { BringIntoViewRequester() }
-    LaunchedEffect(isActive) {
-        if (isActive) bringIntoViewRequester.bringIntoView()
+    val activeParagraph = ReadAlong.paragraphIndexOf(playback.currentSentenceId)
+    val loaded = playback.totalItems > 0 && playback.activeL2Text.isNotBlank()
+    val isActive = loaded && if (activeParagraph != null && paragraphIndex >= 0) {
+        activeParagraph == paragraphIndex
+    } else {
+        displayText.contains(playback.activeL2Text.trim())
+    }
+    // En pausa se mantiene la frase marcada para saber por dónde iba; la palabra solo mientras suena.
+    val spoken = playback.activeL2Text.takeIf { isActive }
+    val wordStart = if (playback.isPlaying && playback.isSpeakingL2) playback.spokenWordStart else -1
+    val wordEnd = if (playback.isPlaying && playback.isSpeakingL2) playback.spokenWordEnd else -1
+    val annotated = rememberReadAlongText(displayText, spoken, wordStart, wordEnd)
+    var layout by remember(displayText) { mutableStateOf<TextLayoutResult?>(null) }
+    val sentenceStart = remember(displayText, spoken) {
+        spoken?.let { ReadAlong.locate(displayText, it, -1, -1)?.sentence?.first }
+    }
+    val sentenceId = playback.currentSentenceId
+    LaunchedEffect(sentenceId, sentenceStart, layout) {
+        val l = layout ?: return@LaunchedEffect
+        if (sentenceId == null || sentenceStart == null) return@LaunchedEffect
+        val top = l.getLineTop(l.getLineForOffset(sentenceStart.coerceIn(0, displayText.length))).toInt()
+        onActiveSentenceTop(sentenceId, top)
     }
     Text(
         text = annotated,
@@ -729,15 +751,20 @@ fun ReadAlongParagraph(
             )
             ReadAlong.ParagraphStyle.BODY -> MaterialTheme.typography.bodyLarge
         },
-        color = MaterialTheme.colorScheme.onSurface,
+        // Lo que ya no suena queda algo más apagado, para que la frase activa destaque.
+        color = if (loaded && !isActive) {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        },
+        onTextLayout = { layout = it },
         modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 6.dp)
-            .bringIntoViewRequester(bringIntoViewRequester)
     )
 }
 
-/** Texto con la frase que suena resaltada y la palabra actual subrayada. */
+/** Texto con la frase que suena resaltada y la palabra actual en el azul de la app. */
 @Composable
 internal fun rememberReadAlongText(
     displayText: String,
@@ -750,11 +777,16 @@ internal fun rememberReadAlongText(
     val highlight = remember(displayText, spokenSentence, spokenWordStart, spokenWordEnd) {
         spokenSentence?.let { ReadAlong.locate(displayText, it, spokenWordStart, spokenWordEnd) }
     }
-    val sentenceHighlightColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-    val wordHighlightColor = MaterialTheme.colorScheme.tertiaryContainer
+    // Colores opacos y de pareja M3 (fondo + texto), para que se vean bien en claro y en oscuro.
+    val sentenceBackground = MaterialTheme.colorScheme.primaryContainer
+    val sentenceText = MaterialTheme.colorScheme.onPrimaryContainer
+    val wordBackground = MaterialTheme.colorScheme.primary
+    val wordText = MaterialTheme.colorScheme.onPrimary
     // Palabras que aún no dominas: subrayado discreto en el azul de la app
     val markColor = MaterialTheme.colorScheme.primary
-    return remember(displayText, highlight, sentenceHighlightColor, wordHighlightColor, markedWords, locale, markColor) {
+    return remember(
+        displayText, highlight, sentenceBackground, sentenceText, wordBackground, wordText, markedWords, locale, markColor
+    ) {
         buildAnnotatedString {
             append(displayText)
             dev.cpsaul.noticias.learning.engine.UnknownWordMarker.spansToMark(displayText, markedWords, locale).forEach { range ->
@@ -766,15 +798,15 @@ internal fun rememberReadAlongText(
             }
             if (highlight != null) {
                 addStyle(
-                    SpanStyle(background = sentenceHighlightColor),
+                    SpanStyle(background = sentenceBackground, color = sentenceText),
                     highlight.sentence.first,
                     highlight.sentence.last + 1
                 )
                 highlight.word?.let { w ->
                     addStyle(
                         SpanStyle(
-                            background = wordHighlightColor,
-                            textDecoration = TextDecoration.Underline,
+                            background = wordBackground,
+                            color = wordText,
                             fontWeight = FontWeight.SemiBold
                         ),
                         w.first,
