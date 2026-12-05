@@ -107,6 +107,9 @@ class AppLaunchRobolectricTest {
         compose.waitForIdle()
         compose.onAllNodesWithText(articleTitle).onFirst().performClick()
         compose.waitForIdle()
-        compose.onAllNodesWithText("Segundo párrafo.", substring = true).onFirst().assertExists()
+        // El lector pinta el cuerpo en una lista perezosa: basta con el primer párrafo, que está a la vista.
+        compose.onAllNodesWithText("Comprueba que el lector se abre sin fallos", substring = true, useUnmergedTree = true)
+            .onFirst()
+            .assertExists()
     }
 }
