@@ -107,9 +107,8 @@ class AppLaunchRobolectricTest {
         compose.waitForIdle()
         compose.onAllNodesWithText(articleTitle).onFirst().performClick()
         compose.waitForIdle()
-        // El lector pinta el cuerpo en una lista perezosa: basta con el primer párrafo, que está a la vista.
-        compose.onAllNodesWithText("Comprueba que el lector se abre sin fallos", substring = true, useUnmergedTree = true)
-            .onFirst()
-            .assertExists()
+        // Se abre el lector (su botón Verificar solo existe ahí). El cuerpo queda bajo el pliegue
+        // de la lista perezosa, así que no se compone hasta desplazarse.
+        compose.onAllNodesWithContentDescription(text(R.string.article_verify)).onFirst().assertExists()
     }
 }
