@@ -381,6 +381,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                     ArticleDetailScreen(
                                         article = wideArticle,
                                         sourceName = feedTitlesById[wideArticle.feedId] ?: wideArticle.author.orEmpty(),
+                                        textScale = uiState.settings.readerTextScale,
                                         timelineArticles = uiState.timelineFor(wideArticle),
                                         aiState = uiState.articleAiStates[wideArticle.id] ?: ArticleAiState(),
                                         factCheckState = uiState.articleFactCheckStates[wideArticle.id] ?: ArticleFactCheckState(),
@@ -469,6 +470,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                 ArticleDetailScreen(
                                     article = article,
                                     sourceName = feedTitlesById[article.feedId] ?: article.author.orEmpty(),
+                                    textScale = uiState.settings.readerTextScale,
                                     timelineArticles = uiState.timelineFor(article),
                                     aiState = uiState.articleAiStates[article.id] ?: ArticleAiState(),
                                     factCheckState = uiState.articleFactCheckStates[article.id] ?: ArticleFactCheckState(),
@@ -613,6 +615,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     },
                     onUpdateFactCheckConfig = viewModel::updateFactCheckConfig,
                     onSelectTheme = viewModel::setThemeMode,
+                    onSelectReaderTextScale = viewModel::setReaderTextScale,
                     onSetSaveErrorReports = viewModel::setSaveErrorReports,
                     onClearErrorReports = viewModel::clearErrorReports,
                     onClearCaches = viewModel::clearCaches,
@@ -673,7 +676,11 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                             feedTitlesById = searchTitles,
                             isActive = true,
                             onQueryChange = viewModel::setSearchQuery,
+                            recentSearches = uiState.settings.recentSearches,
+                            onCommitSearch = viewModel::rememberSearch,
+                            onClearRecentSearches = viewModel::clearRecentSearches,
                             onSelectArticle = { article ->
+                                viewModel.rememberSearch(uiState.searchQuery)
                                 viewModel.markArticleRead(article)
                                 detailOrigin = "search"
                                 currentRoute = AppRoute.ArticleDetail(article.id)
