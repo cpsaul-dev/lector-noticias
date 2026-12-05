@@ -36,6 +36,7 @@ import dev.cpsaul.noticias.ui.screens.DictationScreen
 import dev.cpsaul.noticias.ui.screens.GrammarPracticeScreen
 import dev.cpsaul.noticias.ui.screens.LearnHomeScreen
 import dev.cpsaul.noticias.ui.screens.ReviewSessionScreen
+import dev.cpsaul.noticias.ui.screens.VocabularyAndProgressScreen
 import dev.cpsaul.noticias.ui.screens.WritingPracticeScreen
 import dev.cpsaul.noticias.ui.theme.PulsoTheme
 import dev.cpsaul.noticias.ui.viewmodel.DictationUi
@@ -88,10 +89,13 @@ class AprenderUiRobolectricTest {
         compose.onNodeWithText("No tienes tarjetas pendientes").assertIsDisplayed()
         compose.onNodeWithText("Haz un dictado").performClick()
         assertEquals(1, dictation)
+        // El dictado ya es el botón principal: no se repite en la lista de prácticas
+        compose.onAllNodesWithText("Dictado").assertCountEquals(0)
+        compose.onNodeWithText("Gramática en contexto").assertExists()
     }
 
     @Test
-    fun inicio_cadaPracticaSeAbreConSuBoton() {
+    fun inicio_cadaPracticaSeAbreTocandoSuFila() {
         var dictation = 0
         var grammar = 0
         var writing = 0
@@ -101,13 +105,12 @@ class AprenderUiRobolectricTest {
             onStartGrammar = { grammar++ },
             onStartWriting = { writing++ }
         )
-        // Hoy, las tres prácticas tienen el mismo texto «Empezar»: se pulsan en el orden de la lista
-        val starts = compose.onAllNodesWithText("Empezar")
-        starts.assertCountEquals(3)
-        starts[0].performClick()
-        starts[1].performClick()
-        starts[2].performClick()
+        compose.onAllNodesWithText("Empezar").assertCountEquals(0)
+        compose.onNodeWithText("Dictado").performClick()
+        compose.onNodeWithText("Gramática en contexto").performClick()
+        compose.onNodeWithText("Escribir").performClick()
         assertEquals(listOf(1, 1, 1), listOf(dictation, grammar, writing))
+        compose.onAllNodesWithText("≈ ", substring = true).assertCountEquals(3)
     }
 
     @Test
@@ -119,10 +122,13 @@ class AprenderUiRobolectricTest {
         capture("03-inicio-palabras")
         compose.onNodeWithText("Ver todas").performClick()
         assertEquals(1, vocab)
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Regierung"))
-        compose.onNodeWithText("Regierung").assertIsDisplayed()
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("VOCABULARIO Y PROGRESO"))
-        capture("04-inicio-progreso")
+        // Una sola línea de cifras (las del progreso) y sin la antigua sección «Vocabulario y progreso»
+        compose.onNodeWithText("42 palabras · 12 consolidadas").assertExists()
+        compose.onAllNodesWithText("retención", substring = true).assertCountEquals(0)
+        compose.onAllNodesWithText("VOCABULARIO Y PROGRESO").assertCountEquals(0)
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Gesetz"))
+        compose.onNodeWithText("Regierung").assertExists()
+        capture("04-inicio-palabras-final")
     }
 
     @Test
@@ -151,6 +157,27 @@ class AprenderUiRobolectricTest {
         assertEquals(1, settings)
     }
 
+    @Test
+    fun vocabulario_soloProgresoYPalabras_sinRepasarNiExportar() {
+        setContent {
+            VocabularyAndProgressScreen(
+                vocabulary = VOCAB,
+                progress = progress(due = 5),
+                dueItems = emptyList(),
+                onBack = {},
+                onSpeakWord = { _, _ -> },
+                onToggleKnown = { _, _ -> },
+                onDeleteWord = {},
+                onSubmitReview = { _, _ -> }
+            )
+        }
+        capture("07-vocabulario")
+        compose.onNodeWithText("42 palabras · 12 consolidadas · 87% retención").assertIsDisplayed()
+        compose.onNodeWithText("135 min de lectura").assertIsDisplayed()
+        compose.onAllNodesWithText("Repasar", substring = true).assertCountEquals(0)
+        compose.onAllNodesWithText("Exportar", substring = true).assertCountEquals(0)
+    }
+
     // ---------- Repaso con tarjetas ----------
 
     @Test
@@ -161,6 +188,7 @@ class AprenderUiRobolectricTest {
         compose.onNodeWithText("Ver respuesta").assertIsDisplayed()
         compose.onNodeWithText("Quedan 3").assertIsDisplayed()
         compose.onAllNodesWithText("Bien").assertCountEquals(0)
+        compose.onAllNodesWithText("Toca la tarjeta", substring = true).assertCountEquals(0)
     }
 
     @Test
@@ -175,9 +203,24 @@ class AprenderUiRobolectricTest {
         assertEquals(listOf("Regierung"), spoken)
         compose.onNodeWithText("Regierung, -en", substring = true).assertIsDisplayed()
         compose.onNodeWithText("gobierno").assertIsDisplayed()
-        listOf("Otra vez", "Difícil", "Bien", "Fácil").forEach { compose.onNodeWithText(it).assertIsDisplayed() }
+        // Por defecto dos notas y sin intervalos
+        listOf("Otra vez", "Bien").forEach { compose.onNodeWithText(it).assertIsDisplayed() }
+        listOf("Difícil", "Fácil", "3 d").forEach { compose.onAllNodesWithText(it).assertCountEquals(0) }
         compose.onNodeWithText("Bien").performClick()
-        assertEquals(listOf(FsrsRating.GOOD), grades)
+        compose.onNodeWithText("Otra vez").performClick()
+        assertEquals(listOf(FsrsRating.GOOD, FsrsRating.AGAIN), grades)
+    }
+
+    @Test
+    fun repaso_cuatroNotas_siSeEligeEnAjustes() {
+        val grades = mutableListOf<FsrsRating>()
+        showReview(fourGrades = true, onGrade = { grades += it })
+        compose.onNodeWithText("Ver respuesta").performClick()
+        compose.waitForIdle()
+        capture("11b-repaso-cuatro-notas")
+        listOf("Otra vez", "Difícil", "Bien", "Fácil", "3 d").forEach { compose.onNodeWithText(it, substring = true).assertExists() }
+        compose.onNodeWithText("Fácil").performClick()
+        assertEquals(listOf(FsrsRating.EASY), grades)
     }
 
     @Test
@@ -194,10 +237,12 @@ class AprenderUiRobolectricTest {
         showReview()
         compose.onNodeWithText("Ver respuesta").performClick()
         compose.waitForIdle()
-        compose.onAllNodesWithText("Genitive: der Regierung", substring = true).assertCountEquals(0)
+        compose.onAllNodesWithText("Genitivo: der Regierung", substring = true).assertCountEquals(0)
         compose.onNodeWithText("+ más").performClick()
         compose.onNodeWithText("− menos").assertExists()
-        compose.onNodeWithText("der Regierung", substring = true).assertExists()
+        // La clave de la IA sale con su nombre en español
+        compose.onNodeWithText("Genitivo: der Regierung", substring = true).assertExists()
+        compose.onAllNodesWithText("Genitive", substring = true).assertCountEquals(0)
         capture("12-repaso-mas-gramatica")
     }
 
@@ -233,10 +278,10 @@ class AprenderUiRobolectricTest {
         compose.onAllNodesWithText(DICT_CLOZE).assertCountEquals(0)
         compose.onNodeWithText("Ver la frase").performClick()
         compose.onNodeWithText(DICT_CLOZE).assertIsDisplayed()
-        // El icono grande y el texto «Escuchar otra vez» hacen lo mismo
+        // Un solo botón para volver a escuchar
+        compose.onAllNodesWithText("Escuchar otra vez").assertCountEquals(0)
         compose.onNodeWithContentDescription("Escuchar otra vez").performClick()
-        compose.onNodeWithText("Escuchar otra vez").performClick()
-        assertEquals(listOf(DICT_FULL, DICT_FULL), heard)
+        assertEquals(listOf(DICT_FULL), heard)
     }
 
     @Test
@@ -262,11 +307,18 @@ class AprenderUiRobolectricTest {
     }
 
     @Test
-    fun dictado_final_muestraAciertosSobreElTotal() {
-        showDictation(finished = true)
+    fun dictado_final_cierraComoElRepasoSinAciertos() {
+        var another = 0
+        var close = 0
+        showDictation(finished = true, onAnotherRound = { another++ }, onClose = { close++ })
         capture("23-dictado-final")
-        // Hoy el cierre dice «Has acertado 3 de 5» (los fallos se deducen): ver el informe de expertos
-        compose.onNodeWithText("Has acertado 3 de 5").assertIsDisplayed()
+        compose.onNodeWithText("5 frases practicadas ✓").assertIsDisplayed()
+        compose.onNodeWithText("4 de 10 prácticas hoy").assertIsDisplayed()
+        compose.onAllNodesWithText("acertado", substring = true).assertCountEquals(0)
+        compose.onAllNodesWithText("3 de 5", substring = true).assertCountEquals(0)
+        compose.onNodeWithText("Otra ronda").performClick()
+        compose.onNodeWithText("Terminar").performClick()
+        assertEquals(listOf(1, 1), listOf(another, close))
     }
 
     // ---------- Gramática en contexto ----------
@@ -277,6 +329,8 @@ class AprenderUiRobolectricTest {
         showGrammar(onSelect = { picked = it })
         capture("30-gramatica-pregunta")
         compose.onNodeWithText("¿Por qué «der»?").assertIsDisplayed()
+        // La etiqueta «DATIV» daría la respuesta: no se ve hasta responder
+        compose.onAllNodesWithText("DATIV").assertCountEquals(0)
         compose.onNodeWithText("Dativo tras «mit»").performClick()
         assertEquals(1, picked)
     }
@@ -286,8 +340,27 @@ class AprenderUiRobolectricTest {
         showGrammar(selected = 1)
         capture("31-gramatica-respondida")
         compose.onNodeWithText("¡Bien!").assertIsDisplayed()
+        compose.onNodeWithText("DATIV").assertIsDisplayed()
         compose.onNodeWithText("«mit» siempre pide dativo", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Siguiente").assertIsDisplayed()
+    }
+
+    @Test
+    fun gramatica_fallo_sinRojoYConExplicacion() {
+        showGrammar(selected = 0)
+        capture("31b-gramatica-fallo")
+        compose.onNodeWithText("Casi").assertIsDisplayed()
+        compose.onNodeWithText("«mit» siempre pide dativo", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun gramatica_final_cierraComoElRepaso() {
+        var another = 0
+        showGrammar(finished = true, onAnotherRound = { another++ })
+        capture("33-gramatica-final")
+        compose.onNodeWithText("3 preguntas respondidas ✓").assertIsDisplayed()
+        compose.onNodeWithText("Otra ronda").performClick()
+        assertEquals(1, another)
     }
 
     @Test
@@ -320,9 +393,11 @@ class AprenderUiRobolectricTest {
     fun escribir_correccion_elogioCambiosYDosSalidas() {
         var close = 0
         var again = 0
-        showWriting(text = "x", feedback = true, onClose = { close++ }, onRetry = { again++ })
+        showWriting(text = "Die Regierung hat das Gesetz beschliesst.", feedback = true, onClose = { close++ }, onRetry = { again++ })
         capture("42-escribir-correccion")
         compose.onNodeWithText("Buen uso del perfecto", substring = true).assertIsDisplayed()
+        // Tu texto con el cambio marcado: lo quitado y lo nuevo, uno junto al otro
+        compose.onNodeWithText("Gesetz beschliesst. beschlossen.", substring = true).assertIsDisplayed()
         compose.onNodeWithText("hat beschliesst → hat beschlossen").assertIsDisplayed()
         compose.onNodeWithText("Terminar").performClick()
         compose.onNodeWithText("Escribir otra vez").performClick()
@@ -363,6 +438,7 @@ class AprenderUiRobolectricTest {
         finished: Boolean = false,
         availableNow: Int = 0,
         reviewsToday: Int = 4,
+        fourGrades: Boolean = false,
         onGrade: (FsrsRating) -> Unit = {},
         onSpeak: (String, String) -> Unit = { _, _ -> },
         onAnotherRound: () -> Unit = {}
@@ -392,7 +468,8 @@ class AprenderUiRobolectricTest {
                 onGrade = onGrade,
                 onSpeak = onSpeak,
                 onAnotherRound = onAnotherRound,
-                onClose = {}
+                onClose = {},
+                fourGrades = fourGrades
             )
         }
     }
@@ -402,7 +479,9 @@ class AprenderUiRobolectricTest {
         selected: Int? = null,
         finished: Boolean = false,
         onListen: (String) -> Unit = {},
-        onNext: () -> Unit = {}
+        onNext: () -> Unit = {},
+        onAnotherRound: () -> Unit = {},
+        onClose: () -> Unit = {}
     ) {
         val exercise = DictationExercise(
             vocabId = "v1",
@@ -421,21 +500,33 @@ class AprenderUiRobolectricTest {
             correctCount = 3
         )
         setContent {
-            DictationScreen(ui = ui, voiceReady = voiceReady, onSelect = {}, onNext = onNext, onListen = onListen, onClose = {})
+            DictationScreen(
+                ui = ui,
+                voiceReady = voiceReady,
+                onSelect = {},
+                onNext = onNext,
+                onListen = onListen,
+                onClose = onClose,
+                goal = 10,
+                reviewsToday = 4,
+                onAnotherRound = onAnotherRound
+            )
         }
     }
 
     private fun showGrammar(
         selected: Int? = null,
         error: String? = null,
+        finished: Boolean = false,
         onSelect: (Int) -> Unit = {},
-        onRetry: () -> Unit = {}
+        onRetry: () -> Unit = {},
+        onAnotherRound: () -> Unit = {}
     ) {
         val sentence = "Der Kanzler sprach mit der Ministerin über das Budget."
         val ui = GrammarPracticeUi(
             isLoading = false,
             sentences = listOf("v1" to sentence, "v2" to sentence, "v3" to sentence),
-            index = 0,
+            index = if (finished) 3 else 0,
             exercise = if (error != null) null else GrammarExercise(
                 sentence = sentence,
                 focus = "der Ministerin",
@@ -448,7 +539,16 @@ class AprenderUiRobolectricTest {
             selectedIndex = selected,
             errorMessage = error
         )
-        setContent { GrammarPracticeScreen(ui = ui, onSelect = onSelect, onNext = {}, onRetry = onRetry, onClose = {}) }
+        setContent {
+            GrammarPracticeScreen(
+                ui = ui,
+                onSelect = onSelect,
+                onNext = {},
+                onRetry = onRetry,
+                onClose = {},
+                onAnotherRound = onAnotherRound
+            )
+        }
     }
 
     private fun showWriting(

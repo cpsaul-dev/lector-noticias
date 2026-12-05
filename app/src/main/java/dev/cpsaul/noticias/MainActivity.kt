@@ -192,7 +192,6 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
         else -> AppRoute.Home
     }
     // Vocabulario se abre desde Aprender o desde el Perfil y vuelve a donde estabas
-    var vocabFromLearn by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var selectedArticleIdForWide by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
 
     val photoErrorText = stringResource(R.string.profile_photo_error)
@@ -243,7 +242,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
     BackHandler(enabled = currentRoute != AppRoute.Home) {
         currentRoute = when (currentRoute) {
             AppRoute.About -> AppRoute.Settings
-            AppRoute.LearningVocab -> if (vocabFromLearn) AppRoute.Home else AppRoute.Profile
+            AppRoute.LearningVocab -> AppRoute.Home
             AppRoute.Settings, AppRoute.FeedsManage, AppRoute.Saved -> AppRoute.Profile
             AppRoute.Review -> {
                 viewModel.endReviewSession()
@@ -328,7 +327,6 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                         },
                         onOpenVocabulary = {
                             viewModel.refreshLearningStats()
-                            vocabFromLearn = true
                             currentRoute = AppRoute.LearningVocab
                         },
                         onStartReview = {
@@ -546,15 +544,8 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                 AppRoute.Profile -> ProfileScreen(
                     profile = uiState.settings.userProfile,
                     feedsCount = uiState.feeds.size,
-                    learningEnabled = uiState.settings.learning.enabled,
-                    dueReviewCount = uiState.dueReviewItems.size,
                     onBack = { currentRoute = AppRoute.Home },
                     onOpenFeedsManage = { currentRoute = AppRoute.FeedsManage },
-                    onOpenVocabulary = {
-                        viewModel.refreshLearningStats()
-                        vocabFromLearn = false
-                        currentRoute = AppRoute.LearningVocab
-                    },
                     onOpenSettings = {
                         viewModel.refreshDiagnosticsAndCloudState()
                         currentRoute = AppRoute.Settings
@@ -626,6 +617,8 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     onSyncNow = viewModel::syncNow,
                     onUpdateLearning = viewModel::updateLearningPreferences,
                     onDeleteLearningData = viewModel::deleteAllLearningData,
+                    onExportLearningJson = { viewModel.exportLearningData(asJson = true, onShare = ::shareOpml) },
+                    onExportLearningCsv = { viewModel.exportLearningData(asJson = false, onShare = ::shareOpml) },
                     onSetChatGptEnabled = viewModel::setChatGptEnabled,
                     onSetChatGptConsent = viewModel::setChatGptConsentAccepted,
                     onSelectChatGptModel = viewModel::setChatGptModel,
@@ -650,17 +643,11 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     vocabulary = uiState.learningVocabulary,
                     progress = uiState.learningProgress,
                     dueItems = uiState.dueReviewItems,
-                    onBack = { currentRoute = if (vocabFromLearn) AppRoute.Home else AppRoute.Profile },
-                    onStartReview = {
-                        viewModel.startReviewSession()
-                        currentRoute = AppRoute.Review
-                    },
+                    onBack = { currentRoute = AppRoute.Home },
                     onSpeakWord = viewModel::speakWord,
                     onToggleKnown = viewModel::markVocabularyKnown,
                     onDeleteWord = viewModel::deleteVocabulary,
-                    onSubmitReview = viewModel::submitReview,
-                    onExportJson = { viewModel.exportLearningData(asJson = true, onShare = ::shareOpml) },
-                    onExportCsv = { viewModel.exportLearningData(asJson = false, onShare = ::shareOpml) }
+                    onSubmitReview = viewModel::submitReview
                 )
 
                 AppRoute.Search -> {
@@ -715,7 +702,8 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                         onClose = {
                             viewModel.endReviewSession()
                             currentRoute = AppRoute.Home
-                        }
+                        },
+                        fourGrades = uiState.settings.learning.fourGrades
                     )
                 }
 
@@ -732,7 +720,10 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                         onClose = {
                             viewModel.endDictation()
                             currentRoute = AppRoute.Home
-                        }
+                        },
+                        goal = uiState.settings.learning.dailyReviewGoal.coerceAtLeast(1),
+                        reviewsToday = uiState.learningActivity.reviewsToday,
+                        onAnotherRound = viewModel::startDictation
                     )
                 }
 
@@ -748,7 +739,8 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                         onClose = {
                             viewModel.endGrammarPractice()
                             currentRoute = AppRoute.Home
-                        }
+                        },
+                        onAnotherRound = viewModel::startGrammarPractice
                     )
                 }
 

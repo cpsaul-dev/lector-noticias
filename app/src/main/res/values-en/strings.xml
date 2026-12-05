@@ -237,8 +237,6 @@
     <string name="audio_install_voice">Install voice</string>
     <string name="learning_vocab_and_progress">Vocabulary &amp; progress</string>
     <string name="learning_vocab_empty">Tap any word in an article while learning mode is enabled to look it up and save it.</string>
-    <string name="learning_review_start">Review (%1$d due)</string>
-    <string name="learning_review_empty">No review cards are due right now.</string>
     <string name="learning_review_reveal">Show answer</string>
     <string name="learning_rating_again">Again</string>
     <string name="learning_rating_hard">Hard</string>
@@ -247,8 +245,6 @@
     <string name="learning_listen_word">Pronounce</string>
     <string name="learning_explain_sentence">Explain sentence</string>
     <string name="learning_lookup_a11y">Look up word or explain sentence</string>
-    <string name="learning_export_json">Export vocabulary (JSON)</string>
-    <string name="learning_export_csv">Export vocabulary (CSV)</string>
     <string name="learning_delete_data">Delete learning data</string>
     <string name="learning_data_deleted">Learning data deleted</string>
     <string name="learning_comprehension_title">Check your reading</string>
@@ -309,19 +305,16 @@
     <string name="learn_words_open">See all</string>
     <string name="learn_reading_minutes">%1$d min of reading</string>
     <string name="learn_dictation_title">Dictation</string>
-    <string name="learn_dictation_subtitle">Listen to a sentence from your reading and pick the missing word.</string>
-    <string name="learn_dictation_start">Start</string>
+    <string name="learn_dictation_subtitle">Listen to a sentence and pick the missing word.</string>
     <string name="learn_dictation_listen">Listen again</string>
     <string name="learn_dictation_correct">Correct!</string>
     <string name="learn_dictation_wrong">It was “%1$s”</string>
     <string name="learn_dictation_next">Next</string>
-    <string name="learn_dictation_done">You got %1$d of %2$d right</string>
     <string name="learn_dictation_empty">No sentences for dictation yet. Tap and save words while reading articles in the language you are learning.</string>
     <string name="learn_dictation_progress">%1$d of %2$d</string>
     <string name="learn_finish">Finish</string>
     <string name="review_title">Review</string>
     <string name="review_remaining">%1$d left</string>
-    <string name="review_tap_to_flip">Tap the card to flip it</string>
     <string name="review_show_answer">Show answer</string>
     <string name="review_done_title">Review finished</string>
     <string name="review_done_body">%1$d reviews this round</string>
@@ -355,12 +348,12 @@
     <string name="learning_save_for_review">Save to review</string>
     <string name="learning_saved_for_review">Saved to review</string>
     <string name="learn_grammar_title">Grammar in context</string>
-    <string name="learn_grammar_subtitle">One short question about a sentence from your reading, explained when you answer.</string>
+    <string name="learn_grammar_subtitle">One question about a sentence from your reading.</string>
     <string name="learn_grammar_empty">No sentences yet. Save words while reading and practise the grammar of their sentences here.</string>
     <string name="learn_grammar_wrong">Almost</string>
     <string name="learn_retry">Try again</string>
     <string name="learn_writing_title">Writing</string>
-    <string name="learn_writing_subtitle">Write 2 or 3 sentences with words you are learning and get them corrected.</string>
+    <string name="learn_writing_subtitle">2 or 3 sentences with your words, corrected.</string>
     <string name="learn_writing_empty">No words to write with yet. Save words while reading and they will show up here.</string>
     <string name="learn_writing_prompt">Write 2 or 3 sentences with these words:</string>
     <string name="learn_writing_placeholder">Your sentences in the language you learn</string>
@@ -387,4 +380,35 @@
         <item quantity="one">%1$d word · %2$d consolidated</item>
         <item quantity="other">%1$d words · %2$d consolidated</item>
     </plurals>
+    <!-- Learn: practice list, closings and settings (ADHD review, Dec 2026) -->
+    <string name="learn_practice_title">Practise</string>
+    <string name="learn_minutes_approx">≈ %1$d min</string>
+    <plurals name="learn_dictation_done">
+        <item quantity="one">%1$d sentence practised ✓</item>
+        <item quantity="other">%1$d sentences practised ✓</item>
+    </plurals>
+    <plurals name="learn_grammar_done">
+        <item quantity="one">%1$d question answered ✓</item>
+        <item quantity="other">%1$d questions answered ✓</item>
+    </plurals>
+    <string name="learn_four_grades_title">Four grades when reviewing</string>
+    <string name="learn_four_grades_sub">Adds Hard and Easy to Again and Good</string>
+    <string name="learning_export_title">Export vocabulary</string>
+    <string name="learning_export_json_short">JSON</string>
+    <string name="learning_export_csv_short">CSV</string>
+    <string name="grammar_key_gender">Gender</string>
+    <string name="grammar_key_genitive">Genitive</string>
+    <string name="grammar_key_dative">Dative</string>
+    <string name="grammar_key_tense">Tense</string>
+    <string name="grammar_key_preterite">Simple past</string>
+    <string name="grammar_key_comparative">Comparative</string>
+    <string name="grammar_key_superlative">Superlative</string>
+    <string name="grammar_key_register">Register</string>
+    <string name="grammar_key_mood">Mood</string>
+    <string name="grammar_key_person">Person</string>
+    <string name="grammar_key_number">Number</string>
+    <string name="grammar_key_declension">Declension</string>
+    <string name="grammar_key_reflexive">Reflexive</string>
+    <string name="grammar_key_synonym">Synonym</string>
+    <string name="grammar_key_antonym">Opposite</string>
 </resources>

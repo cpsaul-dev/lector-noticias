@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -59,6 +60,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.cpsaul.noticias.R
@@ -74,6 +76,8 @@ import dev.cpsaul.noticias.learning.engine.ArticleWordStats
 import dev.cpsaul.noticias.learning.engine.CardGrammarFormatter
 import dev.cpsaul.noticias.learning.engine.GrammaticalGender
 import dev.cpsaul.noticias.learning.engine.ProductionStep
+import dev.cpsaul.noticias.learning.engine.DiffPart
+import dev.cpsaul.noticias.learning.engine.WritingDiff
 import dev.cpsaul.noticias.ui.components.SubScreenTopAppBar
 import dev.cpsaul.noticias.ui.viewmodel.DictationUi
 import dev.cpsaul.noticias.ui.viewmodel.GrammarPracticeUi
@@ -201,46 +205,37 @@ fun LearnHomeScreen(
             }
         }
 
-        item(key = "learn_dictation") {
-            LearnSection(title = stringResource(R.string.learn_dictation_title)) {
-                Text(
-                    text = stringResource(R.string.learn_dictation_subtitle),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                OutlinedButton(onClick = onStartDictation) {
-                    Text(stringResource(R.string.learn_dictation_start))
+        // Practicar: una lista corta; sin tarjetas, el dictado ya es el botón principal de «Hoy»
+        item(key = "learn_practice") {
+            LearnSection(title = stringResource(R.string.learn_practice_title)) {
+                Column {
+                    if (due > 0) {
+                        PracticeRow(
+                            title = stringResource(R.string.learn_dictation_title),
+                            subtitle = stringResource(R.string.learn_dictation_subtitle),
+                            minutes = 2,
+                            onClick = onStartDictation
+                        )
+                    }
+                    PracticeRow(
+                        title = stringResource(R.string.learn_grammar_title),
+                        subtitle = stringResource(R.string.learn_grammar_subtitle),
+                        minutes = 3,
+                        onClick = onStartGrammar
+                    )
+                    PracticeRow(
+                        title = stringResource(R.string.learn_writing_title),
+                        subtitle = stringResource(R.string.learn_writing_subtitle),
+                        minutes = 5,
+                        onClick = onStartWriting
+                    )
                 }
             }
         }
 
-        item(key = "learn_grammar") {
-            LearnSection(title = stringResource(R.string.learn_grammar_title)) {
-                Text(
-                    text = stringResource(R.string.learn_grammar_subtitle),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                OutlinedButton(onClick = onStartGrammar) {
-                    Text(stringResource(R.string.learn_dictation_start))
-                }
-            }
-        }
-
-        item(key = "learn_writing") {
-            LearnSection(title = stringResource(R.string.learn_writing_title)) {
-                Text(
-                    text = stringResource(R.string.learn_writing_subtitle),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                OutlinedButton(onClick = onStartWriting) {
-                    Text(stringResource(R.string.learn_dictation_start))
-                }
-            }
-        }
-
+        // Tus palabras: una línea de cifras y las últimas; el resto del progreso, en «Ver todas»
         item(key = "learn_words") {
+            val total = progress?.totalVocabulary ?: vocabulary.size
             val consolidated = progress?.consolidatedCount ?: 0
             LearnSection(
                 title = stringResource(R.string.learn_words_title),
@@ -249,7 +244,7 @@ fun LearnHomeScreen(
                 }
             ) {
                 Text(
-                    text = pluralStringResource(R.plurals.learn_words_summary, vocabulary.size, vocabulary.size, consolidated),
+                    text = pluralStringResource(R.plurals.learn_words_summary, total, total, consolidated),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -286,27 +281,41 @@ fun LearnHomeScreen(
                 }
             }
         }
+    }
+}
 
-        if (progress != null) {
-            item(key = "learn_progress") {
-                LearnSection(title = stringResource(R.string.learning_vocab_and_progress)) {
-                    Text(
-                        text = stringResource(
-                            R.string.learning_stats_summary,
-                            progress.totalVocabulary,
-                            progress.consolidatedCount,
-                            progress.averageDerivedRetentionPercent
-                        ),
-                        style = MaterialTheme.typography.bodyLarge
-                    )
-                    Text(
-                        text = stringResource(R.string.learn_reading_minutes, progress.totalActiveReadingMinutes),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
+/** Una práctica de la lista: toda la fila se toca; a la derecha, cuánto dura más o menos. */
+@Composable
+private fun PracticeRow(title: String, subtitle: String, minutes: Int, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(text = title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
         }
+        Text(
+            text = stringResource(R.string.learn_minutes_approx, minutes),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 12.dp)
+        )
+        Icon(
+            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 
@@ -353,7 +362,9 @@ fun ReviewSessionScreen(
     onGrade: (FsrsRating) -> Unit,
     onSpeak: (String, String) -> Unit,
     onAnotherRound: () -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    /** Cuatro notas (con Difícil y Fácil) si se eligió en Ajustes; si no, Otra vez y Bien. */
+    fourGrades: Boolean = false
 ) {
     Scaffold(
         topBar = {
@@ -396,6 +407,7 @@ fun ReviewSessionScreen(
                     stepKey = ui.session.reviewed,
                     previews = ui.previews,
                     gradingEnabled = !ui.isGrading,
+                    fourGrades = fourGrades,
                     onGrade = onGrade,
                     onSpeak = onSpeak
                 )
@@ -496,6 +508,7 @@ private fun ReviewCardStep(
     stepKey: Int,
     previews: Map<FsrsRating, Long>,
     gradingEnabled: Boolean,
+    fourGrades: Boolean,
     onGrade: (FsrsRating) -> Unit,
     onSpeak: (String, String) -> Unit
 ) {
@@ -529,10 +542,9 @@ private fun ReviewCardStep(
             onSpeak = onSpeak
         )
         if (!flipped) {
-            Text(
-                text = stringResource(
-                    if (productionCloze != null) R.string.review_production_hint else R.string.review_tap_to_flip
-                ),
+            // La tarjeta se gira al tocarla o con «Ver respuesta»; solo el paso de producción lleva instrucción
+            if (productionCloze != null) Text(
+                text = stringResource(R.string.review_production_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.fillMaxWidth(),
@@ -548,7 +560,7 @@ private fun ReviewCardStep(
                 Text(stringResource(R.string.review_show_answer))
             }
         } else {
-            GradeButtons(previews = previews, enabled = gradingEnabled, onGrade = onGrade)
+            GradeButtons(previews = previews, fourGrades = fourGrades, enabled = gradingEnabled, onGrade = onGrade)
         }
     }
 }
@@ -780,9 +792,9 @@ private fun CardBack(item: ReviewCardItem, onSpeak: (String, String) -> Unit) {
                 Text(stringResource(if (showMore) R.string.review_less_grammar else R.string.review_more_grammar))
             }
             if (showMore) {
-                grammar.more.forEach { line ->
+                grammar.moreEntries.forEach { (key, value) ->
                     Text(
-                        text = line,
+                        text = "${grammarKeyLabel(key)}: $value",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
@@ -794,19 +806,32 @@ private fun CardBack(item: ReviewCardItem, onSpeak: (String, String) -> Unit) {
 }
 
 @Composable
-private fun GradeButtons(previews: Map<FsrsRating, Long>, enabled: Boolean, onGrade: (FsrsRating) -> Unit) {
-    val grades = listOf(
-        FsrsRating.AGAIN to R.string.learning_rating_again,
-        FsrsRating.HARD to R.string.learning_rating_hard,
-        FsrsRating.GOOD to R.string.learning_rating_good,
-        FsrsRating.EASY to R.string.learning_rating_easy
-    )
+private fun GradeButtons(
+    previews: Map<FsrsRating, Long>,
+    fourGrades: Boolean,
+    enabled: Boolean,
+    onGrade: (FsrsRating) -> Unit
+) {
+    // Por defecto dos notas y sin intervalos: menos decisiones por tarjeta (FSRS funciona igual)
+    val grades = if (fourGrades) {
+        listOf(
+            FsrsRating.AGAIN to R.string.learning_rating_again,
+            FsrsRating.HARD to R.string.learning_rating_hard,
+            FsrsRating.GOOD to R.string.learning_rating_good,
+            FsrsRating.EASY to R.string.learning_rating_easy
+        )
+    } else {
+        listOf(
+            FsrsRating.AGAIN to R.string.learning_rating_again,
+            FsrsRating.GOOD to R.string.learning_rating_good
+        )
+    }
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         grades.forEach { (rating, labelRes) ->
-            val interval = previews[rating]?.let { formatReviewInterval(it) }
+            val interval = if (fourGrades) previews[rating]?.let { formatReviewInterval(it) } else null
             val colors = if (rating == FsrsRating.GOOD) {
                 ButtonDefaults.buttonColors()
             } else {
@@ -864,7 +889,10 @@ fun DictationScreen(
     onSelect: (Int) -> Unit,
     onNext: () -> Unit,
     onListen: (String) -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    goal: Int = 0,
+    reviewsToday: Int = 0,
+    onAnotherRound: () -> Unit = {}
 ) {
     Scaffold(
         topBar = {
@@ -907,19 +935,12 @@ fun DictationScreen(
                     )
                     Button(onClick = onClose) { Text(stringResource(R.string.learn_finish)) }
                 }
-                exercise == null -> Column(
-                    modifier = Modifier.padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.learn_dictation_done, ui.correctCount, ui.exercises.size),
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        textAlign = TextAlign.Center
-                    )
-                    Button(onClick = onClose) { Text(stringResource(R.string.learn_finish)) }
-                }
+                exercise == null -> PracticeFinished(
+                    title = pluralStringResource(R.plurals.learn_dictation_done, ui.exercises.size, ui.exercises.size),
+                    goalLine = if (goal > 0) stringResource(R.string.learn_goal_progress, reviewsToday, goal) else null,
+                    onAnotherRound = onAnotherRound,
+                    onClose = onClose
+                )
                 else -> Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -942,12 +963,6 @@ fun DictationScreen(
                                 tint = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                         }
-                    }
-                    TextButton(
-                        onClick = { onListen(exercise.fullSentence) },
-                        modifier = Modifier.align(Alignment.CenterHorizontally)
-                    ) {
-                        Text(stringResource(R.string.learn_dictation_listen))
                     }
                     // Dictado de oído: la frase se ve al responder o si la pides (o si la voz no funciona)
                     var showText by remember(ui.index) { mutableStateOf(false) }
@@ -985,29 +1000,12 @@ fun DictationScreen(
                             Text(stringResource(R.string.learn_dictation_show_text))
                         }
                     }
-                    exercise.options.forEachIndexed { index, option ->
-                        val selected = ui.selectedIndex
-                        val colors = when {
-                            selected == null -> ButtonDefaults.outlinedButtonColors()
-                            index == exercise.correctIndex -> ButtonDefaults.outlinedButtonColors(
-                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                            index == selected -> ButtonDefaults.outlinedButtonColors(
-                                containerColor = MaterialTheme.colorScheme.errorContainer,
-                                contentColor = MaterialTheme.colorScheme.onErrorContainer
-                            )
-                            else -> ButtonDefaults.outlinedButtonColors()
-                        }
-                        OutlinedButton(
-                            onClick = { onSelect(index) },
-                            enabled = selected == null || index == exercise.correctIndex || index == selected,
-                            colors = colors,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
-                        ) {
-                            Text(option, style = MaterialTheme.typography.titleMedium)
-                        }
-                    }
+                    PracticeOptions(
+                        options = exercise.options,
+                        correctIndex = exercise.correctIndex,
+                        selectedIndex = ui.selectedIndex,
+                        onSelect = onSelect
+                    )
                     val selected = ui.selectedIndex
                     if (selected != null) {
                         Text(
@@ -1018,11 +1016,7 @@ fun DictationScreen(
                             },
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (selected == exercise.correctIndex) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.error
-                            }
+                            color = answerColor(selected == exercise.correctIndex)
                         )
                         if (exercise.translation.isNotBlank()) {
                             Text(
@@ -1089,7 +1083,8 @@ fun GrammarPracticeScreen(
     onSelect: (Int) -> Unit,
     onNext: () -> Unit,
     onRetry: () -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    onAnotherRound: () -> Unit = {}
 ) {
     Scaffold(
         topBar = {
@@ -1124,9 +1119,10 @@ fun GrammarPracticeScreen(
                     text = stringResource(R.string.learn_grammar_empty),
                     onClose = onClose
                 )
-                ui.isFinished -> PracticeMessage(
-                    text = stringResource(R.string.learn_dictation_done, ui.correctCount, ui.sentences.size),
-                    title = true,
+                ui.isFinished -> PracticeFinished(
+                    title = pluralStringResource(R.plurals.learn_grammar_done, ui.sentences.size, ui.sentences.size),
+                    goalLine = null,
+                    onAnotherRound = onAnotherRound,
                     onClose = onClose
                 )
                 else -> Column(
@@ -1174,7 +1170,8 @@ fun GrammarPracticeScreen(
                             ) { Text(stringResource(R.string.learn_retry)) }
                         }
                         exercise != null -> {
-                            if (exercise.point.isNotBlank()) {
+                            // La etiqueta («DATIV») daría la respuesta: se muestra al responder
+                            if (exercise.point.isNotBlank() && ui.selectedIndex != null) {
                                 Text(
                                     text = exercise.point.uppercase(),
                                     style = MaterialTheme.typography.labelMedium,
@@ -1204,16 +1201,16 @@ fun GrammarPracticeScreen(
                                     ),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = if (selected == exercise.correctIndex) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.error
-                                    }
+                                    color = answerColor(selected == exercise.correctIndex),
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.fillMaxWidth()
                                 )
                                 Text(
                                     text = exercise.explanation,
                                     style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.fillMaxWidth()
                                 )
                                 Button(
                                     onClick = onNext,
@@ -1308,8 +1305,36 @@ fun WritingPracticeScreen(
                                 color = MaterialTheme.colorScheme.primary
                             )
                         }
+                        // Lo que escribiste con los cambios marcados: tachado lo que sobra, en azul lo nuevo
+                        val removedColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        val addedColor = MaterialTheme.colorScheme.primary
+                        val diff = remember(ui.text, feedback.corrected, removedColor, addedColor) {
+                            buildAnnotatedString {
+                                WritingDiff.words(ui.text, feedback.corrected).forEach { part ->
+                                    when (part.kind) {
+                                        DiffPart.Kind.SAME -> append(part.text)
+                                        DiffPart.Kind.REMOVED -> {
+                                            val start = length
+                                            append(part.text.trimEnd())
+                                            addStyle(
+                                                SpanStyle(color = removedColor, textDecoration = TextDecoration.LineThrough),
+                                                start,
+                                                length
+                                            )
+                                            append(" ")
+                                        }
+                                        DiffPart.Kind.ADDED -> {
+                                            val start = length
+                                            append(part.text.trimEnd())
+                                            addStyle(SpanStyle(color = addedColor, fontWeight = FontWeight.SemiBold), start, length)
+                                            append(part.text.substring(part.text.trimEnd().length))
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         Text(
-                            text = feedback.corrected,
+                            text = diff,
                             style = MaterialTheme.typography.titleLarge.copy(
                                 fontFamily = dev.cpsaul.noticias.ui.theme.EditorialSerifFamily
                             )
@@ -1352,7 +1377,7 @@ fun WritingPracticeScreen(
     }
 }
 
-/** Opciones de una pregunta: verde la correcta y rojo la elegida si falla, como en el dictado. */
+/** Opciones de una pregunta: resaltada la correcta y en gris la elegida si falla (dictado y gramática). */
 @Composable
 private fun PracticeOptions(
     options: List<String>,
@@ -1367,9 +1392,10 @@ private fun PracticeOptions(
                 containerColor = MaterialTheme.colorScheme.primaryContainer,
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer
             )
+            // La elegida por error queda en gris, sin rojo: el rojo es solo el género femenino
             index == selectedIndex -> ButtonDefaults.outlinedButtonColors(
-                containerColor = MaterialTheme.colorScheme.errorContainer,
-                contentColor = MaterialTheme.colorScheme.onErrorContainer
+                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
             )
             else -> ButtonDefaults.outlinedButtonColors()
         }
@@ -1385,7 +1411,7 @@ private fun PracticeOptions(
 }
 
 @Composable
-private fun PracticeMessage(text: String, onClose: () -> Unit, title: Boolean = false) {
+private fun PracticeMessage(text: String, onClose: () -> Unit) {
     Column(
         modifier = Modifier.padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1393,11 +1419,77 @@ private fun PracticeMessage(text: String, onClose: () -> Unit, title: Boolean = 
     ) {
         Text(
             text = text,
-            style = if (title) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.bodyLarge,
-            fontWeight = if (title) FontWeight.SemiBold else null,
+            style = MaterialTheme.typography.bodyLarge,
             textAlign = TextAlign.Center,
-            color = if (title) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Button(onClick = onClose) { Text(stringResource(R.string.learn_finish)) }
     }
+}
+
+/** Cierre de una práctica, igual que el del repaso: lo hecho, el objetivo y qué hacer. Sin aciertos ni fallos. */
+@Composable
+private fun PracticeFinished(
+    title: String,
+    goalLine: String?,
+    onAnotherRound: () -> Unit,
+    onClose: () -> Unit
+) {
+    Column(
+        modifier = Modifier.padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.primary,
+            textAlign = TextAlign.Center
+        )
+        goalLine?.let {
+            Text(
+                text = it,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Button(
+            onClick = onAnotherRound,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+        ) { Text(stringResource(R.string.review_another_round)) }
+        OutlinedButton(
+            onClick = onClose,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+        ) { Text(stringResource(R.string.learn_finish)) }
+    }
+}
+
+/** Acierto en azul; un fallo en el color normal del texto, nunca en rojo. */
+@Composable
+private fun answerColor(correct: Boolean): Color =
+    if (correct) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+
+/** Nombre en el idioma de la app de cada clave gramatical que puede llegar de la IA en «+ más». */
+@Composable
+private fun grammarKeyLabel(key: String): String {
+    val res = when (key) {
+        "gender", "genus", "genero", "género" -> R.string.grammar_key_gender
+        "genitive", "genitiv", "genitivo" -> R.string.grammar_key_genitive
+        "dative", "dativ", "dativo" -> R.string.grammar_key_dative
+        "tense", "tempus", "tiempo" -> R.string.grammar_key_tense
+        "praeteritum", "präteritum", "preterite", "simplepast", "past" -> R.string.grammar_key_preterite
+        "comparative", "komparativ", "comparativo" -> R.string.grammar_key_comparative
+        "superlative", "superlativ", "superlativo" -> R.string.grammar_key_superlative
+        "register", "registro" -> R.string.grammar_key_register
+        "mood", "modus", "modo" -> R.string.grammar_key_mood
+        "person", "persona" -> R.string.grammar_key_person
+        "number", "numerus", "numero", "número" -> R.string.grammar_key_number
+        "declension", "deklination", "declinacion", "declinación" -> R.string.grammar_key_declension
+        "reflexive", "reflexiv", "reflexivo" -> R.string.grammar_key_reflexive
+        "synonym", "synonyms", "synonym(s)", "sinonimo", "sinónimo" -> R.string.grammar_key_synonym
+        "opposite", "antonym", "antonyms", "antonimo", "antónimo" -> R.string.grammar_key_antonym
+        else -> null
+    }
+    return if (res != null) stringResource(res) else key.replaceFirstChar { it.titlecase() }
 }

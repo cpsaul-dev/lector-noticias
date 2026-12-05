@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.RssFeed
 import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Sync
@@ -108,11 +109,8 @@ import dev.cpsaul.noticias.ui.viewmodel.NewsUiState
 fun ProfileScreen(
     profile: UserProfile,
     feedsCount: Int,
-    learningEnabled: Boolean = false,
-    dueReviewCount: Int = 0,
     onBack: () -> Unit,
     onOpenFeedsManage: () -> Unit,
-    onOpenVocabulary: () -> Unit = {},
     onOpenSettings: () -> Unit,
     onSetName: (String) -> Unit,
     onSetPhoto: (Uri) -> Unit,
@@ -295,18 +293,6 @@ fun ProfileScreen(
                         showChevron = true,
                         onClick = onOpenFeedsManage
                     )
-                    if (learningEnabled) {
-                        SettingsDivider()
-                        SettingsRow(
-                            icon = Icons.Default.School,
-                            iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                            iconContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                            title = stringResource(R.string.learning_vocab_and_progress),
-                            value = if (dueReviewCount > 0) stringResource(R.string.learning_review_start, dueReviewCount) else "",
-                            showChevron = true,
-                            onClick = onOpenVocabulary
-                        )
-                    }
                     SettingsDivider()
                     SettingsRow(
                         icon = Icons.Default.Settings,
@@ -396,6 +382,8 @@ fun SettingsScreen(
     onSyncNow: () -> Unit,
     onUpdateLearning: ((dev.cpsaul.noticias.data.local.LearningPreferences) -> dev.cpsaul.noticias.data.local.LearningPreferences) -> Unit = {},
     onDeleteLearningData: () -> Unit = {},
+    onExportLearningJson: () -> Unit = {},
+    onExportLearningCsv: () -> Unit = {},
     onSetChatGptEnabled: (Boolean) -> Unit = {},
     onSetChatGptConsent: (Boolean) -> Unit = {},
     onSelectChatGptModel: (String) -> Unit = {},
@@ -713,6 +701,20 @@ fun SettingsScreen(
                         }
                         SettingsDivider()
                         SettingsRow(
+                            icon = Icons.Default.School,
+                            iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                            iconContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                            title = stringResource(R.string.learn_four_grades_title),
+                            subtitle = stringResource(R.string.learn_four_grades_sub),
+                            trailing = {
+                                Switch(
+                                    checked = lp.fourGrades,
+                                    onCheckedChange = { four -> onUpdateLearning { it.copy(fourGrades = four) } }
+                                )
+                            }
+                        )
+                        SettingsDivider()
+                        SettingsRow(
                             icon = Icons.Default.Language,
                             iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                             iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -725,6 +727,23 @@ fun SettingsScreen(
                                         onUpdateLearning { it.copy(learningAwareRecommendations = enabled) }
                                     }
                                 )
+                            }
+                        )
+                        SettingsDivider()
+                        SettingsRow(
+                            icon = Icons.Default.Share,
+                            iconContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            iconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            title = stringResource(R.string.learning_export_title),
+                            trailing = {
+                                Row {
+                                    TextButton(onClick = onExportLearningJson) {
+                                        Text(stringResource(R.string.learning_export_json_short))
+                                    }
+                                    TextButton(onClick = onExportLearningCsv) {
+                                        Text(stringResource(R.string.learning_export_csv_short))
+                                    }
+                                }
                             }
                         )
                         SettingsDivider()

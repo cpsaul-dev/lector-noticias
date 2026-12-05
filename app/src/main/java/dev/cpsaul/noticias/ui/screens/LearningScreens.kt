@@ -861,11 +861,7 @@ fun VocabularyAndProgressScreen(
     onSpeakWord: (String, String) -> Unit,
     onToggleKnown: (String, Boolean) -> Unit,
     onDeleteWord: (String) -> Unit,
-    onSubmitReview: (String, FsrsRating) -> Unit,
-    onExportJson: () -> Unit,
-    onExportCsv: () -> Unit,
-    /** Abre el repaso con tarjetas que se giran (sección Aprender). */
-    onStartReview: () -> Unit = {}
+    onSubmitReview: (String, FsrsRating) -> Unit
 ) {
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
     var query by remember { mutableStateOf("") }
@@ -917,15 +913,12 @@ fun VocabularyAndProgressScreen(
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
-                            Button(
-                                onClick = onStartReview,
-                                enabled = progress.dueCardsCount > 0
-                            ) {
-                                Text(
-                                    if (progress.dueCardsCount == 0) stringResource(R.string.learning_review_empty)
-                                    else stringResource(R.string.learning_review_start, progress.dueCardsCount)
-                                )
-                            }
+                            // Repasar se empieza en Aprender; aquí solo el progreso
+                            Text(
+                                text = stringResource(R.string.learn_reading_minutes, progress.totalActiveReadingMinutes),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
                         }
                     }
                 }
@@ -997,20 +990,6 @@ fun VocabularyAndProgressScreen(
                                 Icon(Icons.Default.Delete, contentDescription = null)
                             }
                         }
-                    }
-                }
-            }
-
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    OutlinedButton(onClick = onExportJson, modifier = Modifier.weight(1f)) {
-                        Text(stringResource(R.string.learning_export_json), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    OutlinedButton(onClick = onExportCsv, modifier = Modifier.weight(1f)) {
-                        Text(stringResource(R.string.learning_export_csv), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }

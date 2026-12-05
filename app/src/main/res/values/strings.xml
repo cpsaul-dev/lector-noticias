@@ -238,8 +238,6 @@
     <string name="audio_install_voice">Instalar voz</string>
     <string name="learning_vocab_and_progress">Vocabulario y progreso</string>
     <string name="learning_vocab_empty">Toca cualquier palabra en un artículo con el modo activado para consultarla y guardarla.</string>
-    <string name="learning_review_start">Repasar (%1$d pendientes)</string>
-    <string name="learning_review_empty">No tienes tarjetas pendientes ahora.</string>
     <string name="learning_review_reveal">Mostrar respuesta</string>
     <string name="learning_rating_again">Otra vez</string>
     <string name="learning_rating_hard">Difícil</string>
@@ -248,8 +246,6 @@
     <string name="learning_listen_word">Pronunciar</string>
     <string name="learning_explain_sentence">Explicar frase</string>
     <string name="learning_lookup_a11y">Consultar palabra o explicar frase</string>
-    <string name="learning_export_json">Exportar vocabulario (JSON)</string>
-    <string name="learning_export_csv">Exportar vocabulario (CSV)</string>
     <string name="learning_delete_data">Borrar datos de aprendizaje</string>
     <string name="learning_data_deleted">Datos de aprendizaje borrados</string>
     <string name="learning_comprehension_title">Comprueba tu lectura</string>
@@ -310,19 +306,16 @@
     <string name="learn_words_open">Ver todas</string>
     <string name="learn_reading_minutes">%1$d min de lectura</string>
     <string name="learn_dictation_title">Dictado</string>
-    <string name="learn_dictation_subtitle">Escucha una frase de tus lecturas y elige la palabra que falta.</string>
-    <string name="learn_dictation_start">Empezar</string>
+    <string name="learn_dictation_subtitle">Escucha una frase y elige la palabra que falta.</string>
     <string name="learn_dictation_listen">Escuchar otra vez</string>
     <string name="learn_dictation_correct">¡Bien!</string>
     <string name="learn_dictation_wrong">Era «%1$s»</string>
     <string name="learn_dictation_next">Siguiente</string>
-    <string name="learn_dictation_done">Has acertado %1$d de %2$d</string>
     <string name="learn_dictation_empty">Aún no hay frases para el dictado. Toca y guarda palabras al leer artículos en el idioma que aprendes.</string>
     <string name="learn_dictation_progress">%1$d de %2$d</string>
     <string name="learn_finish">Terminar</string>
     <string name="review_title">Repasar</string>
     <string name="review_remaining">Quedan %1$d</string>
-    <string name="review_tap_to_flip">Toca la tarjeta para girarla</string>
     <string name="review_show_answer">Ver respuesta</string>
     <string name="review_done_title">Repaso terminado</string>
     <string name="review_done_body">%1$d repasos en esta ronda</string>
@@ -356,12 +349,12 @@
     <string name="learning_save_for_review">Guardar para repasar</string>
     <string name="learning_saved_for_review">Guardada para repasar</string>
     <string name="learn_grammar_title">Gramática en contexto</string>
-    <string name="learn_grammar_subtitle">Una pregunta corta sobre una frase de tus lecturas, con la explicación al responder.</string>
+    <string name="learn_grammar_subtitle">Una pregunta sobre una frase de tus lecturas.</string>
     <string name="learn_grammar_empty">Aún no hay frases. Guarda palabras al leer y aquí practicarás la gramática de sus frases.</string>
     <string name="learn_grammar_wrong">Casi</string>
     <string name="learn_retry">Reintentar</string>
     <string name="learn_writing_title">Escribir</string>
-    <string name="learn_writing_subtitle">Escribe 2 o 3 frases con palabras que estás aprendiendo y recibe la corrección.</string>
+    <string name="learn_writing_subtitle">2 o 3 frases con tus palabras, corregidas.</string>
     <string name="learn_writing_empty">Aún no hay palabras para escribir. Guarda palabras al leer y aparecerán aquí.</string>
     <string name="learn_writing_prompt">Escribe 2 o 3 frases con estas palabras:</string>
     <string name="learn_writing_placeholder">Tus frases en el idioma que aprendes</string>
@@ -388,4 +381,35 @@
         <item quantity="one">%1$d palabra · %2$d consolidadas</item>
         <item quantity="other">%1$d palabras · %2$d consolidadas</item>
     </plurals>
+    <!-- Aprender: lista de prácticas, cierres y ajustes (revisión TDAH, dic 2026) -->
+    <string name="learn_practice_title">Practicar</string>
+    <string name="learn_minutes_approx">≈ %1$d min</string>
+    <plurals name="learn_dictation_done">
+        <item quantity="one">%1$d frase practicada ✓</item>
+        <item quantity="other">%1$d frases practicadas ✓</item>
+    </plurals>
+    <plurals name="learn_grammar_done">
+        <item quantity="one">%1$d pregunta respondida ✓</item>
+        <item quantity="other">%1$d preguntas respondidas ✓</item>
+    </plurals>
+    <string name="learn_four_grades_title">Cuatro notas en el repaso</string>
+    <string name="learn_four_grades_sub">Añade Difícil y Fácil a Otra vez y Bien</string>
+    <string name="learning_export_title">Exportar vocabulario</string>
+    <string name="learning_export_json_short">JSON</string>
+    <string name="learning_export_csv_short">CSV</string>
+    <string name="grammar_key_gender">Género</string>
+    <string name="grammar_key_genitive">Genitivo</string>
+    <string name="grammar_key_dative">Dativo</string>
+    <string name="grammar_key_tense">Tiempo</string>
+    <string name="grammar_key_preterite">Pretérito</string>
+    <string name="grammar_key_comparative">Comparativo</string>
+    <string name="grammar_key_superlative">Superlativo</string>
+    <string name="grammar_key_register">Registro</string>
+    <string name="grammar_key_mood">Modo</string>
+    <string name="grammar_key_person">Persona</string>
+    <string name="grammar_key_number">Número</string>
+    <string name="grammar_key_declension">Declinación</string>
+    <string name="grammar_key_reflexive">Reflexivo</string>
+    <string name="grammar_key_synonym">Sinónimo</string>
+    <string name="grammar_key_antonym">Contrario</string>
 </resources>
