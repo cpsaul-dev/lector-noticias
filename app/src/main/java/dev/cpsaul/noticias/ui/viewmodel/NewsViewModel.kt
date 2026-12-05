@@ -4,7 +4,6 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.net.Uri
-import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.cpsaul.noticias.R
@@ -1023,21 +1022,17 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val bytes = withContext(Dispatchers.IO) {
                 runCatching {
-                    val bitmap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                        val source = ImageDecoder.createSource(appContext.contentResolver, uri)
-                        ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
-                            val scale = 512f / maxOf(info.size.width, info.size.height)
-                            if (scale < 1f) {
-                                decoder.setTargetSize(
-                                    (info.size.width * scale).toInt(),
-                                    (info.size.height * scale).toInt()
-                                )
-                            }
-                            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                    val source = ImageDecoder.createSource(appContext.contentResolver, uri)
+                    val bitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                        val scale = 512f / maxOf(info.size.width, info.size.height)
+                        if (scale < 1f) {
+                            decoder.setTargetSize(
+                                (info.size.width * scale).toInt(),
+                                (info.size.height * scale).toInt()
+                            )
                         }
-                    } else {
-                        null
-                    } ?: return@runCatching null
+                        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                    }
                     ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
                 }.getOrNull()
             }

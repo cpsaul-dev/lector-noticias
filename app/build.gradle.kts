@@ -16,11 +16,11 @@ room {
 
 android {
   namespace = "dev.cpsaul.noticias"
-  compileSdk { version = release(37) }
+  compileSdk { version = release(37) { minorApiLevel = 2 } }
 
   defaultConfig {
     applicationId = "dev.cpsaul.noticias"
-    minSdk = 26
+    minSdk = 34
     targetSdk = 37
     versionCode = 27
     versionName = "0.8.0"
@@ -143,5 +143,5 @@ dependencies {
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.work.testing)
   debugImplementation(libs.androidx.compose.ui.test.manifest)
-  testImplementation("org.json:json:20240303")
+  testImplementation("org.json:json:20260814")
 }
