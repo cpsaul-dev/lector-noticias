@@ -38,6 +38,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.selection.selectable
+import dev.cpsaul.noticias.ui.components.centerOnItem
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -692,21 +694,48 @@ fun FeedScreen(
     )
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(selectedCategory, sections) {
-        val idx = sections.indexOf(selectedCategory).coerceAtLeast(0)
-        // While the pager is already heading to a page (chip tap or swipe), don't restart the animation.
-        if (sectionPagerState.isScrollInProgress) return@LaunchedEffect
+    val currentSections by androidx.compose.runtime.rememberUpdatedState(sections)
+    val currentSelectedCategory by androidx.compose.runtime.rememberUpdatedState(selectedCategory)
+    val categoryRowState = androidx.compose.foundation.lazy.rememberLazyListState()
+
+    // ViewModel → pager. Al cambiar la lista de secciones (llegan las fuentes, se añade una
+    // categoría) la página se recoloca sin animar en la categoría elegida, para que un índice
+    // viejo no apunte a otra categoría.
+    LaunchedEffect(sections) {
+        val idx = sections.indexOf(selectedCategory)
+        if (idx < 0) {
+            sectionPagerState.scrollToPage(0)
+            if (selectedCategory != null) onSelectCategory(null)
+        } else if (sectionPagerState.currentPage != idx && !sectionPagerState.isScrollInProgress) {
+            sectionPagerState.scrollToPage(idx)
+        }
+    }
+    LaunchedEffect(selectedCategory) {
+        val idx = currentSections.indexOf(selectedCategory)
+        // Mientras el pager ya va hacia una página (toque o deslizamiento), no se reinicia la animación.
+        if (idx < 0 || sectionPagerState.isScrollInProgress) return@LaunchedEffect
         if (sectionPagerState.currentPage != idx) {
             sectionPagerState.animateScrollToPage(idx)
         }
     }
-    // Sync the selected section only once the pager settles; reacting to currentPage would
-    // select every intermediate section and cancel the animation halfway.
-    LaunchedEffect(sectionPagerState.settledPage, sections) {
-        val cat = sections.getOrNull(sectionPagerState.settledPage)
-        if (cat != selectedCategory) {
+    // Pager → ViewModel, solo cuando el pager se asienta: reaccionar a currentPage elegiría cada
+    // sección intermedia y cortaría la animación. Con la clave solo en settledPage, un cambio de
+    // secciones no devuelve la elección a «Todas» antes de recolocar la página.
+    LaunchedEffect(sectionPagerState.settledPage) {
+        val cat = currentSections.getOrNull(sectionPagerState.settledPage)
+        if (cat != currentSelectedCategory) {
             onSelectCategory(cat)
         }
+    }
+    // La fila de categorías sigue a la página: la elegida queda siempre a la vista (centrada si
+    // cabe). Antes la fila no se movía y la categoría elegida podía quedar fuera de la pantalla.
+    LaunchedEffect(sectionPagerState, categoryRowState) {
+        var first = true
+        androidx.compose.runtime.snapshotFlow { sectionPagerState.targetPage }
+            .collect { page ->
+                categoryRowState.centerOnItem(page, animate = !first)
+                first = false
+            }
     }
 
     PullToRefreshBox(
@@ -719,19 +748,24 @@ fun FeedScreen(
 
             if (sections.size > 1) {
                 LazyRow(
+                    state = categoryRowState,
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(20.dp),
                     modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)
                 ) {
                     items(sections.size) { idx ->
                         val cat = sections[idx]
-                        val isSelected = sectionPagerState.currentPage == idx
+                        val isSelected = sectionPagerState.targetPage == idx
                         val label = cat ?: stringResource(R.string.feed_all_categories)
                         Column(
                             modifier = Modifier
-                                .clickable {
-                                    scope.launch { sectionPagerState.animateScrollToPage(idx) }
-                                }
+                                .selectable(
+                                    selected = isSelected,
+                                    role = androidx.compose.ui.semantics.Role.Tab,
+                                    onClick = {
+                                        scope.launch { sectionPagerState.animateScrollToPage(idx) }
+                                    }
+                                )
                                 .padding(vertical = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {

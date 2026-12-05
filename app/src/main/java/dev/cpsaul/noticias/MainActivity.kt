@@ -72,6 +72,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import dev.cpsaul.noticias.diagnostics.ErrorLog
 import dev.cpsaul.noticias.sync.PeriodicSyncWorker
@@ -833,13 +834,20 @@ private fun HomeTabScaffold(
         }
     }
     // Red de seguridad: si una animación o un gesto se interrumpe (p. ej. al pasar a segundo
-    // plano) y el pager queda quieto entre dos páginas, se recoloca en la pestaña activa.
+    // plano) y el pager queda quieto entre dos páginas, se asienta en la que más se ve.
+    // Se espera un momento antes de asentarlo: cuando el pager de categorías de Artículos le pasa
+    // el gesto (al salir de «Todas» o de la última categoría), este pager se mueve por desplazamiento
+    // anidado sin marcar isScrollInProgress, y recolocarlo al instante deshacía el gesto.
     LaunchedEffect(pagerState) {
         androidx.compose.runtime.snapshotFlow {
             pagerState.isScrollInProgress to pagerState.currentPageOffsetFraction
-        }.collect { (scrolling, fraction) ->
+        }.collectLatest { (scrolling, fraction) ->
             if (!scrolling && fraction != 0f) {
-                pagerState.scrollToPage(currentSelectedTab)
+                kotlinx.coroutines.delay(300)
+                if (!pagerState.isScrollInProgress && pagerState.currentPageOffsetFraction != 0f) {
+                    // A la página que más se ve: si el gesto pasó de la mitad, se cambia de pestaña.
+                    pagerState.animateScrollToPage(pagerState.currentPage)
+                }
             }
         }
     }
@@ -873,9 +881,11 @@ private fun HomeTabScaffold(
         contentWindowInsets = WindowInsets.statusBars
     ) { innerPadding ->
         val contentModifier = Modifier.padding(top = innerPadding.calculateTopPadding())
+        // Siempre deslizable: en Artículos el pager de categorías va primero y, al pasar de la
+        // primera («Todas») o de la última categoría, el gesto sigue hacia Edición o Aprender.
+        // Antes estaba bloqueado en Artículos y desde ahí no se podía salir deslizando.
         HorizontalPager(
             state = pagerState,
-            userScrollEnabled = selectedTab != 1,
             modifier = Modifier.fillMaxSize()
         ) { page ->
             when (page) {
