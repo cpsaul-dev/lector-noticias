@@ -7,6 +7,7 @@ import androidx.room.Database
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Fts4
+import androidx.room.FtsOptions
 import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
@@ -67,7 +68,9 @@ data class ArticleEntity(
     @ColumnInfo(name = "is_truncated", defaultValue = "0") val isTruncated: Boolean = false
 )
 
-@Fts4(contentEntity = ArticleEntity::class)
+// unicode61: sin mayúsculas ni tildes también fuera del ASCII («österreich» encuentra «Österreich»,
+// «energia» encuentra «energía»). El tokenizador «simple» de antes solo plegaba el ASCII.
+@Fts4(contentEntity = ArticleEntity::class, tokenizer = FtsOptions.TOKENIZER_UNICODE61)
 @Entity(tableName = "articles_fts")
 data class ArticleFtsEntity(
     val title: String,
@@ -399,7 +402,7 @@ interface NewsDao {
         LexicalEntryEntity::class,
         AudioCacheIndexEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = true
 )
 abstract class NewsDatabase : RoomDatabase() {
@@ -518,6 +521,19 @@ abstract class NewsDatabase : RoomDatabase() {
             }
         }
 
+        /** Rehace el índice de búsqueda con unicode61; los triggers de Room siguen valiendo. */
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("DROP TABLE IF EXISTS `articles_fts`")
+                db.execSQL("CREATE VIRTUAL TABLE IF NOT EXISTS `articles_fts` USING FTS4(`title` TEXT NOT NULL, `content_markdown` TEXT NOT NULL, tokenize=unicode61, content=`articles`)")
+                db.execSQL("CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_articles_fts_BEFORE_UPDATE BEFORE UPDATE ON `articles` BEGIN DELETE FROM `articles_fts` WHERE `docid`=OLD.`rowid`; END")
+                db.execSQL("CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_articles_fts_BEFORE_DELETE BEFORE DELETE ON `articles` BEGIN DELETE FROM `articles_fts` WHERE `docid`=OLD.`rowid`; END")
+                db.execSQL("CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_articles_fts_AFTER_UPDATE AFTER UPDATE ON `articles` BEGIN INSERT INTO `articles_fts`(`docid`, `title`, `content_markdown`) VALUES (NEW.`rowid`, NEW.`title`, NEW.`content_markdown`); END")
+                db.execSQL("CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_articles_fts_AFTER_INSERT AFTER INSERT ON `articles` BEGIN INSERT INTO `articles_fts`(`docid`, `title`, `content_markdown`) VALUES (NEW.`rowid`, NEW.`title`, NEW.`content_markdown`); END")
+                db.execSQL("INSERT INTO `articles_fts`(`articles_fts`) VALUES('rebuild')")
+            }
+        }
+
         @Volatile
         private var instance: NewsDatabase? = null
 
@@ -528,7 +544,7 @@ abstract class NewsDatabase : RoomDatabase() {
                     NewsDatabase::class.java,
                     DATABASE_NAME
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                     .build()
                     .also { instance = it }
             }
