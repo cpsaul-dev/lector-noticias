@@ -15,6 +15,8 @@ import android.os.IBinder
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import dev.cpsaul.noticias.R
+import dev.cpsaul.noticias.learning.engine.KaraokeMode
+import dev.cpsaul.noticias.learning.engine.KaraokeTiming
 import dev.cpsaul.noticias.learning.engine.ReadAlong
 import dev.cpsaul.noticias.learning.engine.VariantChunker
 import dev.cpsaul.noticias.learning.model.AlignedSentence
@@ -57,7 +59,11 @@ data class PlaybackUiState(
     val sourceKey: String = "",
     /** Idioma de la voz actual y, si no hay voz instalada para él, ese idioma (se usa la voz por defecto). */
     val speakingLang: String = "",
-    val missingVoiceLang: String? = null
+    val missingVoiceLang: String? = null,
+    /** Modo karaoke del modo aprender (bucle, escucha y repite, voz silenciada o huecos). */
+    val karaokeMode: KaraokeMode = KaraokeMode.OFF,
+    /** true durante el silencio de «Escucha y repite»: es tu turno de leer la frase. */
+    val isRepeatGap: Boolean = false
 )
 
 /**
@@ -77,6 +83,12 @@ class LearningAudioController(context: Context) {
     private var alternatingStep: Int = 0 // 0 = L2, 1 = L1 en M5
     @Volatile
     private var currentUtteranceId: String? = null
+    /** Cuándo empezó a sonar la frase actual, para medir cuánto dura (pausa de «Escucha y repite»). */
+    @Volatile
+    private var utteranceStartedAt: Long = 0L
+    /** Lo que tardó la última frase en sonar, o null si no se sabe. */
+    @Volatile
+    private var lastSpokenMillis: Long? = null
     private val voiceByLang = mutableMapOf<String, android.speech.tts.Voice?>()
     private val audioManager = appContext.getSystemService(AudioManager::class.java)
     private val audioAttributes = AudioAttributes.Builder()
@@ -107,7 +119,11 @@ class LearningAudioController(context: Context) {
                     speakSingleWord(word, lang)
                 }
                 tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                    override fun onStart(utteranceId: String?) {}
+                    override fun onStart(utteranceId: String?) {
+                        if (utteranceId != null && utteranceId == currentUtteranceId && utteranceId.startsWith("sent_")) {
+                            utteranceStartedAt = android.os.SystemClock.elapsedRealtime()
+                        }
+                    }
 
                     // Lectura sincronizada: el motor avisa de cada palabra que va a pronunciar.
                     override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: Int) {
@@ -119,7 +135,12 @@ class LearningAudioController(context: Context) {
                     }
                     override fun onDone(utteranceId: String?) {
                         // Solo avanza la frase actual (no una palabra suelta ni una frase ya interrumpida).
-                        if (utteranceId != null && utteranceId == currentUtteranceId) advanceAfterUtterance()
+                        if (utteranceId != null && utteranceId == currentUtteranceId) {
+                            if (utteranceId.startsWith("sent_") && utteranceStartedAt > 0L) {
+                                lastSpokenMillis = android.os.SystemClock.elapsedRealtime() - utteranceStartedAt
+                            }
+                            advanceAfterUtterance()
+                        }
                     }
                     @Deprecated("Deprecated in Java")
                     override fun onError(utteranceId: String?) {
@@ -188,6 +209,42 @@ class LearningAudioController(context: Context) {
         tts?.setSpeechRate(clamped)
     }
 
+    /** Cambia el modo karaoke. El bucle empieza a 0,8×, que es más fácil de imitar. */
+    fun setKaraokeMode(mode: KaraokeMode) {
+        if (_state.value.karaokeMode == mode) return
+        _state.update { it.copy(karaokeMode = mode, isRepeatGap = false) }
+        if (mode == KaraokeMode.LOOP && _state.value.speechRate > 1.0f) setSpeechRate(0.8f)
+        if (_state.value.isPlaying) {
+            alternatingStep = 0
+            speakCurrent()
+        }
+    }
+
+    /**
+     * Pone a sonar la frase tocada (en el bucle, se repite). Devuelve false si no está en lo que hay
+     * cargado, para que la pantalla cargue el artículo antes.
+     */
+    fun playSentence(sentenceText: String): Boolean {
+        val index = KaraokeTiming.indexOfSentence(playlist.map { it.l2Text }, sentenceText) ?: return false
+        alternatingStep = 0
+        if (_state.value.isPlaying) {
+            jumpTo(index)
+        } else {
+            val item = playlist[index]
+            val mode = _state.value.bimodalMode
+            _state.update {
+                it.copy(
+                    currentIndex = index,
+                    currentSentenceId = item.sentenceId,
+                    activeL2Text = item.l2Text,
+                    activeL1Subtitle = subtitleForMode(mode, item)
+                )
+            }
+            play()
+        }
+        return true
+    }
+
     fun speakSingleWord(word: String, langCode: String) {
         if (word.isBlank()) return
         if (!_state.value.isTtsReady) {
@@ -232,7 +289,7 @@ class LearningAudioController(context: Context) {
     fun pause() {
         currentUtteranceId = null
         tts?.stop()
-        _state.update { it.copy(isPlaying = false, spokenWordStart = -1, spokenWordEnd = -1) }
+        _state.update { it.copy(isPlaying = false, isRepeatGap = false, spokenWordStart = -1, spokenWordEnd = -1) }
         onPlaybackStopped()
     }
 
@@ -262,7 +319,8 @@ class LearningAudioController(context: Context) {
                 activeL2Text = item.l2Text,
                 activeL1Subtitle = subtitleForMode(mode, item),
                 spokenWordStart = -1,
-                spokenWordEnd = -1
+                spokenWordEnd = -1,
+                isRepeatGap = false
             )
         }
         if (_state.value.isPlaying) {
@@ -285,11 +343,20 @@ class LearningAudioController(context: Context) {
                 spokenWordStart = -1,
                 spokenWordEnd = -1,
                 speakingLang = lang,
-                missingVoiceLang = if (hasVoice) null else lang
+                missingVoiceLang = if (hasVoice) null else lang,
+                isRepeatGap = false
             )
         }
+        utteranceStartedAt = 0L
+        lastSpokenMillis = null
         engine.setSpeechRate(st.speechRate)
-        engine.speak(textToSpeak, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+        // Voz silenciada: el motor sigue avisando de cada palabra, así el resaltado lleva el ritmo real.
+        val params = if (st.karaokeMode == KaraokeMode.SILENT_NARRATOR && speakingL2) {
+            android.os.Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 0f) }
+        } else {
+            null
+        }
+        engine.speak(textToSpeak, TextToSpeech.QUEUE_FLUSH, params, utteranceId)
     }
 
     private fun advanceAfterUtterance() {
@@ -302,6 +369,15 @@ class LearningAudioController(context: Context) {
             return
         }
         alternatingStep = 0
+        when (st.karaokeMode) {
+            KaraokeMode.LOOP -> {
+                // Bucle: la misma frase otra vez, hasta que toques otra o pares.
+                speakCurrent()
+                return
+            }
+            KaraokeMode.LISTEN_REPEAT -> if (!st.isRepeatGap && startRepeatGap(st, item)) return
+            else -> Unit
+        }
         if (st.currentIndex + 1 < playlist.size) {
             jumpTo(st.currentIndex + 1)
         } else {
@@ -321,6 +397,19 @@ class LearningAudioController(context: Context) {
             }
             onPlaybackStopped()
         }
+    }
+
+    /**
+     * «Escucha y repite»: silencio del largo de la frase (de 4 a 12 s) para leerla en voz alta.
+     * Al acabar, [advanceAfterUtterance] pasa a la siguiente. Devuelve false si no se pudo.
+     */
+    private fun startRepeatGap(st: PlaybackUiState, item: BilingualPlaylistItem?): Boolean {
+        val engine = tts ?: return false
+        val pause = KaraokeTiming.repeatPauseMillis(lastSpokenMillis, item?.l2Text.orEmpty(), st.speechRate)
+        val gapId = "gap_${st.currentIndex}_${System.nanoTime()}"
+        currentUtteranceId = gapId
+        _state.update { it.copy(isRepeatGap = true, spokenWordStart = -1, spokenWordEnd = -1) }
+        return engine.playSilentUtterance(pause, TextToSpeech.QUEUE_FLUSH, gapId) == TextToSpeech.SUCCESS
     }
 
     /**
