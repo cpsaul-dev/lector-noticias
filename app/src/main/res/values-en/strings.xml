@@ -387,4 +387,21 @@
         <item quantity="one">%1$d word · %2$d consolidated</item>
         <item quantity="other">%1$d words · %2$d consolidated</item>
     </plurals>
+    <!-- Learning-mode karaoke (phase 1) -->
+    <string name="karaoke_title">Karaoke</string>
+    <string name="karaoke_off">Normal</string>
+    <string name="karaoke_loop">Loop</string>
+    <string name="karaoke_listen_repeat">Listen and repeat</string>
+    <string name="karaoke_silent">No voice</string>
+    <string name="karaoke_cloze">Gaps</string>
+    <string name="karaoke_off_hint">The voice reads the article sentence by sentence.</string>
+    <string name="karaoke_loop_hint">Tap a sentence and it repeats nonstop. Shadow it; 0.8× helps.</string>
+    <string name="karaoke_listen_repeat_hint">After each sentence there is a pause for you to read it aloud. It moves on by itself.</string>
+    <string name="karaoke_silent_hint">The voice is muted but the highlight keeps its pace. Read aloud before it moves on.</string>
+    <string name="karaoke_cloze_hint">One word is missing in each sentence. Pick it while it plays, without stopping.</string>
+    <string name="karaoke_your_turn">Your turn: read it aloud</string>
+    <string name="karaoke_loop_status">Looping this sentence</string>
+    <string name="karaoke_silent_status">Voice muted: read along</string>
+    <string name="karaoke_cloze_question">Which word is missing?</string>
+    <string name="karaoke_hidden_word">Hidden word</string>
 </resources>

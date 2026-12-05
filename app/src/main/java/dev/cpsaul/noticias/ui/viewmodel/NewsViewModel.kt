@@ -1634,11 +1634,32 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
      * Lee en voz alta lo que se ve en pantalla: la traducción si está abierta, la versión del modo
      * aprender si hay una activa o, si no, el original. Si ya estaba cargado y en pausa, reanuda.
      */
-    fun playArticleAudio(article: ArticleEntity) {
+    /** Modo karaoke elegido en el modo aprender; solo se aplica al leer el artículo en el idioma que se aprende. */
+    private var karaokeMode: dev.cpsaul.noticias.learning.engine.KaraokeMode = dev.cpsaul.noticias.learning.engine.KaraokeMode.OFF
+
+    fun setKaraokeMode(mode: dev.cpsaul.noticias.learning.engine.KaraokeMode) {
+        karaokeMode = mode
+        audioController.setKaraokeMode(mode)
+    }
+
+    /**
+     * Toque en una frase con el bucle puesto: suena esa frase. Si el artículo aún no está cargado
+     * en el reproductor, se carga empezando por ella.
+     */
+    fun playSentenceInArticle(article: ArticleEntity, sentence: String) {
+        val current = audioController.state.value
+        if (current.articleId == article.id && current.totalItems > 0 && audioController.playSentence(sentence)) return
+        playArticleAudio(article, startSentence = sentence)
+    }
+
+    fun playArticleAudio(article: ArticleEntity, startSentence: String? = null) {
         val learnPrefs = preferences.state.value.learning
         val st = _uiState.value.articleLearningStates[article.id]
         val ai = _uiState.value.articleAiStates[article.id]
         val translated = ai?.translatedBody?.takeIf { ai?.showTranslation == true && it.isNotBlank() }
+        audioController.setKaraokeMode(
+            if (learnPrefs.enabled && translated == null) karaokeMode else dev.cpsaul.noticias.learning.engine.KaraokeMode.OFF
+        )
         val variant = st?.variant?.takeIf { learnPrefs.enabled && st?.activeVersion != ArticleVersionType.ORIGINAL }
         val sourceKey = when {
             translated != null -> "translation"
@@ -1717,7 +1738,11 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
 
             val l1Map = LearningAudioController.buildL1SentenceMap(resolvedL1Variant, l2Sentences)
             val playlist = LearningAudioController.buildPlaylist(l2Sentences, l1Map)
+            val startIndex = startSentence
+                ?.let { dev.cpsaul.noticias.learning.engine.KaraokeTiming.indexOfSentence(playlist.map { it.l2Text }, it) }
+                ?: 0
             audioController.loadPlaylist(
+                startIndex = startIndex,
                 items = playlist,
                 l2Lang = l2Lang,
                 l1Lang = learnPrefs.explanationLanguage,

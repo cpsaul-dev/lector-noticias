@@ -508,6 +508,8 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                     onShowTranslation = { viewModel.translateArticle(article) },
                                     onLearningSheetShown = { viewModel.consumeLearningSheetRequest(article.id) },
                                     learningMarkedWords = uiState.learningMarkedWords,
+                                    onSelectKaraoke = viewModel::setKaraokeMode,
+                                    onPlaySentence = { viewModel.playSentenceInArticle(article, it) },
                                     showFloatingAiButton = false
                                 )
                             }
