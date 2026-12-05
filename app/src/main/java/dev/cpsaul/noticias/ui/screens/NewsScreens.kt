@@ -1041,9 +1041,11 @@ fun ArticleDetailScreen(
         stringResource(R.string.reading_time_min, readingMins)
     ).joinToString(" · ")
 
-    val hasAiSummary = !aiState.summaryText.isNullOrBlank() || !article.summary.isNullOrBlank()
+    // El resumen guardado solo vale en el idioma del móvil; si cambió, se pide otra vez.
+    val storedSummary = article.summary?.takeIf { dev.cpsaul.noticias.ai.StoredSummary.isCurrent(article, localeLang) }
+    val hasAiSummary = !aiState.summaryText.isNullOrBlank() || storedSummary != null
     val persistedOrigin = remember(article.summaryOrigin) {
-        article.summaryOrigin?.let { runCatching { ExecutionTarget.valueOf(it) }.getOrNull() }
+        dev.cpsaul.noticias.ai.StoredSummary.originTarget(article.summaryOrigin)
     }
     val originLabel = when (aiState.summaryOrigin ?: persistedOrigin) {
         ExecutionTarget.LOCAL_ONNX_GEMMA -> stringResource(R.string.ai_origin_on_device)
@@ -1055,6 +1057,14 @@ fun ArticleDetailScreen(
     LaunchedEffect(article.id) {
         if (!factCheckState.checkedOnce && !factCheckState.isChecking) {
             onVerifyClaims(localeLang)
+        }
+    }
+
+    LaunchedEffect(article.id, localeLang) {
+        if (aiState.summaryText == null && !aiState.isLoading &&
+            dev.cpsaul.noticias.ai.StoredSummary.isStale(article, localeLang)
+        ) {
+            onSummarize()
         }
     }
 
@@ -1156,7 +1166,7 @@ fun ArticleDetailScreen(
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
-                        text = article.title,
+                        text = aiState.translatedTitle?.takeIf { aiState.showTranslation && it.isNotBlank() } ?: article.title,
                         style = MaterialTheme.typography.headlineMedium.copy(fontFamily = EditorialSerifFamily),
                         fontWeight = FontWeight.Bold
                     )
@@ -1165,7 +1175,7 @@ fun ArticleDetailScreen(
                 // Resumen IA solo si el usuario ya lo ha generado (sin duplicar el primer párrafo por defecto)
                 if (hasAiSummary) {
                     item {
-                        val summaryContent = aiState.summaryText ?: article.summary.orEmpty()
+                        val summaryContent = aiState.summaryText ?: storedSummary.orEmpty()
                         Surface(
                             shape = RoundedCornerShape(20.dp),
                             color = MaterialTheme.colorScheme.surfaceContainer,

@@ -151,12 +151,18 @@ class NewsViewModelTest {
         ).filteredArticles()
         assertEquals(listOf("a1", "a3"), techOnly.map { it.id })
 
-        // 3. FTS matched IDs take precedence over substring scan when present
+        // 3. With FTS ids, the body comes from the index and title/summary are matched in memory
+        //    (the FTS4 "simple" index misses non-ASCII capitals such as «Ö»).
         val ftsFiltered = baseState.copy(
             searchQuery = "kotlin",
             ftsMatchedIds = setOf("a2")
         ).articlesMatchingSearch()
-        assertEquals(listOf("a2"), ftsFiltered.map { it.id })
+        assertEquals(listOf("a1", "a2", "a3"), ftsFiltered.map { it.id })
+        val bodyOnly = baseState.copy(
+            searchQuery = "telemetría",
+            ftsMatchedIds = emptySet()
+        ).articlesMatchingSearch()
+        assertEquals("body matches only through the index", emptyList<String>(), bodyOnly.map { it.id })
 
         // 4. Blank query returns all articles
         assertEquals(4, baseState.copy(searchQuery = "   ").articlesMatchingSearch().size)
