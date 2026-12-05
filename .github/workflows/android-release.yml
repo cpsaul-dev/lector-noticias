@@ -49,17 +49,6 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-      # Temporal (PR 66): las capturas en el registro, para revisarlas sin descargar el artefacto
-      - name: Print Aprender screenshots (temporal)
-        if: github.event_name == 'pull_request' && github.head_ref == 'claude/project-thread-alm857'
-        run: |
-          if [ -d app/build/capturas-aprender ]; then
-            echo "CAPTURAS-INICIO"
-            tar -C app/build/capturas-aprender -czf - . | base64 -w 0
-            echo
-            echo "CAPTURAS-FIN"
-          fi
-
       - name: Decode release keystore
         if: github.event_name != 'pull_request'
         env:
