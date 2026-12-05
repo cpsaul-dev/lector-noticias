@@ -18,6 +18,9 @@
     <string name="briefing_progress">Edición diaria · %1$d de %2$d</string>
     <string name="briefing_subtitle">De 5 a 7 lecturas esenciales seleccionadas en tu dispositivo.</string>
     <string name="briefing_empty">Sin artículos aún. Sincroniza tus fuentes o añade un feed.</string>
+    <string name="briefing_end">Fin de la edición de hoy</string>
+    <string name="briefing_end_done">Edición leída. Ya estás al día.</string>
+    <string name="briefing_end_hint">Lo demás está en Artículos, sin prisa.</string>
     <string name="reading_time_min">%d min</string>
     <string name="action_sync_now">Sincronizar</string>
     <string name="sync_in_progress">Sincronizando fuentes…</string>
@@ -204,6 +207,8 @@
     <string name="briefing_filter_unread">Solo no leídas</string>
     <string name="article_mark_read">Marcar como leído</string>
     <string name="article_mark_unread">Marcar como no leído</string>
+    <string name="article_open_label">Abrir artículo</string>
+    <string name="article_more_options">Más opciones</string>
 
     <!-- Modo aprender idiomas -->
     <string name="learning_section_title">Aprender idiomas</string>

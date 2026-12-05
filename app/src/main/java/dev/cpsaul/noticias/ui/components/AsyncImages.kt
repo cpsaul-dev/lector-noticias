@@ -1,6 +1,7 @@
 package dev.cpsaul.noticias.ui.components
 
 import android.graphics.BitmapFactory
+import android.util.LruCache
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -10,27 +11,58 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
+/**
+ * Caché en memoria de miniaturas ya decodificadas. Al volver a una tarjeta con el scroll
+ * la imagen sale al instante, sin leer ni decodificar otra vez el archivo.
+ * Tope: 1/8 de la memoria de la app (lo que recomienda Android para cachés de bitmaps).
+ */
+internal object DecodedImageCache {
+    private val maxBytes = (Runtime.getRuntime().maxMemory() / 8).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+
+    private val cache = object : LruCache<String, ImageBitmap>(maxBytes) {
+        override fun sizeOf(key: String, value: ImageBitmap): Int = (value.width * value.height * 4).coerceAtLeast(1)
+    }
+
+    fun key(path: String, maxDimensionPx: Int): String = "$path@$maxDimensionPx"
+
+    fun get(key: String): ImageBitmap? = cache.get(key)
+
+    fun put(key: String, bitmap: ImageBitmap) {
+        cache.put(key, bitmap)
+    }
+}
+
 @Composable
 fun rememberScaledFileBitmap(
     filePath: String?,
     maxDimensionPx: Int = 960
 ): ImageBitmap? {
-    val bitmap by produceState<ImageBitmap?>(initialValue = null, key1 = filePath, key2 = maxDimensionPx) {
-        value = if (filePath.isNullOrBlank()) {
-            null
-        } else {
-            withContext(Dispatchers.IO) {
-                runCatching {
-                    val file = File(filePath)
-                    if (!file.exists()) return@runCatching null
-                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                    BitmapFactory.decodeFile(file.absolutePath, bounds)
-                    val sample = calculateInSampleSize(bounds.outWidth, bounds.outHeight, maxDimensionPx)
-                    val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-                    BitmapFactory.decodeFile(file.absolutePath, opts)?.asImageBitmap()
-                }.getOrNull()
-            }
+    val cacheKey = filePath?.takeIf { it.isNotBlank() }?.let { DecodedImageCache.key(it, maxDimensionPx) }
+    val bitmap by produceState<ImageBitmap?>(
+        initialValue = cacheKey?.let { DecodedImageCache.get(it) },
+        key1 = filePath,
+        key2 = maxDimensionPx
+    ) {
+        val path = filePath
+        if (path.isNullOrBlank() || cacheKey == null) {
+            value = null
+            return@produceState
         }
+        DecodedImageCache.get(cacheKey)?.let {
+            value = it
+            return@produceState
+        }
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val file = File(path)
+                if (!file.exists()) return@runCatching null
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(file.absolutePath, bounds)
+                val sample = calculateInSampleSize(bounds.outWidth, bounds.outHeight, maxDimensionPx)
+                val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+                BitmapFactory.decodeFile(file.absolutePath, opts)?.asImageBitmap()
+            }.getOrNull()
+        }?.also { DecodedImageCache.put(cacheKey, it) }
     }
     return bitmap
 }

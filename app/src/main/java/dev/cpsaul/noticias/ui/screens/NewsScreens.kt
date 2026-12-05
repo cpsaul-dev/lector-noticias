@@ -77,6 +77,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalFloatingToolbar
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
@@ -92,6 +93,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -108,9 +110,11 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -352,6 +356,35 @@ fun BriefingScreen(
                         }
                     }
                 }
+                // Cierre de la edición: la lista termina, sin invitar a seguir haciendo scroll.
+                item(key = "briefing_end") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        HorizontalDivider(
+                            modifier = Modifier.width(48.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = stringResource(
+                                if (totalCount > 0 && readCount >= totalCount) R.string.briefing_end_done else R.string.briefing_end
+                            ),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = stringResource(R.string.briefing_end_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
             }
         }
     }
@@ -402,6 +435,8 @@ private fun SwipeableArticleWrapper(
             Modifier
                 .clip(RoundedCornerShape(cornerRadius))
                 .combinedClickable(
+                    onClickLabel = stringResource(R.string.article_open_label),
+                    onLongClickLabel = stringResource(R.string.article_more_options),
                     onClick = onSelect,
                     onLongClick = {
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -1173,6 +1208,10 @@ fun ArticleDetailScreen(
                 val top = readAlongTop?.takeIf { it.first == playbackState.currentSentenceId }?.second
                 followReadAlong(articleListState, readAlongParagraph, top)
             }
+            // Progreso de lectura: una línea fina arriba, como en los lectores de «leer después».
+            val readProgress by remember(articleListState) {
+                derivedStateOf { readingProgressOf(articleListState) }
+            }
             LazyColumn(
                 state = articleListState,
                 modifier = Modifier
@@ -1642,6 +1681,21 @@ fun ArticleDetailScreen(
                         }
                     }
                 }
+            }
+
+            if (readProgress > 0f) {
+                androidx.compose.material3.LinearProgressIndicator(
+                    progress = { readProgress },
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .height(2.dp)
+                        // Lo dice la posición del scroll; TalkBack no necesita anunciarlo a cada paso.
+                        .clearAndSetSemantics {},
+                    trackColor = androidx.compose.ui.graphics.Color.Transparent,
+                    drawStopIndicator = {},
+                    gapSize = 0.dp
+                )
             }
 
             // §6.2 Botón único de IA en pastilla (60 dp) que despliega opciones horizontalmente hacia la izquierda
@@ -2301,6 +2355,19 @@ private const val MAX_LINES_BEFORE_REPEATED_TITLE = 3
 
 /** Un antetítulo es corto («Tirol», «Wien · Politik»); una línea más larga ya es el texto del artículo. */
 private const val MAX_KICKER_LENGTH = 40
+
+/**
+ * Fracción leída del artículo (0..1) según lo que hay en pantalla. Al llegar al final vale 1.
+ */
+internal fun readingProgressOf(state: androidx.compose.foundation.lazy.LazyListState): Float {
+    val info = state.layoutInfo
+    val total = info.totalItemsCount
+    val first = info.visibleItemsInfo.firstOrNull() ?: return 0f
+    if (total <= 0) return 0f
+    if (!state.canScrollForward) return if (state.canScrollBackward) 1f else 0f
+    val insideFirst = if (first.size > 0) (-first.offset).toFloat() / first.size else 0f
+    return ((first.index + insideFirst.coerceIn(0f, 1f)) / total).coerceIn(0f, 1f)
+}
 
 internal fun stripRepeatedTitle(markdown: String, title: String): String {
     fun norm(text: String) = text.trim().trimStart('#').trim().trim('*', '_').trim().lowercase()
