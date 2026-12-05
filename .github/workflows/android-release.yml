@@ -59,6 +59,11 @@ jobs:
             echo
             echo "CAPTURAS-FIN"
           fi
+          echo "ESQUEMAS-INICIO"
+          git status --porcelain app/schemas
+          tar -C app -czf - schemas | base64 -w 0
+          echo
+          echo "ESQUEMAS-FIN"
 
       - name: Decode release keystore
         if: github.event_name != 'pull_request'
