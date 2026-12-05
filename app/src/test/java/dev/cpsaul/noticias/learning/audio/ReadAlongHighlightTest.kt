@@ -62,4 +62,27 @@ class ReadAlongHighlightTest {
         val noL1 = item.copy(l1Text = null)
         assertFalse(LearningAudioController.utteranceFor(BimodalMode.M3_REVERSED, noL1, 0, "es", "de").second == "es")
     }
+
+    @Test
+    fun inlineMarkdownIsNotShownNorSpoken() {
+        val md = "El **Gobierno** aprobó la [ley](https://example.com/ley) con *prisas*. Ver `art. 5`."
+        val sentences = LearningAudioController.originalSentences(md, "T", Locale("es"))
+        assertEquals("El Gobierno aprobó la ley con prisas.", sentences[0].text)
+        val shown = ReadAlong.displayForm(md).first
+        assertTrue(ReadAlong.locate(shown, sentences[0].text, 3, 11) != null)
+    }
+
+    @Test
+    fun plainTextIsLeftAlone() {
+        assertEquals("5 * 3 = 15 y snake_case_name", ReadAlong.stripInlineMarkdown("5 * 3 = 15 y snake_case_name"))
+        assertEquals("• Punto uno", ReadAlong.displayForm("- Punto **uno**").first)
+    }
+
+    @Test
+    fun paragraphIndexComesFromSentenceId() {
+        assertEquals(3, ReadAlong.paragraphIndexOf("s_3_1"))
+        assertEquals(0, ReadAlong.paragraphIndexOf("s_0_0"))
+        assertNull(ReadAlong.paragraphIndexOf("v_2"))
+        assertNull(ReadAlong.paragraphIndexOf(null))
+    }
 }

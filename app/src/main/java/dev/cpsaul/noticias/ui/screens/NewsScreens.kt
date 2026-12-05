@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -1136,7 +1137,20 @@ fun ArticleDetailScreen(
                 },
             contentAlignment = Alignment.TopCenter
         ) {
+            // Lectura en voz alta: la lista sigue a la frase que suena (ver followReadAlong).
+            val articleListState = androidx.compose.foundation.lazy.rememberLazyListState()
+            var readAlongTop by remember(article.id) { mutableStateOf<Pair<String, Int>?>(null) }
+            val readAlongParagraph = dev.cpsaul.noticias.learning.engine.ReadAlong
+                .paragraphIndexOf(playbackState.currentSentenceId)
+            val followsReadAlong = playbackState.isPlaying && playbackState.articleId == article.id &&
+                playbackState.totalItems > 0
+            LaunchedEffect(followsReadAlong, playbackState.currentSentenceId, readAlongTop) {
+                if (!followsReadAlong || readAlongParagraph == null) return@LaunchedEffect
+                val top = readAlongTop?.takeIf { it.first == playbackState.currentSentenceId }?.second
+                followReadAlong(articleListState, readAlongParagraph, top)
+            }
             LazyColumn(
+                state = articleListState,
                 modifier = Modifier
                     .fillMaxSize()
                     .widthIn(max = 680.dp),
@@ -1424,7 +1438,8 @@ fun ArticleDetailScreen(
                     readAlongItems(
                         markdown = translatedBody.orEmpty(),
                         imageLocalPath = article.imageLocalPath,
-                        playback = playbackState
+                        playback = playbackState,
+                        onActiveSentenceTop = { id, top -> readAlongTop = id to top }
                     )
                 } else if (hasTranslation && aiState.showTranslation) {
                     item {
@@ -1525,7 +1540,8 @@ fun ArticleDetailScreen(
                     readAlongItems(
                         markdown = stripRepeatedTitle(article.contentMarkdown, article.title),
                         imageLocalPath = article.imageLocalPath,
-                        playback = playbackState
+                        playback = playbackState,
+                        onActiveSentenceTop = { id, top -> readAlongTop = id to top }
                     )
                 } else {
                     // Cuerpo Markdown offline completo como protagonista absoluto (§2 10.A)
@@ -2155,7 +2171,8 @@ private fun AiActionGridTile(
 private fun androidx.compose.foundation.lazy.LazyListScope.readAlongItems(
     markdown: String,
     imageLocalPath: String?,
-    playback: dev.cpsaul.noticias.learning.audio.PlaybackUiState
+    playback: dev.cpsaul.noticias.learning.audio.PlaybackUiState,
+    onActiveSentenceTop: (sentenceId: String, topPx: Int) -> Unit
 ) {
     val paragraphs = dev.cpsaul.noticias.learning.engine.VariantChunker.splitParagraphs(
         contentMarkdown = markdown,
@@ -2166,8 +2183,51 @@ private fun androidx.compose.foundation.lazy.LazyListScope.readAlongItems(
         MarkdownArticleBody(markdown = "", imageLocalPath = imageLocalPath)
     }
     items(paragraphs.size, key = { "ra_$it" }) { idx ->
-        ReadAlongParagraph(text = paragraphs[idx], playback = playback)
+        ReadAlongParagraph(
+            text = paragraphs[idx],
+            playback = playback,
+            paragraphIndex = idx,
+            onActiveSentenceTop = onActiveSentenceTop
+        )
     }
+}
+
+/** Zona cómoda de la pantalla para la frase que suena: ni pegada arriba ni tapada por el minirreproductor. */
+private const val READ_ALONG_MIN_FRACTION = 0.12f
+private const val READ_ALONG_MAX_FRACTION = 0.55f
+private const val READ_ALONG_TARGET_FRACTION = 0.3f
+
+/**
+ * Desplaza la lista para que la frase que suena quede hacia un tercio de la pantalla.
+ * Si el párrafo no está a la vista, salta a él contando desde cualquier párrafo leído que sí se vea.
+ * Si el usuario está arrastrando la lista, o se ha ido lejos del texto, no se le mueve.
+ */
+private suspend fun followReadAlong(
+    state: androidx.compose.foundation.lazy.LazyListState,
+    paragraph: Int,
+    sentenceTopPx: Int?
+) {
+    if (state.isScrollInProgress) return
+    val info = state.layoutInfo
+    val viewport = info.viewportSize.height
+    if (viewport <= 0) return
+    val target = info.visibleItemsInfo.firstOrNull { it.key == "ra_$paragraph" }
+    if (target != null) {
+        val y = target.offset + (sentenceTopPx ?: 0)
+        if (y < viewport * READ_ALONG_MIN_FRACTION || y > viewport * READ_ALONG_MAX_FRACTION) {
+            state.animateScrollBy(y - viewport * READ_ALONG_TARGET_FRACTION)
+        }
+        return
+    }
+    val anchor = info.visibleItemsInfo.firstNotNullOfOrNull { item ->
+        when (val key = item.key) {
+            "read_along_image" -> item.index to -1
+            is String -> key.removePrefix("ra_").takeIf { key.startsWith("ra_") }?.toIntOrNull()?.let { item.index to it }
+            else -> null
+        }
+    } ?: return
+    val index = anchor.first + (paragraph - anchor.second)
+    if (index in 0 until info.totalItemsCount) state.animateScrollToItem(index)
 }
 
 /** Líneas de texto (antetítulos) que puede haber antes del titular repetido. */
