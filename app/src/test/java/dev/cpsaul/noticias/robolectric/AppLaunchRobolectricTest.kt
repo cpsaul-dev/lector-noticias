@@ -75,18 +75,21 @@ class AppLaunchRobolectricTest {
 
     private fun text(id: Int) = context.getString(id)
 
+    /** Botón de la píldora: lleva el nombre como descripción; el texto solo se ve en el elegido. */
+    private fun pill(id: Int) = compose.onAllNodesWithContentDescription(text(id)).onFirst()
+
     @Test
     fun appOpensAndMainSectionsRender() {
         compose.waitForIdle()
-        compose.onAllNodesWithText(text(R.string.nav_briefing)).onFirst().assertExists()
+        pill(R.string.nav_briefing).assertExists()
 
-        compose.onAllNodesWithText(text(R.string.nav_feed)).onFirst().performClick()
+        pill(R.string.nav_feed).performClick()
         compose.waitForIdle()
         compose.onAllNodesWithText(articleTitle).onFirst().assertExists()
 
-        compose.onAllNodesWithText(text(R.string.nav_learn)).onFirst().performClick()
+        pill(R.string.nav_learn).performClick()
         compose.waitForIdle()
-        compose.onAllNodesWithText(text(R.string.nav_learn)).onFirst().assertIsDisplayed()
+        pill(R.string.nav_learn).assertIsDisplayed()
     }
 
     @Test
@@ -100,7 +103,7 @@ class AppLaunchRobolectricTest {
     @Test
     fun articleOpensInTheReader() {
         compose.waitForIdle()
-        compose.onAllNodesWithText(text(R.string.nav_feed)).onFirst().performClick()
+        pill(R.string.nav_feed).performClick()
         compose.waitForIdle()
         compose.onAllNodesWithText(articleTitle).onFirst().performClick()
         compose.waitForIdle()
