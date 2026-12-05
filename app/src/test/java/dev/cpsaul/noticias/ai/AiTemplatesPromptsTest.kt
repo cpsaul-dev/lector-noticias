@@ -58,7 +58,8 @@ class AiTemplatesPromptsTest {
             .replace(Regex(""""\s*\+\s*""""), "")
         listOf(
             NewsAiRules.TASK_LEARN_WORD, NewsAiRules.TASK_LEARN_SENTENCE, NewsAiRules.TASK_LEARN_TRANSLATE,
-            NewsAiRules.TASK_LEARN_ADAPT, NewsAiRules.TASK_LEARN_QUESTIONS
+            NewsAiRules.TASK_LEARN_ADAPT, NewsAiRules.TASK_LEARN_QUESTIONS,
+            NewsAiRules.TASK_LEARN_GRAMMAR, NewsAiRules.TASK_LEARN_WRITING
         ).forEach { taskId ->
             val system = templates.getJSONObject(taskId).getString("system")
             val pieces = system.split(placeholder).flatMap { it.split(". ", ": ") }
@@ -72,7 +73,9 @@ class AiTemplatesPromptsTest {
         mapOf(
             NewsAiRules.TASK_LEARN_WORD to 384,
             NewsAiRules.TASK_LEARN_SENTENCE to 448,
-            NewsAiRules.TASK_LEARN_QUESTIONS to 640
+            NewsAiRules.TASK_LEARN_QUESTIONS to 640,
+            NewsAiRules.TASK_LEARN_GRAMMAR to 384,
+            NewsAiRules.TASK_LEARN_WRITING to 640
         ).forEach { (taskId, tokens) ->
             assertEquals("$taskId: max_output_tokens", tokens, templates.getJSONObject(taskId).getInt("max_output_tokens"))
             assertTrue("$taskId: LinguisticService ya no usa $tokens tokens", source.contains("maxOutputTokens = $tokens"))
@@ -182,6 +185,17 @@ class AiTemplatesPromptsTest {
             assertTrue("evidenceSpan no literal", article.contains(item.getString("evidenceSpan")))
             assertTrue(item.getInt("correctIndex") in 0 until item.getJSONArray("options").length())
         }
+    }
+
+    @Test
+    fun grammarAndWritingExamplesPassTheParsers() {
+        val g = examples.getJSONObject(NewsAiRules.TASK_LEARN_GRAMMAR)
+        val sentence = g.getString("prompt_filled").lines().first { it.startsWith("Sentence: ") }.removePrefix("Sentence: ")
+        val exercise = dev.cpsaul.noticias.learning.engine.PracticeParsing.parseGrammar(g.getString("output_example"), sentence)
+        assertTrue("aprender_gramatica: el ejemplo no pasa el parser", exercise != null)
+        val w = examples.getJSONObject(NewsAiRules.TASK_LEARN_WRITING)
+        val feedback = dev.cpsaul.noticias.learning.engine.PracticeParsing.parseWriting(w.getString("output_example"))
+        assertTrue("aprender_escribir: el ejemplo no pasa el parser", feedback != null && feedback.corrections.isNotEmpty())
     }
 
     @Test

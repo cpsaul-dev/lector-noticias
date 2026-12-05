@@ -28,7 +28,7 @@ object MarkdownExporter {
         appendLine("url: \"${escapeYaml(article.url)}\"")
         appendLine("published_at: \"$isoDate\"")
         if (!article.summaryOrigin.isNullOrBlank()) {
-            appendLine("ai_origin: \"${escapeYaml(article.summaryOrigin)}\"")
+            appendLine("ai_origin: \"${escapeYaml(article.summaryOrigin.substringBefore('|'))}\"")
         }
         appendLine("tags: [pulso, news]")
         appendLine("---")
@@ -36,7 +36,7 @@ object MarkdownExporter {
         appendLine("# ${article.title}")
         appendLine()
         if (!summary.isNullOrBlank()) {
-            appendLine("> **Resumen** (${article.summaryOrigin ?: "local"}): ${summary.trim()}")
+            appendLine("> **Resumen** (${article.summaryOrigin?.substringBefore('|') ?: "local"}): ${summary.trim()}")
             appendLine()
         }
         appendLine(article.contentMarkdown.trim())

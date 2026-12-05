@@ -97,7 +97,7 @@ private sealed interface AppRoute {
     fun depth(): Int = when (this) {
         Home -> 0
         Profile, Search -> 1
-        Saved, FeedsManage, LearningVocab, Settings, Dictation -> 2
+        Saved, FeedsManage, LearningVocab, Settings, Dictation, Grammar, Writing -> 2
         Review, About, is ArticleDetail -> 3
     }
 
@@ -111,6 +111,8 @@ private sealed interface AppRoute {
     data object Search : AppRoute
     data object Review : AppRoute
     data object Dictation : AppRoute
+    data object Grammar : AppRoute
+    data object Writing : AppRoute
     data object About : AppRoute
 }
 
@@ -157,6 +159,8 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     AppRoute.Search -> "search"
                     AppRoute.Review -> "review"
                     AppRoute.Dictation -> "dictation"
+                    AppRoute.Grammar -> "grammar"
+                    AppRoute.Writing -> "writing"
                     AppRoute.About -> "about"
                 }
             },
@@ -171,6 +175,8 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     saved == "search" -> AppRoute.Search
                     saved == "review" -> AppRoute.Review
                     saved == "dictation" -> AppRoute.Dictation
+                    saved == "grammar" -> AppRoute.Grammar
+                    saved == "writing" -> AppRoute.Writing
                     saved == "about" -> AppRoute.About
                     else -> AppRoute.Home
                 }
@@ -186,7 +192,6 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
         else -> AppRoute.Home
     }
     // Vocabulario se abre desde Aprender o desde el Perfil y vuelve a donde estabas
-    var vocabFromLearn by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var selectedArticleIdForWide by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
 
     val photoErrorText = stringResource(R.string.profile_photo_error)
@@ -237,7 +242,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
     BackHandler(enabled = currentRoute != AppRoute.Home) {
         currentRoute = when (currentRoute) {
             AppRoute.About -> AppRoute.Settings
-            AppRoute.LearningVocab -> if (vocabFromLearn) AppRoute.Home else AppRoute.Profile
+            AppRoute.LearningVocab -> AppRoute.Home
             AppRoute.Settings, AppRoute.FeedsManage, AppRoute.Saved -> AppRoute.Profile
             AppRoute.Review -> {
                 viewModel.endReviewSession()
@@ -245,6 +250,14 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
             }
             AppRoute.Dictation -> {
                 viewModel.endDictation()
+                AppRoute.Home
+            }
+            AppRoute.Grammar -> {
+                viewModel.endGrammarPractice()
+                AppRoute.Home
+            }
+            AppRoute.Writing -> {
+                viewModel.endWritingPractice()
                 AppRoute.Home
             }
             is AppRoute.ArticleDetail -> detailReturnRoute
@@ -314,7 +327,6 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                         },
                         onOpenVocabulary = {
                             viewModel.refreshLearningStats()
-                            vocabFromLearn = true
                             currentRoute = AppRoute.LearningVocab
                         },
                         onStartReview = {
@@ -324,6 +336,14 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                         onStartDictation = {
                             viewModel.startDictation()
                             currentRoute = AppRoute.Dictation
+                        },
+                        onStartGrammar = {
+                            viewModel.startGrammarPractice()
+                            currentRoute = AppRoute.Grammar
+                        },
+                        onStartWriting = {
+                            viewModel.startWritingPractice()
+                            currentRoute = AppRoute.Writing
                         }
                     )
 
@@ -361,6 +381,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                     ArticleDetailScreen(
                                         article = wideArticle,
                                         sourceName = feedTitlesById[wideArticle.feedId] ?: wideArticle.author.orEmpty(),
+                                        textScale = uiState.settings.readerTextScale,
                                         timelineArticles = uiState.timelineFor(wideArticle),
                                         aiState = uiState.articleAiStates[wideArticle.id] ?: ArticleAiState(),
                                         factCheckState = uiState.articleFactCheckStates[wideArticle.id] ?: ArticleFactCheckState(),
@@ -449,6 +470,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                 ArticleDetailScreen(
                                     article = article,
                                     sourceName = feedTitlesById[article.feedId] ?: article.author.orEmpty(),
+                                    textScale = uiState.settings.readerTextScale,
                                     timelineArticles = uiState.timelineFor(article),
                                     aiState = uiState.articleAiStates[article.id] ?: ArticleAiState(),
                                     factCheckState = uiState.articleFactCheckStates[article.id] ?: ArticleFactCheckState(),
@@ -486,6 +508,8 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                     onShowTranslation = { viewModel.translateArticle(article) },
                                     onLearningSheetShown = { viewModel.consumeLearningSheetRequest(article.id) },
                                     learningMarkedWords = uiState.learningMarkedWords,
+                                    onSelectKaraoke = viewModel::setKaraokeMode,
+                                    onPlaySentence = { viewModel.playSentenceInArticle(article, it) },
                                     showFloatingAiButton = false
                                 )
                             }
@@ -524,15 +548,8 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                 AppRoute.Profile -> ProfileScreen(
                     profile = uiState.settings.userProfile,
                     feedsCount = uiState.feeds.size,
-                    learningEnabled = uiState.settings.learning.enabled,
-                    dueReviewCount = uiState.dueReviewItems.size,
                     onBack = { currentRoute = AppRoute.Home },
                     onOpenFeedsManage = { currentRoute = AppRoute.FeedsManage },
-                    onOpenVocabulary = {
-                        viewModel.refreshLearningStats()
-                        vocabFromLearn = false
-                        currentRoute = AppRoute.LearningVocab
-                    },
                     onOpenSettings = {
                         viewModel.refreshDiagnosticsAndCloudState()
                         currentRoute = AppRoute.Settings
@@ -598,12 +615,15 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     },
                     onUpdateFactCheckConfig = viewModel::updateFactCheckConfig,
                     onSelectTheme = viewModel::setThemeMode,
+                    onSelectReaderTextScale = viewModel::setReaderTextScale,
                     onSetSaveErrorReports = viewModel::setSaveErrorReports,
                     onClearErrorReports = viewModel::clearErrorReports,
                     onClearCaches = viewModel::clearCaches,
                     onSyncNow = viewModel::syncNow,
                     onUpdateLearning = viewModel::updateLearningPreferences,
                     onDeleteLearningData = viewModel::deleteAllLearningData,
+                    onExportLearningJson = { viewModel.exportLearningData(asJson = true, onShare = ::shareOpml) },
+                    onExportLearningCsv = { viewModel.exportLearningData(asJson = false, onShare = ::shareOpml) },
                     onSetChatGptEnabled = viewModel::setChatGptEnabled,
                     onSetChatGptConsent = viewModel::setChatGptConsentAccepted,
                     onSelectChatGptModel = viewModel::setChatGptModel,
@@ -628,17 +648,11 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     vocabulary = uiState.learningVocabulary,
                     progress = uiState.learningProgress,
                     dueItems = uiState.dueReviewItems,
-                    onBack = { currentRoute = if (vocabFromLearn) AppRoute.Home else AppRoute.Profile },
-                    onStartReview = {
-                        viewModel.startReviewSession()
-                        currentRoute = AppRoute.Review
-                    },
+                    onBack = { currentRoute = AppRoute.Home },
                     onSpeakWord = viewModel::speakWord,
                     onToggleKnown = viewModel::markVocabularyKnown,
                     onDeleteWord = viewModel::deleteVocabulary,
-                    onSubmitReview = viewModel::submitReview,
-                    onExportJson = { viewModel.exportLearningData(asJson = true, onShare = ::shareOpml) },
-                    onExportCsv = { viewModel.exportLearningData(asJson = false, onShare = ::shareOpml) }
+                    onSubmitReview = viewModel::submitReview
                 )
 
                 AppRoute.Search -> {
@@ -662,7 +676,11 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                             feedTitlesById = searchTitles,
                             isActive = true,
                             onQueryChange = viewModel::setSearchQuery,
+                            recentSearches = uiState.settings.recentSearches,
+                            onCommitSearch = viewModel::rememberSearch,
+                            onClearRecentSearches = viewModel::clearRecentSearches,
                             onSelectArticle = { article ->
+                                viewModel.rememberSearch(uiState.searchQuery)
                                 viewModel.markArticleRead(article)
                                 detailOrigin = "search"
                                 currentRoute = AppRoute.ArticleDetail(article.id)
@@ -685,12 +703,16 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     }
                     dev.cpsaul.noticias.ui.screens.ReviewSessionScreen(
                         ui = uiState.reviewSession,
+                        goal = uiState.settings.learning.dailyReviewGoal.coerceAtLeast(1),
+                        reviewsToday = uiState.learningActivity.reviewsToday,
                         onGrade = viewModel::gradeReviewCard,
                         onSpeak = viewModel::speakWord,
+                        onAnotherRound = viewModel::startReviewSession,
                         onClose = {
                             viewModel.endReviewSession()
                             currentRoute = AppRoute.Home
-                        }
+                        },
+                        fourGrades = uiState.settings.learning.fourGrades
                     )
                 }
 
@@ -700,11 +722,48 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     }
                     dev.cpsaul.noticias.ui.screens.DictationScreen(
                         ui = uiState.dictation,
+                        voiceReady = uiState.playbackState.isTtsReady,
                         onSelect = viewModel::selectDictationOption,
                         onNext = viewModel::nextDictationExercise,
                         onListen = viewModel::speakDictationSentence,
                         onClose = {
                             viewModel.endDictation()
+                            currentRoute = AppRoute.Home
+                        },
+                        goal = uiState.settings.learning.dailyReviewGoal.coerceAtLeast(1),
+                        reviewsToday = uiState.learningActivity.reviewsToday,
+                        onAnotherRound = viewModel::startDictation
+                    )
+                }
+
+                AppRoute.Grammar -> {
+                    LaunchedEffect(Unit) {
+                        if (uiState.grammarPractice == null) viewModel.startGrammarPractice()
+                    }
+                    dev.cpsaul.noticias.ui.screens.GrammarPracticeScreen(
+                        ui = uiState.grammarPractice,
+                        onSelect = viewModel::selectGrammarOption,
+                        onNext = viewModel::nextGrammarExercise,
+                        onRetry = viewModel::loadGrammarExercise,
+                        onClose = {
+                            viewModel.endGrammarPractice()
+                            currentRoute = AppRoute.Home
+                        },
+                        onAnotherRound = viewModel::startGrammarPractice
+                    )
+                }
+
+                AppRoute.Writing -> {
+                    LaunchedEffect(Unit) {
+                        if (uiState.writingPractice == null) viewModel.startWritingPractice()
+                    }
+                    dev.cpsaul.noticias.ui.screens.WritingPracticeScreen(
+                        ui = uiState.writingPractice,
+                        onTextChange = viewModel::updateWritingText,
+                        onSubmit = viewModel::submitWriting,
+                        onRetry = viewModel::retryWriting,
+                        onClose = {
+                            viewModel.endWritingPractice()
                             currentRoute = AppRoute.Home
                         }
                     )
@@ -736,7 +795,9 @@ private class LearnNavigation(
     val onOpenSettings: () -> Unit,
     val onOpenVocabulary: () -> Unit,
     val onStartReview: () -> Unit,
-    val onStartDictation: () -> Unit
+    val onStartDictation: () -> Unit,
+    val onStartGrammar: () -> Unit,
+    val onStartWriting: () -> Unit
 )
 
 @Composable
@@ -880,9 +941,10 @@ private fun HomeTabScaffold(
                         vocabulary = uiState.learningVocabulary,
                         onStartReview = learnNav.onStartReview,
                         onStartDictation = learnNav.onStartDictation,
+                        onStartGrammar = learnNav.onStartGrammar,
+                        onStartWriting = learnNav.onStartWriting,
                         onOpenVocabulary = learnNav.onOpenVocabulary,
                         onOpenSettings = learnNav.onOpenSettings,
-                        onSetDailyGoal = viewModel::setDailyReviewGoal,
                         onSpeakWord = viewModel::speakWord,
                         bottomPadding = bottomPadding,
                         modifier = contentModifier,

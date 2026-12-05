@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -69,6 +70,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
@@ -79,6 +81,8 @@ import dev.cpsaul.noticias.learning.audio.PlaybackUiState
 import dev.cpsaul.noticias.learning.data.DueReviewItem
 import dev.cpsaul.noticias.learning.data.LearningProgressSummary
 import dev.cpsaul.noticias.learning.data.VocabularyKnowledgeEntity
+import dev.cpsaul.noticias.learning.engine.KaraokeCloze
+import dev.cpsaul.noticias.learning.engine.KaraokeMode
 import dev.cpsaul.noticias.learning.engine.ReadAlong
 import dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer
 import dev.cpsaul.noticias.learning.model.ArticleVersionType
@@ -109,17 +113,25 @@ fun InteractiveLearningParagraph(
     spokenWordEnd: Int = -1,
     onTapWord: (word: String, spanStart: Int, spanEnd: Int, sentence: String) -> Unit,
     onLongPressSentence: (sentence: String, surrounding: String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Karaoke «Huecos»: oculta una palabra por frase, salvo en las frases de [clozeRevealed]. */
+    clozeActive: Boolean = false,
+    clozeRevealed: Set<String> = emptySet(),
+    /** Karaoke «Bucle»: si no es null, tocar pone en bucle la frase en vez de buscar la palabra. */
+    onTapSentence: ((sentence: String) -> Unit)? = null
 ) {
     val (displayText, textStyle) = remember(text) { ReadAlong.displayForm(text) }
     val locale = remember(targetLang) { UnicodeTextTokenizer.localeForLanguage(targetLang) }
+    val hiddenRanges = remember(displayText, clozeActive, clozeRevealed, markedWords, locale) {
+        if (clozeActive) KaraokeCloze.hiddenSpans(displayText, markedWords, locale, clozeRevealed) else emptyList()
+    }
     // Lectura sincronizada: frase que suena con fondo suave y palabra actual subrayada.
     val highlight = remember(displayText, spokenSentence, spokenWordStart, spokenWordEnd) {
         spokenSentence?.let { ReadAlong.locate(displayText, it, spokenWordStart, spokenWordEnd) }
     }
     val annotatedText = rememberReadAlongText(
         displayText, spokenSentence, spokenWordStart, spokenWordEnd,
-        markedWords = markedWords, locale = locale
+        markedWords = markedWords, locale = locale, hidden = hiddenRanges
     )
     val bringIntoViewRequester = remember { BringIntoViewRequester() }
     LaunchedEffect(isActiveAudioSentence) {
@@ -174,11 +186,16 @@ fun InteractiveLearningParagraph(
                         }
                     )
                 }
-                .pointerInput(displayText, targetLang) {
+                .pointerInput(displayText, targetLang, onTapSentence) {
                     detectTapGestures(
                         onTap = { pos ->
                             val layout = layoutResult ?: return@detectTapGestures
                             val offset = layout.getOffsetForPosition(pos).coerceIn(0, (displayText.length - 1).coerceAtLeast(0))
+                            if (onTapSentence != null) {
+                                val sentence = UnicodeTextTokenizer.sentenceAtOffset(displayText, offset, locale)?.text ?: displayText
+                                onTapSentence(sentence)
+                                return@detectTapGestures
+                            }
                             val wordSpan = UnicodeTextTokenizer.wordAtOffset(displayText, offset, locale) ?: return@detectTapGestures
                             val sentenceSpan = UnicodeTextTokenizer.sentenceAtOffset(displayText, offset, locale)
                             onTapWord(
@@ -258,16 +275,31 @@ fun WordLookupBottomSheet(
                     IconButton(onClick = { onSpeakWord(result?.selectedText ?: wordLabel) }) {
                         Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = stringResource(R.string.learning_listen_word))
                     }
-                    if (vocabId != null) {
-                        IconButton(onClick = { onToggleSave(vocabId, !isSaved) }) {
-                            Icon(
-                                imageVector = if (isSaved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
-                                contentDescription = stringResource(
-                                    if (isSaved) R.string.learning_saved_word else R.string.learning_save_word
-                                ),
-                                tint = if (isSaved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                }
+            }
+
+            // Guardar con un toque y con texto visible, en cuanto la palabra existe (no hace falta esperar a la IA)
+            if (vocabId != null) {
+                val saveLabel = stringResource(
+                    if (isSaved) R.string.learning_saved_for_review else R.string.learning_save_for_review
+                )
+                if (isSaved) {
+                    OutlinedButton(
+                        onClick = { onToggleSave(vocabId, false) },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    ) {
+                        Icon(Icons.Default.Bookmark, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(saveLabel)
+                    }
+                } else {
+                    Button(
+                        onClick = { onToggleSave(vocabId, true) },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    ) {
+                        Icon(Icons.Default.BookmarkBorder, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(saveLabel)
                     }
                 }
             }
@@ -278,12 +310,8 @@ fun WordLookupBottomSheet(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.padding(vertical = 8.dp)
                 ) {
+                    // Solo el spinner, sin texto: así se muestra la IA en toda la app
                     LoadingIndicator(modifier = Modifier.size(22.dp))
-                    Text(
-                        text = stringResource(R.string.ai_generating),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
             }
 
@@ -394,7 +422,6 @@ fun SentenceAnalysisBottomSheet(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     LoadingIndicator(modifier = Modifier.size(22.dp))
-                    Text(stringResource(R.string.ai_generating), style = MaterialTheme.typography.bodyMedium)
                 }
             }
             if (!errorMessage.isNullOrBlank()) {
@@ -441,7 +468,8 @@ fun LearningOptionsBottomSheet(
     onSelectBimodal: (BimodalMode) -> Unit,
     onPlayAudio: () -> Unit,
     onPauseAudio: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onSelectKaraoke: (KaraokeMode) -> Unit = {}
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
@@ -503,7 +531,6 @@ fun LearningOptionsBottomSheet(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     LoadingIndicator(modifier = Modifier.size(22.dp))
-                    Text(stringResource(R.string.ai_generating), style = MaterialTheme.typography.bodyMedium)
                 }
             }
 
@@ -512,26 +539,32 @@ fun LearningOptionsBottomSheet(
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold
             )
+            // Tres opciones con nombre en vez de los seis modos técnicos (M1 a M5).
+            // Los modos antiguos guardados siguen funcionando y se marcan en la opción que más se les parece.
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                val labels = mapOf(
-                    BimodalMode.OFF to "Off",
-                    BimodalMode.M1_SUBTITLED to "M1 · Sub",
-                    BimodalMode.M2_CAPTIONED to "M2 · L2",
-                    BimodalMode.M3_REVERSED to "M3 · Inv",
-                    BimodalMode.M4_BOTH to "M4 · L2+L1",
-                    BimodalMode.M5_ALTERNATING to "M5 · Alt"
+                val options = listOf(
+                    BimodalMode.OFF to R.string.learning_audio_only,
+                    BimodalMode.M1_SUBTITLED to R.string.learning_audio_written_translation,
+                    BimodalMode.M5_ALTERNATING to R.string.learning_audio_spoken_translation
                 )
-                BimodalMode.entries.forEach { mode ->
+                val selectedOption = when (bimodalMode) {
+                    BimodalMode.OFF, BimodalMode.M2_CAPTIONED -> BimodalMode.OFF
+                    BimodalMode.M1_SUBTITLED, BimodalMode.M4_BOTH -> BimodalMode.M1_SUBTITLED
+                    BimodalMode.M3_REVERSED, BimodalMode.M5_ALTERNATING -> BimodalMode.M5_ALTERNATING
+                }
+                options.forEach { (mode, labelRes) ->
                     FilterChip(
-                        selected = bimodalMode == mode,
+                        selected = selectedOption == mode,
                         onClick = { onSelectBimodal(mode) },
-                        label = { Text(labels[mode] ?: mode.name) }
+                        label = { Text(stringResource(labelRes)) }
                     )
                 }
             }
+
+            KaraokeModePicker(selected = playbackState.karaokeMode, onSelect = onSelectKaraoke)
 
             Button(
                 onClick = {
@@ -566,7 +599,9 @@ fun BimodalMiniPlayerStrip(
     onNext: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
-    onCycleSpeed: () -> Unit = {}
+    onCycleSpeed: () -> Unit = {},
+    /** Estado del karaoke y, en «Huecos», las opciones; se pinta encima del reproductor. */
+    karaokeContent: (@Composable () -> Unit)? = null
 ) {
     var hideSubtitle by remember(playback.currentSentenceId) { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -636,6 +671,8 @@ fun BimodalMiniPlayerStrip(
             }
         }
 
+        karaokeContent?.invoke()
+
         Surface(
             shape = CircleShape,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -692,21 +729,43 @@ internal fun formatSpeechRate(rate: Float): String {
 /**
  * Párrafo de solo lectura que resalta la frase y la palabra que suenan.
  * Se usa fuera del modo aprender mientras se escucha el artículo o su traducción.
+ *
+ * [paragraphIndex] es la posición del párrafo en el cuerpo: la frase activa se reconoce por su id
+ * (`s_<párrafo>_<frase>`), no solo por el texto, así una frase repetida no se ilumina dos veces.
+ * [onActiveSentenceTop] avisa de a qué altura (px dentro del párrafo) empieza la frase que suena,
+ * para que la pantalla la siga con el scroll.
  */
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun ReadAlongParagraph(
     text: String,
     playback: PlaybackUiState,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    paragraphIndex: Int = -1,
+    onActiveSentenceTop: (sentenceId: String, topPx: Int) -> Unit = { _, _ -> }
 ) {
     val (displayText, style) = remember(text) { ReadAlong.displayForm(text) }
-    val spoken = playback.activeL2Text.takeIf { playback.isPlaying }
-    val annotated = rememberReadAlongText(displayText, spoken, playback.spokenWordStart, playback.spokenWordEnd)
-    val isActive = spoken != null && spoken.isNotBlank() && displayText.contains(spoken.trim())
-    val bringIntoViewRequester = remember { BringIntoViewRequester() }
-    LaunchedEffect(isActive) {
-        if (isActive) bringIntoViewRequester.bringIntoView()
+    val activeParagraph = ReadAlong.paragraphIndexOf(playback.currentSentenceId)
+    val loaded = playback.totalItems > 0 && playback.activeL2Text.isNotBlank()
+    val isActive = loaded && if (activeParagraph != null && paragraphIndex >= 0) {
+        activeParagraph == paragraphIndex
+    } else {
+        displayText.contains(playback.activeL2Text.trim())
+    }
+    // En pausa se mantiene la frase marcada para saber por dónde iba; la palabra solo mientras suena.
+    val spoken = playback.activeL2Text.takeIf { isActive }
+    val wordStart = if (playback.isPlaying && playback.isSpeakingL2) playback.spokenWordStart else -1
+    val wordEnd = if (playback.isPlaying && playback.isSpeakingL2) playback.spokenWordEnd else -1
+    val annotated = rememberReadAlongText(displayText, spoken, wordStart, wordEnd)
+    var layout by remember(displayText) { mutableStateOf<TextLayoutResult?>(null) }
+    val sentenceStart = remember(displayText, spoken) {
+        spoken?.let { ReadAlong.locate(displayText, it, -1, -1)?.sentence?.first }
+    }
+    val sentenceId = playback.currentSentenceId
+    LaunchedEffect(sentenceId, sentenceStart, layout) {
+        val l = layout ?: return@LaunchedEffect
+        if (sentenceId == null || sentenceStart == null) return@LaunchedEffect
+        val top = l.getLineTop(l.getLineForOffset(sentenceStart.coerceIn(0, displayText.length))).toInt()
+        onActiveSentenceTop(sentenceId, top)
     }
     Text(
         text = annotated,
@@ -719,15 +778,20 @@ fun ReadAlongParagraph(
             )
             ReadAlong.ParagraphStyle.BODY -> MaterialTheme.typography.bodyLarge
         },
-        color = MaterialTheme.colorScheme.onSurface,
+        // Lo que ya no suena queda algo más apagado, para que la frase activa destaque.
+        color = if (loaded && !isActive) {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        },
+        onTextLayout = { layout = it },
         modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 6.dp)
-            .bringIntoViewRequester(bringIntoViewRequester)
     )
 }
 
-/** Texto con la frase que suena resaltada y la palabra actual subrayada. */
+/** Texto con la frase que suena resaltada y la palabra actual en el azul de la app. */
 @Composable
 internal fun rememberReadAlongText(
     displayText: String,
@@ -735,16 +799,25 @@ internal fun rememberReadAlongText(
     spokenWordStart: Int,
     spokenWordEnd: Int,
     markedWords: Set<String> = emptySet(),
-    locale: java.util.Locale = java.util.Locale.ROOT
+    locale: java.util.Locale = java.util.Locale.ROOT,
+    /** Palabras ocultas del karaoke «Huecos»: se ven como una caja vacía del mismo ancho. */
+    hidden: List<IntRange> = emptyList()
 ): androidx.compose.ui.text.AnnotatedString {
     val highlight = remember(displayText, spokenSentence, spokenWordStart, spokenWordEnd) {
         spokenSentence?.let { ReadAlong.locate(displayText, it, spokenWordStart, spokenWordEnd) }
     }
-    val sentenceHighlightColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-    val wordHighlightColor = MaterialTheme.colorScheme.tertiaryContainer
+    // Colores opacos y de pareja M3 (fondo + texto), para que se vean bien en claro y en oscuro.
+    val sentenceBackground = MaterialTheme.colorScheme.primaryContainer
+    val sentenceText = MaterialTheme.colorScheme.onPrimaryContainer
+    val wordBackground = MaterialTheme.colorScheme.primary
+    val wordText = MaterialTheme.colorScheme.onPrimary
     // Palabras que aún no dominas: subrayado discreto en el azul de la app
     val markColor = MaterialTheme.colorScheme.primary
-    return remember(displayText, highlight, sentenceHighlightColor, wordHighlightColor, markedWords, locale, markColor) {
+    val hiddenBackground = MaterialTheme.colorScheme.surfaceContainerHighest
+    return remember(
+        displayText, highlight, sentenceBackground, sentenceText, wordBackground, wordText, markedWords, locale, markColor,
+        hidden, hiddenBackground
+    ) {
         buildAnnotatedString {
             append(displayText)
             dev.cpsaul.noticias.learning.engine.UnknownWordMarker.spansToMark(displayText, markedWords, locale).forEach { range ->
@@ -756,19 +829,33 @@ internal fun rememberReadAlongText(
             }
             if (highlight != null) {
                 addStyle(
-                    SpanStyle(background = sentenceHighlightColor),
+                    SpanStyle(background = sentenceBackground, color = sentenceText),
                     highlight.sentence.first,
                     highlight.sentence.last + 1
                 )
                 highlight.word?.let { w ->
                     addStyle(
                         SpanStyle(
-                            background = wordHighlightColor,
-                            textDecoration = TextDecoration.Underline,
+                            background = wordBackground,
+                            color = wordText,
                             fontWeight = FontWeight.SemiBold
                         ),
                         w.first,
                         w.last + 1
+                    )
+                }
+            }
+            // Al final, para que ni el resaltado de la voz deje ver la palabra oculta.
+            hidden.forEach { r ->
+                if (r.first >= 0 && r.last < displayText.length) {
+                    addStyle(
+                        SpanStyle(
+                            color = androidx.compose.ui.graphics.Color.Transparent,
+                            background = hiddenBackground,
+                            textDecoration = TextDecoration.None
+                        ),
+                        r.first,
+                        r.last + 1
                     )
                 }
             }
@@ -851,11 +938,7 @@ fun VocabularyAndProgressScreen(
     onSpeakWord: (String, String) -> Unit,
     onToggleKnown: (String, Boolean) -> Unit,
     onDeleteWord: (String) -> Unit,
-    onSubmitReview: (String, FsrsRating) -> Unit,
-    onExportJson: () -> Unit,
-    onExportCsv: () -> Unit,
-    /** Abre el repaso con tarjetas que se giran (sección Aprender). */
-    onStartReview: () -> Unit = {}
+    onSubmitReview: (String, FsrsRating) -> Unit
 ) {
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
     var query by remember { mutableStateOf("") }
@@ -907,15 +990,12 @@ fun VocabularyAndProgressScreen(
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
-                            Button(
-                                onClick = onStartReview,
-                                enabled = progress.dueCardsCount > 0
-                            ) {
-                                Text(
-                                    if (progress.dueCardsCount == 0) stringResource(R.string.learning_review_empty)
-                                    else stringResource(R.string.learning_review_start, progress.dueCardsCount)
-                                )
-                            }
+                            // Repasar se empieza en Aprender; aquí solo el progreso
+                            Text(
+                                text = stringResource(R.string.learn_reading_minutes, progress.totalActiveReadingMinutes),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
                         }
                     }
                 }
@@ -925,7 +1005,7 @@ fun VocabularyAndProgressScreen(
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text(stringResource(R.string.feed_search_hint)) },
+                    placeholder = { Text(stringResource(R.string.learning_vocab_search_hint)) },
                     singleLine = true,
                     shape = CircleShape,
                     modifier = Modifier.fillMaxWidth()
@@ -953,8 +1033,13 @@ fun VocabularyAndProgressScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                // La forma del texto solo si es distinta del lema («ankommen (kommt an)»)
                                 Text(
-                                    text = "${item.lemma} (${item.surfaceForm})",
+                                    text = if (item.surfaceForm.isBlank() || item.surfaceForm.equals(item.lemma, ignoreCase = true)) {
+                                        item.lemma
+                                    } else {
+                                        "${item.lemma} (${item.surfaceForm})"
+                                    },
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -968,7 +1053,7 @@ fun VocabularyAndProgressScreen(
                                     else -> stringResource(R.string.learning_state_encountered)
                                 }
                                 Text(
-                                    text = "$stateLabel · ${item.partOfSpeech}",
+                                    text = stateLabel,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -990,17 +1075,102 @@ fun VocabularyAndProgressScreen(
                     }
                 }
             }
+        }
+    }
+}
 
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    OutlinedButton(onClick = onExportJson, modifier = Modifier.weight(1f)) {
-                        Text(stringResource(R.string.learning_export_json), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    OutlinedButton(onClick = onExportCsv, modifier = Modifier.weight(1f)) {
-                        Text(stringResource(R.string.learning_export_csv), maxLines = 1, overflow = TextOverflow.Ellipsis)
+/** Selector de karaoke en las opciones de aprender: cinco modos y una línea que explica el elegido. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun KaraokeModePicker(selected: KaraokeMode, onSelect: (KaraokeMode) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = stringResource(R.string.karaoke_title),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            KaraokeMode.entries.forEach { mode ->
+                FilterChip(
+                    selected = selected == mode,
+                    onClick = { onSelect(mode) },
+                    label = { Text(stringResource(karaokeLabel(mode))) }
+                )
+            }
+        }
+        Text(
+            text = stringResource(karaokeHint(selected)),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+internal fun karaokeLabel(mode: KaraokeMode): Int = when (mode) {
+    KaraokeMode.OFF -> R.string.karaoke_off
+    KaraokeMode.LOOP -> R.string.karaoke_loop
+    KaraokeMode.LISTEN_REPEAT -> R.string.karaoke_listen_repeat
+    KaraokeMode.SILENT_NARRATOR -> R.string.karaoke_silent
+    KaraokeMode.CLOZE -> R.string.karaoke_cloze
+}
+
+internal fun karaokeHint(mode: KaraokeMode): Int = when (mode) {
+    KaraokeMode.OFF -> R.string.karaoke_off_hint
+    KaraokeMode.LOOP -> R.string.karaoke_loop_hint
+    KaraokeMode.LISTEN_REPEAT -> R.string.karaoke_listen_repeat_hint
+    KaraokeMode.SILENT_NARRATOR -> R.string.karaoke_silent_hint
+    KaraokeMode.CLOZE -> R.string.karaoke_cloze_hint
+}
+
+/**
+ * Lo que el karaoke enseña encima del reproductor: tu turno en «Escucha y repite», el bucle, la voz
+ * silenciada o, en «Huecos», la pregunta y tres opciones. Una opción equivocada solo se apaga:
+ * sin rojo ni contadores.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun KaraokeStatusCard(
+    playback: PlaybackUiState,
+    clozeOptions: List<String>,
+    clozeWrong: Set<String>,
+    onPickCloze: (String) -> Unit
+) {
+    val status = when {
+        playback.karaokeMode == KaraokeMode.LISTEN_REPEAT && playback.isRepeatGap -> R.string.karaoke_your_turn
+        playback.karaokeMode == KaraokeMode.LOOP -> R.string.karaoke_loop_status
+        playback.karaokeMode == KaraokeMode.SILENT_NARRATOR && playback.isPlaying -> R.string.karaoke_silent_status
+        playback.karaokeMode == KaraokeMode.CLOZE && clozeOptions.isNotEmpty() -> R.string.karaoke_cloze_question
+        else -> null
+    } ?: return
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        tonalElevation = 4.dp,
+        shadowElevation = 6.dp,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                text = stringResource(status),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }
+            )
+            if (playback.karaokeMode == KaraokeMode.CLOZE && clozeOptions.isNotEmpty()) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    clozeOptions.forEach { option ->
+                        val wrong = option in clozeWrong
+                        androidx.compose.material3.AssistChip(
+                            onClick = { if (!wrong) onPickCloze(option) },
+                            enabled = !wrong,
+                            label = { Text(option) }
+                        )
                     }
                 }
             }

@@ -16,14 +16,14 @@ room {
 
 android {
   namespace = "dev.cpsaul.noticias"
-  compileSdk { version = release(37) }
+  compileSdk { version = release(37) { minorApiLevel = 2 } }
 
   defaultConfig {
     applicationId = "dev.cpsaul.noticias"
-    minSdk = 26
+    minSdk = 34
     targetSdk = 37
-    versionCode = 26
-    versionName = "0.7.1"
+    versionCode = 29
+    versionName = "1.1.0"
     versionNameSuffix = if (stage == "final") null else "-$stage"
     buildConfigField("String", "STAGE", "\"$stage\"")
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -138,5 +138,10 @@ dependencies {
   testImplementation(libs.robolectric)
   testImplementation(libs.androidx.test.core)
   testImplementation(libs.androidx.test.ext.junit)
-  testImplementation("org.json:json:20240303")
+  // Robolectric: la app arrancada en la JVM, con Compose, Room y WorkManager de verdad.
+  testImplementation(platform(libs.androidx.compose.bom))
+  testImplementation(libs.androidx.compose.ui.test.junit4)
+  testImplementation(libs.androidx.work.testing)
+  debugImplementation(libs.androidx.compose.ui.test.manifest)
+  testImplementation("org.json:json:20260814")
 }

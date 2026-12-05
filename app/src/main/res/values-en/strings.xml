@@ -17,6 +17,9 @@
     <string name="briefing_progress">Daily briefing · %1$d of %2$d</string>
     <string name="briefing_subtitle">5 to 7 essential reads selected on your device.</string>
     <string name="briefing_empty">No articles yet. Sync your sources or add a feed.</string>
+    <string name="briefing_end">End of today\'s edition</string>
+    <string name="briefing_end_done">Edition read. You\'re up to date.</string>
+    <string name="briefing_end_hint">Everything else is in Articles, no rush.</string>
     <string name="reading_time_min">%d min</string>
     <string name="action_sync_now">Sync</string>
     <string name="sync_in_progress">Syncing feeds…</string>
@@ -58,7 +61,6 @@
     <string name="quick_action_translate">Translate</string>
     <string name="action_stop_ai">Stop</string>
     <string name="ai_operation_cancelled">Operation cancelled</string>
-    <string name="ai_generating">Running AI…</string>
     <string name="contrast_title">Source contrast</string>
     <string name="contrast_shared">Where they agree</string>
     <string name="contrast_missing">What only some report</string>
@@ -122,6 +124,9 @@
     <!-- Appearance, Privacy, Data, and Profile -->
     <string name="settings_section_appearance">APPEARANCE</string>
     <string name="settings_theme">Theme</string>
+    <string name="settings_reader_text_size">Reading text size</string>
+    <string name="settings_reader_text_size_desc">Only changes the text of articles.</string>
+    <string name="settings_reader_text_size_percent">%1$d\u00A0%%</string>
     <string name="settings_theme_system">System</string>
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_dark">Dark</string>
@@ -216,6 +221,8 @@
     <string name="briefing_filter_unread">Unread only</string>
     <string name="article_mark_read">Mark as read</string>
     <string name="article_mark_unread">Mark as unread</string>
+    <string name="article_open_label">Open article</string>
+    <string name="article_more_options">More options</string>
 
     <!-- Language learning mode -->
     <string name="learning_section_title">Language learning</string>
@@ -224,7 +231,7 @@
     <string name="learning_target_lang">Target language</string>
     <string name="learning_explain_lang">Explanation language</string>
     <string name="learning_cefr_level">CEFR level</string>
-    <string name="learning_bimodal_mode">Bimodal mode (audio &amp; text)</string>
+    <string name="learning_bimodal_mode">Translation while listening</string>
     <string name="learning_recs_title">Reinforce vocabulary in related news</string>
     <string name="learning_recs_sub">Optional capped-weight signal</string>
     <string name="learning_privacy_title">Privacy notice</string>
@@ -250,20 +257,14 @@
     <string name="audio_install_voice">Install voice</string>
     <string name="learning_vocab_and_progress">Vocabulary &amp; progress</string>
     <string name="learning_vocab_empty">Tap any word in an article while learning mode is enabled to look it up and save it.</string>
-    <string name="learning_review_start">Review (%1$d due)</string>
-    <string name="learning_review_empty">No review cards are due right now.</string>
     <string name="learning_review_reveal">Show answer</string>
     <string name="learning_rating_again">Again</string>
     <string name="learning_rating_hard">Hard</string>
     <string name="learning_rating_good">Good</string>
     <string name="learning_rating_easy">Easy</string>
-    <string name="learning_save_word">Save word</string>
-    <string name="learning_saved_word">Saved</string>
     <string name="learning_listen_word">Pronounce</string>
     <string name="learning_explain_sentence">Explain sentence</string>
     <string name="learning_lookup_a11y">Look up word or explain sentence</string>
-    <string name="learning_export_json">Export vocabulary (JSON)</string>
-    <string name="learning_export_csv">Export vocabulary (CSV)</string>
     <string name="learning_delete_data">Delete learning data</string>
     <string name="learning_data_deleted">Learning data deleted</string>
     <string name="learning_comprehension_title">Check your reading</string>
@@ -284,6 +285,9 @@
     <string name="settings_section_privacy_data">PRIVACY AND DATA</string>
     <string name="profile_saved_see_all">See all</string>
     <string name="search_idle_hint">Search by word or topic across all your downloaded articles.</string>
+    <string name="search_recent_title">Recent searches</string>
+    <string name="search_recent_clear">Clear</string>
+    <string name="search_recent_use">Search again</string>
     <string name="profile_section_reading">YOUR READING</string>
     <string name="story_sources_count">%1$d sources</string>
     <string name="story_sheet_subtitle">Covered by %1$d outlets</string>
@@ -318,28 +322,25 @@
     <string name="learn_today">Today</string>
     <string name="learn_no_due">No cards due</string>
     <string name="learn_review_button">Review</string>
-    <string name="learn_goal_progress">%1$d of %2$d reviews today</string>
+    <string name="learn_goal_progress">%1$d of %2$d practices today</string>
     <string name="learn_goal_title">Daily goal</string>
     <string name="learn_words_title">Your words</string>
     <string name="learn_words_open">See all</string>
     <string name="learn_reading_minutes">%1$d min of reading</string>
     <string name="learn_dictation_title">Dictation</string>
-    <string name="learn_dictation_subtitle">Listen to a sentence from your reading and pick the missing word.</string>
-    <string name="learn_dictation_start">Start</string>
+    <string name="learn_dictation_subtitle">Listen to a sentence and pick the missing word.</string>
     <string name="learn_dictation_listen">Listen again</string>
     <string name="learn_dictation_correct">Correct!</string>
     <string name="learn_dictation_wrong">It was “%1$s”</string>
     <string name="learn_dictation_next">Next</string>
-    <string name="learn_dictation_done">You got %1$d of %2$d right</string>
     <string name="learn_dictation_empty">No sentences for dictation yet. Tap and save words while reading articles in the language you are learning.</string>
     <string name="learn_dictation_progress">%1$d of %2$d</string>
     <string name="learn_finish">Finish</string>
     <string name="review_title">Review</string>
     <string name="review_remaining">%1$d left</string>
-    <string name="review_tap_to_flip">Tap the card to flip it</string>
     <string name="review_show_answer">Show answer</string>
     <string name="review_done_title">Review finished</string>
-    <string name="review_done_body">%1$d reviews · %2$d to repeat today</string>
+    <string name="review_done_body">%1$d reviews this round</string>
     <string name="review_empty">No cards due. Save words while reading and they will show up here.</string>
     <string name="review_listen">Listen</string>
     <string name="review_interval_minutes">%1$d min</string>
@@ -352,6 +353,44 @@
     <string name="learn_article_counts">%1$d you know · %2$d you are learning</string>
     <string name="learn_known_percent_at_least">You know at least %1$d %% of the text</string>
     <string name="learn_marked_legend">Underlined: saved words you are still learning</string>
+    <string name="learn_next_review_in">Next card in %1$s</string>
+    <string name="learn_no_due_dictation">Do a dictation</string>
+    <string name="learn_goal_setting_sub">Reviews and dictations per day</string>
+    <string name="review_goal_met">Goal reached ✓</string>
+    <string name="review_round_done">Round done ✓</string>
+    <string name="review_another_round">Another round</string>
+    <string name="review_all_done_today">Nothing left for now.</string>
+    <string name="review_more_grammar">+ more</string>
+    <string name="review_less_grammar">− less</string>
+    <string name="review_production_hint">Which word is missing? Think of it and flip the card.</string>
+    <string name="review_listen_sentence">Listen to the sentence</string>
+    <string name="review_regional_note">Austria · %1$s</string>
+    <string name="learn_dictation_show_text">Show the sentence</string>
+    <string name="learn_dictation_listen_prompt">Listen and pick the missing word</string>
+    <string name="learn_dictation_voice_not_ready">The voice is not ready yet. You can read the sentence.</string>
+    <string name="learning_save_for_review">Save to review</string>
+    <string name="learning_saved_for_review">Saved to review</string>
+    <string name="learn_grammar_title">Grammar in context</string>
+    <string name="learn_grammar_subtitle">One question about a sentence from your reading.</string>
+    <string name="learn_grammar_empty">No sentences yet. Save words while reading and practise the grammar of their sentences here.</string>
+    <string name="learn_grammar_wrong">Almost</string>
+    <string name="learn_retry">Try again</string>
+    <string name="learn_writing_title">Writing</string>
+    <string name="learn_writing_subtitle">2 or 3 sentences with your words, corrected.</string>
+    <string name="learn_writing_empty">No words to write with yet. Save words while reading and they will show up here.</string>
+    <string name="learn_writing_prompt">Write 2 or 3 sentences with these words:</string>
+    <string name="learn_writing_placeholder">Your sentences in the language you learn</string>
+    <string name="learn_writing_check">Correct</string>
+    <string name="learn_writing_no_errors">No mistakes. That is how you say it.</string>
+    <string name="learn_writing_again">Write again</string>
+    <plurals name="review_more_today">
+        <item quantity="one">%1$d more for today</item>
+        <item quantity="other">%1$d more for today</item>
+    </plurals>
+    <plurals name="learn_active_days_month">
+        <item quantity="one">%1$d day practised this month</item>
+        <item quantity="other">%1$d days practised this month</item>
+    </plurals>
     <plurals name="learn_due_cards">
         <item quantity="one">%1$d card to review</item>
         <item quantity="other">%1$d cards to review</item>
@@ -364,4 +403,56 @@
         <item quantity="one">%1$d word · %2$d consolidated</item>
         <item quantity="other">%1$d words · %2$d consolidated</item>
     </plurals>
+    <!-- Learn: practice list, closings and settings (ADHD review, Dec 2026) -->
+    <string name="learn_practice_title">Practise</string>
+    <string name="learn_minutes_approx">≈ %1$d min</string>
+    <plurals name="learn_dictation_done">
+        <item quantity="one">%1$d sentence practised ✓</item>
+        <item quantity="other">%1$d sentences practised ✓</item>
+    </plurals>
+    <plurals name="learn_grammar_done">
+        <item quantity="one">%1$d question answered ✓</item>
+        <item quantity="other">%1$d questions answered ✓</item>
+    </plurals>
+    <string name="learn_four_grades_title">Four grades when reviewing</string>
+    <string name="learn_four_grades_sub">Adds Hard and Easy to Again and Good</string>
+    <string name="learning_export_title">Export vocabulary</string>
+    <string name="learning_export_json_short">JSON</string>
+    <string name="learning_export_csv_short">CSV</string>
+    <string name="grammar_key_gender">Gender</string>
+    <string name="grammar_key_genitive">Genitive</string>
+    <string name="grammar_key_dative">Dative</string>
+    <string name="grammar_key_tense">Tense</string>
+    <string name="grammar_key_preterite">Simple past</string>
+    <string name="grammar_key_comparative">Comparative</string>
+    <string name="grammar_key_superlative">Superlative</string>
+    <string name="grammar_key_register">Register</string>
+    <string name="grammar_key_mood">Mood</string>
+    <string name="grammar_key_person">Person</string>
+    <string name="grammar_key_number">Number</string>
+    <string name="grammar_key_declension">Declension</string>
+    <string name="grammar_key_reflexive">Reflexive</string>
+    <string name="grammar_key_synonym">Synonym</string>
+    <string name="grammar_key_antonym">Opposite</string>
+    <!-- Learning-mode karaoke (phase 1) -->
+    <string name="karaoke_title">Karaoke</string>
+    <string name="karaoke_off">Normal</string>
+    <string name="karaoke_loop">Loop</string>
+    <string name="karaoke_listen_repeat">Listen and repeat</string>
+    <string name="karaoke_silent">No voice</string>
+    <string name="karaoke_cloze">Gaps</string>
+    <string name="karaoke_off_hint">The voice reads the article sentence by sentence.</string>
+    <string name="karaoke_loop_hint">Tap a sentence and it repeats nonstop. Shadow it; 0.8× helps.</string>
+    <string name="karaoke_listen_repeat_hint">After each sentence there is a pause for you to read it aloud. It moves on by itself.</string>
+    <string name="karaoke_silent_hint">The voice is muted but the highlight keeps its pace. Read aloud before it moves on.</string>
+    <string name="karaoke_cloze_hint">One word is missing in each sentence. Pick it while it plays, without stopping.</string>
+    <string name="karaoke_your_turn">Your turn: read it aloud</string>
+    <string name="karaoke_loop_status">Looping this sentence</string>
+    <string name="karaoke_silent_status">Voice muted: read along</string>
+    <string name="karaoke_cloze_question">Which word is missing?</string>
+    <string name="karaoke_hidden_word">Hidden word</string>
+    <string name="learning_audio_only">Audio only</string>
+    <string name="learning_audio_written_translation">With written translation</string>
+    <string name="learning_audio_spoken_translation">With spoken translation</string>
+    <string name="learning_vocab_search_hint">Search your words</string>
 </resources>

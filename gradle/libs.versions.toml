@@ -1,29 +1,29 @@
 [versions]
-agp = "9.5.0"
-kotlin = "2.4.21"
-dependencyAnalysis = "3.20.1"
+agp = "9.5.3"
+kotlin = "2.5.0"
+dependencyAnalysis = "3.21.0"
 kover = "0.9.11"
 detekt = "2.0.0-alpha.6"
 composeRules = "0.6.8"
-ksp = "2.3.13"
-hilt = "2.60.1"
+ksp = "2.3.15"
+hilt = "2.61"
 androidxHilt = "1.4.0"
 
 coreKtx = "1.19.1"
-# Idiomas por app en todas las versiones de Android (estándar §3.9).
+# Idiomas por app (estándar §3.9): todas las apps usan AppCompat, aunque minSdk sea 34.
 appcompat = "1.7.1"
-browser = "1.8.0"
+browser = "1.10.0"
 activityCompose = "1.13.0"
-lifecycle = "2.11.0"
-composeBom = "2026.09.00"
-# M3 Expressive completo (MaterialExpressiveTheme, LoadingIndicator, FloatingToolbar)
-# solo existe en 1.5; se fija por encima del BOM hasta que salga estable.
-material3 = "1.5.0-beta02"
+lifecycle = "2.11.1"
+composeBom = "2026.12.00"
+# M3 Expressive (MaterialExpressiveTheme, LoadingIndicator, FloatingToolbar): 1.5.0 estable,
+# la misma que trae el BOM 2026.12.00.
+material3 = "1.5.0"
 material3Adaptive = "1.3.0"
 mlkitGenaiPrompt = "1.0.0-beta5"
 room = "2.8.5"
 sqlite = "2.7.1"
-sqlcipher = "4.20.0"
+sqlcipher = "4.21.0"
 coroutines = "1.11.0"
 turbine = "1.2.1"
 conectoria = "1.9.0"
@@ -42,8 +42,8 @@ androidxTestExtJunit = "1.3.0"
 androidxTestCore = "1.7.0"
 androidxTestRunner = "1.7.0"
 espressoCore = "3.7.0"
-robolectric = "4.17"
-roborazzi = "1.77.0"
+robolectric = "4.18.1"
+roborazzi = "1.81.0"
 
 [libraries]
 play-services-auth = { group = "com.google.android.gms", name = "play-services-auth", version.ref = "playServicesAuth" }

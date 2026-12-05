@@ -8,6 +8,7 @@ import dev.cpsaul.noticias.ai.AITaskType
 import dev.cpsaul.noticias.ai.ActionKind
 import dev.cpsaul.noticias.ai.ExecutionTarget
 import dev.cpsaul.noticias.ai.StorySourceItem
+import dev.cpsaul.noticias.ai.StoredSummary
 import dev.cpsaul.noticias.data.factcheck.FactCheckRepository
 import dev.cpsaul.noticias.data.local.ArticleEntity
 import dev.cpsaul.noticias.data.local.ArticleTimelineEntity
@@ -223,25 +224,32 @@ class NewsRepository(
     }
 
     suspend fun summarizeArticle(article: ArticleEntity): AIResult<String> {
+        val lang = aiOutputLanguage()
         val result = aiConnector.executeTask(
-            task = AITaskType.Summarize(article.id, article.contentMarkdown, outputLanguageCode = aiOutputLanguage()),
+            task = AITaskType.Summarize(
+                article.id,
+                article.contentMarkdown,
+                outputLanguageCode = lang,
+                title = article.title
+            ),
             preference = AIExecutionPreference.PREFER_LOCAL
         )
         if (result is AIResult.Success && result.executedOn != ExecutionTarget.DETERMINISTIC_FALLBACK) {
-            dao.updateArticleSummary(article.id, result.data, result.executedOn.name)
+            // Con el idioma, para volver a pedirlo si cambia el del móvil (StoredSummary).
+            dao.updateArticleSummary(article.id, result.data, StoredSummary.encodeOrigin(result.executedOn, lang))
         }
         return result
     }
 
     suspend fun runQuickAction(article: ArticleEntity, action: ActionKind): AIResult<String> {
         val lang = aiOutputLanguage()
-        val inputHash = sha256("$lang|" + article.contentMarkdown.take(4_000)).take(16)
+        val inputHash = sha256("$lang|${article.title}|" + article.contentMarkdown.take(4_000)).take(16)
         val cached = dao.getQuickActionCache(article.id, action.name, inputHash)
         if (cached != null) {
             return AIResult.Success(cached.outputResult, ExecutionTarget.LOCAL_ONNX_GEMMA)
         }
         val result = aiConnector.executeTask(
-            task = AITaskType.QuickAction(action, article.contentMarkdown, outputLanguageCode = lang),
+            task = AITaskType.QuickAction(action, article.contentMarkdown, outputLanguageCode = lang, title = article.title),
             preference = AIExecutionPreference.PREFER_LOCAL
         )
         if (result is AIResult.Success && result.executedOn != ExecutionTarget.DETERMINISTIC_FALLBACK) {

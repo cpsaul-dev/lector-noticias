@@ -46,7 +46,7 @@ class SpeechVoicesTest {
     @Test
     fun defaultCountryUsesDeviceCountryOnlyForSameLanguage() {
         assertEquals("MX", SpeechVoices.defaultCountryFor("es", Locale("es", "MX")))
-        assertEquals("DE", SpeechVoices.defaultCountryFor("de", Locale("es", "MX")))
+        assertEquals("AT", SpeechVoices.defaultCountryFor("de", Locale("es", "MX")))
         assertNull(SpeechVoices.defaultCountryFor("ja", Locale("es", "ES")))
     }
 

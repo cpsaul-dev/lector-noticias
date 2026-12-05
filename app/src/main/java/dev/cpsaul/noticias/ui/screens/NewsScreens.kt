@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -76,6 +77,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalFloatingToolbar
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
@@ -91,6 +93,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -105,11 +108,15 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -129,8 +136,21 @@ import dev.cpsaul.noticias.ui.viewmodel.ArticleAiState
 import dev.cpsaul.noticias.ui.viewmodel.ArticleFactCheckState
 import java.io.File
 
-private fun estimateReadingMinutes(markdown: String): Int {
-    val words = markdown.trim().split(Regex("""\s+""")).count { it.isNotBlank() }
+/**
+ * Minutos de lectura (190 palabras/min). Cuenta las palabras en una sola pasada, sin partir el
+ * texto en una lista: se llama al pintar cada tarjeta del feed.
+ */
+internal fun estimateReadingMinutes(markdown: String): Int {
+    var words = 0
+    var inWord = false
+    for (ch in markdown) {
+        if (ch.isWhitespace()) {
+            inWord = false
+        } else if (!inWord) {
+            inWord = true
+            words++
+        }
+    }
     return (words / 190).coerceAtLeast(1)
 }
 
@@ -351,6 +371,35 @@ fun BriefingScreen(
                         }
                     }
                 }
+                // Cierre de la edición: la lista termina, sin invitar a seguir haciendo scroll.
+                item(key = "briefing_end") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        HorizontalDivider(
+                            modifier = Modifier.width(48.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = stringResource(
+                                if (totalCount > 0 && readCount >= totalCount) R.string.briefing_end_done else R.string.briefing_end
+                            ),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = stringResource(R.string.briefing_end_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
             }
         }
     }
@@ -401,6 +450,8 @@ private fun SwipeableArticleWrapper(
             Modifier
                 .clip(RoundedCornerShape(cornerRadius))
                 .combinedClickable(
+                    onClickLabel = stringResource(R.string.article_open_label),
+                    onLongClickLabel = stringResource(R.string.article_more_options),
                     onClick = onSelect,
                     onLongClick = {
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -868,7 +919,10 @@ fun SearchScreen(
     bottomPadding: PaddingValues,
     modifier: Modifier = Modifier,
     header: @Composable () -> Unit = {},
-    onDeleteArticle: (ArticleEntity) -> Unit = {}
+    onDeleteArticle: (ArticleEntity) -> Unit = {},
+    recentSearches: List<String> = emptyList(),
+    onCommitSearch: (String) -> Unit = {},
+    onClearRecentSearches: () -> Unit = {}
 ) {
     val focusRequester = remember { androidx.compose.ui.focus.FocusRequester() }
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
@@ -904,7 +958,10 @@ fun SearchScreen(
                 imeAction = androidx.compose.ui.text.input.ImeAction.Search
             ),
             keyboardActions = androidx.compose.foundation.text.KeyboardActions(
-                onSearch = { focusManager.clearFocus() }
+                onSearch = {
+                    onCommitSearch(query)
+                    focusManager.clearFocus()
+                }
             ),
             modifier = Modifier
                 .fillMaxWidth()
@@ -920,6 +977,52 @@ fun SearchScreen(
             )
         ) {
             when {
+                query.isBlank() && recentSearches.isNotEmpty() -> {
+                    item(key = "recent_header") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 20.dp, end = 8.dp, top = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = stringResource(R.string.search_recent_title),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .semantics { heading() }
+                            )
+                            androidx.compose.material3.TextButton(onClick = onClearRecentSearches) {
+                                Text(stringResource(R.string.search_recent_clear))
+                            }
+                        }
+                    }
+                    items(recentSearches, key = { "recent_$it" }) { term ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clickable(onClickLabel = stringResource(R.string.search_recent_use)) { onQueryChange(term) }
+                                .padding(horizontal = 20.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.History,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = term,
+                                style = MaterialTheme.typography.bodyLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
                 query.isBlank() -> item {
                     Text(
                         text = stringResource(R.string.search_idle_hint),
@@ -971,6 +1074,8 @@ fun SearchScreen(
 fun ArticleDetailScreen(
     article: ArticleEntity,
     sourceName: String,
+    /** Tamaño del texto al leer (Ajustes › Apariencia); multiplica la escala del sistema. */
+    textScale: Float = 1f,
     timelineArticles: List<ArticleEntity>,
     aiState: ArticleAiState,
     factCheckState: ArticleFactCheckState,
@@ -1010,7 +1115,10 @@ fun ArticleDetailScreen(
     onShowTranslation: () -> Unit = {},
     onLearningSheetShown: () -> Unit = {},
     /** Palabras que aún no dominas (minúscula): se marcan en el texto al leer en modo aprender. */
-    learningMarkedWords: Set<String> = emptySet()
+    learningMarkedWords: Set<String> = emptySet(),
+    onSelectKaraoke: (dev.cpsaul.noticias.learning.engine.KaraokeMode) -> Unit = {},
+    /** Karaoke «Bucle»: suena en bucle la frase tocada. */
+    onPlaySentence: (String) -> Unit = {}
 ) {
     var showAiMenu by remember(article.id) { mutableStateOf(false) }
     // En modo aprender se calcula al abrir qué parte del texto ya conoces
@@ -1028,6 +1136,27 @@ fun ArticleDetailScreen(
         }
     }
     var tappedWordPreview by remember(article.id) { mutableStateOf("") }
+
+    // Karaoke del modo aprender. «Huecos»: frases ya respondidas o ya pasadas, y opciones falladas de la actual.
+    val karaokeMode = if (learningPrefs.enabled && playbackState.articleId == article.id) {
+        playbackState.karaokeMode
+    } else {
+        dev.cpsaul.noticias.learning.engine.KaraokeMode.OFF
+    }
+    val clozeActive = karaokeMode == dev.cpsaul.noticias.learning.engine.KaraokeMode.CLOZE
+    val learningLocale = remember(learningPrefs.targetLanguage) {
+        dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer.localeForLanguage(learningPrefs.targetLanguage)
+    }
+    var clozeRevealed by remember(article.id) { mutableStateOf(emptySet<String>()) }
+    var clozeWrong by remember(article.id) { mutableStateOf(emptySet<String>()) }
+    var clozePrevSentence by remember(article.id) { mutableStateOf<String?>(null) }
+    LaunchedEffect(playbackState.currentSentenceId, clozeActive) {
+        // La frase que acaba de pasar se enseña entera: lo que no diste a tiempo no cuenta como fallo.
+        if (clozeActive) clozePrevSentence?.let { clozeRevealed = clozeRevealed + it }
+        clozePrevSentence = dev.cpsaul.noticias.learning.engine.KaraokeCloze.key(playbackState.activeL2Text)
+            .takeIf { it.isNotEmpty() }
+        clozeWrong = emptySet()
+    }
     var tappedSentenceContext by remember(article.id) { mutableStateOf("") }
     var isZenMode by remember(article.id) { mutableStateOf(false) }
     val localeLang = LocalConfiguration.current.locales[0].language.ifBlank { "es" }
@@ -1040,9 +1169,11 @@ fun ArticleDetailScreen(
         stringResource(R.string.reading_time_min, readingMins)
     ).joinToString(" · ")
 
-    val hasAiSummary = !aiState.summaryText.isNullOrBlank() || !article.summary.isNullOrBlank()
+    // El resumen guardado solo vale en el idioma del móvil; si cambió, se pide otra vez.
+    val storedSummary = article.summary?.takeIf { dev.cpsaul.noticias.ai.StoredSummary.isCurrent(article, localeLang) }
+    val hasAiSummary = !aiState.summaryText.isNullOrBlank() || storedSummary != null
     val persistedOrigin = remember(article.summaryOrigin) {
-        article.summaryOrigin?.let { runCatching { ExecutionTarget.valueOf(it) }.getOrNull() }
+        dev.cpsaul.noticias.ai.StoredSummary.originTarget(article.summaryOrigin)
     }
     val originLabel = when (aiState.summaryOrigin ?: persistedOrigin) {
         ExecutionTarget.LOCAL_ONNX_GEMMA -> stringResource(R.string.ai_origin_on_device)
@@ -1054,6 +1185,14 @@ fun ArticleDetailScreen(
     LaunchedEffect(article.id) {
         if (!factCheckState.checkedOnce && !factCheckState.isChecking) {
             onVerifyClaims(localeLang)
+        }
+    }
+
+    LaunchedEffect(article.id, localeLang) {
+        if (aiState.summaryText == null && !aiState.isLoading &&
+            dev.cpsaul.noticias.ai.StoredSummary.isStale(article, localeLang)
+        ) {
+            onSummarize()
         }
     }
 
@@ -1126,7 +1265,43 @@ fun ArticleDetailScreen(
                 },
             contentAlignment = Alignment.TopCenter
         ) {
+            // Lectura en voz alta: la lista sigue a la frase que suena (ver followReadAlong).
+            // Al volver a un artículo a medio leer se sigue donde lo dejaste (mientras la app siga abierta).
+            val articleListState = androidx.compose.foundation.lazy.rememberLazyListState(
+                initialFirstVisibleItemIndex = ReaderPositions.get(article.id)?.first ?: 0,
+                initialFirstVisibleItemScrollOffset = ReaderPositions.get(article.id)?.second ?: 0
+            )
+            androidx.compose.runtime.DisposableEffect(article.id) {
+                onDispose {
+                    ReaderPositions.save(
+                        articleId = article.id,
+                        index = articleListState.firstVisibleItemIndex,
+                        offset = articleListState.firstVisibleItemScrollOffset,
+                        finished = !articleListState.canScrollForward
+                    )
+                }
+            }
+            var readAlongTop by remember(article.id) { mutableStateOf<Pair<String, Int>?>(null) }
+            val readAlongParagraph = dev.cpsaul.noticias.learning.engine.ReadAlong
+                .paragraphIndexOf(playbackState.currentSentenceId)
+            val followsReadAlong = playbackState.isPlaying && playbackState.articleId == article.id &&
+                playbackState.totalItems > 0
+            LaunchedEffect(followsReadAlong, playbackState.currentSentenceId, readAlongTop) {
+                if (!followsReadAlong || readAlongParagraph == null) return@LaunchedEffect
+                val top = readAlongTop?.takeIf { it.first == playbackState.currentSentenceId }?.second
+                followReadAlong(articleListState, readAlongParagraph, top)
+            }
+            // Progreso de lectura: una línea fina arriba, como en los lectores de «leer después».
+            val readProgress by remember(articleListState) {
+                derivedStateOf { readingProgressOf(articleListState) }
+            }
+            val baseDensity = LocalDensity.current
+            val readerDensity = remember(baseDensity, textScale) {
+                androidx.compose.ui.unit.Density(baseDensity.density, baseDensity.fontScale * textScale)
+            }
+            androidx.compose.runtime.CompositionLocalProvider(LocalDensity provides readerDensity) {
             LazyColumn(
+                state = articleListState,
                 modifier = Modifier
                     .fillMaxSize()
                     .widthIn(max = 680.dp),
@@ -1142,7 +1317,7 @@ fun ArticleDetailScreen(
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
-                        text = article.title,
+                        text = aiState.translatedTitle?.takeIf { aiState.showTranslation && it.isNotBlank() } ?: article.title,
                         style = MaterialTheme.typography.headlineMedium.copy(fontFamily = EditorialSerifFamily),
                         fontWeight = FontWeight.Bold
                     )
@@ -1151,7 +1326,7 @@ fun ArticleDetailScreen(
                 // Resumen IA solo si el usuario ya lo ha generado (sin duplicar el primer párrafo por defecto)
                 if (hasAiSummary) {
                     item {
-                        val summaryContent = aiState.summaryText ?: article.summary.orEmpty()
+                        val summaryContent = aiState.summaryText ?: storedSummary.orEmpty()
                         Surface(
                             shape = RoundedCornerShape(20.dp),
                             color = MaterialTheme.colorScheme.surfaceContainer,
@@ -1386,7 +1561,8 @@ fun ArticleDetailScreen(
                     readAlongItems(
                         markdown = translatedBody.orEmpty(),
                         imageLocalPath = article.imageLocalPath,
-                        playback = playbackState
+                        playback = playbackState,
+                        onActiveSentenceTop = { id, top -> readAlongTop = id to top }
                     )
                 } else if (hasTranslation && aiState.showTranslation) {
                     item {
@@ -1440,7 +1616,12 @@ fun ArticleDetailScreen(
                             },
                             onLongPressSentence = { sentence, surrounding ->
                                 onLongPressSentence(sentence, surrounding)
-                            }
+                            },
+                            clozeActive = clozeActive,
+                            clozeRevealed = clozeRevealed,
+                            onTapSentence = if (karaokeMode == dev.cpsaul.noticias.learning.engine.KaraokeMode.LOOP) {
+                                onPlaySentence
+                            } else null
                         )
                     }
                 } else if (learningPrefs.enabled) {
@@ -1480,14 +1661,20 @@ fun ArticleDetailScreen(
                             },
                             onLongPressSentence = { sentence, surrounding ->
                                 onLongPressSentence(sentence, surrounding)
-                            }
+                            },
+                            clozeActive = clozeActive,
+                            clozeRevealed = clozeRevealed,
+                            onTapSentence = if (karaokeMode == dev.cpsaul.noticias.learning.engine.KaraokeMode.LOOP) {
+                                onPlaySentence
+                            } else null
                         )
                     }
                 } else if (audioLoadedHere) {
                     readAlongItems(
                         markdown = stripRepeatedTitle(article.contentMarkdown, article.title),
                         imageLocalPath = article.imageLocalPath,
-                        playback = playbackState
+                        playback = playbackState,
+                        onActiveSentenceTop = { id, top -> readAlongTop = id to top }
                     )
                 } else {
                     // Cuerpo Markdown offline completo como protagonista absoluto (§2 10.A)
@@ -1556,6 +1743,23 @@ fun ArticleDetailScreen(
                 }
             }
 
+            }
+
+            if (readProgress > 0f) {
+                androidx.compose.material3.LinearProgressIndicator(
+                    progress = { readProgress },
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .height(2.dp)
+                        // Lo dice la posición del scroll; TalkBack no necesita anunciarlo a cada paso.
+                        .clearAndSetSemantics {},
+                    trackColor = androidx.compose.ui.graphics.Color.Transparent,
+                    drawStopIndicator = {},
+                    gapSize = 0.dp
+                )
+            }
+
             // §6.2 Botón único de IA en pastilla (60 dp) que despliega opciones horizontalmente hacia la izquierda
             AnimatedVisibility(
                 visible = showFloatingAiButton && !isZenMode,
@@ -1596,6 +1800,37 @@ fun ArticleDetailScreen(
                     onNext = onNextSentence,
                     onClose = onStopAudio,
                     onCycleSpeed = onCycleAudioSpeed,
+                    karaokeContent = if (karaokeMode != dev.cpsaul.noticias.learning.engine.KaraokeMode.OFF) {
+                        {
+                            val sentence = playbackState.activeL2Text
+                            val sentenceKey = dev.cpsaul.noticias.learning.engine.KaraokeCloze.key(sentence)
+                            val clozeSource = learningState.variant
+                                ?.takeIf { learningState.activeVersion != dev.cpsaul.noticias.learning.model.ArticleVersionType.ORIGINAL }
+                                ?.paragraphs?.joinToString("\n") { it.text }
+                                ?: article.contentMarkdown
+                            val options = remember(sentenceKey, clozeActive, learningMarkedWords, clozeSource) {
+                                val range = if (clozeActive) {
+                                    dev.cpsaul.noticias.learning.engine.KaraokeCloze.target(sentence, learningMarkedWords, learningLocale)
+                                } else null
+                                range?.let { r ->
+                                    val answer = sentence.substring(r)
+                                    answer to dev.cpsaul.noticias.learning.engine.KaraokeCloze.options(answer, clozeSource, learningLocale)
+                                }
+                            }
+                            KaraokeStatusCard(
+                                playback = playbackState,
+                                clozeOptions = if (options != null && sentenceKey !in clozeRevealed) options.second else emptyList(),
+                                clozeWrong = clozeWrong,
+                                onPickCloze = { picked ->
+                                    if (options != null && picked == options.first) {
+                                        clozeRevealed = clozeRevealed + sentenceKey
+                                    } else {
+                                        clozeWrong = clozeWrong + picked
+                                    }
+                                }
+                            )
+                        }
+                    } else null,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
@@ -1649,7 +1884,8 @@ fun ArticleDetailScreen(
             onSelectBimodal = onSelectBimodal,
             onPlayAudio = onPlayAudio,
             onPauseAudio = onPauseAudio,
-            onDismiss = { showLearningSheet = false }
+            onDismiss = { showLearningSheet = false },
+            onSelectKaraoke = onSelectKaraoke
         )
     }
 
@@ -2075,19 +2311,20 @@ private fun AiActionGridTile(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     onClick: () -> Unit,
-    isPrimary: Boolean = false
+    @Suppress("UNUSED_PARAMETER") isPrimary: Boolean = false
 ) {
+    // Todas las acciones con la misma forma, tamaño y color: ninguna parece «seleccionada».
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(16.dp),
-        color = if (isPrimary) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
-        contentColor = if (isPrimary) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier
-            .width(92.dp)
-            .heightIn(min = 72.dp)
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.size(width = 92.dp, height = 84.dp)
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 6.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)
         ) {
@@ -2098,7 +2335,7 @@ private fun AiActionGridTile(
             )
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.copy(lineHeight = 14.sp),
                 fontWeight = FontWeight.SemiBold,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 maxLines = 2,
@@ -2116,7 +2353,8 @@ private fun AiActionGridTile(
 private fun androidx.compose.foundation.lazy.LazyListScope.readAlongItems(
     markdown: String,
     imageLocalPath: String?,
-    playback: dev.cpsaul.noticias.learning.audio.PlaybackUiState
+    playback: dev.cpsaul.noticias.learning.audio.PlaybackUiState,
+    onActiveSentenceTop: (sentenceId: String, topPx: Int) -> Unit
 ) {
     val paragraphs = dev.cpsaul.noticias.learning.engine.VariantChunker.splitParagraphs(
         contentMarkdown = markdown,
@@ -2127,8 +2365,90 @@ private fun androidx.compose.foundation.lazy.LazyListScope.readAlongItems(
         MarkdownArticleBody(markdown = "", imageLocalPath = imageLocalPath)
     }
     items(paragraphs.size, key = { "ra_$it" }) { idx ->
-        ReadAlongParagraph(text = paragraphs[idx], playback = playback)
+        ReadAlongParagraph(
+            text = paragraphs[idx],
+            playback = playback,
+            paragraphIndex = idx,
+            onActiveSentenceTop = onActiveSentenceTop
+        )
     }
+}
+
+/** Zona cómoda de la pantalla para la frase que suena: ni pegada arriba ni tapada por el minirreproductor. */
+private const val READ_ALONG_MIN_FRACTION = 0.12f
+private const val READ_ALONG_MAX_FRACTION = 0.55f
+private const val READ_ALONG_TARGET_FRACTION = 0.3f
+
+/**
+ * Desplaza la lista para que la frase que suena quede hacia un tercio de la pantalla.
+ * Si el párrafo no está a la vista, salta a él contando desde cualquier párrafo leído que sí se vea.
+ * Si el usuario está arrastrando la lista, o se ha ido lejos del texto, no se le mueve.
+ */
+private suspend fun followReadAlong(
+    state: androidx.compose.foundation.lazy.LazyListState,
+    paragraph: Int,
+    sentenceTopPx: Int?
+) {
+    if (state.isScrollInProgress) return
+    val info = state.layoutInfo
+    val viewport = info.viewportSize.height
+    if (viewport <= 0) return
+    val target = info.visibleItemsInfo.firstOrNull { it.key == "ra_$paragraph" }
+    if (target != null) {
+        val y = target.offset + (sentenceTopPx ?: 0)
+        if (y < viewport * READ_ALONG_MIN_FRACTION || y > viewport * READ_ALONG_MAX_FRACTION) {
+            state.animateScrollBy(y - viewport * READ_ALONG_TARGET_FRACTION)
+        }
+        return
+    }
+    val anchor = info.visibleItemsInfo.firstNotNullOfOrNull { item ->
+        when (val key = item.key) {
+            "read_along_image" -> item.index to -1
+            is String -> key.removePrefix("ra_").takeIf { key.startsWith("ra_") }?.toIntOrNull()?.let { item.index to it }
+            else -> null
+        }
+    } ?: return
+    val index = anchor.first + (paragraph - anchor.second)
+    if (index in 0 until info.totalItemsCount) state.animateScrollToItem(index)
+}
+
+/** Líneas de texto (antetítulos) que puede haber antes del titular repetido. */
+private const val MAX_LINES_BEFORE_REPEATED_TITLE = 3
+
+/** Un antetítulo es corto («Tirol», «Wien · Politik»); una línea más larga ya es el texto del artículo. */
+private const val MAX_KICKER_LENGTH = 40
+
+/**
+ * Dónde se quedó la lectura de cada artículo, en memoria y con tope (los 60 últimos).
+ * Si lo terminaste, se olvida y vuelve a abrirse por arriba.
+ */
+internal object ReaderPositions {
+    private const val MAX_ENTRIES = 60
+    private val positions = object : LinkedHashMap<String, Pair<Int, Int>>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<Int, Int>>?): Boolean =
+            size > MAX_ENTRIES
+    }
+
+    @Synchronized
+    fun get(articleId: String): Pair<Int, Int>? = positions[articleId]
+
+    @Synchronized
+    fun save(articleId: String, index: Int, offset: Int, finished: Boolean) {
+        if (finished || (index == 0 && offset == 0)) positions.remove(articleId) else positions[articleId] = index to offset
+    }
+}
+
+/**
+ * Fracción leída del artículo (0..1) según lo que hay en pantalla. Al llegar al final vale 1.
+ */
+internal fun readingProgressOf(state: androidx.compose.foundation.lazy.LazyListState): Float {
+    val info = state.layoutInfo
+    val total = info.totalItemsCount
+    val first = info.visibleItemsInfo.firstOrNull() ?: return 0f
+    if (total <= 0) return 0f
+    if (!state.canScrollForward) return if (state.canScrollBackward) 1f else 0f
+    val insideFirst = if (first.size > 0) (-first.offset).toFloat() / first.size else 0f
+    return ((first.index + insideFirst.coerceIn(0f, 1f)) / total).coerceIn(0f, 1f)
 }
 
 internal fun stripRepeatedTitle(markdown: String, title: String): String {
@@ -2136,10 +2456,22 @@ internal fun stripRepeatedTitle(markdown: String, title: String): String {
     val target = norm(title)
     if (target.isBlank()) return markdown
     val lines = markdown.lines()
-    // Se salta el bloque inicial de imágenes y líneas vacías: el titular repetido suele ir detrás de la foto.
+    // Se mira en las primeras líneas de texto (saltando imágenes y líneas vacías): el titular repetido
+    // suele ir detrás de la foto y a veces de un antetítulo corto como «Tirol».
     var i = 0
-    while (i < lines.size && (lines[i].isBlank() || lines[i].trimStart().startsWith("!["))) i++
-    if (i >= lines.size || norm(lines[i]) != target) return markdown
+    var textLinesSeen = 0
+    while (i < lines.size) {
+        val line = lines[i]
+        if (line.isBlank() || line.trimStart().startsWith("![")) {
+            i++
+            continue
+        }
+        if (norm(line) == target) break
+        textLinesSeen++
+        if (textLinesSeen >= MAX_LINES_BEFORE_REPEATED_TITLE || norm(line).length > MAX_KICKER_LENGTH) return markdown
+        i++
+    }
+    if (i >= lines.size) return markdown
     // Con el titular se va también la línea vacía que lo separaba del párrafo siguiente.
     val next = if (i + 1 < lines.size && lines[i + 1].isBlank()) i + 2 else i + 1
     return (lines.subList(0, i) + lines.subList(next, lines.size)).joinToString("\n").trimStart('\n')

@@ -104,9 +104,10 @@ class ChatGptResponsesConnector(
                 .build()
 
             try {
-                val output = withTimeoutOrNull(45_000L) {
-                    executeCancellableRequest(request)
-                } ?: return AIResult.Error(AIException.ExecutionTimeout(45_000L))
+                val timeoutMs = NewsAiRules.maxWaitMillis(prompt.taskId)
+                val output = withTimeoutOrNull(timeoutMs) {
+                    retryOnTransientNetworkError { executeCancellableRequest(request) }
+                } ?: return AIResult.Error(AIException.ExecutionTimeout(timeoutMs))
                 if (output.isBlank()) {
                     lastError = AIException.RemoteError("ChatGPT devolvió una respuesta vacía (modelo $model).")
                     continue
@@ -412,6 +413,53 @@ class ChatGptResponsesConnector(
                 }
             }
             return sb.toString()
+        }
+
+        /**
+         * Un corte de red pasajero: «Software caused connection abort», reset, fin de stream inesperado,
+         * timeout de lectura… Pasa al cambiar de red o si Android corta el socket con la app en segundo
+         * plano. Los errores de OpenAI (que empiezan por «ChatGPT») no cuentan.
+         */
+        internal fun isTransientNetworkError(e: IOException): Boolean {
+            if (e is EmptyResponseException) return false
+            val msg = e.message.orEmpty()
+            if (msg.startsWith("ChatGPT")) return false
+            return e is java.net.SocketException ||
+                e is java.io.InterruptedIOException ||
+                e is java.net.UnknownHostException ||
+                e is javax.net.ssl.SSLException ||
+                e is java.io.EOFException ||
+                msg.contains("connection abort", ignoreCase = true) ||
+                msg.contains("connection reset", ignoreCase = true) ||
+                msg.contains("unexpected end of stream", ignoreCase = true) ||
+                msg.contains("stream was reset", ignoreCase = true)
+        }
+
+        /** Texto claro para un corte de red, con el error técnico detrás para el registro. */
+        internal fun describeNetworkError(e: IOException): String =
+            "ChatGPT: se cortó la conexión con OpenAI (red inestable o la app pasó a segundo plano). " +
+                "Vuelve a intentarlo. [${e::class.java.simpleName}: ${e.message.orEmpty().take(120)}]"
+
+        /**
+         * Repite [block] una vez si falla por un corte de red pasajero (las tareas no tienen efectos).
+         * Si vuelve a fallar, lanza [IOException] con [describeNetworkError].
+         */
+        suspend fun <T> retryOnTransientNetworkError(
+            retryDelayMillis: Long = 1_500L,
+            block: suspend () -> T
+        ): T {
+            try {
+                return block()
+            } catch (e: IOException) {
+                if (!isTransientNetworkError(e)) throw e
+                kotlinx.coroutines.delay(retryDelayMillis)
+            }
+            try {
+                return block()
+            } catch (e: IOException) {
+                if (!isTransientNetworkError(e)) throw e
+                throw IOException(describeNetworkError(e), e)
+            }
         }
 
         fun defaultInferenceClient(): OkHttpClient = OkHttpClient.Builder()

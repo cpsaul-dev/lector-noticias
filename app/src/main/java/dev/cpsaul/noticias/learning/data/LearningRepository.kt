@@ -10,6 +10,9 @@ import dev.cpsaul.noticias.learning.engine.LearningDailyActivity
 import dev.cpsaul.noticias.learning.engine.LearningStreak
 import dev.cpsaul.noticias.learning.engine.FsrsScheduler
 import dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer
+import dev.cpsaul.noticias.learning.engine.DistractorCandidate
+import dev.cpsaul.noticias.learning.engine.ReviewSessionPlanner
+import dev.cpsaul.noticias.learning.engine.VocabularyMatcher
 import dev.cpsaul.noticias.learning.model.FsrsRating
 import dev.cpsaul.noticias.learning.model.LexicalLookupResult
 import dev.cpsaul.noticias.learning.model.VocabState
@@ -34,7 +37,15 @@ data class LearningProgressSummary(
     val totalActiveReadingMinutes: Int,
     val totalAudioOnlyMinutes: Int,
     val totalReadAndHeardMinutes: Int,
-    val lookupsPer100Words: Double
+    val lookupsPer100Words: Double,
+    /** Cuándo vuelve la próxima tarjeta si ahora no hay ninguna; null si no hay tarjetas. */
+    val nextReviewMillis: Long? = null
+)
+
+/** Qué queda tras una ronda: tarjetas disponibles hoy y cuándo vuelve la siguiente. */
+data class ReviewOutlook(
+    val availableNow: Int,
+    val nextReviewMillis: Long?
 )
 
 data class DueReviewItem(
@@ -84,6 +95,16 @@ class LearningRepository internal constructor(
     private companion object {
         const val STREAK_LOOKBACK_DAYS = 400L
         const val MAX_DICTATION_SENTENCE_CHARS = 220
+        const val MAX_DUE_SCAN = 1_000
+        const val GRAMMAR_ROUND_SIZE = 5
+        const val MIN_GRAMMAR_SENTENCE_CHARS = 30
+        const val WRITING_WORDS = 3
+
+        /** Aciertos seguidos para dar una palabra por conocida mientras no le toque repaso. */
+        const val KNOWN_MIN_CONSECUTIVE_GOOD = 2
+
+        /** Con esta estabilidad (días) también se da por conocida. */
+        const val KNOWN_MIN_STABILITY_DAYS = 7.0
     }
 
     private val freqCache = ConcurrentHashMap<String, Set<String>>()
@@ -108,7 +129,15 @@ class LearningRepository internal constructor(
         nowMillis: Long = System.currentTimeMillis()
     ): VocabularyKnowledgeEntity = withContext(Dispatchers.IO) {
         val senseKey = lookup.senseKey.ifBlank { lookup.contextualTranslation.take(32) }
+        // La IA puede inventar otra clave para el mismo sentido: si ya tienes la palabra con un
+        // significado equivalente, se reutiliza en vez de crear otra tarjeta
         val existing = dao.findVocabulary(targetLang, lookup.lemma, senseKey)
+            ?: dao.getVocabulary(targetLang).firstOrNull {
+                VocabularyMatcher.sameSense(
+                    it.lemma, it.partOfSpeech, it.contextualMeaning,
+                    lookup.lemma, lookup.partOfSpeech, lookup.contextualTranslation
+                )
+            }
         val grammarJson = JSONObject(lookup.grammarFeatures).toString()
 
         val updated = if (existing != null) {
@@ -201,17 +230,66 @@ class LearningRepository internal constructor(
         }
     }
 
-    /** Tarjetas pendientes para una sesión de repaso, cada una con su frase de contexto. */
+    /**
+     * Tarjetas de la próxima ronda (como mucho [ReviewSessionPlanner.SESSION_SIZE]), cada una con su
+     * frase de contexto. Primero los repasos y después las palabras nuevas que caben hoy.
+     */
     suspend fun getReviewSessionItems(
         targetLang: String,
         nowMillis: Long = System.currentTimeMillis(),
-        limit: Int = 50
+        zone: java.time.ZoneId = java.time.ZoneId.systemDefault(),
+        sessionSize: Int = ReviewSessionPlanner.SESSION_SIZE
     ): List<ReviewCardItem> = withContext(Dispatchers.IO) {
-        dao.getDueReviewCards(targetLang, nowMillis, limit).mapNotNull { card ->
+        val due = dao.getDueReviewCards(targetLang, nowMillis, MAX_DUE_SCAN)
+        val ids = ReviewSessionPlanner.nextRound(
+            due = due.map { it.toCandidate() },
+            newAlreadyToday = newCardsStartedToday(targetLang, nowMillis, zone),
+            sessionSize = sessionSize
+        )
+        val byId = due.associateBy { it.vocabId }
+        ids.mapNotNull { id ->
+            val card = byId[id] ?: return@mapNotNull null
             val vocab = dao.getVocabularyById(card.vocabId) ?: return@mapNotNull null
             ReviewCardItem(vocab = vocab, card = card, contextSentence = contextSentenceFor(vocab))
         }
     }
+
+    /** Cuántas tarjetas puedes repasar ahora (con el tope de nuevas) y cuándo vuelve la siguiente. */
+    suspend fun reviewOutlook(
+        targetLang: String,
+        nowMillis: Long = System.currentTimeMillis(),
+        zone: java.time.ZoneId = java.time.ZoneId.systemDefault()
+    ): ReviewOutlook = withContext(Dispatchers.IO) {
+        val due = dao.getDueReviewCards(targetLang, nowMillis, MAX_DUE_SCAN)
+        val available = ReviewSessionPlanner.availableToday(
+            due = due.map { it.toCandidate() },
+            newAlreadyToday = newCardsStartedToday(targetLang, nowMillis, zone)
+        ).size
+        val waitingNew = due.size - available
+        val next = dao.getNextReviewAfter(targetLang, nowMillis)
+        // Si solo esperan palabras nuevas por el tope del día, vuelven mañana
+        val tomorrow = java.time.Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate().plusDays(1)
+            .atStartOfDay(zone).toInstant().toEpochMilli()
+        val nextReview = when {
+            next != null && waitingNew > 0 -> minOf(next, tomorrow)
+            next != null -> next
+            waitingNew > 0 -> tomorrow
+            else -> null
+        }
+        ReviewOutlook(availableNow = available, nextReviewMillis = nextReview)
+    }
+
+    private suspend fun newCardsStartedToday(targetLang: String, nowMillis: Long, zone: java.time.ZoneId): Int {
+        val startOfDay = java.time.Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()
+            .atStartOfDay(zone).toInstant().toEpochMilli()
+        return dao.countVocabFirstReviewedSince(targetLang, startOfDay)
+    }
+
+    private fun ReviewCardEntity.toCandidate() = ReviewSessionPlanner.Candidate(
+        id = vocabId,
+        isNew = reps == 0,
+        dueMillis = nextReviewMillis
+    )
 
     suspend fun getReviewCardItem(vocabId: String): ReviewCardItem? = withContext(Dispatchers.IO) {
         val vocab = dao.getVocabularyById(vocabId) ?: return@withContext null
@@ -234,13 +312,20 @@ class LearningRepository internal constructor(
         zone: java.time.ZoneId = java.time.ZoneId.systemDefault()
     ): LearningDailyActivity = withContext(Dispatchers.IO) {
         val since = nowMillis - STREAK_LOOKBACK_DAYS * 86_400_000L
-        LearningStreak.compute(dao.getReviewTimestampsSince(targetLang, since), nowMillis, zone)
+        // Leer también mantiene la racha (solo lectura plausible, ya filtrada al registrarla)
+        val reading = dao.getReadingSessions(targetLang).map { it.startedAtMillis }.filter { it >= since }
+        LearningStreak.compute(
+            reviewTimestamps = dao.getReviewTimestampsSince(targetLang, since),
+            nowMillis = nowMillis,
+            zone = zone,
+            otherActivityTimestamps = reading
+        )
     }
 
     /**
      * Qué palabras conoces de verdad, solo con tus datos:
-     * - conocidas: marcadas «Ya la conozco», consolidadas en los repasos, o acertadas en el último
-     *   repaso y aún sin tocar repasarlas;
+     * - conocidas: marcadas «Ya la conozco», consolidadas en los repasos, o acertadas al menos dos
+     *   veces seguidas (o ya estables una semana) y aún sin tocar repasarlas;
      * - aprendiendo: guardadas para repasar y todavía no conocidas.
      * Las listas de frecuencia no cuentan.
      */
@@ -255,7 +340,10 @@ class LearningRepository internal constructor(
             val card = cards[entry.id]
             entry.declaredKnown ||
                 entry.state == VocabState.CONSOLIDATED.name ||
-                (card != null && card.reps > 0 && card.consecutiveGood > 0 && card.nextReviewMillis > nowMillis)
+                (
+                    card != null && card.reps > 0 && card.nextReviewMillis > nowMillis &&
+                        (card.consecutiveGood >= KNOWN_MIN_CONSECUTIVE_GOOD || card.stabilityDays >= KNOWN_MIN_STABILITY_DAYS)
+                    )
         }
         val knownIds = knownEntries.map { it.id }.toSet()
         val learningEntries = vocab.filter { it.isSaved && it.id !in knownIds }
@@ -303,7 +391,8 @@ class LearningRepository internal constructor(
         val locale = dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer.localeForLanguage(targetLang)
         val random = kotlin.random.Random(seed)
         val vocab = dao.getVocabulary(targetLang)
-        val pool = vocab.map { it.surfaceForm } + loadFrequencySet(targetLang).filter { it.length >= 3 }
+        val pool = vocab.map { DistractorCandidate(it.surfaceForm, it.partOfSpeech) } +
+            loadFrequencySet(targetLang).filter { it.length >= 3 }.map { DistractorCandidate(it) }
         val ordered = vocab
             .shuffled(random)
             .sortedBy { if (it.state == VocabState.CONSOLIDATED.name || it.declaredKnown) 1 else 0 }
@@ -317,12 +406,85 @@ class LearningRepository internal constructor(
                 sentence = sentence,
                 answer = entry.surfaceForm,
                 translation = entry.contextualMeaning,
-                distractorPool = pool,
+                answerPartOfSpeech = entry.partOfSpeech,
+                candidates = pool,
                 locale = locale,
                 random = random
             )?.let { exercises += it }
         }
         exercises
+    }
+
+    /**
+     * Resultado de un dictado. Cuenta para el objetivo y la racha. Si la palabra tiene tarjeta, un fallo
+     * la devuelve al repaso de hoy y un acierto cuenta como «Bien» cuando ya le tocaba; si aún no le
+     * tocaba, el acierto no cambia su calendario.
+     */
+    suspend fun recordPracticeResult(
+        vocabId: String,
+        correct: Boolean,
+        nowMillis: Long = System.currentTimeMillis(),
+        desiredRetention: Double = FsrsScheduler.DEFAULT_DESIRED_RETENTION,
+        /** false: solo cuenta para el objetivo y la racha (gramática, escribir), sin tocar el calendario. */
+        affectsSchedule: Boolean = true
+    ): Unit = withContext(Dispatchers.IO) {
+        val vocab = dao.getVocabularyById(vocabId) ?: return@withContext
+        val card = dao.getReviewCard(vocabId)
+        val rating = if (correct) FsrsRating.GOOD else FsrsRating.AGAIN
+        if (affectsSchedule && card != null && (!correct || card.nextReviewMillis <= nowMillis)) {
+            submitReview(vocabId, rating, nowMillis, desiredRetention)
+        } else {
+            dao.insertReviewEvent(
+                ReviewEventEntity(
+                    id = UUID.randomUUID().toString(),
+                    vocabId = vocabId,
+                    targetLang = vocab.targetLang,
+                    rating = rating.value,
+                    reviewedAtMillis = nowMillis,
+                    elapsedDays = 0.0
+                )
+            )
+        }
+        Unit
+    }
+
+    /**
+     * Frases de tus lecturas para gramática en contexto: las de las palabras que guardaste,
+     * ni muy cortas ni muy largas, sin repetir.
+     */
+    suspend fun grammarPracticeSentences(
+        targetLang: String,
+        count: Int = GRAMMAR_ROUND_SIZE,
+        seed: Long = System.currentTimeMillis()
+    ): List<Pair<String, String>> = withContext(Dispatchers.IO) {
+        val random = kotlin.random.Random(seed)
+        dao.getVocabulary(targetLang)
+            .filter { it.isSaved }
+            .shuffled(random)
+            .mapNotNull { entry ->
+                val sentence = contextSentenceFor(entry).trim()
+                if (sentence.length in MIN_GRAMMAR_SENTENCE_CHARS..MAX_DICTATION_SENTENCE_CHARS) entry.id to sentence else null
+            }
+            .distinctBy { it.second }
+            .take(count)
+    }
+
+    /**
+     * Las palabras para escribir hoy: hasta [count] guardadas que aún estás aprendiendo. Son las mismas
+     * todo el día (dependen de la fecha), primero las que más te cuestan.
+     */
+    suspend fun writingTargets(
+        targetLang: String,
+        count: Int = WRITING_WORDS,
+        nowMillis: Long = System.currentTimeMillis(),
+        zone: java.time.ZoneId = java.time.ZoneId.systemDefault()
+    ): List<VocabularyKnowledgeEntity> = withContext(Dispatchers.IO) {
+        val day = java.time.Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate().toEpochDay()
+        val cards = dao.getAllReviewCards(targetLang).associateBy { it.vocabId }
+        val learning = dao.getVocabulary(targetLang)
+            .filter { it.isSaved && !it.declaredKnown && it.state != VocabState.CONSOLIDATED.name }
+        val hardest = learning.sortedByDescending { cards[it.id]?.lapses ?: 0 }.take(count * 3)
+        hardest.shuffled(kotlin.random.Random(day)).take(count)
     }
 
     suspend fun submitReview(
@@ -457,7 +619,8 @@ class LearningRepository internal constructor(
 
         val learningCount = vocab.count { it.state == VocabState.LEARNING.name }
         val consolidatedCount = vocab.count { it.state == VocabState.CONSOLIDATED.name }
-        val dueCount = cards.count { it.nextReviewMillis <= nowMillis }
+        val outlook = reviewOutlook(targetLang, nowMillis)
+        val dueCount = outlook.availableNow
 
         val avgRetention = if (cards.isEmpty()) 0 else {
             val sum = cards.sumOf { card ->
@@ -494,7 +657,8 @@ class LearningRepository internal constructor(
             totalActiveReadingMinutes = (totalActiveMs / 60_000L).toInt(),
             totalAudioOnlyMinutes = (totalAudioMs / 60_000L).toInt(),
             totalReadAndHeardMinutes = (totalReadHeardMs / 60_000L).toInt(),
-            lookupsPer100Words = lookupsPer100
+            lookupsPer100Words = lookupsPer100,
+            nextReviewMillis = outlook.nextReviewMillis
         )
     }
 

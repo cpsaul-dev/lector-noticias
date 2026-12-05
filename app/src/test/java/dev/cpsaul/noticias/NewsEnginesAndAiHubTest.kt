@@ -215,7 +215,7 @@ class NewsEnginesAndAiHubTest {
     }
 
     @Test
-    fun testAiHubDeterministicFallbackWhenOffline() = runBlocking {
+    fun testAiHubNotInstalledGivesClearErrorInsteadOfLead() = runBlocking {
         val fakeClient = FakeTestAiHubClient(
             availability = MutableStateFlow(NucleoAvailability.NotInstalled)
         )
@@ -232,10 +232,10 @@ class NewsEnginesAndAiHubTest {
             preference = AIExecutionPreference.PREFER_LOCAL
         )
 
-        assertTrue(result is AIResult.Success<*>)
-        val success = result as AIResult.Success<String>
-        assertEquals(ExecutionTarget.DETERMINISTIC_FALLBACK, success.executedOn)
-        assertTrue(success.data.contains("Este es el primer párrafo"))
+        // Sin relleno (propietario, 2026-12-02): nada de dar el primer párrafo como resumen.
+        assertTrue(result is AIResult.Error)
+        val err = (result as AIResult.Error).exception
+        assertTrue(err.message.orEmpty().contains("AiHub no está instalada"))
     }
 
     @Test

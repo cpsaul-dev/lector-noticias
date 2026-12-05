@@ -18,6 +18,9 @@
     <string name="briefing_progress">Edición diaria · %1$d de %2$d</string>
     <string name="briefing_subtitle">De 5 a 7 lecturas esenciales seleccionadas en tu dispositivo.</string>
     <string name="briefing_empty">Sin artículos aún. Sincroniza tus fuentes o añade un feed.</string>
+    <string name="briefing_end">Fin de la edición de hoy</string>
+    <string name="briefing_end_done">Edición leída. Ya estás al día.</string>
+    <string name="briefing_end_hint">Lo demás está en Artículos, sin prisa.</string>
     <string name="reading_time_min">%d min</string>
     <string name="action_sync_now">Sincronizar</string>
     <string name="sync_in_progress">Sincronizando fuentes…</string>
@@ -59,7 +62,6 @@
     <string name="quick_action_translate">Traducir</string>
     <string name="action_stop_ai">Detener</string>
     <string name="ai_operation_cancelled">Operación cancelada</string>
-    <string name="ai_generating">Procesando con IA…</string>
     <string name="contrast_title">Contraste de fuentes</string>
     <string name="contrast_shared">En qué coinciden</string>
     <string name="contrast_missing">Qué solo cuentan algunos</string>
@@ -123,6 +125,9 @@
     <!-- Apariencia, Privacidad, Datos y Perfil -->
     <string name="settings_section_appearance">APARIENCIA</string>
     <string name="settings_theme">Tema</string>
+    <string name="settings_reader_text_size">Tamaño del texto al leer</string>
+    <string name="settings_reader_text_size_desc">Cambia solo el texto de los artículos.</string>
+    <string name="settings_reader_text_size_percent">%1$d\u00A0%%</string>
     <string name="settings_theme_system">Sistema</string>
     <string name="settings_theme_light">Claro</string>
     <string name="settings_theme_dark">Oscuro</string>
@@ -217,6 +222,8 @@
     <string name="briefing_filter_unread">Solo no leídas</string>
     <string name="article_mark_read">Marcar como leído</string>
     <string name="article_mark_unread">Marcar como no leído</string>
+    <string name="article_open_label">Abrir artículo</string>
+    <string name="article_more_options">Más opciones</string>
 
     <!-- Modo aprender idiomas -->
     <string name="learning_section_title">Aprender idiomas</string>
@@ -225,7 +232,7 @@
     <string name="learning_target_lang">Idioma que aprendes</string>
     <string name="learning_explain_lang">Idioma de explicación</string>
     <string name="learning_cefr_level">Nivel MCER</string>
-    <string name="learning_bimodal_mode">Modo bimodal (audio y texto)</string>
+    <string name="learning_bimodal_mode">Traducción al escuchar</string>
     <string name="learning_recs_title">Reforzar vocabulario en relacionadas</string>
     <string name="learning_recs_sub">Señal opcional con peso limitado</string>
     <string name="learning_privacy_title">Aviso de privacidad</string>
@@ -251,20 +258,14 @@
     <string name="audio_install_voice">Instalar voz</string>
     <string name="learning_vocab_and_progress">Vocabulario y progreso</string>
     <string name="learning_vocab_empty">Toca cualquier palabra en un artículo con el modo activado para consultarla y guardarla.</string>
-    <string name="learning_review_start">Repasar (%1$d pendientes)</string>
-    <string name="learning_review_empty">No tienes tarjetas pendientes ahora.</string>
     <string name="learning_review_reveal">Mostrar respuesta</string>
     <string name="learning_rating_again">Otra vez</string>
     <string name="learning_rating_hard">Difícil</string>
     <string name="learning_rating_good">Bien</string>
     <string name="learning_rating_easy">Fácil</string>
-    <string name="learning_save_word">Guardar palabra</string>
-    <string name="learning_saved_word">Guardada</string>
     <string name="learning_listen_word">Pronunciar</string>
     <string name="learning_explain_sentence">Explicar frase</string>
     <string name="learning_lookup_a11y">Consultar palabra o explicar frase</string>
-    <string name="learning_export_json">Exportar vocabulario (JSON)</string>
-    <string name="learning_export_csv">Exportar vocabulario (CSV)</string>
     <string name="learning_delete_data">Borrar datos de aprendizaje</string>
     <string name="learning_data_deleted">Datos de aprendizaje borrados</string>
     <string name="learning_comprehension_title">Comprueba tu lectura</string>
@@ -285,6 +286,9 @@
     <string name="settings_section_privacy_data">PRIVACIDAD Y DATOS</string>
     <string name="profile_saved_see_all">Ver todos</string>
     <string name="search_idle_hint">Busca por palabra o tema en todos tus artículos descargados.</string>
+    <string name="search_recent_title">Búsquedas recientes</string>
+    <string name="search_recent_clear">Borrar</string>
+    <string name="search_recent_use">Buscar otra vez</string>
     <string name="profile_section_reading">TU LECTURA</string>
     <string name="story_sources_count">%1$d fuentes</string>
     <string name="story_sheet_subtitle">Contada por %1$d medios</string>
@@ -319,28 +323,25 @@
     <string name="learn_today">Hoy</string>
     <string name="learn_no_due">No tienes tarjetas pendientes</string>
     <string name="learn_review_button">Repasar</string>
-    <string name="learn_goal_progress">%1$d de %2$d repasos hoy</string>
+    <string name="learn_goal_progress">%1$d de %2$d prácticas hoy</string>
     <string name="learn_goal_title">Objetivo diario</string>
     <string name="learn_words_title">Tus palabras</string>
     <string name="learn_words_open">Ver todas</string>
     <string name="learn_reading_minutes">%1$d min de lectura</string>
     <string name="learn_dictation_title">Dictado</string>
-    <string name="learn_dictation_subtitle">Escucha una frase de tus lecturas y elige la palabra que falta.</string>
-    <string name="learn_dictation_start">Empezar</string>
+    <string name="learn_dictation_subtitle">Escucha una frase y elige la palabra que falta.</string>
     <string name="learn_dictation_listen">Escuchar otra vez</string>
     <string name="learn_dictation_correct">¡Bien!</string>
     <string name="learn_dictation_wrong">Era «%1$s»</string>
     <string name="learn_dictation_next">Siguiente</string>
-    <string name="learn_dictation_done">Has acertado %1$d de %2$d</string>
     <string name="learn_dictation_empty">Aún no hay frases para el dictado. Toca y guarda palabras al leer artículos en el idioma que aprendes.</string>
     <string name="learn_dictation_progress">%1$d de %2$d</string>
     <string name="learn_finish">Terminar</string>
     <string name="review_title">Repasar</string>
     <string name="review_remaining">Quedan %1$d</string>
-    <string name="review_tap_to_flip">Toca la tarjeta para girarla</string>
     <string name="review_show_answer">Ver respuesta</string>
     <string name="review_done_title">Repaso terminado</string>
-    <string name="review_done_body">%1$d repasos · %2$d para repetir hoy</string>
+    <string name="review_done_body">%1$d repasos en esta ronda</string>
     <string name="review_empty">No hay tarjetas pendientes. Guarda palabras al leer y aparecerán aquí.</string>
     <string name="review_listen">Escuchar</string>
     <string name="review_interval_minutes">%1$d min</string>
@@ -353,6 +354,44 @@
     <string name="learn_article_counts">%1$d que ya conoces · %2$d que estás aprendiendo</string>
     <string name="learn_known_percent_at_least">Conoces al menos el %1$d %% del texto</string>
     <string name="learn_marked_legend">Subrayadas: palabras guardadas que aún estás aprendiendo</string>
+    <string name="learn_next_review_in">Próxima tarjeta en %1$s</string>
+    <string name="learn_no_due_dictation">Haz un dictado</string>
+    <string name="learn_goal_setting_sub">Repasos y dictados al día</string>
+    <string name="review_goal_met">Objetivo cumplido ✓</string>
+    <string name="review_round_done">Ronda hecha ✓</string>
+    <string name="review_another_round">Otra ronda</string>
+    <string name="review_all_done_today">Por ahora no queda nada.</string>
+    <string name="review_more_grammar">+ más</string>
+    <string name="review_less_grammar">− menos</string>
+    <string name="review_production_hint">¿Qué palabra falta? Piénsala y gira la tarjeta.</string>
+    <string name="review_listen_sentence">Escuchar la frase</string>
+    <string name="review_regional_note">Austria · %1$s</string>
+    <string name="learn_dictation_show_text">Ver la frase</string>
+    <string name="learn_dictation_listen_prompt">Escucha y elige la palabra que falta</string>
+    <string name="learn_dictation_voice_not_ready">La voz aún no está lista. Puedes leer la frase.</string>
+    <string name="learning_save_for_review">Guardar para repasar</string>
+    <string name="learning_saved_for_review">Guardada para repasar</string>
+    <string name="learn_grammar_title">Gramática en contexto</string>
+    <string name="learn_grammar_subtitle">Una pregunta sobre una frase de tus lecturas.</string>
+    <string name="learn_grammar_empty">Aún no hay frases. Guarda palabras al leer y aquí practicarás la gramática de sus frases.</string>
+    <string name="learn_grammar_wrong">Casi</string>
+    <string name="learn_retry">Reintentar</string>
+    <string name="learn_writing_title">Escribir</string>
+    <string name="learn_writing_subtitle">2 o 3 frases con tus palabras, corregidas.</string>
+    <string name="learn_writing_empty">Aún no hay palabras para escribir. Guarda palabras al leer y aparecerán aquí.</string>
+    <string name="learn_writing_prompt">Escribe 2 o 3 frases con estas palabras:</string>
+    <string name="learn_writing_placeholder">Tus frases en el idioma que aprendes</string>
+    <string name="learn_writing_check">Corregir</string>
+    <string name="learn_writing_no_errors">Sin errores. Así se dice.</string>
+    <string name="learn_writing_again">Escribir otra vez</string>
+    <plurals name="review_more_today">
+        <item quantity="one">Queda %1$d para hoy</item>
+        <item quantity="other">Quedan %1$d para hoy</item>
+    </plurals>
+    <plurals name="learn_active_days_month">
+        <item quantity="one">%1$d día practicado este mes</item>
+        <item quantity="other">%1$d días practicados este mes</item>
+    </plurals>
     <plurals name="learn_due_cards">
         <item quantity="one">%1$d tarjeta para repasar</item>
         <item quantity="other">%1$d tarjetas para repasar</item>
@@ -365,4 +404,56 @@
         <item quantity="one">%1$d palabra · %2$d consolidadas</item>
         <item quantity="other">%1$d palabras · %2$d consolidadas</item>
     </plurals>
+    <!-- Aprender: lista de prácticas, cierres y ajustes (revisión TDAH, dic 2026) -->
+    <string name="learn_practice_title">Practicar</string>
+    <string name="learn_minutes_approx">≈ %1$d min</string>
+    <plurals name="learn_dictation_done">
+        <item quantity="one">%1$d frase practicada ✓</item>
+        <item quantity="other">%1$d frases practicadas ✓</item>
+    </plurals>
+    <plurals name="learn_grammar_done">
+        <item quantity="one">%1$d pregunta respondida ✓</item>
+        <item quantity="other">%1$d preguntas respondidas ✓</item>
+    </plurals>
+    <string name="learn_four_grades_title">Cuatro notas en el repaso</string>
+    <string name="learn_four_grades_sub">Añade Difícil y Fácil a Otra vez y Bien</string>
+    <string name="learning_export_title">Exportar vocabulario</string>
+    <string name="learning_export_json_short">JSON</string>
+    <string name="learning_export_csv_short">CSV</string>
+    <string name="grammar_key_gender">Género</string>
+    <string name="grammar_key_genitive">Genitivo</string>
+    <string name="grammar_key_dative">Dativo</string>
+    <string name="grammar_key_tense">Tiempo</string>
+    <string name="grammar_key_preterite">Pretérito</string>
+    <string name="grammar_key_comparative">Comparativo</string>
+    <string name="grammar_key_superlative">Superlativo</string>
+    <string name="grammar_key_register">Registro</string>
+    <string name="grammar_key_mood">Modo</string>
+    <string name="grammar_key_person">Persona</string>
+    <string name="grammar_key_number">Número</string>
+    <string name="grammar_key_declension">Declinación</string>
+    <string name="grammar_key_reflexive">Reflexivo</string>
+    <string name="grammar_key_synonym">Sinónimo</string>
+    <string name="grammar_key_antonym">Contrario</string>
+    <!-- Karaoke del modo aprender (fase 1) -->
+    <string name="karaoke_title">Karaoke</string>
+    <string name="karaoke_off">Normal</string>
+    <string name="karaoke_loop">Bucle</string>
+    <string name="karaoke_listen_repeat">Escucha y repite</string>
+    <string name="karaoke_silent">Sin voz</string>
+    <string name="karaoke_cloze">Huecos</string>
+    <string name="karaoke_off_hint">La voz lee el artículo frase a frase.</string>
+    <string name="karaoke_loop_hint">Toca una frase y se repite sin parar. Imítala a la vez; 0,8× ayuda.</string>
+    <string name="karaoke_listen_repeat_hint">Tras cada frase hay una pausa para que la leas en voz alta. Sigue sola.</string>
+    <string name="karaoke_silent_hint">La voz no se oye, pero el resaltado avanza a su ritmo. Lee en voz alta antes de que pase a la siguiente.</string>
+    <string name="karaoke_cloze_hint">En cada frase falta una palabra. Elígela mientras suena, sin parar el audio.</string>
+    <string name="karaoke_your_turn">Tu turno: léela en voz alta</string>
+    <string name="karaoke_loop_status">Bucle en esta frase</string>
+    <string name="karaoke_silent_status">Voz silenciada: lee al ritmo</string>
+    <string name="karaoke_cloze_question">¿Qué palabra falta?</string>
+    <string name="karaoke_hidden_word">Palabra oculta</string>
+    <string name="learning_audio_only">Solo audio</string>
+    <string name="learning_audio_written_translation">Con traducción escrita</string>
+    <string name="learning_audio_spoken_translation">Con traducción hablada</string>
+    <string name="learning_vocab_search_hint">Buscar en tus palabras</string>
 </resources>

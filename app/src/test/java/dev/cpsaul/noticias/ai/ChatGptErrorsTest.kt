@@ -112,4 +112,42 @@ class ChatGptErrorsTest {
         val sse = """data: {"type":"response.completed","response":{"output":[{"content":[{"type":"output_text","text":"Traducido"}]}]}}"""
         assertEquals("Traducido", ChatGptResponsesConnector.readResponseText("text/event-stream", sse))
     }
+
+    @Test
+    fun connectionAbort_isRetriedOnce() = kotlinx.coroutines.runBlocking {
+        var calls = 0
+        val result = ChatGptResponsesConnector.retryOnTransientNetworkError(retryDelayMillis = 0) {
+            calls++
+            if (calls == 1) throw java.net.SocketException("Software caused connection abort")
+            "ok"
+        }
+        assertEquals("ok", result)
+        assertEquals(2, calls)
+    }
+
+    @Test
+    fun connectionAbortTwice_givesAClearMessage() = kotlinx.coroutines.runBlocking {
+        var calls = 0
+        val error = runCatching {
+            ChatGptResponsesConnector.retryOnTransientNetworkError(retryDelayMillis = 0) {
+                calls++
+                throw java.net.SocketException("Software caused connection abort")
+            }
+        }.exceptionOrNull()
+        assertEquals(2, calls)
+        assertTrue(error!!.message!!.contains("se cortó la conexión"))
+        assertTrue(error.message!!.contains("connection abort"))
+    }
+
+    @Test
+    fun openAiErrors_areNotRetried() = kotlinx.coroutines.runBlocking {
+        var calls = 0
+        runCatching {
+            ChatGptResponsesConnector.retryOnTransientNetworkError(retryDelayMillis = 0) {
+                calls++
+                throw java.io.IOException("ChatGPT: has llegado al límite de uso de tu plan.")
+            }
+        }
+        assertEquals(1, calls)
+    }
 }

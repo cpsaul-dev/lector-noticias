@@ -209,6 +209,18 @@ interface LearningDao {
     @Query("SELECT reviewed_at_millis FROM review_events WHERE target_lang = :targetLang AND reviewed_at_millis >= :sinceMillis")
     suspend fun getReviewTimestampsSince(targetLang: String, sinceMillis: Long): List<Long>
 
+    /** Palabras con tarjeta cuyo primer repaso fue después de [sinceMillis]: las nuevas que ya empezaste hoy. */
+    @Query(
+        "SELECT COUNT(*) FROM (SELECT e.vocab_id FROM review_events e " +
+            "INNER JOIN review_cards c ON c.vocab_id = e.vocab_id " +
+            "WHERE e.target_lang = :targetLang GROUP BY e.vocab_id HAVING MIN(e.reviewed_at_millis) >= :sinceMillis)"
+    )
+    suspend fun countVocabFirstReviewedSince(targetLang: String, sinceMillis: Long): Int
+
+    /** Cuándo vuelve la próxima tarjeta que aún no toca. */
+    @Query("SELECT MIN(next_review_millis) FROM review_cards WHERE target_lang = :targetLang AND next_review_millis > :nowMillis")
+    suspend fun getNextReviewAfter(targetLang: String, nowMillis: Long): Long?
+
     @Upsert
     suspend fun upsertReadingSession(session: ReadingSessionEntity)
 

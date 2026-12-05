@@ -51,14 +51,52 @@ data class DictationExercise(
     val translation: String
 )
 
+/** Una palabra que puede servir de distractor; [partOfSpeech] es null si no lo sabemos (lista de frecuencia). */
+data class DistractorCandidate(val text: String, val partOfSpeech: String? = null)
+
+/** Grupos gramaticales amplios, para comparar categorías que la IA escribe de formas distintas. */
+enum class PosGroup { NOUN, VERB, ADJECTIVE, ADVERB, FUNCTION, OTHER }
+
+object PartOfSpeech {
+    fun group(pos: String?): PosGroup? {
+        val p = pos?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        if (p.isBlank()) return null
+        return when {
+            listOf("noun", "nomen", "substantiv", "sustantivo", "propn", "proper").any { p.contains(it) } -> PosGroup.NOUN
+            listOf("aux", "verb", "verbo").any { p.contains(it) } -> PosGroup.VERB
+            listOf("adj", "adjetivo").any { p.contains(it) } -> PosGroup.ADJECTIVE
+            listOf("adv", "adverbio").any { p.contains(it) } -> PosGroup.ADVERB
+            listOf(
+                "det", "art", "pron", "prep", "adp", "conj", "cconj", "sconj", "part", "präp", "konj"
+            ).any { p.contains(it) } -> PosGroup.FUNCTION
+            else -> PosGroup.OTHER
+        }
+    }
+}
+
 object DictationEngine {
     const val OPTION_COUNT = 4
     const val BLANK = "_____"
 
-    /**
-     * Crea el ejercicio o devuelve null si la palabra no aparece en la frase
-     * o no hay suficientes distractores distintos.
-     */
+    /** Palabras funcionales del alemán: se descartan sin entender la frase, así que no sirven de distractor. */
+    private val GERMAN_FUNCTION_WORDS = setOf(
+        "der", "die", "das", "den", "dem", "des", "ein", "eine", "einen", "einem", "einer", "eines",
+        "und", "oder", "aber", "denn", "sondern", "doch", "dass", "weil", "wenn", "als", "ob", "wie",
+        "nicht", "kein", "keine", "auch", "noch", "schon", "nur", "sehr", "so", "zu", "um", "an",
+        "auf", "aus", "bei", "mit", "nach", "von", "vor", "für", "durch", "gegen", "ohne", "über",
+        "unter", "zwischen", "in", "im", "am", "zum", "zur", "vom", "beim", "ins", "ich", "du", "er",
+        "sie", "es", "wir", "ihr", "man", "sich", "mich", "dich", "uns", "euch", "ihm", "ihn", "ihnen",
+        "sein", "seine", "ihre", "mein", "dein", "unser", "dies", "diese", "dieser", "dieses", "was",
+        "wer", "wo", "hier", "da", "dort", "ja", "nein", "ist", "sind", "war", "hat", "haben", "wird",
+        "werden", "wurde", "kann", "muss", "soll", "will", "bis", "seit", "während", "etwa", "rund"
+    )
+
+    /** Terminaciones típicas de sustantivos alemanes, para sacar sustantivos de una lista en minúsculas. */
+    private val GERMAN_NOUN_SUFFIXES = listOf(
+        "ung", "heit", "keit", "schaft", "tion", "sion", "tät", "nis", "ment", "tum", "ling", "ismus", "ist", "chen"
+    )
+
+    /** Compatibilidad: distractores sin categoría gramatical. */
     fun build(
         vocabId: String,
         sentence: String,
@@ -67,35 +105,93 @@ object DictationEngine {
         distractorPool: List<String>,
         locale: Locale,
         random: Random
+    ): DictationExercise? = build(
+        vocabId = vocabId,
+        sentence = sentence,
+        answer = answer,
+        translation = translation,
+        answerPartOfSpeech = null,
+        candidates = distractorPool.map { DistractorCandidate(it) },
+        locale = locale,
+        random = random
+    )
+
+    /**
+     * Crea el ejercicio o devuelve null si la palabra no aparece en la frase
+     * o no hay suficientes distractores distintos.
+     * Los distractores son de la misma clase de palabra (en alemán, un sustantivo solo compite con
+     * sustantivos, que también llevan mayúscula), sin palabras funcionales y, si se puede, con la misma
+     * terminación y una longitud parecida: así hay que entender la frase para acertar.
+     */
+    fun build(
+        vocabId: String,
+        sentence: String,
+        answer: String,
+        translation: String,
+        answerPartOfSpeech: String?,
+        candidates: List<DistractorCandidate>,
+        locale: Locale,
+        random: Random
     ): DictationExercise? {
         val cleanSentence = sentence.trim()
         val cleanAnswer = answer.trim()
         if (cleanSentence.isBlank() || cleanAnswer.isBlank()) return null
-        val span = UnicodeTextTokenizer.tokenizeWords(cleanSentence, locale)
-            .firstOrNull { it.text.equals(cleanAnswer, ignoreCase = true) }
-            ?: return null
+        val tokens = UnicodeTextTokenizer.tokenizeWords(cleanSentence, locale)
+        val span = tokens.firstOrNull { it.text.equals(cleanAnswer, ignoreCase = true) } ?: return null
         val shownAnswer = span.text
         val cloze = cleanSentence.replaceRange(span.start, span.end, BLANK)
 
+        val isGerman = locale.language == "de"
         val answerKey = shownAnswer.lowercase(locale)
-        val sentenceWords = UnicodeTextTokenizer.tokenizeWords(cleanSentence, locale)
-            .map { it.text.lowercase(locale) }
-            .toSet()
-        val candidates = distractorPool
-            .map { it.trim() }
-            .filter { it.isNotBlank() && !it.contains(' ') }
-            .distinctBy { it.lowercase(locale) }
-            .filter { it.lowercase(locale) != answerKey && it.lowercase(locale) !in sentenceWords }
-        if (candidates.size < OPTION_COUNT - 1) return null
+        val sentenceWords = tokens.map { it.text.lowercase(locale) }.toSet()
+        val answerGroup = PartOfSpeech.group(answerPartOfSpeech)
+        val answerIsNoun = isGerman && (
+            answerGroup == PosGroup.NOUN ||
+                (answerGroup == null && span.start > 0 && shownAnswer.first().isUpperCase())
+            )
+        val answerIsFunction = answerGroup == PosGroup.FUNCTION || (isGerman && answerKey in GERMAN_FUNCTION_WORDS)
 
-        // Se prefieren distractores de longitud parecida, para que no se adivine por la forma
-        val distractors = candidates
+        fun isNoun(c: DistractorCandidate): Boolean {
+            val g = PartOfSpeech.group(c.partOfSpeech)
+            return g == PosGroup.NOUN || (g == null && c.text.first().isUpperCase())
+        }
+
+        val clean = candidates
+            .map { it.copy(text = it.text.trim()) }
+            .filter { it.text.isNotBlank() && !it.text.contains(' ') }
+            .distinctBy { it.text.lowercase(locale) }
+            .filter { it.text.lowercase(locale) != answerKey && it.text.lowercase(locale) !in sentenceWords }
+            .filter { answerIsFunction || !(isGerman && it.text.lowercase(locale) in GERMAN_FUNCTION_WORDS) }
+
+        var pool = if (isGerman) {
+            if (answerIsNoun) clean.filter { isNoun(it) } else clean.filter { !isNoun(it) }
+        } else {
+            clean
+        }
+        if (isGerman && answerIsNoun && pool.size < OPTION_COUNT - 1) {
+            // Faltan sustantivos en tu vocabulario: se completan con los de la lista con terminación de sustantivo
+            pool = pool + clean
+                .filter { !isNoun(it) && it.partOfSpeech == null }
+                .filter { w -> GERMAN_NOUN_SUFFIXES.any { w.text.lowercase(locale).endsWith(it) } }
+                .map { it.copy(text = it.text.replaceFirstChar { c -> c.titlecase(locale) }, partOfSpeech = "noun") }
+        }
+        if (pool.size < OPTION_COUNT - 1) return null
+
+        val ending = answerKey.takeLast(2)
+        val distractors = pool
             .shuffled(random)
-            .sortedBy { kotlin.math.abs(it.length - shownAnswer.length) }
+            .sortedWith(
+                compareBy<DistractorCandidate> {
+                    val g = PartOfSpeech.group(it.partOfSpeech)
+                    if (answerGroup != null && g == answerGroup) 0 else 1
+                }
+                    .thenBy { if (it.text.lowercase(locale).endsWith(ending)) 0 else 1 }
+                    .thenBy { kotlin.math.abs(it.text.length - shownAnswer.length) }
+            )
             .take((OPTION_COUNT - 1) * 2)
             .shuffled(random)
             .take(OPTION_COUNT - 1)
-            .map { matchCase(it, shownAnswer, locale) }
+            .map { if (isGerman && answerIsNoun) it.text else matchCase(it.text, shownAnswer, locale) }
 
         val options = (distractors + shownAnswer).shuffled(random)
         return DictationExercise(
@@ -109,45 +205,124 @@ object DictationEngine {
         )
     }
 
+    /** Copia la mayúscula o la minúscula inicial de la respuesta, en los dos sentidos. */
     private fun matchCase(word: String, model: String, locale: Locale): String =
         if (model.firstOrNull()?.isUpperCase() == true) {
             word.replaceFirstChar { it.titlecase(locale) }
         } else {
-            word
+            word.replaceFirstChar { it.lowercase(locale) }
         }
 }
 
-/** Racha de días con algún repaso y repasos de hoy, calculados en la zona horaria del móvil. */
+/**
+ * Qué tarjetas entran en una ronda de repaso. Las rondas son cortas y tienen final, y cada día entra
+ * un número limitado de palabras nuevas: si guardas 40 palabras de golpe, no llegan todas a la vez.
+ */
+object ReviewSessionPlanner {
+    /** Tarjetas por ronda. */
+    const val SESSION_SIZE = 10
+
+    /** Palabras nuevas (sin repasar nunca) que entran cada día. Las demás esperan sin contar como atrasadas. */
+    const val NEW_CARDS_PER_DAY = 10
+
+    data class Candidate(val id: String, val isNew: Boolean, val dueMillis: Long)
+
+    /** Los repasos primero (por fecha), y después las nuevas que caben hoy. */
+    fun availableToday(due: List<Candidate>, newAlreadyToday: Int, newPerDay: Int = NEW_CARDS_PER_DAY): List<String> {
+        val reviews = due.filter { !it.isNew }.sortedBy { it.dueMillis }
+        val newAllowed = (newPerDay - newAlreadyToday).coerceAtLeast(0)
+        val news = due.filter { it.isNew }.sortedBy { it.dueMillis }.take(newAllowed)
+        return (reviews + news).map { it.id }
+    }
+
+    fun nextRound(
+        due: List<Candidate>,
+        newAlreadyToday: Int,
+        newPerDay: Int = NEW_CARDS_PER_DAY,
+        sessionSize: Int = SESSION_SIZE
+    ): List<String> = availableToday(due, newAlreadyToday, newPerDay).take(sessionSize)
+}
+
+/**
+ * Racha de días con práctica y repasos de hoy, calculados en la zona horaria del móvil.
+ * [activeDaysThisMonth] cuenta los días con práctica del mes en curso.
+ */
 data class LearningDailyActivity(
     val reviewsToday: Int,
-    val streakDays: Int
+    val streakDays: Int,
+    val activeDaysThisMonth: Int = 0
 )
 
 object LearningStreak {
+    /** Días que se perdonan: uno por cada 7, para que un mal día no borre la racha. */
+    const val GRACE_WINDOW_DAYS = 7L
+
+    /**
+     * [reviewTimestamps] son repasos y dictados (cuentan para el objetivo de hoy);
+     * [otherActivityTimestamps] es otra práctica que mantiene la racha, como la lectura.
+     */
     fun compute(
         reviewTimestamps: List<Long>,
         nowMillis: Long,
-        zone: ZoneId
+        zone: ZoneId,
+        otherActivityTimestamps: List<Long> = emptyList()
     ): LearningDailyActivity {
-        val today = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()
-        val days: Set<LocalDate> = reviewTimestamps
-            .map { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }
-            .toSet()
-        val reviewsToday = reviewTimestamps.count {
-            Instant.ofEpochMilli(it).atZone(zone).toLocalDate() == today
-        }
-        // La racha sigue viva hoy aunque aún no hayas repasado: cuenta desde ayer
-        var day = if (today in days) today else today.minusDays(1)
+        fun day(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
+        val today = day(nowMillis)
+        val days: Set<LocalDate> = (reviewTimestamps + otherActivityTimestamps).map(::day).toSet()
+        val reviewsToday = reviewTimestamps.count { day(it) == today }
+
+        // La racha sigue viva hoy aunque aún no hayas practicado: cuenta desde ayer.
+        // Un día sin práctica se perdona una vez cada 7 días; dos seguidos la cortan.
+        var cursor = if (today in days) today else today.minusDays(1)
         var streak = 0
-        while (day in days) {
-            streak++
-            day = day.minusDays(1)
+        var lastGrace: LocalDate? = null
+        while (true) {
+            if (cursor in days) {
+                streak++
+            } else {
+                val graceAvailable = lastGrace == null ||
+                    java.time.temporal.ChronoUnit.DAYS.between(cursor, lastGrace) >= GRACE_WINDOW_DAYS
+                val previousIsActive = cursor.minusDays(1) in days
+                if (!graceAvailable || !previousIsActive) break
+                lastGrace = cursor
+            }
+            cursor = cursor.minusDays(1)
         }
-        return LearningDailyActivity(reviewsToday = reviewsToday, streakDays = streak)
+        val activeThisMonth = days.count { it.year == today.year && it.month == today.month }
+        return LearningDailyActivity(
+            reviewsToday = reviewsToday,
+            streakDays = streak,
+            activeDaysThisMonth = activeThisMonth
+        )
     }
 }
 
-/** Palabras que aún no dominas: las que consultaste o guardaste, sin consolidar ni marcar como sabidas. */
+/** La frase con la palabra tapada, para el paso de producción de una tarjeta ya dominada. */
+object ProductionStep {
+    const val MIN_REPS = 3
+    const val MIN_CONSECUTIVE_GOOD = 2
+
+    /**
+     * Si esta tarjeta pide recordar la palabra en alemán hoy: solo con palabras ya dominadas, y una
+     * de cada tres más o menos (depende de la palabra y del día, así no cambia al girar la pantalla).
+     */
+    fun shouldAsk(vocabId: String, reps: Int, consecutiveGood: Int, epochDay: Long): Boolean {
+        if (reps < MIN_REPS || consecutiveGood < MIN_CONSECUTIVE_GOOD) return false
+        return Math.floorMod((vocabId.hashCode().toLong() * 31L + epochDay), 3L) == 0L
+    }
+
+    /** La frase con la primera aparición de la palabra tapada, o null si no aparece. */
+    fun cloze(sentence: String, forms: Set<String>, locale: Locale): String? {
+        if (sentence.isBlank() || forms.isEmpty()) return null
+        val lower = forms.map { it.lowercase(locale) }.toSet()
+        val span = UnicodeTextTokenizer.tokenizeWords(sentence, locale)
+            .firstOrNull { it.text.lowercase(locale) in lower } ?: return null
+        return sentence.replaceRange(span.start, span.end, DictationEngine.BLANK)
+    }
+}
+
+/** Palabras que aún no dominas: las que guardaste para repasar, sin consolidar ni marcar como sabidas. */
 object UnknownWordMarker {
     fun spansToMark(text: String, markedForms: Set<String>, locale: Locale): List<IntRange> {
         if (markedForms.isEmpty() || text.isBlank()) return emptyList()

@@ -28,13 +28,17 @@ sealed class AITaskType {
         val articleId: String,
         val content: String,
         val preference: AIExecutionPreference = AIExecutionPreference.PREFER_LOCAL,
-        override val outputLanguageCode: String = DEFAULT_OUTPUT_LANGUAGE
+        override val outputLanguageCode: String = DEFAULT_OUTPUT_LANGUAGE,
+        /** Titular del artículo: el cuerpo de los feeds casi nunca lo trae. */
+        val title: String = ""
     ) : AITaskType()
 
     data class QuickAction(
         val action: ActionKind,
         val textSegment: String,
-        override val outputLanguageCode: String = DEFAULT_OUTPUT_LANGUAGE
+        override val outputLanguageCode: String = DEFAULT_OUTPUT_LANGUAGE,
+        /** Titular del artículo (no se usa al traducir, que va por bloques del cuerpo). */
+        val title: String = ""
     ) : AITaskType()
 
     /**
@@ -134,6 +138,8 @@ object NewsAiRules {
     const val TASK_LEARN_TRANSLATE = "aprender_traducir"
     const val TASK_LEARN_ADAPT = "aprender_adaptar"
     const val TASK_LEARN_QUESTIONS = "aprender_preguntas"
+    const val TASK_LEARN_GRAMMAR = "aprender_gramatica"
+    const val TASK_LEARN_WRITING = "aprender_escribir"
 
     fun appRules(): AppRules = AppRules(
         listOf(
@@ -147,9 +153,17 @@ object NewsAiRules {
             TaskRule(TASK_LEARN_SENTENCE, AiOption.LOCAL, Privacy.ALLOW_CLOUD, maxWaitMillis = 30_000L),
             TaskRule(TASK_LEARN_TRANSLATE, AiOption.COMPLEX, Privacy.ALLOW_CLOUD, maxWaitMillis = 120_000L),
             TaskRule(TASK_LEARN_ADAPT, AiOption.COMPLEX, Privacy.ALLOW_CLOUD, maxWaitMillis = 120_000L),
-            TaskRule(TASK_LEARN_QUESTIONS, AiOption.LOCAL, Privacy.ALLOW_CLOUD, maxWaitMillis = 60_000L)
+            TaskRule(TASK_LEARN_QUESTIONS, AiOption.LOCAL, Privacy.ALLOW_CLOUD, maxWaitMillis = 60_000L),
+            TaskRule(TASK_LEARN_GRAMMAR, AiOption.LOCAL, Privacy.ALLOW_CLOUD, maxWaitMillis = 30_000L),
+            TaskRule(TASK_LEARN_WRITING, AiOption.LOCAL, Privacy.ALLOW_CLOUD, maxWaitMillis = 45_000L)
         )
     )
+
+    /** Espera máxima declarada para la tarea; 45 s si no está declarada. */
+    fun maxWaitMillis(taskId: String): Long =
+        appRules().tasks.firstOrNull { it.task == taskId }?.maxWaitMillis ?: DEFAULT_MAX_WAIT_MILLIS
+
+    const val DEFAULT_MAX_WAIT_MILLIS = 45_000L
 }
 
 /**
@@ -244,13 +258,9 @@ class DefaultAiHubConnector(
             preference
         }
 
+        // Sin respuestas de relleno (propietario, 2026-12-02): si AiHub no está, se dice, también al resumir.
         if (client.availability.value is NucleoAvailability.NotInstalled) {
-            val fallback = DeterministicAiFallback.resolve(task, effectivePref, cloudPolicyBlocked = !userAllowsCloud())
-            return if (fallback is AIResult.Error && fallback.exception is AIException.LocalModelOutOfMemory) {
-                AIResult.Error(AIException.RemoteError(describeAvailability(NucleoAvailability.NotInstalled).orEmpty()))
-            } else {
-                fallback
-            }
+            return AIResult.Error(AIException.RemoteError(describeAvailability(NucleoAvailability.NotInstalled).orEmpty()))
         }
 
         // §5 Protocolo de Manejo de Excepciones: Control de Bloqueo de Nube
@@ -260,9 +270,11 @@ class DefaultAiHubConnector(
 
         val request = buildRequest(task, effectivePref)
         return try {
-            val result = kotlinx.coroutines.withTimeoutOrNull(45_000L) {
+            // Antes 45 s para todo: el resumen combinado y la comparación de medios declaran 60 s.
+            val timeoutMs = NewsAiRules.maxWaitMillis(request.task.orEmpty())
+            val result = kotlinx.coroutines.withTimeoutOrNull(timeoutMs) {
                 client.complete(request)
-            } ?: return AIResult.Error(AIException.ExecutionTimeout(45_000L))
+            } ?: return AIResult.Error(AIException.ExecutionTimeout(timeoutMs))
             val target = when (result.origin) {
                 Origin.CLOUD -> ExecutionTarget.CLOUD_GATEWAY
                 else -> ExecutionTarget.LOCAL_ONNX_GEMMA
@@ -278,19 +290,13 @@ class DefaultAiHubConnector(
                         detail.contains("blocked", ignoreCase = true) ||
                         detail.contains("grant", ignoreCase = true)) ->
                     AIResult.Error(AIException.CloudPolicyBlocked)
-                task is AITaskType.Summarize && effectivePref == AIExecutionPreference.PREFER_LOCAL ->
-                    DeterministicAiFallback.resolve(task, effectivePref, cloudPolicyBlocked = !userAllowsCloud())
                 e.consentReason != null ->
                     AIResult.Error(AIException.RemoteError(describeConsent(e.consentReason!!)))
                 else ->
                     AIResult.Error(AIException.RemoteError(detail.ifBlank { e::class.java.simpleName }))
             }
         } catch (e: Exception) {
-            if (task is AITaskType.Summarize && effectivePref == AIExecutionPreference.PREFER_LOCAL) {
-                DeterministicAiFallback.resolve(task, effectivePref, cloudPolicyBlocked = !userAllowsCloud())
-            } else {
-                AIResult.Error(AIException.RemoteError(e.message ?: e::class.java.simpleName))
-            }
+            AIResult.Error(AIException.RemoteError(e.message ?: e::class.java.simpleName))
         }
     }
 
