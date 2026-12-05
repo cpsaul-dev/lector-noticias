@@ -539,23 +539,27 @@ fun LearningOptionsBottomSheet(
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold
             )
+            // Tres opciones con nombre en vez de los seis modos técnicos (M1 a M5).
+            // Los modos antiguos guardados siguen funcionando y se marcan en la opción que más se les parece.
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                val labels = mapOf(
-                    BimodalMode.OFF to "Off",
-                    BimodalMode.M1_SUBTITLED to "M1 · Sub",
-                    BimodalMode.M2_CAPTIONED to "M2 · L2",
-                    BimodalMode.M3_REVERSED to "M3 · Inv",
-                    BimodalMode.M4_BOTH to "M4 · L2+L1",
-                    BimodalMode.M5_ALTERNATING to "M5 · Alt"
+                val options = listOf(
+                    BimodalMode.OFF to R.string.learning_audio_only,
+                    BimodalMode.M1_SUBTITLED to R.string.learning_audio_written_translation,
+                    BimodalMode.M5_ALTERNATING to R.string.learning_audio_spoken_translation
                 )
-                BimodalMode.entries.forEach { mode ->
+                val selectedOption = when (bimodalMode) {
+                    BimodalMode.OFF, BimodalMode.M2_CAPTIONED -> BimodalMode.OFF
+                    BimodalMode.M1_SUBTITLED, BimodalMode.M4_BOTH -> BimodalMode.M1_SUBTITLED
+                    BimodalMode.M3_REVERSED, BimodalMode.M5_ALTERNATING -> BimodalMode.M5_ALTERNATING
+                }
+                options.forEach { (mode, labelRes) ->
                     FilterChip(
-                        selected = bimodalMode == mode,
+                        selected = selectedOption == mode,
                         onClick = { onSelectBimodal(mode) },
-                        label = { Text(labels[mode] ?: mode.name) }
+                        label = { Text(stringResource(labelRes)) }
                     )
                 }
             }
@@ -934,11 +938,7 @@ fun VocabularyAndProgressScreen(
     onSpeakWord: (String, String) -> Unit,
     onToggleKnown: (String, Boolean) -> Unit,
     onDeleteWord: (String) -> Unit,
-    onSubmitReview: (String, FsrsRating) -> Unit,
-    onExportJson: () -> Unit,
-    onExportCsv: () -> Unit,
-    /** Abre el repaso con tarjetas que se giran (sección Aprender). */
-    onStartReview: () -> Unit = {}
+    onSubmitReview: (String, FsrsRating) -> Unit
 ) {
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
     var query by remember { mutableStateOf("") }
@@ -990,15 +990,12 @@ fun VocabularyAndProgressScreen(
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
-                            Button(
-                                onClick = onStartReview,
-                                enabled = progress.dueCardsCount > 0
-                            ) {
-                                Text(
-                                    if (progress.dueCardsCount == 0) stringResource(R.string.learning_review_empty)
-                                    else stringResource(R.string.learning_review_start, progress.dueCardsCount)
-                                )
-                            }
+                            // Repasar se empieza en Aprender; aquí solo el progreso
+                            Text(
+                                text = stringResource(R.string.learn_reading_minutes, progress.totalActiveReadingMinutes),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
                         }
                     }
                 }
@@ -1008,7 +1005,7 @@ fun VocabularyAndProgressScreen(
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text(stringResource(R.string.feed_search_hint)) },
+                    placeholder = { Text(stringResource(R.string.learning_vocab_search_hint)) },
                     singleLine = true,
                     shape = CircleShape,
                     modifier = Modifier.fillMaxWidth()
@@ -1036,8 +1033,13 @@ fun VocabularyAndProgressScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                // La forma del texto solo si es distinta del lema («ankommen (kommt an)»)
                                 Text(
-                                    text = "${item.lemma} (${item.surfaceForm})",
+                                    text = if (item.surfaceForm.isBlank() || item.surfaceForm.equals(item.lemma, ignoreCase = true)) {
+                                        item.lemma
+                                    } else {
+                                        "${item.lemma} (${item.surfaceForm})"
+                                    },
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -1051,7 +1053,7 @@ fun VocabularyAndProgressScreen(
                                     else -> stringResource(R.string.learning_state_encountered)
                                 }
                                 Text(
-                                    text = "$stateLabel · ${item.partOfSpeech}",
+                                    text = stateLabel,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -1070,20 +1072,6 @@ fun VocabularyAndProgressScreen(
                                 Icon(Icons.Default.Delete, contentDescription = null)
                             }
                         }
-                    }
-                }
-            }
-
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    OutlinedButton(onClick = onExportJson, modifier = Modifier.weight(1f)) {
-                        Text(stringResource(R.string.learning_export_json), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    OutlinedButton(onClick = onExportCsv, modifier = Modifier.weight(1f)) {
-                        Text(stringResource(R.string.learning_export_csv), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }

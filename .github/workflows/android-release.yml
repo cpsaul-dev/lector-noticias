@@ -40,6 +40,15 @@ jobs:
           GITHUB_ACTOR: ${{ github.actor }}
         run: ./gradlew :app:testDebugUnitTest :app:lintDebug --no-daemon --console=plain
 
+      - name: Upload Aprender screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: capturas-aprender
+          path: app/build/capturas-aprender/*.png
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: Decode release keystore
         if: github.event_name != 'pull_request'
         env:
