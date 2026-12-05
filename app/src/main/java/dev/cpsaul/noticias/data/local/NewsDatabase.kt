@@ -282,6 +282,12 @@ interface NewsDao {
     @Query("DELETE FROM articles WHERE id = :articleId")
     suspend fun deleteArticleById(articleId: String)
 
+    @Query("DELETE FROM articles WHERE feed_id = :feedId AND is_bookmarked = 0")
+    suspend fun deleteUnsavedArticlesOfFeed(feedId: String)
+
+    @Query("SELECT * FROM articles")
+    suspend fun getAllArticlesOnce(): List<ArticleEntity>
+
     @Query("UPDATE articles SET summary = :summary, summary_origin = :summaryOrigin WHERE id = :articleId")
     suspend fun updateArticleSummary(articleId: String, summary: String, summaryOrigin: String)
 

@@ -20,7 +20,9 @@ data class ParsedFeedItem(
     val author: String?,
     val contentHtml: String,
     val imageUrl: String?,
-    val publishedAt: Long
+    val publishedAt: Long,
+    /** Secciones o temas que el feed declara (`<category>`, `dc:subject`, Atom `category term`). */
+    val categories: List<String> = emptyList()
 )
 
 data class ParsedFeed(
@@ -159,7 +161,8 @@ object FeedParser {
                 author = author,
                 contentHtml = contentHtml,
                 imageUrl = imageUrl,
-                publishedAt = parseDateMillis(pubDate)
+                publishedAt = parseDateMillis(pubDate),
+                categories = childTexts(el, "category", "dc:subject", "subject")
             )
         }
         return ParsedFeed(feedTitle, items)
@@ -193,10 +196,20 @@ object FeedParser {
                 author = author,
                 contentHtml = contentHtml,
                 imageUrl = imageUrl,
-                publishedAt = parseDateMillis(published)
+                publishedAt = parseDateMillis(published),
+                categories = el.children()
+                    .filter { it.tagName().equals("category", ignoreCase = true) }
+                    .mapNotNull { c -> c.attr("term").ifBlank { c.text() }.trim().takeIf { it.isNotBlank() } }
             )
         }
         return ParsedFeed(feedTitle, items)
+    }
+
+    private fun childTexts(parent: Element, vararg tagNames: String): List<String> {
+        val wanted = tagNames.map { it.lowercase() }.toSet()
+        return parent.children()
+            .filter { it.tagName().lowercase() in wanted }
+            .mapNotNull { it.text().trim().takeIf { t -> t.isNotBlank() } }
     }
 
     private fun childText(parent: Element, vararg tagNames: String): String {

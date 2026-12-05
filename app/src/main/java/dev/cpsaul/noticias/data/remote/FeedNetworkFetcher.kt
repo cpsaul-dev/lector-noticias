@@ -123,8 +123,10 @@ class FeedNetworkFetcher(
                 }
             }
 
+            val skipSport = AustriaFeedPolicy.isAustrian(feed)
             val freshItems = parsed.items
                 .filterNot { it.id in existingArticleIds }
+                .filterNot { skipSport && AustriaFeedPolicy.isSport(it) }
                 .take(maxItemsPerSync)
 
             val articles = freshItems.map { item ->
