@@ -1213,7 +1213,21 @@ fun ArticleDetailScreen(
             contentAlignment = Alignment.TopCenter
         ) {
             // Lectura en voz alta: la lista sigue a la frase que suena (ver followReadAlong).
-            val articleListState = androidx.compose.foundation.lazy.rememberLazyListState()
+            // Al volver a un artículo a medio leer se sigue donde lo dejaste (mientras la app siga abierta).
+            val articleListState = androidx.compose.foundation.lazy.rememberLazyListState(
+                initialFirstVisibleItemIndex = ReaderPositions.get(article.id)?.first ?: 0,
+                initialFirstVisibleItemScrollOffset = ReaderPositions.get(article.id)?.second ?: 0
+            )
+            androidx.compose.runtime.DisposableEffect(article.id) {
+                onDispose {
+                    ReaderPositions.save(
+                        articleId = article.id,
+                        index = articleListState.firstVisibleItemIndex,
+                        offset = articleListState.firstVisibleItemScrollOffset,
+                        finished = !articleListState.canScrollForward
+                    )
+                }
+            }
             var readAlongTop by remember(article.id) { mutableStateOf<Pair<String, Int>?>(null) }
             val readAlongParagraph = dev.cpsaul.noticias.learning.engine.ReadAlong
                 .paragraphIndexOf(playbackState.currentSentenceId)
@@ -2378,6 +2392,26 @@ private const val MAX_LINES_BEFORE_REPEATED_TITLE = 3
 
 /** Un antetítulo es corto («Tirol», «Wien · Politik»); una línea más larga ya es el texto del artículo. */
 private const val MAX_KICKER_LENGTH = 40
+
+/**
+ * Dónde se quedó la lectura de cada artículo, en memoria y con tope (los 60 últimos).
+ * Si lo terminaste, se olvida y vuelve a abrirse por arriba.
+ */
+internal object ReaderPositions {
+    private const val MAX_ENTRIES = 60
+    private val positions = object : LinkedHashMap<String, Pair<Int, Int>>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<Int, Int>>?): Boolean =
+            size > MAX_ENTRIES
+    }
+
+    @Synchronized
+    fun get(articleId: String): Pair<Int, Int>? = positions[articleId]
+
+    @Synchronized
+    fun save(articleId: String, index: Int, offset: Int, finished: Boolean) {
+        if (finished || (index == 0 && offset == 0)) positions.remove(articleId) else positions[articleId] = index to offset
+    }
+}
 
 /**
  * Fracción leída del artículo (0..1) según lo que hay en pantalla. Al llegar al final vale 1.

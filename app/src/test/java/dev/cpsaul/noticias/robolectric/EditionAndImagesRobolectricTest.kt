@@ -12,6 +12,7 @@ import dev.cpsaul.noticias.R
 import dev.cpsaul.noticias.ui.components.DecodedImageCache
 import dev.cpsaul.noticias.ui.components.SizedLruCache
 import dev.cpsaul.noticias.ui.screens.BriefingScreen
+import dev.cpsaul.noticias.ui.screens.ReaderPositions
 import dev.cpsaul.noticias.ui.screens.estimateReadingMinutes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -98,5 +99,13 @@ class EditionAndImagesRobolectricTest {
         assertEquals(1, estimateReadingMinutes("una dos tres"))
         val long = List(570) { "palabra" }.joinToString(" \n\t ")
         assertEquals(3, estimateReadingMinutes("  $long  "))
+    }
+
+    @Test
+    fun readerRemembersWhereYouStoppedUntilYouFinish() {
+        ReaderPositions.save("medio", index = 7, offset = 120, finished = false)
+        assertEquals(7 to 120, ReaderPositions.get("medio"))
+        ReaderPositions.save("medio", index = 12, offset = 0, finished = true)
+        assertNull(ReaderPositions.get("medio"))
     }
 }
