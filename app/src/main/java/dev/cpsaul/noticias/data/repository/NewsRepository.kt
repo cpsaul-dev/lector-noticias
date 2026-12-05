@@ -224,7 +224,12 @@ class NewsRepository(
 
     suspend fun summarizeArticle(article: ArticleEntity): AIResult<String> {
         val result = aiConnector.executeTask(
-            task = AITaskType.Summarize(article.id, article.contentMarkdown, outputLanguageCode = aiOutputLanguage()),
+            task = AITaskType.Summarize(
+                article.id,
+                article.contentMarkdown,
+                outputLanguageCode = aiOutputLanguage(),
+                title = article.title
+            ),
             preference = AIExecutionPreference.PREFER_LOCAL
         )
         if (result is AIResult.Success && result.executedOn != ExecutionTarget.DETERMINISTIC_FALLBACK) {
@@ -235,13 +240,13 @@ class NewsRepository(
 
     suspend fun runQuickAction(article: ArticleEntity, action: ActionKind): AIResult<String> {
         val lang = aiOutputLanguage()
-        val inputHash = sha256("$lang|" + article.contentMarkdown.take(4_000)).take(16)
+        val inputHash = sha256("$lang|${article.title}|" + article.contentMarkdown.take(4_000)).take(16)
         val cached = dao.getQuickActionCache(article.id, action.name, inputHash)
         if (cached != null) {
             return AIResult.Success(cached.outputResult, ExecutionTarget.LOCAL_ONNX_GEMMA)
         }
         val result = aiConnector.executeTask(
-            task = AITaskType.QuickAction(action, article.contentMarkdown, outputLanguageCode = lang),
+            task = AITaskType.QuickAction(action, article.contentMarkdown, outputLanguageCode = lang, title = article.title),
             preference = AIExecutionPreference.PREFER_LOCAL
         )
         if (result is AIResult.Success && result.executedOn != ExecutionTarget.DETERMINISTIC_FALLBACK) {

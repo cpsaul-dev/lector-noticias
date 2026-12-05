@@ -28,13 +28,17 @@ sealed class AITaskType {
         val articleId: String,
         val content: String,
         val preference: AIExecutionPreference = AIExecutionPreference.PREFER_LOCAL,
-        override val outputLanguageCode: String = DEFAULT_OUTPUT_LANGUAGE
+        override val outputLanguageCode: String = DEFAULT_OUTPUT_LANGUAGE,
+        /** Titular del artículo: el cuerpo de los feeds casi nunca lo trae. */
+        val title: String = ""
     ) : AITaskType()
 
     data class QuickAction(
         val action: ActionKind,
         val textSegment: String,
-        override val outputLanguageCode: String = DEFAULT_OUTPUT_LANGUAGE
+        override val outputLanguageCode: String = DEFAULT_OUTPUT_LANGUAGE,
+        /** Titular del artículo (no se usa al traducir, que va por bloques del cuerpo). */
+        val title: String = ""
     ) : AITaskType()
 
     data class FetchCoverageMatrix(
@@ -149,6 +153,12 @@ object NewsAiRules {
             TaskRule(TASK_LEARN_WRITING, AiOption.LOCAL, Privacy.ALLOW_CLOUD, maxWaitMillis = 45_000L)
         )
     )
+
+    /** Espera máxima declarada para la tarea; 45 s si no está declarada. */
+    fun maxWaitMillis(taskId: String): Long =
+        appRules().tasks.firstOrNull { it.task == taskId }?.maxWaitMillis ?: DEFAULT_MAX_WAIT_MILLIS
+
+    const val DEFAULT_MAX_WAIT_MILLIS = 45_000L
 }
 
 /**
@@ -259,9 +269,11 @@ class DefaultAiHubConnector(
 
         val request = buildRequest(task, effectivePref)
         return try {
-            val result = kotlinx.coroutines.withTimeoutOrNull(45_000L) {
+            // Antes 45 s para todo: el resumen combinado y la comparación de medios declaran 60 s.
+            val timeoutMs = NewsAiRules.maxWaitMillis(request.task.orEmpty())
+            val result = kotlinx.coroutines.withTimeoutOrNull(timeoutMs) {
                 client.complete(request)
-            } ?: return AIResult.Error(AIException.ExecutionTimeout(45_000L))
+            } ?: return AIResult.Error(AIException.ExecutionTimeout(timeoutMs))
             val target = when (result.origin) {
                 Origin.CLOUD -> ExecutionTarget.CLOUD_GATEWAY
                 else -> ExecutionTarget.LOCAL_ONNX_GEMMA

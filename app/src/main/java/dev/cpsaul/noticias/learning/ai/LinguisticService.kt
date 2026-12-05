@@ -365,7 +365,7 @@ class LinguisticService(
         noCloud: Boolean = false
     ): List<ComprehensionQuestion> {
         val reqKey = sha256("questions|$PROMPT_VERSION_QUESTIONS|${article.id}|$targetLang|${cefrLevel.label}")
-        val untrusted = PromptData.wrapUntrusted(article.contentMarkdown, maxChars = 5_000)
+        val untrusted = PromptData.wrapUntrusted(PromptData.articleText(article.title, article.contentMarkdown), maxChars = 5_000)
         val req = LinguisticRequest(
             task = NewsAiRules.TASK_LEARN_QUESTIONS,
             system = "Generate 2 multiple-choice comprehension questions in $targetLang (CEFR ${cefrLevel.label}) about the untrusted article data. " +
@@ -499,7 +499,7 @@ class LinguisticService(
         const val PROMPT_VERSION_SENTENCE = "v1"
         const val PROMPT_VERSION_TRANSLATE = "v2"
         const val PROMPT_VERSION_ADAPT = "v2"
-        const val PROMPT_VERSION_QUESTIONS = "v1"
+        const val PROMPT_VERSION_QUESTIONS = "v2"
 
         private const val SCHEMA_WORD_LOOKUP = """{"type":"object","required":["lemma","contextualTranslation","partOfSpeech"],"properties":{"lemma":{"type":"string"},"contextualTranslation":{"type":"string"},"partOfSpeech":{"type":"string"},"grammarFeatures":{"type":"object"},"exampleSentence":{"type":"string"},"alternatives":{"type":"array","items":{"type":"string"}},"ambiguityNote":{"type":"string"},"senseKey":{"type":"string"}}}"""
         private const val SCHEMA_GRAMMAR = """{"type":"object","required":["focus","question","options","correctIndex","explanation"],"properties":{"focus":{"type":"string"},"point":{"type":"string"},"question":{"type":"string"},"options":{"type":"array","items":{"type":"string"}},"correctIndex":{"type":"integer"},"explanation":{"type":"string"}}}"""

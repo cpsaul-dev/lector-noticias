@@ -58,6 +58,15 @@ object PromptData {
     }
 
     fun newNonce(): String = UUID.randomUUID().toString().replace("-", "").take(8)
+
+    /**
+     * Titular y cuerpo del artículo tal como van a la IA. El cuerpo de los feeds casi nunca trae
+     * el titular, así que sin esta línea el resumen, el contexto o las fuentes no lo veían.
+     */
+    fun articleText(title: String, body: String): String {
+        val cleanTitle = title.trim()
+        return if (cleanTitle.isEmpty()) body else "Title: $cleanTitle\n\n$body"
+    }
 }
 
 object AiPromptBuilder {
@@ -102,7 +111,7 @@ object AiPromptBuilder {
                 taskId = NewsAiRules.TASK_SUMMARIZE,
                 systemPrompt = "You are a neutral journalistic assistant. Write in $lang. Summarize the article in exactly 3 concise bullet points (what happened, who is involved, why it matters) without copying the lead paragraph verbatim. " +
                     "If the article gives key figures, amounts, percentages, dates or deadlines, add after the bullets a line '$figuresLabel' followed by a short bullet list of them, exactly as written in the text and without interpretation; omit that part if there are none. $UNTRUSTED_GUARD",
-                userPrompt = PromptData.wrapUntrusted(task.content, maxChars = 8_000),
+                userPrompt = PromptData.wrapUntrusted(PromptData.articleText(task.title, task.content), maxChars = 8_000),
                 maxOutputTokens = 640
             )
             is AITaskType.QuickAction -> when (task.action) {
@@ -118,13 +127,13 @@ object AiPromptBuilder {
                 ActionKind.SOURCE_AUDIT -> AiPromptSpec(
                     taskId = NewsAiRules.TASK_QUICK_SOURCE_AUDIT,
                     systemPrompt = "Neutrally evaluate in $lang the sources in the excerpt: state whether it cites primary data/sources or only statements/press releases, and note in 2–3 lines what key data or perspective is missing. $UNTRUSTED_GUARD",
-                    userPrompt = PromptData.wrapUntrusted(task.textSegment, maxChars = 4_000),
+                    userPrompt = PromptData.wrapUntrusted(PromptData.articleText(task.title, task.textSegment), maxChars = 4_000),
                     maxOutputTokens = 384
                 )
                 ActionKind.BACKGROUND_CONTEXT -> AiPromptSpec(
                     taskId = NewsAiRules.TASK_QUICK_CONTEXT,
                     systemPrompt = "Explain in 3 brief lines in $lang the essential background and context of the excerpt so any reader understands where the story comes from. $UNTRUSTED_GUARD",
-                    userPrompt = PromptData.wrapUntrusted(task.textSegment, maxChars = 4_000),
+                    userPrompt = PromptData.wrapUntrusted(PromptData.articleText(task.title, task.textSegment), maxChars = 4_000),
                     maxOutputTokens = 384
                 )
             }

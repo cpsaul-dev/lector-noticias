@@ -104,9 +104,10 @@ class ChatGptResponsesConnector(
                 .build()
 
             try {
-                val output = withTimeoutOrNull(45_000L) {
+                val timeoutMs = NewsAiRules.maxWaitMillis(prompt.taskId)
+                val output = withTimeoutOrNull(timeoutMs) {
                     retryOnTransientNetworkError { executeCancellableRequest(request) }
-                } ?: return AIResult.Error(AIException.ExecutionTimeout(45_000L))
+                } ?: return AIResult.Error(AIException.ExecutionTimeout(timeoutMs))
                 if (output.isBlank()) {
                     lastError = AIException.RemoteError("ChatGPT devolvió una respuesta vacía (modelo $model).")
                     continue

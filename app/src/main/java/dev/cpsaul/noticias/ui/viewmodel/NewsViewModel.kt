@@ -229,13 +229,7 @@ data class NewsUiState(
         val q = searchQuery.trim().lowercase()
         val filtered = articles.filter { article ->
             val matchesCat = selectedCategory == null || feedCategoryMap[article.feedId] == selectedCategory
-            val matchesQuery = when {
-                q.isBlank() -> true
-                ftsMatchedIds != null -> article.id in ftsMatchedIds
-                else -> article.title.lowercase().contains(q) ||
-                    article.contentMarkdown.lowercase().contains(q) ||
-                    (article.summary?.lowercase()?.contains(q) == true)
-            }
+            val matchesQuery = dev.cpsaul.noticias.domain.engine.ArticleSearch.matches(article, q, ftsMatchedIds)
             matchesCat && matchesQuery
         }
         return if (q.isBlank() && filtered.size > visibleFeedLimit) {
@@ -249,13 +243,7 @@ data class NewsUiState(
         val q = searchQuery.trim().lowercase()
         if (q.isBlank()) return articles
         return articles.filter { article ->
-            if (ftsMatchedIds != null) {
-                article.id in ftsMatchedIds
-            } else {
-                article.title.lowercase().contains(q) ||
-                    article.contentMarkdown.lowercase().contains(q) ||
-                    (article.summary?.lowercase()?.contains(q) == true)
-            }
+            dev.cpsaul.noticias.domain.engine.ArticleSearch.matches(article, q, ftsMatchedIds)
         }
     }
 
@@ -434,14 +422,14 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     private var searchJob: kotlinx.coroutines.Job? = null
 
     fun setSearchQuery(query: String) {
-        _uiState.update { it.copy(searchQuery = query, ftsMatchedIds = if (query.isBlank()) null else it.ftsMatchedIds) }
+        // Los ids del índice eran de la búsqueda anterior: hasta que responda, se busca en memoria.
+        _uiState.update { it.copy(searchQuery = query, ftsMatchedIds = null) }
         searchJob?.cancel()
-        val cleanTokens = Regex("""[\p{L}\p{N}]+""").findAll(query.trim()).map { "${it.value}*" }.toList()
-        if (cleanTokens.isEmpty()) {
+        val ftsQuery = dev.cpsaul.noticias.domain.engine.ArticleSearch.ftsQuery(query)
+        if (ftsQuery == null) {
             _uiState.update { it.copy(ftsMatchedIds = null) }
             return
         }
-        val ftsQuery = cleanTokens.joinToString(" ")
         searchJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             kotlinx.coroutines.delay(250L)
             val ids = runCatching { database.newsDao().searchArticleIdsFts(ftsQuery) }.getOrNull()?.toSet()
