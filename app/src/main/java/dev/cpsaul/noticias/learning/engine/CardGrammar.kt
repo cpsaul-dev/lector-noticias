@@ -24,8 +24,12 @@ data class CardGrammar(
     val governs: String? = null,
     val regionalNote: String? = null,
     val collocation: String? = null,
-    val more: List<String> = emptyList()
-)
+    /** El resto de la gramática como (clave normalizada, valor): la interfaz pone la etiqueta en su idioma. */
+    val moreEntries: List<Pair<String, String>> = emptyList()
+) {
+    /** El resto como texto, con la clave tal cual («Tense: Präteritum»). */
+    val more: List<String> get() = moreEntries.map { (k, v) -> "${CardGrammarFormatter.labelFor(k)}: $v" }
+}
 
 object CardGrammarFormatter {
 
@@ -100,7 +104,7 @@ object CardGrammarFormatter {
 
         val more = normalized
             .filterKeys { it !in used }
-            .map { (k, v) -> "${labelFor(k)}: $v" }
+            .map { (k, v) -> k to v }
 
         return CardGrammar(
             headline = headline,
@@ -108,7 +112,7 @@ object CardGrammarFormatter {
             governs = governs,
             regionalNote = regional,
             collocation = collocation,
-            more = more
+            moreEntries = more
         )
     }
 
@@ -142,7 +146,7 @@ object CardGrammarFormatter {
         }
     }
 
-    private fun labelFor(key: String): String = key.replaceFirstChar { it.titlecase(Locale.ROOT) }
+    internal fun labelFor(key: String): String = key.replaceFirstChar { it.titlecase(Locale.ROOT) }
 }
 
 /** Para no crear dos tarjetas de la misma palabra con el mismo sentido cuando la IA cambia la clave. */
