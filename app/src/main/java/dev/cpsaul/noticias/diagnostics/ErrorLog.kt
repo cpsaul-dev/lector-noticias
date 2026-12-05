@@ -48,9 +48,7 @@ object ErrorLog {
             pruneOldReports(dir)
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            runCatching { writeToSharedDocuments(context, fileName, body) }
-        }
+        runCatching { writeToSharedDocuments(context, fileName, body) }
     }
 
     fun reportCount(context: Context): Int =
