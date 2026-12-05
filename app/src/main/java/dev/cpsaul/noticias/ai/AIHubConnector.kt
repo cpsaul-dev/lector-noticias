@@ -253,13 +253,9 @@ class DefaultAiHubConnector(
             preference
         }
 
+        // Sin respuestas de relleno (propietario, 2026-12-02): si AiHub no está, se dice, también al resumir.
         if (client.availability.value is NucleoAvailability.NotInstalled) {
-            val fallback = DeterministicAiFallback.resolve(task, effectivePref, cloudPolicyBlocked = !userAllowsCloud())
-            return if (fallback is AIResult.Error && fallback.exception is AIException.LocalModelOutOfMemory) {
-                AIResult.Error(AIException.RemoteError(describeAvailability(NucleoAvailability.NotInstalled).orEmpty()))
-            } else {
-                fallback
-            }
+            return AIResult.Error(AIException.RemoteError(describeAvailability(NucleoAvailability.NotInstalled).orEmpty()))
         }
 
         // §5 Protocolo de Manejo de Excepciones: Control de Bloqueo de Nube
@@ -289,19 +285,13 @@ class DefaultAiHubConnector(
                         detail.contains("blocked", ignoreCase = true) ||
                         detail.contains("grant", ignoreCase = true)) ->
                     AIResult.Error(AIException.CloudPolicyBlocked)
-                task is AITaskType.Summarize && effectivePref == AIExecutionPreference.PREFER_LOCAL ->
-                    DeterministicAiFallback.resolve(task, effectivePref, cloudPolicyBlocked = !userAllowsCloud())
                 e.consentReason != null ->
                     AIResult.Error(AIException.RemoteError(describeConsent(e.consentReason!!)))
                 else ->
                     AIResult.Error(AIException.RemoteError(detail.ifBlank { e::class.java.simpleName }))
             }
         } catch (e: Exception) {
-            if (task is AITaskType.Summarize && effectivePref == AIExecutionPreference.PREFER_LOCAL) {
-                DeterministicAiFallback.resolve(task, effectivePref, cloudPolicyBlocked = !userAllowsCloud())
-            } else {
-                AIResult.Error(AIException.RemoteError(e.message ?: e::class.java.simpleName))
-            }
+            AIResult.Error(AIException.RemoteError(e.message ?: e::class.java.simpleName))
         }
     }
 
