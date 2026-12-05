@@ -293,6 +293,10 @@ private class FakeNewsDao(
     override suspend fun deleteArticleById(articleId: String) {
         articlesFlow.value = articlesFlow.value.filterNot { it.id == articleId }
     }
+    override suspend fun deleteUnsavedArticlesOfFeed(feedId: String) {
+        articlesFlow.value = articlesFlow.value.filterNot { it.feedId == feedId && !it.isBookmarked }
+    }
+    override suspend fun getAllArticlesOnce(): List<ArticleEntity> = articlesFlow.value
     override suspend fun trimArticlesToNewest(keep: Int): Int = 0
     override suspend fun truncateOversizedContent(maxChars: Int): Int = 0
     override suspend fun updateArticleSummary(articleId: String, summary: String, summaryOrigin: String) {
