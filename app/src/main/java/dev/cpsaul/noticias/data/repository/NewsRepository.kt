@@ -94,7 +94,7 @@ class NewsRepository(
      * Austria = política y actualidad: pasa los feeds generales antiguos a su sección de
      * política y quita las noticias de deporte ya guardadas (nunca las guardadas en favoritos).
      */
-    suspend fun migrateAustrianFeeds(stored: List<FeedEntity> = dao.getAllFeeds()) {
+    suspend fun migrateAustrianFeeds(stored: List<FeedEntity>) {
         val migrated = stored.mapNotNull { AustriaFeedPolicy.migrated(it) }
         if (migrated.isNotEmpty()) {
             dao.upsertFeeds(migrated)
