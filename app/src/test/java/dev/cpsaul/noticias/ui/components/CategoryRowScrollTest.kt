@@ -27,6 +27,6 @@ class CategoryRowScrollTest {
     fun contentPaddingShiftsTheViewportCenter() {
         // Con contentPadding la parte visible empieza antes de 0 (viewportStartOffset negativo).
         val delta = centerScrollDelta(itemOffset = 400, itemSize = 100, viewportStart = -40, viewportEnd = 960)
-        assertEquals(10f, delta, 0.001f)
+        assertEquals(-10f, delta, 0.001f)
     }
 }
