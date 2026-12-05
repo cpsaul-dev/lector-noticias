@@ -211,7 +211,7 @@
     <string name="learning_target_lang">Target language</string>
     <string name="learning_explain_lang">Explanation language</string>
     <string name="learning_cefr_level">CEFR level</string>
-    <string name="learning_bimodal_mode">Bimodal mode (audio &amp; text)</string>
+    <string name="learning_bimodal_mode">Translation while listening</string>
     <string name="learning_recs_title">Reinforce vocabulary in related news</string>
     <string name="learning_recs_sub">Optional capped-weight signal</string>
     <string name="learning_privacy_title">Privacy notice</string>
@@ -411,4 +411,24 @@
     <string name="grammar_key_reflexive">Reflexive</string>
     <string name="grammar_key_synonym">Synonym</string>
     <string name="grammar_key_antonym">Opposite</string>
+    <!-- Learning-mode karaoke (phase 1) -->
+    <string name="karaoke_title">Karaoke</string>
+    <string name="karaoke_off">Normal</string>
+    <string name="karaoke_loop">Loop</string>
+    <string name="karaoke_listen_repeat">Listen and repeat</string>
+    <string name="karaoke_silent">No voice</string>
+    <string name="karaoke_cloze">Gaps</string>
+    <string name="karaoke_off_hint">The voice reads the article sentence by sentence.</string>
+    <string name="karaoke_loop_hint">Tap a sentence and it repeats nonstop. Shadow it; 0.8× helps.</string>
+    <string name="karaoke_listen_repeat_hint">After each sentence there is a pause for you to read it aloud. It moves on by itself.</string>
+    <string name="karaoke_silent_hint">The voice is muted but the highlight keeps its pace. Read aloud before it moves on.</string>
+    <string name="karaoke_cloze_hint">One word is missing in each sentence. Pick it while it plays, without stopping.</string>
+    <string name="karaoke_your_turn">Your turn: read it aloud</string>
+    <string name="karaoke_loop_status">Looping this sentence</string>
+    <string name="karaoke_silent_status">Voice muted: read along</string>
+    <string name="karaoke_cloze_question">Which word is missing?</string>
+    <string name="karaoke_hidden_word">Hidden word</string>
+    <string name="learning_audio_only">Audio only</string>
+    <string name="learning_audio_written_translation">With written translation</string>
+    <string name="learning_audio_spoken_translation">With spoken translation</string>
 </resources>

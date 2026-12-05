@@ -83,6 +83,8 @@ data class ArticleAiState(
     val statusMessage: String? = null,
     /** Traducción del cuerpo, por bloques, que sustituye al texto original en el lector. */
     val translatedBody: String? = null,
+    /** Titular traducido; con la traducción a la vista sustituye al original. */
+    val translatedTitle: String? = null,
     val translationOrigin: ExecutionTarget? = null,
     val isTranslating: Boolean = false,
     val translationComplete: Boolean = false,
@@ -228,13 +230,7 @@ data class NewsUiState(
         val q = searchQuery.trim().lowercase()
         val filtered = articles.filter { article ->
             val matchesCat = selectedCategory == null || feedCategoryMap[article.feedId] == selectedCategory
-            val matchesQuery = when {
-                q.isBlank() -> true
-                ftsMatchedIds != null -> article.id in ftsMatchedIds
-                else -> article.title.lowercase().contains(q) ||
-                    article.contentMarkdown.lowercase().contains(q) ||
-                    (article.summary?.lowercase()?.contains(q) == true)
-            }
+            val matchesQuery = dev.cpsaul.noticias.domain.engine.ArticleSearch.matches(article, q, ftsMatchedIds)
             matchesCat && matchesQuery
         }
         return if (q.isBlank() && filtered.size > visibleFeedLimit) {
@@ -248,13 +244,7 @@ data class NewsUiState(
         val q = searchQuery.trim().lowercase()
         if (q.isBlank()) return articles
         return articles.filter { article ->
-            if (ftsMatchedIds != null) {
-                article.id in ftsMatchedIds
-            } else {
-                article.title.lowercase().contains(q) ||
-                    article.contentMarkdown.lowercase().contains(q) ||
-                    (article.summary?.lowercase()?.contains(q) == true)
-            }
+            dev.cpsaul.noticias.domain.engine.ArticleSearch.matches(article, q, ftsMatchedIds)
         }
     }
 
@@ -433,14 +423,14 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     private var searchJob: kotlinx.coroutines.Job? = null
 
     fun setSearchQuery(query: String) {
-        _uiState.update { it.copy(searchQuery = query, ftsMatchedIds = if (query.isBlank()) null else it.ftsMatchedIds) }
+        // Los ids del índice eran de la búsqueda anterior: hasta que responda, se busca en memoria.
+        _uiState.update { it.copy(searchQuery = query, ftsMatchedIds = null) }
         searchJob?.cancel()
-        val cleanTokens = Regex("""[\p{L}\p{N}]+""").findAll(query.trim()).map { "${it.value}*" }.toList()
-        if (cleanTokens.isEmpty()) {
+        val ftsQuery = dev.cpsaul.noticias.domain.engine.ArticleSearch.ftsQuery(query)
+        if (ftsQuery == null) {
             _uiState.update { it.copy(ftsMatchedIds = null) }
             return
         }
-        val ftsQuery = cleanTokens.joinToString(" ")
         searchJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             kotlinx.coroutines.delay(250L)
             val ids = runCatching { database.newsDao().searchArticleIdsFts(ftsQuery) }.getOrNull()?.toSet()
@@ -684,6 +674,28 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             val translated = mutableMapOf<Int, String>()
             var origin: ExecutionTarget? = null
             try {
+                // El titular primero, para que el artículo no quede a medias en dos idiomas.
+                if (_uiState.value.articleAiStates[article.id]?.translatedTitle == null && article.title.isNotBlank()) {
+                    when (val res = repository.translateBlock(article.id, article.title)) {
+                        is AIResult.Success -> {
+                            val title = dev.cpsaul.noticias.ai.ArticleTranslationBlocks.cleanTitle(res.data)
+                            if (res.executedOn != ExecutionTarget.DETERMINISTIC_FALLBACK && title.isNotBlank()) {
+                                origin = res.executedOn
+                                updateArticleAi(article.id) { it.copy(translatedTitle = title, translationOrigin = origin) }
+                            }
+                        }
+                        is AIResult.Error -> {
+                            updateArticleAi(article.id) {
+                                it.copy(
+                                    isLoading = false,
+                                    isTranslating = false,
+                                    statusMessage = formatAiError(res.exception, "Traducir")
+                                )
+                            }
+                            return@launchCancellableAiTask
+                        }
+                    }
+                }
                 for ((index, block) in blocks.withIndex()) {
                     if (!block.translatable) continue
                     when (val res = repository.translateBlock(article.id, block.text)) {
@@ -1634,11 +1646,32 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
      * Lee en voz alta lo que se ve en pantalla: la traducción si está abierta, la versión del modo
      * aprender si hay una activa o, si no, el original. Si ya estaba cargado y en pausa, reanuda.
      */
-    fun playArticleAudio(article: ArticleEntity) {
+    /** Modo karaoke elegido en el modo aprender; solo se aplica al leer el artículo en el idioma que se aprende. */
+    private var karaokeMode: dev.cpsaul.noticias.learning.engine.KaraokeMode = dev.cpsaul.noticias.learning.engine.KaraokeMode.OFF
+
+    fun setKaraokeMode(mode: dev.cpsaul.noticias.learning.engine.KaraokeMode) {
+        karaokeMode = mode
+        audioController.setKaraokeMode(mode)
+    }
+
+    /**
+     * Toque en una frase con el bucle puesto: suena esa frase. Si el artículo aún no está cargado
+     * en el reproductor, se carga empezando por ella.
+     */
+    fun playSentenceInArticle(article: ArticleEntity, sentence: String) {
+        val current = audioController.state.value
+        if (current.articleId == article.id && current.totalItems > 0 && audioController.playSentence(sentence)) return
+        playArticleAudio(article, startSentence = sentence)
+    }
+
+    fun playArticleAudio(article: ArticleEntity, startSentence: String? = null) {
         val learnPrefs = preferences.state.value.learning
         val st = _uiState.value.articleLearningStates[article.id]
         val ai = _uiState.value.articleAiStates[article.id]
         val translated = ai?.translatedBody?.takeIf { ai?.showTranslation == true && it.isNotBlank() }
+        audioController.setKaraokeMode(
+            if (learnPrefs.enabled && translated == null) karaokeMode else dev.cpsaul.noticias.learning.engine.KaraokeMode.OFF
+        )
         val variant = st?.variant?.takeIf { learnPrefs.enabled && st?.activeVersion != ArticleVersionType.ORIGINAL }
         val sourceKey = when {
             translated != null -> "translation"
@@ -1717,7 +1750,11 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
 
             val l1Map = LearningAudioController.buildL1SentenceMap(resolvedL1Variant, l2Sentences)
             val playlist = LearningAudioController.buildPlaylist(l2Sentences, l1Map)
+            val startIndex = startSentence
+                ?.let { dev.cpsaul.noticias.learning.engine.KaraokeTiming.indexOfSentence(playlist.map { it.l2Text }, it) }
+                ?: 0
             audioController.loadPlaylist(
+                startIndex = startIndex,
                 items = playlist,
                 l2Lang = l2Lang,
                 l1Lang = learnPrefs.explanationLanguage,

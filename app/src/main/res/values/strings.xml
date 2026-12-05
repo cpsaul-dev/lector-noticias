@@ -212,7 +212,7 @@
     <string name="learning_target_lang">Idioma que aprendes</string>
     <string name="learning_explain_lang">Idioma de explicación</string>
     <string name="learning_cefr_level">Nivel MCER</string>
-    <string name="learning_bimodal_mode">Modo bimodal (audio y texto)</string>
+    <string name="learning_bimodal_mode">Traducción al escuchar</string>
     <string name="learning_recs_title">Reforzar vocabulario en relacionadas</string>
     <string name="learning_recs_sub">Señal opcional con peso limitado</string>
     <string name="learning_privacy_title">Aviso de privacidad</string>
@@ -412,4 +412,24 @@
     <string name="grammar_key_reflexive">Reflexivo</string>
     <string name="grammar_key_synonym">Sinónimo</string>
     <string name="grammar_key_antonym">Contrario</string>
+    <!-- Karaoke del modo aprender (fase 1) -->
+    <string name="karaoke_title">Karaoke</string>
+    <string name="karaoke_off">Normal</string>
+    <string name="karaoke_loop">Bucle</string>
+    <string name="karaoke_listen_repeat">Escucha y repite</string>
+    <string name="karaoke_silent">Sin voz</string>
+    <string name="karaoke_cloze">Huecos</string>
+    <string name="karaoke_off_hint">La voz lee el artículo frase a frase.</string>
+    <string name="karaoke_loop_hint">Toca una frase y se repite sin parar. Imítala a la vez; 0,8× ayuda.</string>
+    <string name="karaoke_listen_repeat_hint">Tras cada frase hay una pausa para que la leas en voz alta. Sigue sola.</string>
+    <string name="karaoke_silent_hint">La voz no se oye, pero el resaltado avanza a su ritmo. Lee en voz alta antes de que pase a la siguiente.</string>
+    <string name="karaoke_cloze_hint">En cada frase falta una palabra. Elígela mientras suena, sin parar el audio.</string>
+    <string name="karaoke_your_turn">Tu turno: léela en voz alta</string>
+    <string name="karaoke_loop_status">Bucle en esta frase</string>
+    <string name="karaoke_silent_status">Voz silenciada: lee al ritmo</string>
+    <string name="karaoke_cloze_question">¿Qué palabra falta?</string>
+    <string name="karaoke_hidden_word">Palabra oculta</string>
+    <string name="learning_audio_only">Solo audio</string>
+    <string name="learning_audio_written_translation">Con traducción escrita</string>
+    <string name="learning_audio_spoken_translation">Con traducción hablada</string>
 </resources>

@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -37,6 +38,11 @@ import dev.cpsaul.noticias.ui.screens.GrammarPracticeScreen
 import dev.cpsaul.noticias.ui.screens.LearnHomeScreen
 import dev.cpsaul.noticias.ui.screens.ReviewSessionScreen
 import dev.cpsaul.noticias.ui.screens.VocabularyAndProgressScreen
+import dev.cpsaul.noticias.ui.screens.LearningOptionsBottomSheet
+import dev.cpsaul.noticias.ui.viewmodel.ArticleLearningState
+import dev.cpsaul.noticias.learning.audio.PlaybackUiState
+import dev.cpsaul.noticias.learning.model.BimodalMode
+import dev.cpsaul.noticias.learning.model.CefrLevel
 import dev.cpsaul.noticias.ui.screens.WritingPracticeScreen
 import dev.cpsaul.noticias.ui.theme.PulsoTheme
 import dev.cpsaul.noticias.ui.viewmodel.DictationUi
@@ -176,6 +182,31 @@ class AprenderUiRobolectricTest {
         compose.onNodeWithText("135 min de lectura").assertIsDisplayed()
         compose.onAllNodesWithText("Repasar", substring = true).assertCountEquals(0)
         compose.onAllNodesWithText("Exportar", substring = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun hojaDelArticulo_tresModosDeAudioConNombre() {
+        val picked = mutableListOf<BimodalMode>()
+        setContent {
+            LearningOptionsBottomSheet(
+                learningState = ArticleLearningState(),
+                cefrLevel = CefrLevel.B1,
+                bimodalMode = BimodalMode.M4_BOTH,
+                playbackState = PlaybackUiState(),
+                wordStats = null,
+                onSelectVersion = { _, _ -> },
+                onSelectBimodal = { picked += it },
+                onPlayAudio = {},
+                onPauseAudio = {},
+                onDismiss = {}
+            )
+        }
+        // La hoja vive en su propia ventana: la captura es de la última raíz y, si Robolectric no puede, se omite
+        runCatching { capture("08-hoja-articulo", root = -1) }
+        listOf("Off", "M1 · Sub", "M5 · Alt").forEach { compose.onAllNodesWithText(it).assertCountEquals(0) }
+        compose.onNodeWithText("Solo audio").assertExists()
+        compose.onNodeWithText("Con traducción hablada").performClick()
+        assertEquals(listOf(BimodalMode.M5_ALTERNATING), picked)
     }
 
     // ---------- Repaso con tarjetas ----------
@@ -580,9 +611,12 @@ class AprenderUiRobolectricTest {
     }
 
     /** Guarda lo que se ve ahora en `build/capturas-aprender/<nombre>.png`. */
-    private fun capture(name: String) {
+    private fun capture(name: String, root: Int = 0) {
         compose.waitForIdle()
-        val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
+        val roots = compose.onAllNodes(isRoot())
+        val count = roots.fetchSemanticsNodes().size
+        val node = if (root < 0) roots[count - 1] else if (count == 1) compose.onRoot() else roots[root]
+        val bitmap = node.captureToImage().asAndroidBitmap()
         val dir = File("build/capturas-aprender").apply { mkdirs() }
         File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
         assertTrue(File(dir, "$name.png").length() > 0)

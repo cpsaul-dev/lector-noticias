@@ -1011,7 +1011,10 @@ fun ArticleDetailScreen(
     onShowTranslation: () -> Unit = {},
     onLearningSheetShown: () -> Unit = {},
     /** Palabras que aún no dominas (minúscula): se marcan en el texto al leer en modo aprender. */
-    learningMarkedWords: Set<String> = emptySet()
+    learningMarkedWords: Set<String> = emptySet(),
+    onSelectKaraoke: (dev.cpsaul.noticias.learning.engine.KaraokeMode) -> Unit = {},
+    /** Karaoke «Bucle»: suena en bucle la frase tocada. */
+    onPlaySentence: (String) -> Unit = {}
 ) {
     var showAiMenu by remember(article.id) { mutableStateOf(false) }
     // En modo aprender se calcula al abrir qué parte del texto ya conoces
@@ -1029,6 +1032,27 @@ fun ArticleDetailScreen(
         }
     }
     var tappedWordPreview by remember(article.id) { mutableStateOf("") }
+
+    // Karaoke del modo aprender. «Huecos»: frases ya respondidas o ya pasadas, y opciones falladas de la actual.
+    val karaokeMode = if (learningPrefs.enabled && playbackState.articleId == article.id) {
+        playbackState.karaokeMode
+    } else {
+        dev.cpsaul.noticias.learning.engine.KaraokeMode.OFF
+    }
+    val clozeActive = karaokeMode == dev.cpsaul.noticias.learning.engine.KaraokeMode.CLOZE
+    val learningLocale = remember(learningPrefs.targetLanguage) {
+        dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer.localeForLanguage(learningPrefs.targetLanguage)
+    }
+    var clozeRevealed by remember(article.id) { mutableStateOf(emptySet<String>()) }
+    var clozeWrong by remember(article.id) { mutableStateOf(emptySet<String>()) }
+    var clozePrevSentence by remember(article.id) { mutableStateOf<String?>(null) }
+    LaunchedEffect(playbackState.currentSentenceId, clozeActive) {
+        // La frase que acaba de pasar se enseña entera: lo que no diste a tiempo no cuenta como fallo.
+        if (clozeActive) clozePrevSentence?.let { clozeRevealed = clozeRevealed + it }
+        clozePrevSentence = dev.cpsaul.noticias.learning.engine.KaraokeCloze.key(playbackState.activeL2Text)
+            .takeIf { it.isNotEmpty() }
+        clozeWrong = emptySet()
+    }
     var tappedSentenceContext by remember(article.id) { mutableStateOf("") }
     var isZenMode by remember(article.id) { mutableStateOf(false) }
     val localeLang = LocalConfiguration.current.locales[0].language.ifBlank { "es" }
@@ -1041,9 +1065,11 @@ fun ArticleDetailScreen(
         stringResource(R.string.reading_time_min, readingMins)
     ).joinToString(" · ")
 
-    val hasAiSummary = !aiState.summaryText.isNullOrBlank() || !article.summary.isNullOrBlank()
+    // El resumen guardado solo vale en el idioma del móvil; si cambió, se pide otra vez.
+    val storedSummary = article.summary?.takeIf { dev.cpsaul.noticias.ai.StoredSummary.isCurrent(article, localeLang) }
+    val hasAiSummary = !aiState.summaryText.isNullOrBlank() || storedSummary != null
     val persistedOrigin = remember(article.summaryOrigin) {
-        article.summaryOrigin?.let { runCatching { ExecutionTarget.valueOf(it) }.getOrNull() }
+        dev.cpsaul.noticias.ai.StoredSummary.originTarget(article.summaryOrigin)
     }
     val originLabel = when (aiState.summaryOrigin ?: persistedOrigin) {
         ExecutionTarget.LOCAL_ONNX_GEMMA -> stringResource(R.string.ai_origin_on_device)
@@ -1055,6 +1081,14 @@ fun ArticleDetailScreen(
     LaunchedEffect(article.id) {
         if (!factCheckState.checkedOnce && !factCheckState.isChecking) {
             onVerifyClaims(localeLang)
+        }
+    }
+
+    LaunchedEffect(article.id, localeLang) {
+        if (aiState.summaryText == null && !aiState.isLoading &&
+            dev.cpsaul.noticias.ai.StoredSummary.isStale(article, localeLang)
+        ) {
+            onSummarize()
         }
     }
 
@@ -1156,7 +1190,7 @@ fun ArticleDetailScreen(
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
-                        text = article.title,
+                        text = aiState.translatedTitle?.takeIf { aiState.showTranslation && it.isNotBlank() } ?: article.title,
                         style = MaterialTheme.typography.headlineMedium.copy(fontFamily = EditorialSerifFamily),
                         fontWeight = FontWeight.Bold
                     )
@@ -1165,7 +1199,7 @@ fun ArticleDetailScreen(
                 // Resumen IA solo si el usuario ya lo ha generado (sin duplicar el primer párrafo por defecto)
                 if (hasAiSummary) {
                     item {
-                        val summaryContent = aiState.summaryText ?: article.summary.orEmpty()
+                        val summaryContent = aiState.summaryText ?: storedSummary.orEmpty()
                         Surface(
                             shape = RoundedCornerShape(20.dp),
                             color = MaterialTheme.colorScheme.surfaceContainer,
@@ -1483,7 +1517,12 @@ fun ArticleDetailScreen(
                             },
                             onLongPressSentence = { sentence, surrounding ->
                                 onLongPressSentence(sentence, surrounding)
-                            }
+                            },
+                            clozeActive = clozeActive,
+                            clozeRevealed = clozeRevealed,
+                            onTapSentence = if (karaokeMode == dev.cpsaul.noticias.learning.engine.KaraokeMode.LOOP) {
+                                onPlaySentence
+                            } else null
                         )
                     }
                 } else if (learningPrefs.enabled) {
@@ -1523,7 +1562,12 @@ fun ArticleDetailScreen(
                             },
                             onLongPressSentence = { sentence, surrounding ->
                                 onLongPressSentence(sentence, surrounding)
-                            }
+                            },
+                            clozeActive = clozeActive,
+                            clozeRevealed = clozeRevealed,
+                            onTapSentence = if (karaokeMode == dev.cpsaul.noticias.learning.engine.KaraokeMode.LOOP) {
+                                onPlaySentence
+                            } else null
                         )
                     }
                 } else if (audioLoadedHere) {
@@ -1640,6 +1684,37 @@ fun ArticleDetailScreen(
                     onNext = onNextSentence,
                     onClose = onStopAudio,
                     onCycleSpeed = onCycleAudioSpeed,
+                    karaokeContent = if (karaokeMode != dev.cpsaul.noticias.learning.engine.KaraokeMode.OFF) {
+                        {
+                            val sentence = playbackState.activeL2Text
+                            val sentenceKey = dev.cpsaul.noticias.learning.engine.KaraokeCloze.key(sentence)
+                            val clozeSource = learningState.variant
+                                ?.takeIf { learningState.activeVersion != dev.cpsaul.noticias.learning.model.ArticleVersionType.ORIGINAL }
+                                ?.paragraphs?.joinToString("\n") { it.text }
+                                ?: article.contentMarkdown
+                            val options = remember(sentenceKey, clozeActive, learningMarkedWords, clozeSource) {
+                                val range = if (clozeActive) {
+                                    dev.cpsaul.noticias.learning.engine.KaraokeCloze.target(sentence, learningMarkedWords, learningLocale)
+                                } else null
+                                range?.let { r ->
+                                    val answer = sentence.substring(r)
+                                    answer to dev.cpsaul.noticias.learning.engine.KaraokeCloze.options(answer, clozeSource, learningLocale)
+                                }
+                            }
+                            KaraokeStatusCard(
+                                playback = playbackState,
+                                clozeOptions = if (options != null && sentenceKey !in clozeRevealed) options.second else emptyList(),
+                                clozeWrong = clozeWrong,
+                                onPickCloze = { picked ->
+                                    if (options != null && picked == options.first) {
+                                        clozeRevealed = clozeRevealed + sentenceKey
+                                    } else {
+                                        clozeWrong = clozeWrong + picked
+                                    }
+                                }
+                            )
+                        }
+                    } else null,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
@@ -1693,7 +1768,8 @@ fun ArticleDetailScreen(
             onSelectBimodal = onSelectBimodal,
             onPlayAudio = onPlayAudio,
             onPauseAudio = onPauseAudio,
-            onDismiss = { showLearningSheet = false }
+            onDismiss = { showLearningSheet = false },
+            onSelectKaraoke = onSelectKaraoke
         )
     }
 
