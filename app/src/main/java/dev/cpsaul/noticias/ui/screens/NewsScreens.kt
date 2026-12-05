@@ -135,8 +135,21 @@ import dev.cpsaul.noticias.ui.viewmodel.ArticleAiState
 import dev.cpsaul.noticias.ui.viewmodel.ArticleFactCheckState
 import java.io.File
 
-private fun estimateReadingMinutes(markdown: String): Int {
-    val words = markdown.trim().split(Regex("""\s+""")).count { it.isNotBlank() }
+/**
+ * Minutos de lectura (190 palabras/min). Cuenta las palabras en una sola pasada, sin partir el
+ * texto en una lista: se llama al pintar cada tarjeta del feed.
+ */
+internal fun estimateReadingMinutes(markdown: String): Int {
+    var words = 0
+    var inWord = false
+    for (ch in markdown) {
+        if (ch.isWhitespace()) {
+            inWord = false
+        } else if (!inWord) {
+            inWord = true
+            words++
+        }
+    }
     return (words / 190).coerceAtLeast(1)
 }
 

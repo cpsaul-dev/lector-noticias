@@ -12,6 +12,7 @@ import dev.cpsaul.noticias.R
 import dev.cpsaul.noticias.ui.components.DecodedImageCache
 import dev.cpsaul.noticias.ui.components.SizedLruCache
 import dev.cpsaul.noticias.ui.screens.BriefingScreen
+import dev.cpsaul.noticias.ui.screens.estimateReadingMinutes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
@@ -89,5 +90,13 @@ class EditionAndImagesRobolectricTest {
         assertEquals("12345", cache.get("a"))
         assertEquals("123", cache.get("c"))
         assertEquals(2, cache.size())
+    }
+
+    @Test
+    fun readingTimeCountsWordsInOnePass() {
+        assertEquals(1, estimateReadingMinutes(""))
+        assertEquals(1, estimateReadingMinutes("una dos tres"))
+        val long = List(570) { "palabra" }.joinToString(" \n\t ")
+        assertEquals(3, estimateReadingMinutes("  $long  "))
     }
 }
