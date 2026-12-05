@@ -676,7 +676,11 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                             feedTitlesById = searchTitles,
                             isActive = true,
                             onQueryChange = viewModel::setSearchQuery,
+                            recentSearches = uiState.settings.recentSearches,
+                            onCommitSearch = viewModel::rememberSearch,
+                            onClearRecentSearches = viewModel::clearRecentSearches,
                             onSelectArticle = { article ->
+                                viewModel.rememberSearch(uiState.searchQuery)
                                 viewModel.markArticleRead(article)
                                 detailOrigin = "search"
                                 currentRoute = AppRoute.ArticleDetail(article.id)

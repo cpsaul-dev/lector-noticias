@@ -273,6 +273,9 @@
     <string name="settings_section_privacy_data">PRIVACY AND DATA</string>
     <string name="profile_saved_see_all">See all</string>
     <string name="search_idle_hint">Search by word or topic across all your downloaded articles.</string>
+    <string name="search_recent_title">Recent searches</string>
+    <string name="search_recent_clear">Clear</string>
+    <string name="search_recent_use">Search again</string>
     <string name="profile_section_reading">YOUR READING</string>
     <string name="story_sources_count">%1$d sources</string>
     <string name="story_sheet_subtitle">Covered by %1$d outlets</string>

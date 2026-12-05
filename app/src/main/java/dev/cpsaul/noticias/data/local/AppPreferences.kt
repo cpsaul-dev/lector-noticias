@@ -71,6 +71,8 @@ data class AppSettingsState(
     val saveErrorReports: Boolean = true,
     /** Tamaño del texto al leer un artículo (1 = el del sistema). */
     val readerTextScale: Float = 1f,
+    /** Últimas búsquedas (la más reciente primero); solo en este móvil. */
+    val recentSearches: List<String> = emptyList(),
     val userProfile: UserProfile = UserProfile(),
     val learning: LearningPreferences = LearningPreferences()
 )
@@ -114,6 +116,18 @@ class AppPreferences(context: Context) {
         val clean = scale.coerceIn(READER_TEXT_SCALE_MIN, READER_TEXT_SCALE_MAX)
         prefs.edit().putFloat(KEY_READER_TEXT_SCALE, clean).apply()
         _state.value = _state.value.copy(readerTextScale = clean)
+    }
+
+    fun addRecentSearch(query: String) {
+        val updated = RecentSearches.add(_state.value.recentSearches, query)
+        if (updated == _state.value.recentSearches) return
+        prefs.edit().putString(KEY_RECENT_SEARCHES, updated.joinToString("\n")).apply()
+        _state.value = _state.value.copy(recentSearches = updated)
+    }
+
+    fun clearRecentSearches() {
+        prefs.edit().remove(KEY_RECENT_SEARCHES).apply()
+        _state.value = _state.value.copy(recentSearches = emptyList())
     }
 
     fun setSaveErrorReports(enabled: Boolean) {
@@ -198,6 +212,8 @@ class AppPreferences(context: Context) {
             saveErrorReports = prefs.getBoolean(KEY_ERROR_REPORTS, true),
             readerTextScale = prefs.getFloat(KEY_READER_TEXT_SCALE, 1f)
                 .coerceIn(READER_TEXT_SCALE_MIN, READER_TEXT_SCALE_MAX),
+            recentSearches = prefs.getString(KEY_RECENT_SEARCHES, "").orEmpty()
+                .split('\n').filter { it.isNotBlank() }.take(RecentSearches.MAX),
             userProfile = UserProfile(
                 displayName = prefs.getString(KEY_PROFILE_NAME, "").orEmpty(),
                 photoBytes = photo
@@ -235,6 +251,7 @@ class AppPreferences(context: Context) {
         private const val KEY_CHATGPT_MODEL = "chatgpt_model"
         private const val KEY_ERROR_REPORTS = "save_error_reports"
         private const val KEY_READER_TEXT_SCALE = "reader_text_scale"
+        private const val KEY_RECENT_SEARCHES = "recent_searches"
         const val READER_TEXT_SCALE_MIN = 0.9f
         const val READER_TEXT_SCALE_MAX = 1.3f
 
@@ -259,5 +276,18 @@ class AppPreferences(context: Context) {
         private const val KEY_LEARN_RETENTION = "learn_desired_retention"
         private const val KEY_LEARN_DAILY_GOAL = "learn_daily_review_goal"
         private const val KEY_LEARN_FOUR_GRADES = "learn_four_grades"
+    }
+}
+
+/** Lista corta de búsquedas recientes: sin duplicados (da igual mayúsculas), la última arriba. */
+object RecentSearches {
+    const val MAX = 5
+    private const val MIN_LENGTH = 2
+    private const val MAX_LENGTH = 80
+
+    fun add(current: List<String>, query: String): List<String> {
+        val clean = query.trim().replace(Regex("""\s+"""), " ")
+        if (clean.length < MIN_LENGTH || clean.length > MAX_LENGTH) return current
+        return (listOf(clean) + current.filterNot { it.equals(clean, ignoreCase = true) }).take(MAX)
     }
 }

@@ -113,6 +113,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -918,7 +919,10 @@ fun SearchScreen(
     bottomPadding: PaddingValues,
     modifier: Modifier = Modifier,
     header: @Composable () -> Unit = {},
-    onDeleteArticle: (ArticleEntity) -> Unit = {}
+    onDeleteArticle: (ArticleEntity) -> Unit = {},
+    recentSearches: List<String> = emptyList(),
+    onCommitSearch: (String) -> Unit = {},
+    onClearRecentSearches: () -> Unit = {}
 ) {
     val focusRequester = remember { androidx.compose.ui.focus.FocusRequester() }
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
@@ -954,7 +958,10 @@ fun SearchScreen(
                 imeAction = androidx.compose.ui.text.input.ImeAction.Search
             ),
             keyboardActions = androidx.compose.foundation.text.KeyboardActions(
-                onSearch = { focusManager.clearFocus() }
+                onSearch = {
+                    onCommitSearch(query)
+                    focusManager.clearFocus()
+                }
             ),
             modifier = Modifier
                 .fillMaxWidth()
@@ -970,6 +977,52 @@ fun SearchScreen(
             )
         ) {
             when {
+                query.isBlank() && recentSearches.isNotEmpty() -> {
+                    item(key = "recent_header") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 20.dp, end = 8.dp, top = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = stringResource(R.string.search_recent_title),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .semantics { heading() }
+                            )
+                            androidx.compose.material3.TextButton(onClick = onClearRecentSearches) {
+                                Text(stringResource(R.string.search_recent_clear))
+                            }
+                        }
+                    }
+                    items(recentSearches, key = { "recent_$it" }) { term ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clickable(onClickLabel = stringResource(R.string.search_recent_use)) { onQueryChange(term) }
+                                .padding(horizontal = 20.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.History,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = term,
+                                style = MaterialTheme.typography.bodyLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
                 query.isBlank() -> item {
                     Text(
                         text = stringResource(R.string.search_idle_hint),
