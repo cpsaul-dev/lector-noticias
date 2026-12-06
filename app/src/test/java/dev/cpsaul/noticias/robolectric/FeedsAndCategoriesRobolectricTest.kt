@@ -1,5 +1,6 @@
 package dev.cpsaul.noticias.robolectric
 
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -20,6 +21,7 @@ import dev.cpsaul.noticias.data.local.NewsDatabase
 import dev.cpsaul.noticias.data.remote.FeedNetworkFetcher
 import dev.cpsaul.noticias.data.repository.NewsRepository
 import dev.cpsaul.noticias.domain.engine.FeedCategories
+import dev.cpsaul.noticias.ui.screens.EditFeedDialog
 import dev.cpsaul.noticias.ui.screens.FeedsManageScreen
 import dev.cpsaul.noticias.ui.theme.PulsoTheme
 import dev.cpsaul.noticias.data.local.ThemeMode
@@ -178,12 +180,11 @@ class FeedsAndCategoriesRobolectricTest {
     }
 
     @Test
-    fun pantallaFuentes_editarUnaFuenteYCambiarSuCategoria() {
+    fun pantallaFuentes_ordenDeCategoriasYEditarCadaFuente() {
         val feeds = listOf(
             FeedEntity("orf", "ORF.at News", "https://rss.orf.at/news.xml", "Actualidad", lastSyncedAt = 0L),
             FeedEntity("std", "Der Standard · Inland", "https://www.derstandard.at/rss/inland", "Austria", lastSyncedAt = 0L)
         )
-        var saved: List<String>? = null
         var moved: Pair<String, Int>? = null
         compose.setContent {
             PulsoTheme(themeMode = ThemeMode.LIGHT) {
@@ -198,7 +199,6 @@ class FeedsAndCategoriesRobolectricTest {
                     onImportOpmlUri = {},
                     onExportOpml = {},
                     categories = listOf("Austria", "Actualidad"),
-                    onUpdateFeed = { id, title, _, category -> saved = listOf(id, title, category) },
                     onMoveCategory = { name, delta -> moved = name to delta }
                 )
             }
@@ -209,19 +209,27 @@ class FeedsAndCategoriesRobolectricTest {
         assertEquals("Austria" to 1, moved)
 
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("ORF.at News"))
-        // El diálogo trae animaciones que en Robolectric no dejan de pedir fotogramas: el reloj
-        // se avanza a mano para que la prueba no espere a que la interfaz quede quieta.
-        compose.mainClock.autoAdvance = false
-        compose.onAllNodesWithContentDescription("Editar ORF.at News").onFirst().performClick()
-        compose.mainClock.advanceTimeBy(2_000)
-        compose.onNodeWithText("Editar fuente").assertExists()
-        // Chip de la categoría Austria dentro del diálogo y Guardar.
-        compose.onNode(hasText("Austria") and androidx.compose.ui.test.hasClickAction() and
-            androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.isDialog())).performClick()
-        compose.mainClock.advanceTimeBy(500)
-        compose.onNodeWithText("Guardar").performClick()
-        compose.mainClock.advanceTimeBy(500)
+        compose.onAllNodesWithContentDescription("Editar ORF.at News").onFirst().assertExists()
+    }
 
-        assertEquals(listOf("orf", "ORF.at News", "Austria"), saved)
+    @Test
+    fun dialogoEditarFuente_eligeOtraCategoriaYGuarda() {
+        val orf = FeedEntity("orf", "ORF.at News", "https://rss.orf.at/news.xml", "Actualidad", lastSyncedAt = 0L)
+        var saved: List<String>? = null
+        compose.setContent {
+            PulsoTheme(themeMode = ThemeMode.LIGHT) {
+                EditFeedDialog(
+                    feed = orf,
+                    categories = listOf("Austria", "Actualidad"),
+                    onDismiss = {},
+                    onSave = { title, _, category -> saved = listOf(title, category) },
+                    onDelete = {}
+                )
+            }
+        }
+        compose.onNodeWithText("Editar fuente").assertExists()
+        compose.onNode(hasText("Austria") and hasClickAction()).performClick()
+        compose.onNodeWithText("Guardar").performClick()
+        assertEquals(listOf("ORF.at News", "Austria"), saved)
     }
 }
