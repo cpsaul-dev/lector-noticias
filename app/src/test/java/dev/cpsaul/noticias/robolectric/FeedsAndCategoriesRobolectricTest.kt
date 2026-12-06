@@ -24,8 +24,10 @@ import dev.cpsaul.noticias.ui.screens.FeedsManageScreen
 import dev.cpsaul.noticias.ui.theme.PulsoTheme
 import dev.cpsaul.noticias.data.local.ThemeMode
 import kotlinx.coroutines.runBlocking
+import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -70,10 +72,19 @@ class FeedsAndCategoriesRobolectricTest {
     private fun feed(id: String, category: String, path: String = "/$id.xml") =
         FeedEntity(id = id, title = id, url = server.url(path).toString(), category = category, lastSyncedAt = 0L)
 
+    /** Cuerpo de cada feed por ruta: las fuentes se piden en paralelo y en cualquier orden. */
+    private val bodies = java.util.concurrent.ConcurrentHashMap<String, String>()
+
     @Before
     fun setUp() {
         db = RobolectricDb.inMemory()
         server = MockWebServer()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val body = bodies[request.url.encodedPath] ?: return MockResponse.Builder().code(404).build()
+                return MockResponse.Builder().code(200).body(body).build()
+            }
+        }
         server.start()
         val cache = ImageDiskCache(File(RobolectricDb.context().cacheDir, "img-test"))
         repository = NewsRepository(
@@ -102,8 +113,8 @@ class FeedsAndCategoriesRobolectricTest {
         val dao = db.newsDao()
         dao.upsertFeeds(listOf(feed("austria", "Austria"), feed("tecno", "Tecnología")))
         // El mismo guid en las dos fuentes (antes la segunda se quedaba la noticia de la primera).
-        server.enqueue(MockResponse.Builder().code(200).body(rss("compartida" to "Compartida", "a1" to "Solo Austria")).build())
-        server.enqueue(MockResponse.Builder().code(200).body(rss("compartida" to "Compartida", "t1" to "Solo Tecno")).build())
+        bodies["/austria.xml"] = rss("compartida" to "Compartida", "a1" to "Solo Austria")
+        bodies["/tecno.xml"] = rss("compartida" to "Compartida", "t1" to "Solo Tecno")
 
         repository.syncAllFeeds(syncOpenFactCheck = false)
 
@@ -116,8 +127,6 @@ class FeedsAndCategoriesRobolectricTest {
         assertEquals("Tecnología", categoryOf("Compartida", "tecno"))
 
         // Una segunda sincronización no duplica nada ni cambia de dueño.
-        server.enqueue(MockResponse.Builder().code(200).body(rss("compartida" to "Compartida", "a1" to "Solo Austria")).build())
-        server.enqueue(MockResponse.Builder().code(200).body(rss("compartida" to "Compartida", "t1" to "Solo Tecno")).build())
         repository.syncAllFeeds(syncOpenFactCheck = false)
         assertEquals(4, dao.getAllArticlesOnce().size)
     }
@@ -127,7 +136,7 @@ class FeedsAndCategoriesRobolectricTest {
         val dao = db.newsDao()
         dao.upsertFeed(feed("orf", "Actualidad"))
         repository.updateFeed("orf", "ORF", "", "Austria")
-        server.enqueue(MockResponse.Builder().code(200).body(rss("o1" to "Wien")).build())
+        bodies["/orf.xml"] = rss("o1" to "Wien")
 
         repository.syncSingleFeed("orf")
 
@@ -195,7 +204,7 @@ class FeedsAndCategoriesRobolectricTest {
             }
         }
 
-        compose.onNodeWithText("Categorías").assertExists()
+        compose.onNodeWithText("CATEGORÍAS").assertExists()
         compose.onAllNodesWithContentDescription("Bajar Austria").onFirst().performClick()
         assertEquals("Austria" to 1, moved)
 
