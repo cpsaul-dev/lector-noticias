@@ -1788,7 +1788,6 @@ fun ArticleDetailScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 /**
  * Acciones de la barra del lector. A la vista, lo que se usa a diario (escuchar, guardar y compartir);
  * verificar y abrir la web original van en «Más opciones», para no llenar la barra de iconos.
@@ -1977,6 +1976,7 @@ private fun ReaderNote(text: String, isError: Boolean = false) {
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun FactCheckSectionCard(
     state: ArticleFactCheckState,
