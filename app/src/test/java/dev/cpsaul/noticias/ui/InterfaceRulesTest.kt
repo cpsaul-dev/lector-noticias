@@ -64,7 +64,7 @@ class InterfaceRulesTest {
 
     @Test
     fun cornersComeFromFiordo() {
-        val loose = files.filter { it.parentFile.name != "theme" }.flatMap { file ->
+        val loose = files.filter { it.parentFile?.name != "theme" }.flatMap { file ->
             val src = file.readText()
             Regex("""RoundedCornerShape\(\d+\.dp\)""").findAll(src).map { "${file.name}:${lineOf(src, it.range.first)}" }.toList()
         }
