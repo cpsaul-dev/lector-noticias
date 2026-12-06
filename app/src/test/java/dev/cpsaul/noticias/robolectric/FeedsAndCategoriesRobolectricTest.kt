@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.isSelectable
 import dev.cpsaul.noticias.ui.screens.FeedsManageScreen
 import dev.cpsaul.noticias.ui.theme.PulsoTheme
 import dev.cpsaul.noticias.data.local.ThemeMode
@@ -238,6 +239,7 @@ class FeedsAndCategoriesRobolectricTest {
         }
         compose.onNode(hasText("Austria") and hasClickAction()).performClick()
         assertEquals("Austria", category)
-        compose.onNode(hasText("Austria") and hasClickAction()).assertIsSelected()
+        // Ahora el campo también dice «Austria»: el chip es el que se puede seleccionar.
+        compose.onNode(hasText("Austria") and isSelectable()).assertIsSelected()
     }
 }
