@@ -36,7 +36,6 @@ import dev.cpsaul.noticias.data.local.FeedEntity
 import dev.cpsaul.noticias.domain.engine.FeedCategories
 
 /** Editar una fuente: nombre, dirección y categoría (una existente o una nueva). */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun EditFeedDialog(
     feed: FeedEntity,
@@ -53,45 +52,16 @@ fun EditFeedDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.feed_edit_title)) },
         text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text(stringResource(R.string.category_name_label)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = url,
-                    onValueChange = { url = it },
-                    label = { Text(stringResource(R.string.feed_url_label)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = category,
-                    onValueChange = { category = it },
-                    label = { Text(stringResource(R.string.feed_category_label)) },
-                    supportingText = { Text(stringResource(R.string.feed_category_hint)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    categories.forEach { cat ->
-                        FilterChip(
-                            selected = FeedCategories.clean(category).equals(cat, ignoreCase = true),
-                            onClick = { category = cat },
-                            label = { Text(cat) }
-                        )
-                    }
-                }
-            }
+            EditFeedFields(
+                title = title,
+                url = url,
+                category = category,
+                categories = categories,
+                onTitleChange = { title = it },
+                onUrlChange = { url = it },
+                onCategoryChange = { category = it },
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            )
         },
         confirmButton = {
             Button(
@@ -108,6 +78,57 @@ fun EditFeedDialog(
             }
         }
     )
+}
+
+/** Campos de una fuente: nombre, dirección y categoría, con chips de las categorías existentes. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun EditFeedFields(
+    title: String,
+    url: String,
+    category: String,
+    categories: List<String>,
+    onTitleChange: (String) -> Unit,
+    onUrlChange: (String) -> Unit,
+    onCategoryChange: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        OutlinedTextField(
+            value = title,
+            onValueChange = onTitleChange,
+            label = { Text(stringResource(R.string.category_name_label)) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = url,
+            onValueChange = onUrlChange,
+            label = { Text(stringResource(R.string.feed_url_label)) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = category,
+            onValueChange = onCategoryChange,
+            label = { Text(stringResource(R.string.feed_category_label)) },
+            supportingText = { Text(stringResource(R.string.feed_category_hint)) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            categories.forEach { cat ->
+                FilterChip(
+                    selected = FeedCategories.clean(category).equals(cat, ignoreCase = true),
+                    onClick = { onCategoryChange(cat) },
+                    label = { Text(cat) }
+                )
+            }
+        }
+    }
 }
 
 /**
