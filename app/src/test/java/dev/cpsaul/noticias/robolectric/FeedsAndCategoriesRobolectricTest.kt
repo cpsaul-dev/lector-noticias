@@ -209,12 +209,18 @@ class FeedsAndCategoriesRobolectricTest {
         assertEquals("Austria" to 1, moved)
 
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("ORF.at News"))
+        // El diálogo trae animaciones que en Robolectric no dejan de pedir fotogramas: el reloj
+        // se avanza a mano para que la prueba no espere a que la interfaz quede quieta.
+        compose.mainClock.autoAdvance = false
         compose.onAllNodesWithContentDescription("Editar ORF.at News").onFirst().performClick()
+        compose.mainClock.advanceTimeBy(2_000)
         compose.onNodeWithText("Editar fuente").assertExists()
         // Chip de la categoría Austria dentro del diálogo y Guardar.
         compose.onNode(hasText("Austria") and androidx.compose.ui.test.hasClickAction() and
             androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.isDialog())).performClick()
+        compose.mainClock.advanceTimeBy(500)
         compose.onNodeWithText("Guardar").performClick()
+        compose.mainClock.advanceTimeBy(500)
 
         assertEquals(listOf("orf", "ORF.at News", "Austria"), saved)
     }
