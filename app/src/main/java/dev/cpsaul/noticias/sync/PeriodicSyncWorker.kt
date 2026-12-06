@@ -14,6 +14,7 @@ import dev.cpsaul.noticias.data.local.AppPreferences
 import dev.cpsaul.noticias.data.local.ImageDiskCache
 import dev.cpsaul.noticias.data.local.NewsDatabase
 import dev.cpsaul.noticias.data.remote.FeedNetworkFetcher
+import dev.cpsaul.noticias.data.repository.ArticleOwnership
 import dev.cpsaul.noticias.diagnostics.ErrorLog
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -40,16 +41,15 @@ class PeriodicSyncWorker(
             factCheckRepo.ensureSeedCatalogLoaded(applicationContext)
 
             val feeds = dao.getAllFeeds()
-            val existingIds = dao.getExistingArticleIds().toMutableSet()
+            val owners = dao.getArticleOwners().associateTo(HashMap()) { it.id to it.feedId }
 
             for (feed in feeds) {
-                val res = fetcher.fetchFeed(feed, existingIds)
+                val res = fetcher.fetchFeed(feed, ArticleOwnership.knownItemIds(feed.id, owners))
                 if (res.error == null) {
                     dao.updateFeedLastSynced(feed.id, res.feed.lastSyncedAt)
-                    if (res.newArticles.isNotEmpty()) {
-                        dao.upsertArticles(res.newArticles)
-                        existingIds.addAll(res.newArticles.map { it.id })
-                    }
+                    // Cada artículo, solo de su fuente: así no se cuela en otra categoría.
+                    val claimed = ArticleOwnership.claim(res.newArticles, owners)
+                    if (claimed.isNotEmpty()) dao.insertNewArticles(claimed)
                 }
             }
 

@@ -73,6 +73,8 @@ data class AppSettingsState(
     val readerTextScale: Float = 1f,
     /** Últimas búsquedas (la más reciente primero); solo en este móvil. */
     val recentSearches: List<String> = emptyList(),
+    /** Orden de las categorías en Artículos, elegido en Perfil › Fuentes. */
+    val categoryOrder: List<String> = emptyList(),
     val userProfile: UserProfile = UserProfile(),
     val learning: LearningPreferences = LearningPreferences()
 )
@@ -123,6 +125,13 @@ class AppPreferences(context: Context) {
         if (updated == _state.value.recentSearches) return
         prefs.edit().putString(KEY_RECENT_SEARCHES, updated.joinToString("\n")).apply()
         _state.value = _state.value.copy(recentSearches = updated)
+    }
+
+    fun setCategoryOrder(order: List<String>) {
+        val clean = order.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (clean == _state.value.categoryOrder) return
+        prefs.edit().putString(KEY_CATEGORY_ORDER, clean.joinToString("\n")).apply()
+        _state.value = _state.value.copy(categoryOrder = clean)
     }
 
     fun clearRecentSearches() {
@@ -214,6 +223,8 @@ class AppPreferences(context: Context) {
                 .coerceIn(READER_TEXT_SCALE_MIN, READER_TEXT_SCALE_MAX),
             recentSearches = prefs.getString(KEY_RECENT_SEARCHES, "").orEmpty()
                 .split('\n').filter { it.isNotBlank() }.take(RecentSearches.MAX),
+            categoryOrder = prefs.getString(KEY_CATEGORY_ORDER, "").orEmpty()
+                .split('\n').filter { it.isNotBlank() },
             userProfile = UserProfile(
                 displayName = prefs.getString(KEY_PROFILE_NAME, "").orEmpty(),
                 photoBytes = photo
@@ -252,6 +263,7 @@ class AppPreferences(context: Context) {
         private const val KEY_ERROR_REPORTS = "save_error_reports"
         private const val KEY_READER_TEXT_SCALE = "reader_text_scale"
         private const val KEY_RECENT_SEARCHES = "recent_searches"
+        private const val KEY_CATEGORY_ORDER = "category_order"
         const val READER_TEXT_SCALE_MIN = 0.9f
         const val READER_TEXT_SCALE_MAX = 1.3f
 

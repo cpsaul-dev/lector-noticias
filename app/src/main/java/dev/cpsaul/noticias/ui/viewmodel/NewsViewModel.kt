@@ -1,5 +1,6 @@
 package dev.cpsaul.noticias.ui.viewmodel
 
+import dev.cpsaul.noticias.domain.engine.FeedCategories
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
@@ -222,8 +223,9 @@ data class NewsUiState(
     val ftsMatchedIds: Set<String>? = null,
     val visibleFeedLimit: Int = 80
 ) {
+    /** Categorías en el orden que eligió el usuario (las nuevas, al final por orden alfabético). */
     val categories: List<String>
-        get() = feeds.map { it.category }.distinct().sorted()
+        get() = dev.cpsaul.noticias.domain.engine.FeedCategories.ordered(feeds.map { it.category }, settings.categoryOrder)
 
     fun filteredArticles(): List<ArticleEntity> {
         val feedCategoryMap = feeds.associate { it.id to it.category }
@@ -506,9 +508,10 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
 
     fun addFeed(title: String, url: String, category: String, onDone: (Boolean) -> Unit = {}) {
         if (url.isBlank() || _uiState.value.isAddingFeed) return
+        val resolved = FeedCategories.resolve(category, existingCategories())
         viewModelScope.launch {
             _uiState.update { it.copy(isAddingFeed = true) }
-            when (val res = repository.addAndSyncFeed(title, url, category)) {
+            when (val res = repository.addAndSyncFeed(title, url, resolved)) {
                 is dev.cpsaul.noticias.data.repository.AddFeedResult.Success -> {
                     _uiState.update {
                         it.copy(
@@ -537,6 +540,58 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             repository.deleteFeed(feedId)
             _uiState.update { it.copy(snackbarMessage = appContext.getString(R.string.feed_deleted_msg)) }
         }
+    }
+
+    private fun existingCategories(): List<String> = _uiState.value.feeds.map { it.category }.distinct()
+
+    /** Guarda nombre, dirección y categoría de una fuente (Perfil › Fuentes). */
+    fun updateFeed(feedId: String, title: String, url: String, category: String) {
+        if (_uiState.value.feeds.none { it.id == feedId }) return
+        val resolved = FeedCategories.resolve(category, existingCategories())
+        viewModelScope.launch {
+            repository.updateFeed(feedId, title, url, resolved)
+            _uiState.update { it.copy(snackbarMessage = appContext.getString(R.string.feed_saved_msg)) }
+        }
+    }
+
+    /**
+     * Crea ([original] null) o edita una categoría con su nombre y sus fuentes. Si el nombre
+     * coincide con otra categoría (sin mirar mayúsculas), se juntan.
+     */
+    fun saveCategory(original: String?, name: String, feedIds: Set<String>) {
+        val others = existingCategories().filterNot { it == original }
+        val resolved = FeedCategories.resolve(name, others)
+        if (original == null && feedIds.isEmpty()) return
+        val prefs = preferences.state.value
+        if (original != null && original != resolved) {
+            preferences.setCategoryOrder(FeedCategories.renamed(_uiState.value.categories, original, resolved))
+        } else if (original == null && resolved !in prefs.categoryOrder) {
+            preferences.setCategoryOrder(_uiState.value.categories + resolved)
+        }
+        _uiState.update { state ->
+            if (original != null && state.selectedCategory == original) state.copy(selectedCategory = resolved) else state
+        }
+        viewModelScope.launch {
+            repository.saveCategory(original, resolved, feedIds)
+            _uiState.update { it.copy(snackbarMessage = appContext.getString(R.string.category_saved_msg, resolved)) }
+        }
+    }
+
+    /** Borra una categoría: sus fuentes pasan a «General» o se eliminan, según [deleteFeeds]. */
+    fun deleteCategory(name: String, deleteFeeds: Boolean) {
+        preferences.setCategoryOrder(_uiState.value.categories.filterNot { it == name })
+        _uiState.update { state ->
+            if (state.selectedCategory == name) state.copy(selectedCategory = null) else state
+        }
+        viewModelScope.launch {
+            repository.deleteCategory(name, deleteFeeds)
+            _uiState.update { it.copy(snackbarMessage = appContext.getString(R.string.category_deleted_msg, name)) }
+        }
+    }
+
+    /** Sube (−1) o baja (+1) una categoría en la fila de Artículos. */
+    fun moveCategory(name: String, delta: Int) {
+        preferences.setCategoryOrder(FeedCategories.moved(_uiState.value.categories, name, delta))
     }
 
     fun importOpml(xml: String) {

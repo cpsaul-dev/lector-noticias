@@ -24,6 +24,7 @@ import dev.cpsaul.noticias.data.remote.FeedNetworkFetcher
 import dev.cpsaul.noticias.data.remote.OpmlParser
 import dev.cpsaul.noticias.domain.engine.BriefingStory
 import dev.cpsaul.noticias.domain.engine.ClaimReviewEntry
+import dev.cpsaul.noticias.domain.engine.FeedCategories
 import dev.cpsaul.noticias.domain.engine.ReadabilityMarkdownExtractor
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -132,23 +133,79 @@ class NewsRepository(
         )
         dao.upsertFeed(feed)
 
-        val existingIds = dao.getExistingArticleIds().toSet()
-        val syncResult = fetcher.fetchFeed(feed, existingIds)
+        val owners = loadOwners()
+        val syncResult = fetcher.fetchFeed(feed, ArticleOwnership.knownItemIds(feed.id, owners))
         if (syncResult.error != null) {
             return AddFeedResult.Success(feed = feed, newArticlesCount = 0)
         }
-        dao.upsertFeed(syncResult.feed)
-        if (syncResult.newArticles.isNotEmpty()) {
-            dao.upsertArticles(syncResult.newArticles)
-        }
+        val saved = saveSyncResult(feed, syncResult.feed, syncResult.newArticles, owners)
         return AddFeedResult.Success(
             feed = syncResult.feed,
-            newArticlesCount = syncResult.newArticles.size
+            newArticlesCount = saved
         )
     }
 
     suspend fun deleteFeed(feedId: String) {
         dao.deleteFeed(feedId)
+    }
+
+    /** Cambia nombre, dirección o categoría de una fuente. Sus artículos van con ella. */
+    suspend fun updateFeed(feedId: String, title: String, url: String, category: String) {
+        val feed = dao.getAllFeeds().firstOrNull { it.id == feedId } ?: return
+        val cleanUrl = url.trim().ifBlank { feed.url }
+        dao.updateFeedDetails(feedId, title.trim().ifBlank { feed.title }, cleanUrl, category)
+        if (cleanUrl != feed.url) {
+            // Otra dirección: se vuelve a pedir entera, sin la caché ni la espera de la anterior.
+            dao.updateFeedSyncState(feedId, feed.lastSyncedAt, null, null, 0, 0L)
+        }
+    }
+
+    /**
+     * Crea o edita una categoría: [original] es su nombre actual (null si es nueva), [name] el
+     * nuevo y [memberIds] las fuentes que debe tener. Las que se quitan pasan a «General».
+     */
+    suspend fun saveCategory(original: String?, name: String, memberIds: Set<String>) {
+        val before = if (original == null) emptyList() else dao.getAllFeeds().filter { it.category == original }
+        if (original != null && original != name) dao.renameCategory(original, name)
+        val removed = before.map { it.id }.filterNot { it in memberIds }
+        if (removed.isNotEmpty() && name != FeedCategories.DEFAULT) {
+            dao.setFeedsCategory(removed, FeedCategories.DEFAULT)
+        }
+        if (memberIds.isNotEmpty()) dao.setFeedsCategory(memberIds.toList(), name)
+    }
+
+    /** Borra una categoría: sus fuentes pasan a «General» o se eliminan con sus artículos. */
+    suspend fun deleteCategory(name: String, deleteFeeds: Boolean) {
+        if (deleteFeeds) {
+            dao.deleteFeedsInCategory(name)
+        } else if (name != FeedCategories.DEFAULT) {
+            dao.renameCategory(name, FeedCategories.DEFAULT)
+        }
+    }
+
+    private suspend fun loadOwners(): MutableMap<String, String> =
+        dao.getArticleOwners().associateTo(HashMap()) { it.id to it.feedId }
+
+    /**
+     * Guarda el resultado de sincronizar [original]: solo el estado de la sincronización (no
+     * pisa una edición del usuario hecha mientras tanto) y los artículos nuevos, cada uno con un
+     * id que es solo de esta fuente. Devuelve cuántos artículos se guardaron.
+     */
+    private suspend fun saveSyncResult(
+        original: FeedEntity,
+        synced: FeedEntity,
+        newArticles: List<ArticleEntity>,
+        owners: MutableMap<String, String>
+    ): Int {
+        dao.updateFeedSyncState(
+            synced.id, synced.lastSyncedAt, synced.etag, synced.lastModified,
+            synced.consecutiveFailures, synced.backoffUntil
+        )
+        if (synced.url != original.url) dao.updateFeedUrlIfUnchanged(synced.id, original.url, synced.url)
+        if (original.title.isBlank() && synced.title.isNotBlank()) dao.fillFeedTitleIfBlank(synced.id, synced.title)
+        val claimed = ArticleOwnership.claim(newArticles, owners)
+        if (claimed.isNotEmpty()) dao.insertNewArticles(claimed)
+        return claimed.size
     }
 
     suspend fun importOpml(opmlXml: String): Int {
@@ -164,16 +221,13 @@ class NewsRepository(
     suspend fun syncSingleFeed(feedId: String): SyncSummary {
         val feed = dao.getAllFeeds().firstOrNull { it.id == feedId }
             ?: return SyncSummary(0, 0, listOf("Fuente no encontrada"))
-        val existingIds = dao.getExistingArticleIds().toSet()
-        val result = fetcher.fetchFeed(feed, existingIds)
+        val owners = loadOwners()
+        val result = fetcher.fetchFeed(feed, ArticleOwnership.knownItemIds(feed.id, owners))
         if (result.error != null) {
             return SyncSummary(1, 0, listOf("${feed.title}: ${result.error}"))
         }
-        dao.upsertFeed(result.feed)
-        if (result.newArticles.isNotEmpty()) {
-            dao.upsertArticles(result.newArticles)
-        }
-        return SyncSummary(1, result.newArticles.size, emptyList())
+        val saved = saveSyncResult(feed, result.feed, result.newArticles, owners)
+        return SyncSummary(1, saved, emptyList())
     }
 
     suspend fun syncAllFeeds(
@@ -181,14 +235,15 @@ class NewsRepository(
         syncOpenFactCheck: Boolean = true
     ): SyncSummary = coroutineScope {
         val feeds = dao.getAllFeeds()
-        val existingIds = dao.getExistingArticleIds().toSet()
+        val owners = loadOwners()
         // Each fetch can hold a 2 MB page plus its Jsoup DOM; keep peak memory low.
         val semaphore = Semaphore(2)
 
         val results = feeds.map { feed ->
+            val known = ArticleOwnership.knownItemIds(feed.id, owners)
             async {
                 semaphore.withPermit {
-                    fetcher.fetchFeed(feed, existingIds)
+                    feed to fetcher.fetchFeed(feed, known)
                 }
             }
         }.awaitAll()
@@ -196,15 +251,12 @@ class NewsRepository(
         var totalNew = 0
         val errors = mutableListOf<String>()
 
-        for (result in results) {
+        // Se guardan de una en una: si dos fuentes traen la misma noticia, cada una se queda la suya.
+        for ((feed, result) in results) {
             if (result.error != null) {
                 errors += "${result.feed.title}: ${result.error}"
             } else {
-                dao.upsertFeed(result.feed)
-                if (result.newArticles.isNotEmpty()) {
-                    dao.upsertArticles(result.newArticles)
-                    totalNew += result.newArticles.size
-                }
+                totalNew += saveSyncResult(feed, result.feed, result.newArticles, owners)
             }
         }
 

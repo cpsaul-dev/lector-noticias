@@ -772,6 +772,11 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
 
                 AppRoute.FeedsManage -> FeedsManageScreen(
                     feeds = uiState.feeds,
+                    categories = uiState.categories,
+                    onUpdateFeed = viewModel::updateFeed,
+                    onSaveCategory = viewModel::saveCategory,
+                    onDeleteCategory = viewModel::deleteCategory,
+                    onMoveCategory = viewModel::moveCategory,
                     isAddingFeed = uiState.isAddingFeed,
                     onBack = { currentRoute = AppRoute.Profile },
                     onAddFeed = viewModel::addFeed,

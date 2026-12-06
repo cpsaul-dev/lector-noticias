@@ -75,6 +75,18 @@ private class FakeNewsDaoForSeed : NewsDao {
     override suspend fun upsertFeed(feed: FeedEntity) {}
     override suspend fun deleteFeed(feedId: String) {}
     override suspend fun updateFeedLastSynced(feedId: String, timestamp: Long) {}
+    override suspend fun updateFeedDetails(feedId: String, title: String, url: String, category: String) {}
+    override suspend fun updateFeedSyncState(
+        feedId: String, lastSyncedAt: Long, etag: String?, lastModified: String?,
+        consecutiveFailures: Int, backoffUntil: Long
+    ) {}
+    override suspend fun updateFeedUrlIfUnchanged(feedId: String, oldUrl: String, newUrl: String) {}
+    override suspend fun fillFeedTitleIfBlank(feedId: String, title: String) {}
+    override suspend fun renameCategory(oldName: String, newName: String) {}
+    override suspend fun setFeedsCategory(feedIds: List<String>, category: String) {}
+    override suspend fun deleteFeedsInCategory(category: String) {}
+    override suspend fun getArticleOwners() = emptyList<dev.cpsaul.noticias.data.local.ArticleOwner>()
+    override suspend fun insertNewArticles(articles: List<ArticleEntity>) {}
     override fun observeArticles(): Flow<List<ArticleEntity>> = MutableStateFlow(emptyList())
     override fun observeBookmarkedArticles(): Flow<List<ArticleEntity>> = MutableStateFlow(emptyList())
     override fun observeArticlesByFeed(feedId: String): Flow<List<ArticleEntity>> = MutableStateFlow(emptyList())

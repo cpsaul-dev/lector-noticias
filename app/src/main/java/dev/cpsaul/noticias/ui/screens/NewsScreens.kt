@@ -797,7 +797,9 @@ fun FeedScreen(
             ) { page ->
                 val pageCategory = sections.getOrNull(page)
                 val pageArticles = remember(articles, pageCategory, feedCategoriesById) {
-                    if (pageCategory == null) articles
+                    // «Todas»: una noticia que traen dos fuentes sale una vez. Cada categoría,
+                    // solo con los artículos de sus fuentes (estanca).
+                    if (pageCategory == null) articles.distinctBy { it.url.ifBlank { it.id } }
                     else articles.filter { feedCategoriesById[it.feedId] == pageCategory }
                 }
 
