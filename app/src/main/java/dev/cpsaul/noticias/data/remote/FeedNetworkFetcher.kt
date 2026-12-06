@@ -136,14 +136,28 @@ class FeedNetworkFetcher(
             // Recetas: se baja la página de cada una para sacar la ficha (ingredientes y pasos).
             val recipeFeed = RecipeFeeds.isRecipeFeed(feed.category, feed.url, FeedCatalog.recipeSourceUrls)
             val onlyRecipes = FeedCatalog.onlyRecipes(feed.url)
+            // Las páginas de recetas se bajan con tope de número y de tiempo por fuente: sin él,
+            // 25 páginas lentas dejaban la sincronización (y la app) cargando minutos (1.3.0).
+            val recipeDeadline = System.nanoTime() + RECIPE_PAGE_BUDGET_MS * 1_000_000L
+            var recipePages = 0
+            var deferred = false
             var imagePageFetches = 0
             val articles = freshItems.mapNotNull { item ->
+                if (onlyRecipes && item.id in notRecipeIds) return@mapNotNull null
                 var markdown = ReadabilityMarkdownExtractor.htmlToMarkdown(item.contentHtml)
                 var truncated = false
                 val canDownload = fetchFullHtmlIfShort && item.url.startsWith("http")
                 var fullHtml: String? = null
                 if (canDownload && (markdown.length < 240 || recipeFeed)) {
-                    fullHtml = downloadText(item.url)
+                    if (recipeFeed) {
+                        if (recipePages >= MAX_RECIPE_PAGES_PER_SYNC || System.nanoTime() > recipeDeadline) {
+                            // Sin tiempo para la ficha: la receta espera a la próxima sincronización.
+                            deferred = true
+                            return@mapNotNull null
+                        }
+                        recipePages++
+                    }
+                    fullHtml = downloadText(item.url, pageClient)
                 }
                 if (!fullHtml.isNullOrBlank() && markdown.length < 240) {
                     val extracted = ReadabilityMarkdownExtractor.htmlToMarkdown(fullHtml)
@@ -160,7 +174,10 @@ class FeedNetworkFetcher(
                 }
                 val recipe = fullHtml?.let { RecipeExtractor.extract(it) }
                     ?: RecipeExtractor.extract(item.contentHtml)
-                if (onlyRecipes && recipe == null) return@mapNotNull null
+                if (onlyRecipes && recipe == null && !RecipeExtractor.looksLikeRecipe(markdown)) {
+                    if (fullHtml != null) notRecipeIds += item.id
+                    return@mapNotNull null
+                }
                 if (recipe != null) {
                     markdown = RecipeExtractor.withArticle(recipe, markdown, recipeLabels)
                     truncated = false
@@ -173,7 +190,7 @@ class FeedNetworkFetcher(
                         // El feed no trae foto y el texto era largo (no se bajó la página): se mira la
                         // portada de la noticia, con tope por fuente para no alargar la sincronización.
                         imagePageFetches++
-                        downloadText(item.url)?.let { ImageUrls.pageImage(it, item.url) }
+                        downloadText(item.url, pageClient)?.let { ImageUrls.pageImage(it, item.url) }
                     } else {
                         null
                     }
@@ -198,8 +215,10 @@ class FeedNetworkFetcher(
                     url = effectiveFeedUrl,
                     title = feed.title.ifBlank { parsed.title },
                     lastSyncedAt = nowMs,
-                    etag = response.etag ?: feed.etag,
-                    lastModified = response.lastModified ?: feed.lastModified,
+                    // Con recetas pendientes no se guarda la validación: la próxima vez el feed
+                    // no puede contestar «sin cambios» y saltárselas.
+                    etag = if (deferred) feed.etag else response.etag ?: feed.etag,
+                    lastModified = if (deferred) feed.lastModified else response.lastModified ?: feed.lastModified,
                     consecutiveFailures = 0,
                     backoffUntil = 0L
                 ),
@@ -287,9 +306,17 @@ class FeedNetworkFetcher(
         }
     }.getOrNull()
 
-    private fun downloadText(url: String): String? = runCatching {
+    /** Para páginas de artículos: tiempos más cortos, que una web lenta no frene toda la sincronización. */
+    private val pageClient: OkHttpClient by lazy {
+        httpClient.newBuilder()
+            .readTimeout(10, TimeUnit.SECONDS)
+            .callTimeout(15, TimeUnit.SECONDS)
+            .build()
+    }
+
+    private fun downloadText(url: String, client: OkHttpClient = httpClient): String? = runCatching {
         val req = Request.Builder().url(url).header("User-Agent", USER_AGENT).build()
-        httpClient.newCall(req).execute().use { res ->
+        client.newCall(req).execute().use { res ->
             if (res.isSuccessful) readLimitedText(res.body) else null
         }
     }.getOrNull()
@@ -362,9 +389,18 @@ class FeedNetworkFetcher(
             return withScheme.toHttpUrlOrNull()?.toString()
         }
 
+        /** Páginas bajadas como máximo por fuente de recetas y sincronización, y tiempo total. */
+        const val MAX_RECIPE_PAGES_PER_SYNC = 8
+        const val RECIPE_PAGE_BUDGET_MS = 30_000L
+
+        /** Artículos sin receta de las fuentes de «solo recetas»: no se vuelven a bajar. */
+        private val notRecipeIds: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
+
         fun defaultHttpClient(): OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(12, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
+            // Tope total por petición: una respuesta que llega a gotas no puede colgar la sincronización.
+            .callTimeout(45, TimeUnit.SECONDS)
             .followRedirects(true)
             .build()
     }
