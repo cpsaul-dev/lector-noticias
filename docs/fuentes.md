@@ -29,6 +29,8 @@ Fuente en código: [`FeedCatalog.kt`](../app/src/main/java/dev/cpsaul/noticias/d
 
 **Austria = política y actualidad, sin deportes** (Saúl, 2026-12-05): las fuentes austriacas (categoría Austria o dominio `.at`) descartan las noticias de deporte por la sección del feed (`<category>`, `dc:subject`) o por la URL (`/sport/`, `/c-sport/`, `sport.orf.at`). Las fuentes ya guardadas con la URL general se pasan solas a la sección de política al abrir la app (`AustriaFeedPolicy`).
 
+**Categorías estancas y editables** (Saúl, 2026-12-06): una categoría es el nombre guardado en cada fuente y solo enseña los artículos de sus fuentes. Cada artículo pertenece a una sola fuente: si dos fuentes traen la misma noticia (mismo guid o enlace), la segunda la guarda con el id `<feedId>~<id>` (`ArticleOwnership`) en vez de quitársela a la primera, y la sincronización ya no reescribe nombre ni categoría de la fuente. En Perfil › Fuentes y categorías se edita cada fuente (nombre, dirección, categoría) y cada categoría (nombre, fuentes, orden de la fila de Artículos, borrar). Las fuentes que se quitan de una categoría pasan a «General».
+
 ## Incidencias detectadas y sustituto propuesto
 - **Agencia SINC** (`https://www.agenciasinc.es/rss/noticias`): devuelve **HTTP 504 (Origin Timeout)** de forma consistente al consultar el feed.
   - **Sustituto propuesto (verificado hoy HTTP 200):** **The Conversation España** (`https://theconversation.com/es/articles.atom`, Atom, 50 entradas, divulgación científica y académica en español) o, como alternativa en el mismo idioma y categoría Ciencia, **Materia / El País Ciencia** (`https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/ciencia/portada`, HTTP 200, 40 entradas).

@@ -38,7 +38,7 @@
     <string name="feed_curated_title">Recommended</string>
     <string name="feed_your_sources">Your sources (%d)</string>
     <string name="feed_already_added">Added</string>
-    <string name="feed_manage_title">Sources</string>
+    <string name="feed_manage_title">Sources and categories</string>
     <string name="feed_import_opml">Paste OPML</string>
     <string name="feed_import_opml_file">Import OPML</string>
     <string name="feed_export_opml">Export OPML</string>
@@ -443,4 +443,25 @@
     <string name="learning_audio_written_translation">With written translation</string>
     <string name="learning_audio_spoken_translation">With spoken translation</string>
     <string name="learning_vocab_search_hint">Search your words</string>
+    <!-- Editable sources and categories (watertight categories) -->
+    <string name="feed_edit_title">Edit source</string>
+    <string name="feed_edit_open">Edit %1$s</string>
+    <string name="feed_saved_msg">Source saved</string>
+    <string name="feed_category_hint">Pick one or type a new one</string>
+    <string name="category_section">Categories</string>
+    <string name="category_section_hint">Each category only shows articles from its own sources.</string>
+    <string name="category_new">New category</string>
+    <string name="category_edit_title">Edit category</string>
+    <string name="category_name_label">Name</string>
+    <string name="category_sources_label">Sources in this category</string>
+    <string name="category_removed_hint">Sources you remove go to “General”.</string>
+    <string name="category_feed_in">Now in %1$s</string>
+    <string name="category_move_up">Move %1$s up</string>
+    <string name="category_move_down">Move %1$s down</string>
+    <string name="category_saved_msg">Category “%1$s” saved</string>
+    <string name="category_deleted_msg">Category “%1$s” deleted</string>
+    <string name="category_delete_title">Delete category</string>
+    <string name="category_delete_body">“%1$s” has %2$s. What should happen to them?</string>
+    <string name="category_delete_move">Move them to General</string>
+    <string name="category_delete_all">Delete the sources too</string>
 </resources>

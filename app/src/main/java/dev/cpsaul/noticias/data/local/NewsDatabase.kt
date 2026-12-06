@@ -202,6 +202,12 @@ data class AudioCacheIndexEntity(
     @ColumnInfo(name = "last_accessed_at") val lastAccessedAt: Long
 )
 
+/** Dueño de cada artículo: la fuente que lo guardó (ver ArticleOwnership). */
+data class ArticleOwner(
+    val id: String,
+    @ColumnInfo(name = "feed_id") val feedId: String
+)
+
 @Dao
 interface NewsDao {
     @Query("SELECT * FROM feeds ORDER BY category ASC, title ASC")
@@ -221,6 +227,43 @@ interface NewsDao {
 
     @Query("UPDATE feeds SET last_synced_at = :timestamp WHERE id = :feedId")
     suspend fun updateFeedLastSynced(feedId: String, timestamp: Long)
+
+    /** Lo que edita el usuario; la sincronización nunca escribe estas columnas. */
+    @Query("UPDATE feeds SET title = :title, url = :url, category = :category WHERE id = :feedId")
+    suspend fun updateFeedDetails(feedId: String, title: String, url: String, category: String)
+
+    /** Lo que guarda la sincronización, sin tocar nombre ni categoría (pueden cambiar mientras tanto). */
+    @Query(
+        """
+        UPDATE feeds SET last_synced_at = :lastSyncedAt, etag = :etag, last_modified = :lastModified,
+            consecutive_failures = :consecutiveFailures, backoff_until = :backoffUntil
+        WHERE id = :feedId
+        """
+    )
+    suspend fun updateFeedSyncState(
+        feedId: String,
+        lastSyncedAt: Long,
+        etag: String?,
+        lastModified: String?,
+        consecutiveFailures: Int,
+        backoffUntil: Long
+    )
+
+    /** La dirección real del feed (redirecciones), solo si el usuario no la ha cambiado entretanto. */
+    @Query("UPDATE feeds SET url = :newUrl WHERE id = :feedId AND url = :oldUrl")
+    suspend fun updateFeedUrlIfUnchanged(feedId: String, oldUrl: String, newUrl: String)
+
+    @Query("UPDATE feeds SET title = :title WHERE id = :feedId AND title = ''")
+    suspend fun fillFeedTitleIfBlank(feedId: String, title: String)
+
+    @Query("UPDATE feeds SET category = :newName WHERE category = :oldName")
+    suspend fun renameCategory(oldName: String, newName: String)
+
+    @Query("UPDATE feeds SET category = :category WHERE id IN (:feedIds)")
+    suspend fun setFeedsCategory(feedIds: List<String>, category: String)
+
+    @Query("DELETE FROM feeds WHERE category = :category")
+    suspend fun deleteFeedsInCategory(category: String)
 
     @Query("SELECT * FROM articles ORDER BY published_at DESC")
     fun observeArticles(): Flow<List<ArticleEntity>>
@@ -250,6 +293,13 @@ interface NewsDao {
 
     @Query("SELECT id FROM articles")
     suspend fun getExistingArticleIds(): List<String>
+
+    @Query("SELECT id, feed_id FROM articles")
+    suspend fun getArticleOwners(): List<ArticleOwner>
+
+    /** Solo artículos nuevos: uno que ya existe no cambia de fuente ni pierde leído o favorito. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertNewArticles(articles: List<ArticleEntity>)
 
     @Upsert
     suspend fun upsertArticles(articles: List<ArticleEntity>)

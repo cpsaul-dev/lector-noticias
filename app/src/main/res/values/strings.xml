@@ -39,7 +39,7 @@
     <string name="feed_curated_title">Recomendadas</string>
     <string name="feed_your_sources">Tus fuentes (%d)</string>
     <string name="feed_already_added">Añadida</string>
-    <string name="feed_manage_title">Fuentes</string>
+    <string name="feed_manage_title">Fuentes y categorías</string>
     <string name="feed_import_opml">Pegar OPML</string>
     <string name="feed_import_opml_file">Importar OPML</string>
     <string name="feed_export_opml">Exportar OPML</string>
@@ -444,4 +444,25 @@
     <string name="learning_audio_written_translation">Con traducción escrita</string>
     <string name="learning_audio_spoken_translation">Con traducción hablada</string>
     <string name="learning_vocab_search_hint">Buscar en tus palabras</string>
+    <!-- Fuentes y categorías editables (categorías estancas) -->
+    <string name="feed_edit_title">Editar fuente</string>
+    <string name="feed_edit_open">Editar %1$s</string>
+    <string name="feed_saved_msg">Fuente guardada</string>
+    <string name="feed_category_hint">Elige una o escribe una nueva</string>
+    <string name="category_section">Categorías</string>
+    <string name="category_section_hint">Cada categoría muestra solo los artículos de sus fuentes.</string>
+    <string name="category_new">Nueva categoría</string>
+    <string name="category_edit_title">Editar categoría</string>
+    <string name="category_name_label">Nombre</string>
+    <string name="category_sources_label">Fuentes de esta categoría</string>
+    <string name="category_removed_hint">Las fuentes que quites pasan a «General».</string>
+    <string name="category_feed_in">Ahora en %1$s</string>
+    <string name="category_move_up">Subir %1$s</string>
+    <string name="category_move_down">Bajar %1$s</string>
+    <string name="category_saved_msg">Categoría «%1$s» guardada</string>
+    <string name="category_deleted_msg">Categoría «%1$s» eliminada</string>
+    <string name="category_delete_title">Eliminar categoría</string>
+    <string name="category_delete_body">«%1$s» tiene %2$s. ¿Qué hacemos con ellas?</string>
+    <string name="category_delete_move">Pasarlas a General</string>
+    <string name="category_delete_all">Eliminar también las fuentes</string>
 </resources>

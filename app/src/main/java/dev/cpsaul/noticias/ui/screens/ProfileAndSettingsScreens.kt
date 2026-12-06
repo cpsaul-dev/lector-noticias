@@ -28,6 +28,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FactCheck
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Build
@@ -1061,11 +1065,21 @@ fun FeedsManageScreen(
     onDeleteFeed: (String) -> Unit,
     onImportOpml: (String) -> Unit,
     onImportOpmlUri: (Uri) -> Unit,
-    onExportOpml: () -> Unit
+    onExportOpml: () -> Unit,
+    categories: List<String> = feeds.map { it.category }.distinct().sorted(),
+    onUpdateFeed: (feedId: String, title: String, url: String, category: String) -> Unit = { _, _, _, _ -> },
+    onSaveCategory: (original: String?, name: String, feedIds: Set<String>) -> Unit = { _, _, _ -> },
+    onDeleteCategory: (name: String, deleteFeeds: Boolean) -> Unit = { _, _ -> },
+    onMoveCategory: (name: String, delta: Int) -> Unit = { _, _ -> }
 ) {
     var showImportDialog by remember { mutableStateOf(false) }
     var quickUrl by remember { mutableStateOf("") }
     var feedPendingDelete by remember { mutableStateOf<FeedEntity?>(null) }
+    var feedEditing by remember { mutableStateOf<FeedEntity?>(null) }
+    // null = sin diálogo; "" = categoría nueva; otro = la categoría que se edita
+    var categoryEditing by remember { mutableStateOf<String?>(null) }
+    var categoryPendingDelete by remember { mutableStateOf<String?>(null) }
+    val feedsByCategory = remember(feeds) { feeds.groupBy { it.category } }
     val existingUrls = remember(feeds) { feeds.map { it.url }.toSet() }
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
 
@@ -1142,6 +1156,136 @@ fun FeedsManageScreen(
                 }
             }
 
+            // CATEGORÍAS: orden de la fila de Artículos, nombre y fuentes de cada una
+            item {
+                SettingsSectionLabel(stringResource(R.string.category_section))
+                SettingsGroup {
+                    categories.forEachIndexed { idx, cat ->
+                        if (idx > 0) SettingsDivider()
+                        val count = feedsByCategory[cat]?.size ?: 0
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(role = Role.Button) { categoryEditing = cat }
+                                .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(cat, style = MaterialTheme.typography.bodyLarge)
+                                Text(
+                                    pluralStringResource(R.plurals.sources_plural, count, count),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            IconButton(onClick = { onMoveCategory(cat, -1) }, enabled = idx > 0) {
+                                Icon(
+                                    imageVector = Icons.Default.KeyboardArrowUp,
+                                    contentDescription = stringResource(R.string.category_move_up, cat)
+                                )
+                            }
+                            IconButton(onClick = { onMoveCategory(cat, 1) }, enabled = idx < categories.lastIndex) {
+                                Icon(
+                                    imageVector = Icons.Default.KeyboardArrowDown,
+                                    contentDescription = stringResource(R.string.category_move_down, cat)
+                                )
+                            }
+                        }
+                    }
+                    if (categories.isNotEmpty()) SettingsDivider()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = feeds.isNotEmpty(), role = Role.Button) { categoryEditing = "" }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = stringResource(R.string.category_new),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+                Text(
+                    text = stringResource(R.string.category_section_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp)
+                )
+            }
+
+            // TUS FUENTES (N), agrupadas por categoría. Tocar una fuente la edita.
+            item {
+                SettingsSectionLabel(stringResource(R.string.feed_your_sources, feeds.size))
+            }
+            categories.forEach { cat ->
+                val catFeeds = feedsByCategory[cat].orEmpty()
+                if (catFeeds.isEmpty()) return@forEach
+                item(key = "cat-$cat") {
+                    Column {
+                        Text(
+                            text = cat,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 28.dp, top = 8.dp, bottom = 4.dp)
+                        )
+                        SettingsGroup {
+                            catFeeds.forEachIndexed { idx, feed ->
+                                if (idx > 0) SettingsDivider()
+                                val editLabel = stringResource(R.string.feed_edit_open, feed.title)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable(role = Role.Button, onClickLabel = editLabel) { feedEditing = feed }
+                                        .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(feed.title, style = MaterialTheme.typography.bodyLarge)
+                                        Text(
+                                            feed.url.removePrefix("https://").removePrefix("http://"),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    IconButton(onClick = { feedEditing = feed }) {
+                                        Icon(
+                                            imageVector = Icons.Default.Edit,
+                                            contentDescription = editLabel,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    IconButton(onClick = { onSyncFeed(feed.id) }) {
+                                        Icon(
+                                            imageVector = Icons.Default.Sync,
+                                            contentDescription = stringResource(R.string.feed_sync_one),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    IconButton(onClick = { feedPendingDelete = feed }) {
+                                        Icon(
+                                            imageVector = Icons.Default.Delete,
+                                            contentDescription = stringResource(R.string.feed_delete),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // RECOMENDADAS (1 toque en toda la fila)
             item {
                 SettingsSectionLabel(stringResource(R.string.feed_curated_title))
@@ -1185,45 +1329,6 @@ fun FeedsManageScreen(
                                     text = stringResource(R.string.action_add),
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // TUS FUENTES (N)
-            item {
-                SettingsSectionLabel(stringResource(R.string.feed_your_sources, feeds.size))
-                SettingsGroup {
-                    feeds.forEachIndexed { idx, feed ->
-                        if (idx > 0) SettingsDivider()
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(feed.title, style = MaterialTheme.typography.bodyLarge)
-                                Text(
-                                    feed.category,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            IconButton(onClick = { onSyncFeed(feed.id) }) {
-                                Icon(
-                                    imageVector = Icons.Default.Sync,
-                                    contentDescription = stringResource(R.string.feed_sync_one),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            IconButton(onClick = { feedPendingDelete = feed }) {
-                                Icon(
-                                    imageVector = Icons.Default.Delete,
-                                    contentDescription = stringResource(R.string.feed_delete),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -1294,6 +1399,53 @@ fun FeedsManageScreen(
                 TextButton(onClick = { showImportDialog = false }) {
                     Text(stringResource(R.string.action_cancel))
                 }
+            }
+        )
+    }
+
+    feedEditing?.let { target ->
+        EditFeedDialog(
+            feed = target,
+            categories = categories,
+            onDismiss = { feedEditing = null },
+            onSave = { title, url, category ->
+                onUpdateFeed(target.id, title, url, category)
+                feedEditing = null
+            },
+            onDelete = {
+                feedEditing = null
+                feedPendingDelete = target
+            }
+        )
+    }
+
+    categoryEditing?.let { editing ->
+        val original = editing.ifEmpty { null }
+        EditCategoryDialog(
+            original = original,
+            feeds = feeds,
+            onDismiss = { categoryEditing = null },
+            onSave = { name, ids ->
+                onSaveCategory(original, name, ids)
+                categoryEditing = null
+            },
+            onDelete = original?.let { cat ->
+                {
+                    categoryEditing = null
+                    if (feedsByCategory[cat].isNullOrEmpty()) onDeleteCategory(cat, false) else categoryPendingDelete = cat
+                }
+            }
+        )
+    }
+
+    categoryPendingDelete?.let { cat ->
+        DeleteCategoryDialog(
+            name = cat,
+            feedCount = feedsByCategory[cat]?.size ?: 0,
+            onDismiss = { categoryPendingDelete = null },
+            onConfirm = { deleteFeeds ->
+                onDeleteCategory(cat, deleteFeeds)
+                categoryPendingDelete = null
             }
         )
     }
