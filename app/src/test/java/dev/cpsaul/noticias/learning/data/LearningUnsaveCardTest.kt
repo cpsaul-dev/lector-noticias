@@ -180,12 +180,13 @@ class LearningUnsaveCardTest {
         assertEquals(scheduled, dao.getReviewCard(entry.id)!!.nextReviewMillis)
         assertEquals(2, repo.getDailyActivity("de", nowMillis = now + 2_000L, zone = zone).reviewsToday)
 
-        // Fallo: vuelve al repaso de hoy
+        // Fallo antes de tiempo: vuelve al repaso de hoy, sin hundir la memoria de la tarjeta
+        val before = dao.getReviewCard(entry.id)!!
         repo.recordPracticeResult(entry.id, correct = false, nowMillis = now + 3_000L)
-        assertEquals(
-            now + 3_000L + dev.cpsaul.noticias.learning.engine.FsrsScheduler.RELEARN_STEP_MILLIS,
-            dao.getReviewCard(entry.id)!!.nextReviewMillis
-        )
+        val after = dao.getReviewCard(entry.id)!!
+        assertEquals(now + 3_000L, after.nextReviewMillis)
+        assertEquals(before.stabilityDays, after.stabilityDays, 1e-9)
+        assertEquals(before.lapses, after.lapses)
     }
 
     @Test

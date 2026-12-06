@@ -96,6 +96,9 @@ class LearningRepository internal constructor(
         const val STREAK_LOOKBACK_DAYS = 400L
         const val MAX_DICTATION_SENTENCE_CHARS = 220
         const val MAX_DUE_SCAN = 1_000
+
+        /** Marca de los eventos de práctica que no tocan el calendario (no cuentan para el tope de nuevas). */
+        const val PRACTICE_EVENT_ELAPSED_DAYS = -1.0
         const val GRAMMAR_ROUND_SIZE = 5
         const val MIN_GRAMMAR_SENTENCE_CHARS = 30
         const val WRITING_WORDS = 3
@@ -210,7 +213,13 @@ class LearningRepository internal constructor(
     suspend fun markDeclaredKnown(vocabId: String, known: Boolean, nowMillis: Long = System.currentTimeMillis()) =
         withContext(Dispatchers.IO) {
             val existing = dao.getVocabularyById(vocabId) ?: return@withContext
-            val nextState = if (known) VocabState.CONSOLIDATED.name else VocabState.ENCOUNTERED.name
+            // Al desmarcarla, si ya tenía tarjeta en curso, sigue aprendiéndose (no vuelve a «vista»)
+            val inProgress = (dao.getReviewCard(vocabId)?.reps ?: 0) > 0
+            val nextState = when {
+                known -> VocabState.CONSOLIDATED.name
+                inProgress -> VocabState.LEARNING.name
+                else -> VocabState.ENCOUNTERED.name
+            }
             dao.setDeclaredKnown(vocabId, known, nextState, nowMillis)
         }
 
@@ -431,19 +440,27 @@ class LearningRepository internal constructor(
         val vocab = dao.getVocabularyById(vocabId) ?: return@withContext
         val card = dao.getReviewCard(vocabId)
         val rating = if (correct) FsrsRating.GOOD else FsrsRating.AGAIN
-        if (affectsSchedule && card != null && (!correct || card.nextReviewMillis <= nowMillis)) {
-            submitReview(vocabId, rating, nowMillis, desiredRetention)
-        } else {
-            dao.insertReviewEvent(
-                ReviewEventEntity(
-                    id = UUID.randomUUID().toString(),
-                    vocabId = vocabId,
-                    targetLang = vocab.targetLang,
-                    rating = rating.value,
-                    reviewedAtMillis = nowMillis,
-                    elapsedDays = 0.0
+        val started = card != null && card.reps > 0
+        val due = card != null && card.nextReviewMillis <= nowMillis
+        when {
+            // Reconocer de oído entre 4 opciones solo cuenta como repaso si la tarjeta ya empezó y le tocaba
+            affectsSchedule && started && due -> submitReview(vocabId, rating, nowMillis, desiredRetention)
+            else -> {
+                // Un fallo fuera de fecha no hunde la memoria: solo adelanta la tarjeta al repaso de hoy
+                if (affectsSchedule && started && !correct && card != null) {
+                    dao.upsertReviewCard(card.copy(nextReviewMillis = nowMillis))
+                }
+                dao.insertReviewEvent(
+                    ReviewEventEntity(
+                        id = UUID.randomUUID().toString(),
+                        vocabId = vocabId,
+                        targetLang = vocab.targetLang,
+                        rating = rating.value,
+                        reviewedAtMillis = nowMillis,
+                        elapsedDays = PRACTICE_EVENT_ELAPSED_DAYS
+                    )
                 )
-            )
+            }
         }
         Unit
     }
@@ -495,7 +512,7 @@ class LearningRepository internal constructor(
     ): FsrsCardState = withContext(Dispatchers.IO) {
         val vocab = dao.getVocabularyById(vocabId)
         val existingCard = dao.getReviewCard(vocabId)
-        val currentState = if (existingCard != null) {
+        val currentState = if (existingCard != null) FsrsScheduler.repairLegacy(
             FsrsCardState(
                 stabilityDays = existingCard.stabilityDays,
                 difficulty = existingCard.difficulty,
@@ -505,8 +522,9 @@ class LearningRepository internal constructor(
                 lastReviewMillis = existingCard.lastReviewMillis,
                 nextReviewMillis = existingCard.nextReviewMillis,
                 state = runCatching { VocabState.valueOf(vocab?.state ?: "LEARNING") }.getOrDefault(VocabState.LEARNING)
-            )
-        } else {
+            ),
+            existingCard.fsrsVersion
+        ) else {
             FsrsCardState(state = VocabState.LEARNING)
         }
 
@@ -622,8 +640,10 @@ class LearningRepository internal constructor(
         val outlook = reviewOutlook(targetLang, nowMillis)
         val dueCount = outlook.availableNow
 
-        val avgRetention = if (cards.isEmpty()) 0 else {
-            val sum = cards.sumOf { card ->
+        // Solo tarjetas ya repasadas: las recién guardadas no tienen memoria que medir y hundirían la media
+        val reviewedCards = cards.filter { it.reps > 0 && it.lastReviewMillis > 0L }
+        val avgRetention = if (reviewedCards.isEmpty()) 0 else {
+            val sum = reviewedCards.sumOf { card ->
                 FsrsScheduler.derivedRetention(
                     FsrsCardState(
                         stabilityDays = card.stabilityDays,
@@ -637,7 +657,7 @@ class LearningRepository internal constructor(
                     nowMillis
                 )
             }
-            ((sum / cards.size) * 100.0).toInt().coerceIn(0, 100)
+            ((sum / reviewedCards.size) * 100.0).toInt().coerceIn(0, 100)
         }
 
         val totalActiveMs = sessions.sumOf { it.activeMillis }
