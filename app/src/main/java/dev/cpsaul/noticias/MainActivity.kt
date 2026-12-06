@@ -733,7 +733,10 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                         },
                         goal = uiState.settings.learning.dailyReviewGoal.coerceAtLeast(1),
                         reviewsToday = uiState.learningActivity.reviewsToday,
-                        onAnotherRound = viewModel::startDictation
+                        onAnotherRound = viewModel::startDictation,
+                        onListenSlow = viewModel::speakDictationSentenceSlow,
+                        missingVoiceLang = uiState.playbackState.missingVoiceLang
+                            ?.takeIf { it == uiState.settings.learning.targetLanguage }
                     )
                 }
 

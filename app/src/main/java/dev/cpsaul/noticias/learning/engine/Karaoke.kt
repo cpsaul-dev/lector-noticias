@@ -26,16 +26,22 @@ object KaraokeTiming {
     const val MAX_REPEAT_PAUSE_MS = 12_000L
     private const val MS_PER_WORD_AT_1X = 420L
 
+    /** Repetir una frase de prensa cuesta más que oírla: el silencio es un 30 % más largo que la frase. */
+    const val REPEAT_PAUSE_FACTOR = 1.3
+
+    /** Respiro entre frases en la lectura normal, para procesar la que acaba de sonar. */
+    const val SENTENCE_PAUSE_MS = 700L
+
     /**
      * Silencio de «Escucha y repite»: lo que tardó la voz en decir la frase (o una estimación por
-     * palabras y velocidad), y nunca menos de 4 s ni más de 12 s.
+     * palabras y velocidad) por [REPEAT_PAUSE_FACTOR], y nunca menos de 4 s ni más de 12 s.
      */
     fun repeatPauseMillis(spokenMillis: Long?, sentence: String, rate: Float): Long {
         val estimate = spokenMillis?.takeIf { it > 0 } ?: run {
             val words = sentence.trim().split(Regex("\\s+")).count { it.isNotBlank() }
             (words * MS_PER_WORD_AT_1X / rate.coerceAtLeast(0.1f)).toLong()
         }
-        return estimate.coerceIn(MIN_REPEAT_PAUSE_MS, MAX_REPEAT_PAUSE_MS)
+        return (estimate * REPEAT_PAUSE_FACTOR).toLong().coerceIn(MIN_REPEAT_PAUSE_MS, MAX_REPEAT_PAUSE_MS)
     }
 
     /**
@@ -96,7 +102,7 @@ object KaraokeCloze {
     fun key(sentence: String): String = sentence.trim().replace(Regex("\\s+"), " ")
 
     /**
-     * Tres opciones para [answer]: ella y dos palabras distintas del artículo de largo parecido,
+     * Tres opciones para [answer]: ella y dos palabras distintas del artículo que suenan parecido o tienen largo parecido,
      * en un orden fijo para la misma frase (no cambian al recomponer la pantalla).
      */
     fun options(answer: String, articleText: String, locale: Locale): List<String> {
@@ -107,8 +113,14 @@ object KaraokeCloze {
             .filter { w -> w.all { it.isLetter() || it == '-' } && w.length >= 3 }
             .filter { seen.add(it.lowercase(locale)) }
         val sameCase = pool.filter { it.first().isUpperCase() == answer.first().isUpperCase() }
+        // En alemán, primero las que suenan más parecido; después, largo parecido
+        val german = locale.language == "de"
         val byCloseness = (sameCase.ifEmpty { pool })
-            .sortedWith(compareBy<String> { kotlin.math.abs(it.length - answer.length) }.thenBy { it.lowercase(locale) })
+            .sortedWith(
+                compareBy<String> { if (german && PhoneticKey.soundsAlike(it, answer)) 0 else 1 }
+                    .thenBy { kotlin.math.abs(it.length - answer.length) }
+                    .thenBy { it.lowercase(locale) }
+            )
         val distractors = byCloseness.take(OPTIONS - 1)
         val all = (distractors + answer)
         // Orden estable pero no siempre con la respuesta al final.

@@ -1338,6 +1338,15 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         audioController.speakSingleWord(sentence, preferences.state.value.learning.targetLanguage)
     }
 
+    /** «Más despacio»: la frase a 0,7× solo esta vez. */
+    fun speakDictationSentenceSlow(sentence: String) {
+        audioController.speakSingleWord(
+            sentence,
+            preferences.state.value.learning.targetLanguage,
+            rateOverride = LearningAudioController.SLOW_RATE
+        )
+    }
+
     fun endDictation() {
         _uiState.update { it.copy(dictation = null) }
     }

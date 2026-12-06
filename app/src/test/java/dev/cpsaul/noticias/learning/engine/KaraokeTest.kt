@@ -12,7 +12,7 @@ class KaraokeTest {
     @Test
     fun repeatPause_usesSpokenTimeWithinBounds() {
         assertEquals(4_000L, KaraokeTiming.repeatPauseMillis(1_500, "Kurz.", 1f))
-        assertEquals(6_200L, KaraokeTiming.repeatPauseMillis(6_200, "Egal", 1f))
+        assertEquals(8_060L, KaraokeTiming.repeatPauseMillis(6_200, "Egal", 1f))
         assertEquals(12_000L, KaraokeTiming.repeatPauseMillis(30_000, "Egal", 1f))
     }
 
@@ -21,7 +21,7 @@ class KaraokeTest {
         val sentence = (1..15).joinToString(" ") { "Wort$it" }
         val normal = KaraokeTiming.repeatPauseMillis(null, sentence, 1f)
         val slow = KaraokeTiming.repeatPauseMillis(null, sentence, 0.8f)
-        assertEquals(6_300L, normal)
+        assertEquals(8_190L, normal)
         assertTrue(slow > normal)
     }
 

@@ -354,6 +354,7 @@
     <string name="review_listen_sentence">Listen to the sentence</string>
     <string name="review_regional_note">Austria · %1$s</string>
     <string name="learn_dictation_show_text">Show the sentence</string>
+    <string name="learn_dictation_slower">Slower</string>
     <string name="learn_dictation_listen_prompt">Listen and pick the missing word</string>
     <string name="learn_dictation_voice_not_ready">The voice is not ready yet. You can read the sentence.</string>
     <string name="learning_save_for_review">Save to review</string>

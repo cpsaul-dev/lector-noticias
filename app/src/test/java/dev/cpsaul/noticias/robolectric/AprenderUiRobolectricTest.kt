@@ -321,6 +321,25 @@ class AprenderUiRobolectricTest {
     }
 
     @Test
+    fun dictado_masDespacio_repiteLaFraseLenta() {
+        val slow = mutableListOf<String>()
+        showDictation(onListenSlow = { slow += it })
+        compose.onNodeWithText("Más despacio").performClick()
+        assertEquals(listOf(DICT_FULL), slow)
+        // La frase sigue oculta: es un dictado de oído
+        compose.onAllNodesWithText(DICT_CLOZE).assertCountEquals(0)
+    }
+
+    @Test
+    fun dictado_sinVozAlemana_avisaSinRojoYEnseñaLaFrase() {
+        showDictation(missingVoiceLang = "de")
+        capture("21b-dictado-falta-voz")
+        compose.onNodeWithText("No hay voz de", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Instalar voz", substring = true).assertExists()
+        compose.onNodeWithText(DICT_CLOZE).assertIsDisplayed()
+    }
+
+    @Test
     fun dictado_vozNoLista_muestraLaFraseConHueco() {
         showDictation(voiceReady = false)
         capture("21-dictado-sin-voz")
@@ -515,6 +534,8 @@ class AprenderUiRobolectricTest {
         selected: Int? = null,
         finished: Boolean = false,
         onListen: (String) -> Unit = {},
+        onListenSlow: (String) -> Unit = {},
+        missingVoiceLang: String? = null,
         onNext: () -> Unit = {},
         onAnotherRound: () -> Unit = {},
         onClose: () -> Unit = {}
@@ -545,7 +566,9 @@ class AprenderUiRobolectricTest {
                 onClose = onClose,
                 goal = 10,
                 reviewsToday = 4,
-                onAnotherRound = onAnotherRound
+                onAnotherRound = onAnotherRound,
+                onListenSlow = onListenSlow,
+                missingVoiceLang = missingVoiceLang
             )
         }
     }

@@ -604,43 +604,13 @@ fun BimodalMiniPlayerStrip(
     karaokeContent: (@Composable () -> Unit)? = null
 ) {
     var hideSubtitle by remember(playback.currentSentenceId) { mutableStateOf(false) }
-    val context = androidx.compose.ui.platform.LocalContext.current
     Column(
         modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         val missingVoice = playback.missingVoiceLang
         if (missingVoice != null) {
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.errorContainer,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = stringResource(
-                            R.string.audio_missing_voice,
-                            dev.cpsaul.noticias.learning.audio.SpeechVoices.displayLanguage(missingVoice)
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.weight(1f)
-                    )
-                    TextButton(onClick = {
-                        runCatching {
-                            context.startActivity(
-                                android.content.Intent(android.speech.tts.TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA)
-                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                            )
-                        }
-                    }) {
-                        Text(stringResource(R.string.audio_install_voice), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-            }
+            MissingVoiceNotice(missingVoice)
         }
 
         val subtitle = playback.activeL1Subtitle

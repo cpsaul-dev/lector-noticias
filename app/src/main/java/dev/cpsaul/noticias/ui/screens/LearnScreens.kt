@@ -896,7 +896,11 @@ fun DictationScreen(
     onClose: () -> Unit,
     goal: Int = 0,
     reviewsToday: Int = 0,
-    onAnotherRound: () -> Unit = {}
+    onAnotherRound: () -> Unit = {},
+    /** «Más despacio»: la misma frase a 0,7×, sin cambiar la velocidad del reproductor. */
+    onListenSlow: (String) -> Unit = {},
+    /** Idioma sin voz instalada en el móvil: se avisa y se enseña la frase, para no entrenar con otra voz. */
+    missingVoiceLang: String? = null
 ) {
     Scaffold(
         topBar = {
@@ -968,9 +972,19 @@ fun DictationScreen(
                             )
                         }
                     }
+                    // Oír primero normal y luego despacio ayuda a separar las palabras
+                    TextButton(
+                        onClick = { onListenSlow(exercise.fullSentence) },
+                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                    ) {
+                        Text(stringResource(R.string.learn_dictation_slower), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (missingVoiceLang != null) {
+                        MissingVoiceNotice(missingVoiceLang)
+                    }
                     // Dictado de oído: la frase se ve al responder o si la pides (o si la voz no funciona)
                     var showText by remember(ui.index) { mutableStateOf(false) }
-                    val textVisible = showText || ui.selectedIndex != null || !voiceReady
+                    val textVisible = showText || ui.selectedIndex != null || !voiceReady || missingVoiceLang != null
                     if (!voiceReady) {
                         Text(
                             text = stringResource(R.string.learn_dictation_voice_not_ready),
@@ -1037,6 +1051,45 @@ fun DictationScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Aviso de que falta la voz de un idioma, con el botón para instalarla. En tono neutro (sin rojo):
+ * no es un error del usuario.
+ */
+@Composable
+fun MissingVoiceNotice(lang: String, modifier: Modifier = Modifier) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = stringResource(
+                    R.string.audio_missing_voice,
+                    dev.cpsaul.noticias.learning.audio.SpeechVoices.displayLanguage(lang)
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(onClick = {
+                runCatching {
+                    context.startActivity(
+                        android.content.Intent(android.speech.tts.TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA)
+                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                }
+            }) {
+                Text(stringResource(R.string.audio_install_voice), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }

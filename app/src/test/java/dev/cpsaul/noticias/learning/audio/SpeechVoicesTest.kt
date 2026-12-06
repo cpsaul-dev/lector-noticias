@@ -62,7 +62,8 @@ class SpeechVoicesTest {
     fun speedButtonCyclesThroughRates() {
         assertEquals(1.25f, LearningAudioController.nextSpeechRate(1.0f), 0.001f)
         assertEquals(1.5f, LearningAudioController.nextSpeechRate(1.25f), 0.001f)
-        assertEquals(0.8f, LearningAudioController.nextSpeechRate(1.5f), 0.001f)
+        assertEquals(0.7f, LearningAudioController.nextSpeechRate(1.5f), 0.001f)
+        assertEquals(0.8f, LearningAudioController.nextSpeechRate(0.7f), 0.001f)
         assertEquals(1.0f, LearningAudioController.nextSpeechRate(1.1f), 0.001f)
         assertEquals("1×", formatSpeechRate(1.0f))
         assertEquals("1.25×", formatSpeechRate(1.25f))
