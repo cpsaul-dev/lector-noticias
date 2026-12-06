@@ -16,7 +16,7 @@ Cada tarea declarada por el Lector de Noticias a **Núcleo IA** mediante `setRul
 | `accion_rapida_traducir` (`QuickAction: TRANSLATE`) | `LOCAL` | `LOCAL_ONLY` | `25_000` | Glosario/diccionario local determinista offline. |
 | `accion_rapida_fuentes` (`QuickAction: SOURCE_AUDIT`) | `LOCAL` | `LOCAL_ONLY` | `30_000` | Se informa del estado de disponibilidad de IA sin bloquear el lector. |
 | `accion_rapida_contexto` (`QuickAction: BACKGROUND_CONTEXT`) | `LOCAL` | `LOCAL_ONLY` | `30_000` | Se informa del estado de disponibilidad de IA sin bloquear el lector. |
-| `matriz_cobertura` (`FetchCoverageMatrix`) | `COMPLEX` | `ALLOW_CLOUD` | `60_000` | Ocultación total: el componente `CoverageMatrixCard` no se renderiza si `CloudPolicyBlocked` o sin nube autorizada en Núcleo IA. |
+| `matriz_cobertura` (`ContrastSources`, «Contraste de fuentes») | `COMPLEX` | `ALLOW_CLOUD` | `60_000` | Solo con 2 o más medios del mismo grupo; si no, la app lo dice sin llamar a la IA. Cada cita se comprueba en el texto de su medio (`SourceContrastBuilder`) y se descarta si no aparece. El nombre de la tarea se conserva para no pedir permisos nuevos en AiHub. |
 | `resumen_combinado_fuentes` (`SummarizeStory`) | `COMPLEX` | `ALLOW_CLOUD` (la app la pide como `PREFER_LOCAL`: solo titulares y entradillas) | `60_000` | La vista de historia de la Edición muestra la comparación determinista de `ClusterComparator` (términos comunes y propios de cada medio) y la lista de fuentes. |
 | `aprender_palabra` / `aprender_frase` | `LOCAL` | `ALLOW_CLOUD` | `30_000` | Búsqueda en diccionario/vocabulario FSRS local; error tipado si requiere IA. |
 | `aprender_traducir` / `aprender_adaptar` | `COMPLEX` | `ALLOW_CLOUD` | `120_000` | Se conserva el texto original del artículo sin bloqueo. |
@@ -35,8 +35,8 @@ Cada tarea declarada por el Lector de Noticias a **Núcleo IA** mediante `setRul
 - Plantillas vacías con placeholders: `app/src/main/assets/ai-templates/templates_empty.json`
 - Plantillas rellenas de ejemplo para benchmark de tokens en AiHub: `app/src/main/assets/ai-templates/templates_examples.json`
 - El campo `system` de cada plantilla es el prompt exacto que envía la app (`AiPromptBuilder` y `LinguisticService`), en inglés como en el código, con sus límites de entrada y salida. `descripcion` y `formato_salida` lo explican en español. El tier sale del `AiOption` declarado: `LOCAL` → `task-simple` y `COMPLEX` → `task-complex`.
-- Cada ejemplo trae un `output_example`: una respuesta válida que los tests pasan por el mismo parser que usa la app (`CoverageMatrixFormatter`, `VariantChunker.parseChunk`, `ArticleTranslationBlocks.clean`).
+- Cada ejemplo trae un `output_example`: una respuesta válida que los tests pasan por el mismo parser que usa la app (`SourceContrastBuilder`, `VariantChunker.parseChunk`, `ArticleTranslationBlocks.clean`).
 - `AiTemplatesCatalogTest` falla si una tarea no tiene plantilla y ejemplo o si el tier no cuadra. `AiTemplatesPromptsTest` falla si una plantilla deja de coincidir con el prompt del código, si una acción rápida no tiene botón o si un ejemplo de respuesta no pasa su parser.
 - Idioma de salida: todos los prompts del lector piden el idioma del móvil (`Locale`), no español fijo. Traducir no llama a la IA si el artículo ya está en ese idioma.
-- Matriz de cobertura: el prompt pide exactamente `{"ejes_tematicos": [...], "medios": [{"medio", "que_dice", "que_omite"}]}` (`AiPromptBuilder.COVERAGE_JSON_SHAPE`), que es lo que lee `CoverageMatrixFormatter`.
+- Contraste de fuentes: el prompt pide exactamente `{"coincidencias": [{"hecho", "fuentes"}], "medios": [{"fuente", "enfoque", "cita"}], "falta"}` (`AiPromptBuilder.CONTRAST_JSON_SHAPE`), que es lo que lee `SourceContrastBuilder.parse`.
 

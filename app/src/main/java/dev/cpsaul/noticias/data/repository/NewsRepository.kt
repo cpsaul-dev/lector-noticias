@@ -394,9 +394,10 @@ class NewsRepository(
         return result
     }
 
-    suspend fun fetchCoverageMatrix(clusterId: String, headlinesBySource: Map<String, String>): AIResult<String> =
+    /** Contraste de puntos de vista con extractos reales de cada medio ([SourceContrastBuilder]). */
+    suspend fun contrastSources(clusterId: String, sources: List<StorySourceItem>): AIResult<String> =
         aiConnector.executeTask(
-            task = AITaskType.FetchCoverageMatrix(clusterId, headlinesBySource, outputLanguageCode = aiOutputLanguage()),
+            task = AITaskType.ContrastSources(clusterId, sources, outputLanguageCode = aiOutputLanguage()),
             preference = AIExecutionPreference.PREFER_LOCAL
         )
 

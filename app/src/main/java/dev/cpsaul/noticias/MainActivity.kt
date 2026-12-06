@@ -392,7 +392,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                         onToggleBookmark = { viewModel.toggleBookmark(wideArticle) },
                                         onSummarize = { viewModel.summarizeArticle(wideArticle) },
                                         onQuickAction = { viewModel.runQuickAction(wideArticle, it) },
-                                        onAnalyzeCoverage = { viewModel.analyzeCoverageMatrix(wideArticle) },
+                                        onAnalyzeContrast = { viewModel.analyzeContrast(wideArticle) },
                                         onStopAi = { viewModel.cancelActiveAiTask(wideArticle.id, it) },
                                         onVerifyClaims = { viewModel.verifyArticle(wideArticle, it) },
                                         onOpenUrl = ::openUrl,
@@ -481,7 +481,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                     onToggleBookmark = { viewModel.toggleBookmark(article) },
                                     onSummarize = { viewModel.summarizeArticle(article) },
                                     onQuickAction = { viewModel.runQuickAction(article, it) },
-                                    onAnalyzeCoverage = { viewModel.analyzeCoverageMatrix(article) },
+                                    onAnalyzeContrast = { viewModel.analyzeContrast(article) },
                                     onStopAi = { viewModel.cancelActiveAiTask(article.id, it) },
                                     onVerifyClaims = { viewModel.verifyArticle(article, it) },
                                     onOpenUrl = ::openUrl,
@@ -526,7 +526,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                     onDismiss = { showFixedAiMenu = false },
                                     onSummarize = { viewModel.summarizeArticle(currentArticle) },
                                     onQuickAction = { viewModel.runQuickAction(currentArticle, it) },
-                                    onAnalyzeCoverage = { viewModel.analyzeCoverageMatrix(currentArticle) },
+                                    onAnalyzeContrast = { viewModel.analyzeContrast(currentArticle) },
                                     onOpenLearning = {
                                         // Abre la hoja «Aprender» del lector (versión, nivel y audio), igual que en tableta.
                                         viewModel.openLearningOptions(currentArticle)

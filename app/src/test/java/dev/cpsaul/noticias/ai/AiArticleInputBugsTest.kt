@@ -60,7 +60,7 @@ class AiArticleInputBugsTest {
     @Test
     fun timeoutFollowsEachDeclaredTask() {
         assertEquals(60_000L, NewsAiRules.maxWaitMillis(NewsAiRules.TASK_STORY_SUMMARY))
-        assertEquals(60_000L, NewsAiRules.maxWaitMillis(NewsAiRules.TASK_COVERAGE_MATRIX))
+        assertEquals(60_000L, NewsAiRules.maxWaitMillis(NewsAiRules.TASK_CONTRAST))
         assertEquals(25_000L, NewsAiRules.maxWaitMillis(NewsAiRules.TASK_QUICK_TRANSLATE))
         assertEquals(NewsAiRules.DEFAULT_MAX_WAIT_MILLIS, NewsAiRules.maxWaitMillis("tarea_desconocida"))
     }

@@ -41,9 +41,13 @@ sealed class AITaskType {
         val title: String = ""
     ) : AITaskType()
 
-    data class FetchCoverageMatrix(
+    /**
+     * Contraste de puntos de vista: extractos reales de varios medios sobre el mismo suceso,
+     * numerados [1], [2]… La app solo lo pide con al menos dos medios ([SourceContrastBuilder]).
+     */
+    data class ContrastSources(
         val clusterId: String,
-        val headlinesBySource: Map<String, String> = emptyMap(),
+        val sources: List<StorySourceItem> = emptyList(),
         override val outputLanguageCode: String = DEFAULT_OUTPUT_LANGUAGE
     ) : AITaskType()
 
@@ -126,7 +130,8 @@ object NewsAiRules {
     const val TASK_QUICK_TRANSLATE = "accion_rapida_traducir"
     const val TASK_QUICK_SOURCE_AUDIT = "accion_rapida_fuentes"
     const val TASK_QUICK_CONTEXT = "accion_rapida_contexto"
-    const val TASK_COVERAGE_MATRIX = "matriz_cobertura"
+    /** Contraste de puntos de vista. Conserva el nombre de la antigua matriz para no pedir permisos nuevos en AiHub. */
+    const val TASK_CONTRAST = "matriz_cobertura"
     const val TASK_STORY_SUMMARY = "resumen_combinado_fuentes"
     const val TASK_LEARN_WORD = "aprender_palabra"
     const val TASK_LEARN_SENTENCE = "aprender_frase"
@@ -142,7 +147,7 @@ object NewsAiRules {
             TaskRule(TASK_QUICK_TRANSLATE, AiOption.LOCAL, Privacy.LOCAL_ONLY, maxWaitMillis = 25_000L),
             TaskRule(TASK_QUICK_SOURCE_AUDIT, AiOption.LOCAL, Privacy.LOCAL_ONLY, maxWaitMillis = 30_000L),
             TaskRule(TASK_QUICK_CONTEXT, AiOption.LOCAL, Privacy.LOCAL_ONLY, maxWaitMillis = 30_000L),
-            TaskRule(TASK_COVERAGE_MATRIX, AiOption.COMPLEX, Privacy.ALLOW_CLOUD, maxWaitMillis = 60_000L),
+            TaskRule(TASK_CONTRAST, AiOption.COMPLEX, Privacy.ALLOW_CLOUD, maxWaitMillis = 60_000L),
             TaskRule(TASK_STORY_SUMMARY, AiOption.COMPLEX, Privacy.ALLOW_CLOUD, maxWaitMillis = 60_000L),
             TaskRule(TASK_LEARN_WORD, AiOption.LOCAL, Privacy.ALLOW_CLOUD, maxWaitMillis = 30_000L),
             TaskRule(TASK_LEARN_SENTENCE, AiOption.LOCAL, Privacy.ALLOW_CLOUD, maxWaitMillis = 30_000L),
@@ -247,7 +252,7 @@ class DefaultAiHubConnector(
         task: AITaskType,
         preference: AIExecutionPreference
     ): AIResult<String> {
-        val effectivePref = if (task is AITaskType.FetchCoverageMatrix) {
+        val effectivePref = if (task is AITaskType.ContrastSources) {
             AIExecutionPreference.CLOUD_ONLY
         } else {
             preference
@@ -300,7 +305,7 @@ class DefaultAiHubConnector(
         val prompt = AiPromptBuilder.build(task, redactForCloud = allowCloud)
         val privacy = if (allowCloud) Privacy.ALLOW_CLOUD else Privacy.LOCAL_ONLY
         val option = when (task) {
-            is AITaskType.FetchCoverageMatrix, is AITaskType.SummarizeStory -> AiOption.COMPLEX
+            is AITaskType.ContrastSources, is AITaskType.SummarizeStory -> AiOption.COMPLEX
             else -> AiOption.LOCAL
         }
         return ChatRequest(
