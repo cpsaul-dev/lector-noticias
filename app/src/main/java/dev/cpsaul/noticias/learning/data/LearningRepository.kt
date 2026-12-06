@@ -65,7 +65,9 @@ data class KnownWordSets(
 data class ReviewCardItem(
     val vocab: VocabularyKnowledgeEntity,
     val card: ReviewCardEntity,
-    val contextSentence: String
+    val contextSentence: String,
+    /** La frase es el ejemplo que escribió la IA, no una frase real de tus lecturas. */
+    val contextIsExample: Boolean = false
 ) {
     val grammar: Map<String, String>
         get() = runCatching {
@@ -259,8 +261,15 @@ class LearningRepository internal constructor(
         ids.mapNotNull { id ->
             val card = byId[id] ?: return@mapNotNull null
             val vocab = dao.getVocabularyById(card.vocabId) ?: return@mapNotNull null
-            ReviewCardItem(vocab = vocab, card = card, contextSentence = contextSentenceFor(vocab))
+            reviewCardItem(vocab, card)
         }
+    }
+
+    private suspend fun reviewCardItem(vocab: VocabularyKnowledgeEntity, card: ReviewCardEntity): ReviewCardItem {
+        val sentence = contextSentenceFor(vocab)
+        val isExample = sentence.isNotBlank() && sentence == vocab.exampleSentence.trim() &&
+            dao.getContextsForVocab(vocab.id).none { it.sentence.trim() == sentence }
+        return ReviewCardItem(vocab = vocab, card = card, contextSentence = sentence, contextIsExample = isExample)
     }
 
     /** Cuántas tarjetas puedes repasar ahora (con el tope de nuevas) y cuándo vuelve la siguiente. */
@@ -303,7 +312,7 @@ class LearningRepository internal constructor(
     suspend fun getReviewCardItem(vocabId: String): ReviewCardItem? = withContext(Dispatchers.IO) {
         val vocab = dao.getVocabularyById(vocabId) ?: return@withContext null
         val card = dao.getReviewCard(vocabId) ?: return@withContext null
-        ReviewCardItem(vocab = vocab, card = card, contextSentence = contextSentenceFor(vocab))
+        reviewCardItem(vocab, card)
     }
 
     /**
@@ -559,7 +568,7 @@ class LearningRepository internal constructor(
             ((nowMillis - currentState.lastReviewMillis).toDouble() / 86_400_000.0).coerceAtLeast(0.0)
         } else 0.0
 
-        val updated = FsrsScheduler.review(currentState, rating, nowMillis, desiredRetention)
+        val updated = FsrsScheduler.review(currentState, rating, nowMillis, desiredRetention, fuzzSeed = vocabId.hashCode())
         val targetLang = vocab?.targetLang ?: existingCard?.targetLang ?: "de"
 
         dao.upsertReviewCard(

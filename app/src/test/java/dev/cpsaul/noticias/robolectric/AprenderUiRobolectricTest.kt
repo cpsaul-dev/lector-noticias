@@ -322,6 +322,19 @@ class AprenderUiRobolectricTest {
     }
 
     @Test
+    fun inicio_practicaAMedias_diceQueSiguesDondeLoDejaste() {
+        var dictation = 0
+        showHome(
+            due = 0,
+            resume = dev.cpsaul.noticias.ui.viewmodel.LearningResume(dictationLeft = 3, grammarLeft = 1),
+            onStartDictation = { dictation++ }
+        )
+        compose.onNodeWithText("Sigue donde lo dejaste: quedan 3").performClick()
+        assertEquals(1, dictation)
+        compose.onNodeWithText("Sigue donde lo dejaste: queda 1").assertExists()
+    }
+
+    @Test
     fun repaso_dobleToqueImpulsivo_noPuntuaSinVerLaTarjeta() {
         val grades = mutableListOf<FsrsRating>()
         showReview(onGrade = { grades += it })
@@ -534,7 +547,8 @@ class AprenderUiRobolectricTest {
         onOpenSettings: () -> Unit = {},
         onSpeakWord: (String, String) -> Unit = { _, _ -> },
         totalWords: Int = 42,
-        onOpenPortada: () -> Unit = {}
+        onOpenPortada: () -> Unit = {},
+        resume: dev.cpsaul.noticias.ui.viewmodel.LearningResume = dev.cpsaul.noticias.ui.viewmodel.LearningResume()
     ) = setContent {
         LearnHomeScreen(
             learningPrefs = LearningPreferences(enabled = enabled, targetLanguage = "de", dailyReviewGoal = 10),
@@ -549,7 +563,8 @@ class AprenderUiRobolectricTest {
             onOpenSettings = onOpenSettings,
             onSpeakWord = onSpeakWord,
             bottomPadding = PaddingValues(),
-            onOpenPortada = onOpenPortada
+            onOpenPortada = onOpenPortada,
+            resume = resume
         )
     }
 

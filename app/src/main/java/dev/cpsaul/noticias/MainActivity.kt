@@ -970,7 +970,8 @@ private fun HomeTabScaffold(
                         bottomPadding = bottomPadding,
                         modifier = contentModifier,
                         header = { pageHeader(title) },
-                        onOpenPortada = { onTabChange(0) }
+                        onOpenPortada = { onTabChange(0) },
+                        resume = uiState.learningResume
                     )
                 }
             }

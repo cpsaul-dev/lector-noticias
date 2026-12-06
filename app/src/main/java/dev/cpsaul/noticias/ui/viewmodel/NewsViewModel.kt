@@ -147,6 +147,9 @@ data class DictationUi(
     val isFinished: Boolean get() = !isLoading && index >= exercises.size
 }
 
+/** Lo que queda de un dictado o de una ronda de gramática que dejaste a medias (0 = nada). */
+data class LearningResume(val dictationLeft: Int = 0, val grammarLeft: Int = 0)
+
 /** Gramática en contexto: ronda corta de preguntas sobre frases de tus lecturas. */
 data class GrammarPracticeUi(
     val isLoading: Boolean = true,
@@ -229,6 +232,8 @@ data class NewsUiState(
     val learningMarkedWords: Set<String> = emptySet(),
     val reviewSession: ReviewSessionUi? = null,
     val dictation: DictationUi? = null,
+    /** Prácticas que dejaste a medias hoy: cuántas preguntas quedan, para seguir donde lo dejaste. */
+    val learningResume: LearningResume = LearningResume(),
     val grammarPractice: GrammarPracticeUi? = null,
     val writingPractice: WritingPracticeUi? = null,
     val playbackState: PlaybackUiState = PlaybackUiState(),
@@ -1339,8 +1344,29 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
 
     // --- Sección Aprender: dictado con opciones ---
 
+    /** Dictado o gramática a medias de hoy: al volver se sigue donde lo dejaste, sin decidir nada. */
+    private var pausedDictation: Pair<Long, DictationUi>? = null
+    private var pausedGrammar: Pair<Long, GrammarPracticeUi>? = null
+
+    private fun today(): Long = java.time.LocalDate.now().toEpochDay()
+
+    private fun publishResume() {
+        val day = today()
+        val dictLeft = pausedDictation?.takeIf { it.first == day }?.second?.let { it.exercises.size - it.index } ?: 0
+        val gramLeft = pausedGrammar?.takeIf { it.first == day }?.second?.let { it.sentences.size - it.index } ?: 0
+        _uiState.update { it.copy(learningResume = LearningResume(dictLeft.coerceAtLeast(0), gramLeft.coerceAtLeast(0))) }
+    }
+
     fun startDictation() {
         val lang = preferences.state.value.learning.targetLanguage
+        val paused = pausedDictation?.takeIf { it.first == today() }?.second
+        pausedDictation = null
+        publishResume()
+        if (paused != null && !paused.isFinished) {
+            _uiState.update { it.copy(dictation = paused.copy(selectedIndex = null)) }
+            paused.current?.let { speakDictationSentence(it.fullSentence) }
+            return
+        }
         _uiState.update { it.copy(dictation = DictationUi(isLoading = true)) }
         viewModelScope.launch {
             val exercises = learningRepository.buildDictationExercises(lang)
@@ -1402,7 +1428,12 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun endDictation() {
+        val ui = _uiState.value.dictation
+        // Si respondiste la pregunta actual, se sigue por la siguiente
+        val resumeAt = ui?.let { if (it.selectedIndex != null) it.copy(index = it.index + 1, selectedIndex = null) else it }
+        pausedDictation = resumeAt?.takeIf { !it.isLoading && !it.isFinished && it.index > 0 }?.let { today() to it }
         _uiState.update { it.copy(dictation = null) }
+        publishResume()
     }
 
     // --- Sección Aprender: gramática en contexto ---
@@ -1412,6 +1443,14 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     fun startGrammarPractice() {
         val lang = preferences.state.value.learning.targetLanguage
         practiceJob?.cancel()
+        val paused = pausedGrammar?.takeIf { it.first == today() }?.second
+        pausedGrammar = null
+        publishResume()
+        if (paused != null && !paused.isFinished) {
+            _uiState.update { it.copy(grammarPractice = paused.copy(isLoading = false, selectedIndex = null, exercise = null, errorMessage = null)) }
+            loadGrammarExercise()
+            return
+        }
         _uiState.update { it.copy(grammarPractice = GrammarPracticeUi(isLoading = true)) }
         practiceJob = viewModelScope.launch {
             val sentences = learningRepository.grammarPracticeSentences(lang)
@@ -1483,7 +1522,13 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
 
     fun endGrammarPractice() {
         practiceJob?.cancel()
+        val ui = _uiState.value.grammarPractice
+        val resumeAt = ui?.let { if (it.selectedIndex != null) it.copy(index = it.index + 1, selectedIndex = null) else it }
+        pausedGrammar = resumeAt
+            ?.takeIf { it.sentences.isNotEmpty() && !it.isFinished && it.index > 0 && it.index < it.sentences.size }
+            ?.let { today() to it.copy(isLoading = false) }
         _uiState.update { it.copy(grammarPractice = null) }
+        publishResume()
     }
 
     // --- Sección Aprender: escribir y corregir ---

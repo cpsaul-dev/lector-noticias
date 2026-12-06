@@ -112,7 +112,9 @@ fun LearnHomeScreen(
     modifier: Modifier = Modifier,
     header: @Composable () -> Unit = {},
     /** Sin palabras todavía: el único paso útil es ir a leer. */
-    onOpenPortada: () -> Unit = {}
+    onOpenPortada: () -> Unit = {},
+    /** Dictado o gramática a medias de hoy: la fila dice que sigues donde lo dejaste. */
+    resume: dev.cpsaul.noticias.ui.viewmodel.LearningResume = dev.cpsaul.noticias.ui.viewmodel.LearningResume()
 ) {
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -240,17 +242,25 @@ fun LearnHomeScreen(
         item(key = "learn_practice") {
             LearnSection(title = stringResource(R.string.learn_practice_title)) {
                 Column {
-                    if (due > 0) {
+                    if (due > 0 || resume.dictationLeft > 0) {
                         PracticeRow(
                             title = stringResource(R.string.learn_dictation_title),
-                            subtitle = stringResource(R.string.learn_dictation_subtitle),
+                            subtitle = if (resume.dictationLeft > 0) {
+                                pluralStringResource(R.plurals.learn_resume_left, resume.dictationLeft, resume.dictationLeft)
+                            } else {
+                                stringResource(R.string.learn_dictation_subtitle)
+                            },
                             minutes = 2,
                             onClick = onStartDictation
                         )
                     }
                     PracticeRow(
                         title = stringResource(R.string.learn_grammar_title),
-                        subtitle = stringResource(R.string.learn_grammar_subtitle),
+                        subtitle = if (resume.grammarLeft > 0) {
+                            pluralStringResource(R.plurals.learn_resume_left, resume.grammarLeft, resume.grammarLeft)
+                        } else {
+                            stringResource(R.string.learn_grammar_subtitle)
+                        },
                         minutes = 3,
                         onClick = onStartGrammar
                     )
@@ -698,11 +708,21 @@ private fun CardFront(item: ReviewCardItem) {
             }
         }
     }
-    Text(
-        text = annotated,
-        style = MaterialTheme.typography.titleLarge.copy(fontFamily = dev.cpsaul.noticias.ui.theme.EditorialSerifFamily),
-        textAlign = TextAlign.Center
-    )
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = annotated,
+            style = MaterialTheme.typography.titleLarge.copy(fontFamily = dev.cpsaul.noticias.ui.theme.EditorialSerifFamily),
+            textAlign = TextAlign.Center
+        )
+        // Si no hay frase real de tus lecturas, se dice que es un ejemplo
+        if (item.contextIsExample) {
+            Text(
+                text = stringResource(R.string.review_example_sentence),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
 }
 
 /** Anverso de producción: la traducción y la frase con el hueco; la palabra se recuerda antes de girar. */

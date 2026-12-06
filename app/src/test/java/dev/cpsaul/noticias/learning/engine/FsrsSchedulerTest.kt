@@ -84,4 +84,23 @@ class FsrsSchedulerTest {
         assertFalse("dura" in session.queue)
         assertTrue(session.isFinished)
     }
+
+    @Test
+    fun fuzz_spreadsWordsSavedTogether_withinFivePercent() {
+        val now = 100 * dayMs
+        val base = FsrsScheduler.review(FsrsCardState(), FsrsRating.GOOD, now)
+        val seconds = (1..20).map { id ->
+            FsrsScheduler.review(base, FsrsRating.GOOD, base.nextReviewMillis, fuzzSeed = "v$id".hashCode()).nextReviewMillis
+        }
+        assertTrue(seconds.toSet().size > 10)
+        val plain = FsrsScheduler.review(base, FsrsRating.GOOD, base.nextReviewMillis)
+        val plainDays = (plain.nextReviewMillis - base.nextReviewMillis).toDouble() / dayMs
+        seconds.forEach {
+            val days = (it - base.nextReviewMillis).toDouble() / dayMs
+            assertTrue("$days vs $plainDays", days in plainDays * 0.95..plainDays * 1.05)
+        }
+        // Los intervalos cortos no se tocan y la misma semilla da lo mismo
+        assertEquals(1.0, FsrsScheduler.fuzz(1.0, 7, 1), 0.0)
+        assertEquals(FsrsScheduler.fuzz(10.0, 7, 2), FsrsScheduler.fuzz(10.0, 7, 2), 0.0)
+    }
 }
