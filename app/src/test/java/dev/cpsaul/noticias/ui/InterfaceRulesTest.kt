@@ -8,7 +8,8 @@ import java.io.File
  * Reglas fijas de la interfaz que pidió Saúl, comprobadas sobre el código:
  * - el texto de un botón o de una opción de menú nunca ocupa dos líneas (`maxLines = 1`);
  * - el trabajo de la IA solo se ve en el botón de IA que gira (sin barras ni textos de «procesando»);
- * - los márgenes y esquinas salen de `Fiordo` (sin `RoundedCornerShape(n.dp)` sueltos).
+ * - los márgenes y esquinas salen de `Fiordo` (sin `RoundedCornerShape(n.dp)` sueltos);
+ * - los botones de icono no encogen su zona táctil por debajo de 48 dp.
  *
  * Aprender (`LearnScreens.kt`, `LearningScreens.kt`) se revisa en su propio hilo y queda fuera.
  */
@@ -68,6 +69,20 @@ class InterfaceRulesTest {
             Regex("""RoundedCornerShape\(\d+\.dp\)""").findAll(src).map { "${file.name}:${lineOf(src, it.range.first)}" }.toList()
         }
         assertTrue("Esquinas sueltas; usa Fiordo.cornerSmall/cornerCard/cornerSheet: $loose", loose.isEmpty())
+    }
+
+    @Test
+    fun iconButtonsKeepTheirFortyEightDpTouchArea() {
+        val small = files.flatMap { file ->
+            val src = file.readText()
+            Regex("""IconButton\(""").findAll(src).mapNotNull { m ->
+                val end = closingParen(src, m.range.last)
+                val args = src.substring(m.range.first, end + 1)
+                val size = Regex("""\.size\((\d+)\.dp\)""").find(args)?.groupValues?.get(1)?.toInt()
+                if (size != null && size < 48) "${file.name}:${lineOf(src, m.range.first)}" else null
+            }.toList()
+        }
+        assertTrue("IconButton con zona táctil menor de 48 dp: $small", small.isEmpty())
     }
 
     /** Posiciones (dentro de [body]) de las llamadas a `Text(` que no fijan una sola línea. */

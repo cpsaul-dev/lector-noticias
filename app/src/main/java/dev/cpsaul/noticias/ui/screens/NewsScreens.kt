@@ -240,7 +240,7 @@ fun BriefingScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 8.dp)
                         .clip(Fiordo.cornerSmall)
-                        .clickable(enabled = totalCount > 0) { onlyUnread = !onlyUnread }
+                        .clickable(enabled = totalCount > 0, role = Role.Button) { onlyUnread = !onlyUnread }
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = Fiordo.gap, vertical = 10.dp),
@@ -268,7 +268,7 @@ fun BriefingScreen(
                         } else {
                             IconButton(
                                 onClick = onSyncNow,
-                                modifier = Modifier.size(32.dp)
+                                modifier = Modifier.size(Fiordo.minTouch)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Sync,

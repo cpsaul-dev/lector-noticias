@@ -1294,7 +1294,7 @@ fun FeedsManageScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable(enabled = !added && !isAddingFeed) {
+                                .clickable(enabled = !added && !isAddingFeed, role = Role.Button) {
                                     onAddFeed(src.title, src.url, src.category) {}
                                 }
                                 .padding(horizontal = Fiordo.gap, vertical = 12.dp),

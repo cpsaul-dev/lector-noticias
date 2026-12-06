@@ -35,7 +35,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.material3.minimumInteractiveComponentSize
 import dev.cpsaul.noticias.R
 import dev.cpsaul.noticias.ui.theme.Fiordo
 import dev.cpsaul.noticias.ai.ExecutionTarget
@@ -71,9 +73,11 @@ fun StorySourcesStrip(
     Surface(
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        // Zona táctil de 48 dp aunque la píldora se vea más baja (accesibilidad).
         modifier = modifier
+            .minimumInteractiveComponentSize()
             .clip(CircleShape)
-            .clickable(onClick = onClick)
+            .clickable(role = Role.Button, onClick = onClick)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -154,7 +158,7 @@ fun StoryGroupSheet(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable {
+                            .clickable(role = Role.Button) {
                                 onDismiss()
                                 onSelectArticle(article)
                             }
