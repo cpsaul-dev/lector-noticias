@@ -9,14 +9,16 @@ import kotlin.random.Random
 
 /**
  * Cola de una sesión de repaso con tarjetas.
- * Una tarjeta marcada «Otra vez» vuelve al final de la cola (paso de reaprendizaje del mismo día);
- * las demás notas la sacan de la sesión.
+ * Una tarjeta marcada «Otra vez» vuelve al final de la cola (paso de reaprendizaje del mismo día)
+ * como mucho [MAX_REQUEUES] veces por ronda; después sale y FSRS la trae en la ronda siguiente, para
+ * que una palabra difícil no deje la ronda sin terminar. Las demás notas la sacan de la sesión.
  */
 data class ReviewSessionState(
     val queue: List<String>,
     val totalCards: Int,
     val reviewed: Int = 0,
-    val failed: Int = 0
+    val failed: Int = 0,
+    val requeues: Map<String, Int> = emptyMap()
 ) {
     val current: String? get() = queue.firstOrNull()
     val isFinished: Boolean get() = queue.isEmpty()
@@ -26,13 +28,18 @@ data class ReviewSessionState(
         val head = current ?: return this
         val rest = queue.drop(1)
         return if (rating == FsrsRating.AGAIN) {
-            copy(queue = rest + head, reviewed = reviewed + 1, failed = failed + 1)
+            val times = requeues[head] ?: 0
+            val again = if (times < MAX_REQUEUES) rest + head else rest
+            copy(queue = again, reviewed = reviewed + 1, failed = failed + 1, requeues = requeues + (head to times + 1))
         } else {
             copy(queue = rest, reviewed = reviewed + 1)
         }
     }
 
     companion object {
+        /** Veces que «Otra vez» devuelve una tarjeta a la cola en una misma ronda. */
+        const val MAX_REQUEUES = 2
+
         fun start(vocabIds: List<String>): ReviewSessionState {
             val distinct = vocabIds.distinct()
             return ReviewSessionState(queue = distinct, totalCards = distinct.size)
