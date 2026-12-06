@@ -134,6 +134,13 @@ class AppPreferences(context: Context) {
         _state.value = _state.value.copy(categoryOrder = clean)
     }
 
+    /** Las fuentes de recetas se añaden una sola vez: si luego se quitan, no vuelven. */
+    fun recipesSeeded(): Boolean = prefs.getBoolean(KEY_RECIPES_SEEDED, false)
+
+    fun markRecipesSeeded() {
+        prefs.edit().putBoolean(KEY_RECIPES_SEEDED, true).apply()
+    }
+
     fun clearRecentSearches() {
         prefs.edit().remove(KEY_RECENT_SEARCHES).apply()
         _state.value = _state.value.copy(recentSearches = emptyList())
@@ -264,6 +271,7 @@ class AppPreferences(context: Context) {
         private const val KEY_READER_TEXT_SCALE = "reader_text_scale"
         private const val KEY_RECENT_SEARCHES = "recent_searches"
         private const val KEY_CATEGORY_ORDER = "category_order"
+        private const val KEY_RECIPES_SEEDED = "recipes_seeded"
         const val READER_TEXT_SCALE_MIN = 0.9f
         const val READER_TEXT_SCALE_MAX = 1.3f
 

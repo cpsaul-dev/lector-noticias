@@ -32,7 +32,9 @@ object AustriaFeedPolicy {
     /** Una fuente es austriaca si está en la categoría Austria o su dominio es .at. */
     fun isAustrian(feed: FeedEntity): Boolean =
         feed.category.trim().equals(CATEGORY, ignoreCase = true) ||
-            hostOf(feed.url)?.endsWith(".at") == true
+            (hostOf(feed.url)?.endsWith(".at") == true &&
+                // Las recetas austriacas (ichkoche.at…) no son noticias: no se filtran como Austria.
+                !feed.category.trim().equals(dev.cpsaul.noticias.domain.engine.RecipeFeeds.CATEGORY, ignoreCase = true))
 
     /** La fuente guardada con la sección nueva, o null si no hay que cambiarla. */
     fun migrated(feed: FeedEntity): FeedEntity? {

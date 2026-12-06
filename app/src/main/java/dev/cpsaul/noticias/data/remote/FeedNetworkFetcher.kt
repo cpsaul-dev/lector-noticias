@@ -4,6 +4,9 @@ import dev.cpsaul.noticias.data.local.ArticleEntity
 import dev.cpsaul.noticias.data.local.FeedEntity
 import dev.cpsaul.noticias.data.local.ImageDiskCache
 import dev.cpsaul.noticias.domain.engine.ReadabilityMarkdownExtractor
+import dev.cpsaul.noticias.domain.engine.RecipeExtractor
+import dev.cpsaul.noticias.domain.engine.RecipeFeeds
+import dev.cpsaul.noticias.domain.engine.RecipeLabels
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -33,7 +36,8 @@ sealed interface DiscoveredFeedResult {
  */
 class FeedNetworkFetcher(
     private val httpClient: OkHttpClient = defaultHttpClient(),
-    private val imageDiskCache: ImageDiskCache? = null
+    private val imageDiskCache: ImageDiskCache? = null,
+    private val recipeLabels: RecipeLabels = RecipeLabels()
 ) {
     /**
      * Normaliza una URL o dominio escrito por el usuario (ej. `elpais.com` -> `https://elpais.com`)
@@ -129,26 +133,38 @@ class FeedNetworkFetcher(
                 .filterNot { skipSport && AustriaFeedPolicy.isSport(it) }
                 .take(maxItemsPerSync)
 
-            val articles = freshItems.map { item ->
+            // Recetas: se baja la página de cada una para sacar la ficha (ingredientes y pasos).
+            val recipeFeed = RecipeFeeds.isRecipeFeed(feed.category, feed.url, FeedCatalog.recipeSourceUrls)
+            val onlyRecipes = FeedCatalog.onlyRecipes(feed.url)
+            val articles = freshItems.mapNotNull { item ->
                 var markdown = ReadabilityMarkdownExtractor.htmlToMarkdown(item.contentHtml)
                 var truncated = false
-                if (fetchFullHtmlIfShort && markdown.length < 240 && item.url.startsWith("http")) {
-                    val fullHtml = downloadText(item.url)
-                    if (!fullHtml.isNullOrBlank()) {
-                        val extracted = ReadabilityMarkdownExtractor.htmlToMarkdown(fullHtml)
-                        if (extracted.length > markdown.length) {
-                            markdown = extracted
-                        }
-                        if (looksPaywalledOrTruncated(fullHtml, markdown)) {
-                            truncated = true
-                        }
-                    } else {
-                        truncated = markdown.length < 240
+                val canDownload = fetchFullHtmlIfShort && item.url.startsWith("http")
+                var fullHtml: String? = null
+                if (canDownload && (markdown.length < 240 || recipeFeed)) {
+                    fullHtml = downloadText(item.url)
+                }
+                if (!fullHtml.isNullOrBlank() && markdown.length < 240) {
+                    val extracted = ReadabilityMarkdownExtractor.htmlToMarkdown(fullHtml)
+                    if (extracted.length > markdown.length) {
+                        markdown = extracted
                     }
-                } else if (markdown.length < 180) {
+                    if (looksPaywalledOrTruncated(fullHtml, markdown)) {
+                        truncated = true
+                    }
+                } else if (canDownload && markdown.length < 240) {
+                    truncated = true
+                } else if (!canDownload && markdown.length < 180) {
                     truncated = true
                 }
-                val localImage = item.imageUrl?.let { downloadImageToCache(it) }
+                val recipe = fullHtml?.let { RecipeExtractor.extract(it) }
+                    ?: RecipeExtractor.extract(item.contentHtml)
+                if (onlyRecipes && recipe == null) return@mapNotNull null
+                if (recipe != null) {
+                    markdown = RecipeExtractor.withArticle(recipe, markdown, recipeLabels)
+                    truncated = false
+                }
+                val localImage = (item.imageUrl ?: recipe?.imageUrl)?.let { downloadImageToCache(it) }
                 ArticleEntity(
                     id = item.id,
                     feedId = feed.id,
@@ -331,3 +347,14 @@ class FeedNetworkFetcher(
             .build()
     }
 }
+
+/** Textos de la ficha de receta en el idioma de la app. */
+fun recipeLabelsFrom(context: android.content.Context): RecipeLabels = RecipeLabels(
+    ingredients = context.getString(dev.cpsaul.noticias.R.string.recipe_ingredients),
+    steps = context.getString(dev.cpsaul.noticias.R.string.recipe_steps),
+    servings = context.getString(dev.cpsaul.noticias.R.string.recipe_servings),
+    minutes = context.getString(dev.cpsaul.noticias.R.string.recipe_minutes),
+    hours = context.getString(dev.cpsaul.noticias.R.string.recipe_hours),
+    hoursMinutes = context.getString(dev.cpsaul.noticias.R.string.recipe_hours_minutes),
+    fromArticle = context.getString(dev.cpsaul.noticias.R.string.recipe_from_article)
+)

@@ -92,6 +92,27 @@ class NewsRepository(
     }
 
     /**
+     * Añade la categoría Recetas con sus fuentes por defecto, sin tocar las que ya estén.
+     * Devuelve cuántas fuentes nuevas hay.
+     */
+    suspend fun addDefaultRecipeSources(): Int {
+        val stored = dao.getAllFeeds()
+        val urls = stored.map { it.url }.toSet()
+        val category = FeedCategories.resolve(FeedCatalog.RECIPES, stored.map { it.category })
+        val fresh = FeedCatalog.defaultRecipeSources.filter { it.url !in urls }.map { src ->
+            FeedEntity(
+                id = OpmlParser.feedIdForUrl(src.url),
+                title = src.title,
+                url = src.url,
+                category = category,
+                lastSyncedAt = 0L
+            )
+        }
+        if (fresh.isNotEmpty()) dao.upsertFeeds(fresh)
+        return fresh.size
+    }
+
+    /**
      * Austria = política y actualidad: pasa los feeds generales antiguos a su sección de
      * política y quita las noticias de deporte ya guardadas (nunca las guardadas en favoritos).
      */

@@ -14,6 +14,7 @@ import dev.cpsaul.noticias.data.local.AppPreferences
 import dev.cpsaul.noticias.data.local.ImageDiskCache
 import dev.cpsaul.noticias.data.local.NewsDatabase
 import dev.cpsaul.noticias.data.remote.FeedNetworkFetcher
+import dev.cpsaul.noticias.data.remote.recipeLabelsFrom
 import dev.cpsaul.noticias.data.repository.ArticleOwnership
 import dev.cpsaul.noticias.diagnostics.ErrorLog
 import java.io.File
@@ -35,7 +36,7 @@ class PeriodicSyncWorker(
             val dao = db.newsDao()
             val prefs = AppPreferences(applicationContext)
             val imageCache = ImageDiskCache(File(applicationContext.filesDir, "article_images"))
-            val fetcher = FeedNetworkFetcher(imageDiskCache = imageCache)
+            val fetcher = FeedNetworkFetcher(imageDiskCache = imageCache, recipeLabels = recipeLabelsFrom(applicationContext))
             val factCheckRepo = FactCheckRepository(dao)
 
             factCheckRepo.ensureSeedCatalogLoaded(applicationContext)
