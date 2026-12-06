@@ -105,6 +105,8 @@ fun PulsoTheme(
     MaterialExpressiveTheme(
         colorScheme = colorScheme,
         motionScheme = MotionScheme.expressive(),
+        typography = PulseTypography,
+        shapes = PulseShapes,
         content = content
     )
 }

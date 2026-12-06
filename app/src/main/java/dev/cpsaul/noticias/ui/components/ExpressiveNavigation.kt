@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -56,6 +55,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.cpsaul.noticias.R
 import dev.cpsaul.noticias.data.local.UserProfile
+import dev.cpsaul.noticias.ui.theme.Fiordo
+import dev.cpsaul.noticias.ui.theme.FiordoText
 import java.io.File
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -119,11 +120,7 @@ fun MainHeader(
                 val titleText: @Composable () -> Unit = {
                     Text(
                         text = title,
-                        style = MaterialTheme.typography.headlineSmall.copy(
-                            fontSize = 28.sp,
-                            letterSpacing = (-0.5).sp
-                        ),
-                        fontWeight = FontWeight.Bold,
+                        style = FiordoText.masthead,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -322,7 +319,7 @@ fun MarkdownArticleBody(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(210.dp)
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(Fiordo.cornerCard)
                 )
             }
         }
@@ -349,7 +346,7 @@ fun MarkdownArticleBody(
                     }.trim()
                     Surface(
                         color = codeBg,
-                        shape = RoundedCornerShape(10.dp),
+                        shape = Fiordo.cornerSmall,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
@@ -363,24 +360,15 @@ fun MarkdownArticleBody(
                 }
                 block.startsWith("### ") -> Text(
                     text = parseInlineMarkdown(block.removePrefix("### "), linkColor, codeBg),
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontFamily = dev.cpsaul.noticias.ui.theme.EditorialSerifFamily
-                    ),
-                    fontWeight = FontWeight.SemiBold
+                    style = FiordoText.bodyHeading3
                 )
                 block.startsWith("## ") -> Text(
                     text = parseInlineMarkdown(block.removePrefix("## "), linkColor, codeBg),
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontFamily = dev.cpsaul.noticias.ui.theme.EditorialSerifFamily
-                    ),
-                    fontWeight = FontWeight.SemiBold
+                    style = FiordoText.bodyHeading2
                 )
                 block.startsWith("# ") -> Text(
                     text = parseInlineMarkdown(block.removePrefix("# "), linkColor, codeBg),
-                    style = MaterialTheme.typography.headlineSmall.copy(
-                        fontFamily = dev.cpsaul.noticias.ui.theme.EditorialSerifFamily
-                    ),
-                    fontWeight = FontWeight.Bold
+                    style = FiordoText.bodyHeading1
                 )
                 block.startsWith("> ") -> Row(
                     modifier = Modifier
