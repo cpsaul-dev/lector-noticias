@@ -290,7 +290,7 @@ fun WordLookupBottomSheet(
                     ) {
                         Icon(Icons.Default.Bookmark, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(saveLabel)
+                        Text(saveLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 } else {
                     Button(
@@ -299,7 +299,7 @@ fun WordLookupBottomSheet(
                     ) {
                         Icon(Icons.Default.BookmarkBorder, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(saveLabel)
+                        Text(saveLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -1141,7 +1141,7 @@ fun KaraokeStatusCard(
                         androidx.compose.material3.AssistChip(
                             onClick = { if (!wrong) onPickCloze(option) },
                             enabled = !wrong,
-                            label = { Text(option) }
+                            label = { Text(option, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                         )
                     }
                 }

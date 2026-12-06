@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -52,8 +53,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.SpanStyle
@@ -107,7 +110,9 @@ fun LearnHomeScreen(
     onSpeakWord: (String, String) -> Unit,
     bottomPadding: PaddingValues,
     modifier: Modifier = Modifier,
-    header: @Composable () -> Unit = {}
+    header: @Composable () -> Unit = {},
+    /** Sin palabras todavía: el único paso útil es ir a leer. */
+    onOpenPortada: () -> Unit = {}
 ) {
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -139,6 +144,32 @@ fun LearnHomeScreen(
 
         val due = progress?.dueCardsCount ?: 0
         val goal = learningPrefs.dailyReviewGoal.coerceAtLeast(1)
+
+        // Primera vez, sin palabras: nada de dictados vacíos, solo el paso que funciona
+        val totalWords = progress?.totalVocabulary ?: vocabulary.size
+        if (progress != null && totalWords == 0 && due == 0) {
+            item(key = "learn_empty") {
+                LearnSection(title = stringResource(R.string.learn_today)) {
+                    Text(
+                        text = stringResource(R.string.learn_empty_title),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = stringResource(R.string.learn_empty_body),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Button(
+                        onClick = onOpenPortada,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                    ) {
+                        Text(stringResource(R.string.learn_empty_button), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+            return@LazyColumn
+        }
 
         // Hoy: tarjetas pendientes, objetivo diario y racha. Sin tarjetas siempre queda algo que hacer
         item(key = "learn_today") {
@@ -364,7 +395,9 @@ fun ReviewSessionScreen(
     onAnotherRound: () -> Unit,
     onClose: () -> Unit,
     /** Cuatro notas (con Difícil y Fácil) si se eligió en Ajustes; si no, Otra vez y Bien. */
-    fourGrades: Boolean = false
+    fourGrades: Boolean = false,
+    /** Deshace la última nota (un toque impulsivo no estropea el calendario). */
+    onUndo: () -> Unit = {}
 ) {
     Scaffold(
         topBar = {
@@ -372,6 +405,16 @@ fun ReviewSessionScreen(
                 title = stringResource(R.string.review_title),
                 onBack = onClose,
                 actions = {
+                    if (ui?.undo != null && !ui.isGrading) {
+                        TextButton(onClick = onUndo) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.Undo,
+                                contentDescription = null,
+                                modifier = Modifier.padding(end = 4.dp).size(18.dp)
+                            )
+                            Text(stringResource(R.string.review_undo), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
                     if (ui != null && !ui.isLoading && !ui.session.isFinished) {
                         Text(
                             text = stringResource(R.string.review_remaining, ui.session.remaining),
@@ -513,6 +556,16 @@ private fun ReviewCardStep(
     onSpeak: (String, String) -> Unit
 ) {
     var flipped by remember(stepKey) { mutableStateOf(false) }
+    // Tras girar, las notas esperan un instante: un doble toque impulsivo no puntúa una tarjeta sin verla
+    var gradesReady by remember(stepKey) { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(stepKey, flipped) {
+        if (flipped) {
+            kotlinx.coroutines.delay(GRADE_DELAY_AFTER_FLIP_MS)
+            gradesReady = true
+        } else {
+            gradesReady = false
+        }
+    }
     // Paso de producción: en palabras ya dominadas, a veces se pide recordar la palabra antes de girar
     val productionCloze = remember(item.vocab.id, stepKey) {
         val epochDay = System.currentTimeMillis() / 86_400_000L
@@ -560,7 +613,7 @@ private fun ReviewCardStep(
                 Text(stringResource(R.string.review_show_answer), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         } else {
-            GradeButtons(previews = previews, fourGrades = fourGrades, enabled = gradingEnabled, onGrade = onGrade)
+            GradeButtons(previews = previews, fourGrades = fourGrades, enabled = gradingEnabled && gradesReady, onGrade = onGrade)
         }
     }
 }
@@ -582,6 +635,7 @@ private fun FlipCard(
     val showBack = rotation > 90f
     val frontA11y = stringResource(R.string.review_card_front_a11y)
     val backA11y = stringResource(R.string.review_card_back_a11y)
+    val flipLabel = stringResource(R.string.review_flip)
     Surface(
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -594,8 +648,9 @@ private fun FlipCard(
                 rotationY = rotation
                 cameraDistance = 14f * density
             }
-            .clickable(role = Role.Button, onClick = onFlip)
-            .semantics { contentDescription = if (showBack) backA11y else frontA11y }
+            // TalkBack lee la frase de la tarjeta; el lado va como estado y el toque como «Girar»
+            .clickable(role = Role.Button, onClickLabel = flipLabel, onClick = onFlip)
+            .semantics { stateDescription = if (showBack) backA11y else frontA11y }
     ) {
         Box(
             modifier = Modifier
@@ -830,11 +885,15 @@ private fun GradeButtons(
             FsrsRating.GOOD to R.string.learning_rating_good
         )
     }
+    // Con cuatro notas y letra grande, dos filas de dos: ninguna etiqueta se corta ni parte en dos líneas
+    val largeFont = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
+    val rows = if (fourGrades && largeFont) grades.chunked(2) else listOf(grades)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { rows.forEach { rowGrades ->
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        grades.forEach { (rating, labelRes) ->
+        rowGrades.forEach { (rating, labelRes) ->
             val interval = if (fourGrades) previews[rating]?.let { formatReviewInterval(it) } else null
             val colors = if (rating == FsrsRating.GOOD) {
                 ButtonDefaults.buttonColors()
@@ -868,7 +927,14 @@ private fun GradeButtons(
             }
         }
     }
+    } }
 }
+
+/** Espera tras girar la tarjeta antes de aceptar una nota. */
+private const val GRADE_DELAY_AFTER_FLIP_MS = 350L
+
+/** A partir de esta escala de letra, las cuatro notas van en dos filas. */
+private const val LARGE_FONT_SCALE = 1.3f
 
 @Composable
 private fun formatReviewInterval(millis: Long): String {
@@ -1034,7 +1100,9 @@ fun DictationScreen(
                             },
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = answerColor(selected == exercise.correctIndex)
+                            color = answerColor(selected == exercise.correctIndex),
+                            // TalkBack dice el resultado en cuanto aparece
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                         )
                         if (exercise.translation.isNotBlank()) {
                             Text(
@@ -1217,7 +1285,7 @@ fun GrammarPracticeScreen(
                             Text(
                                 text = ui.errorMessage.orEmpty(),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.error,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier.fillMaxWidth()
                             )
@@ -1260,7 +1328,7 @@ fun GrammarPracticeScreen(
                                     fontWeight = FontWeight.SemiBold,
                                     color = answerColor(selected == exercise.correctIndex),
                                     textAlign = TextAlign.Center,
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }
                                 )
                                 Text(
                                     text = exercise.explanation,
@@ -1339,7 +1407,7 @@ fun WritingPracticeScreen(
                             modifier = Modifier.fillMaxWidth()
                         )
                         ui.errorMessage?.let {
-                            Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                            Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         // La IA trabajando se ve solo como el spinner dentro del botón
                         Button(
@@ -1456,13 +1524,28 @@ private fun PracticeOptions(
             )
             else -> ButtonDefaults.outlinedButtonColors()
         }
+        val state = when {
+            selectedIndex == null -> null
+            index == correctIndex -> stringResource(R.string.learn_option_correct)
+            index == selectedIndex -> stringResource(R.string.learn_option_chosen)
+            else -> null
+        }
         OutlinedButton(
             onClick = { onSelect(index) },
             enabled = selectedIndex == null || index == correctIndex || index == selectedIndex,
             colors = colors,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .semantics { if (state != null) stateDescription = state }
         ) {
-            Text(option, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+            Text(
+                option,
+                style = MaterialTheme.typography.titleMedium,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

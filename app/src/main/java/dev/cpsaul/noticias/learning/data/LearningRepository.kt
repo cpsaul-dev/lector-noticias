@@ -514,11 +514,28 @@ class LearningRepository internal constructor(
         hardest.shuffled(kotlin.random.Random(day)).take(count)
     }
 
+    /**
+     * «Deshacer» la última nota del repaso: vuelve a poner la tarjeta y el estado de la palabra como
+     * estaban y borra el evento de esa nota (así tampoco cuenta para el objetivo ni la racha).
+     */
+    suspend fun undoReview(
+        previousCard: ReviewCardEntity,
+        previousVocabState: String,
+        eventId: String,
+        nowMillis: Long = System.currentTimeMillis()
+    ) = withContext(Dispatchers.IO) {
+        dao.upsertReviewCard(previousCard)
+        dao.setVocabularyState(previousCard.vocabId, previousVocabState, nowMillis)
+        dao.deleteReviewEvent(eventId)
+    }
+
     suspend fun submitReview(
         vocabId: String,
         rating: FsrsRating,
         nowMillis: Long = System.currentTimeMillis(),
-        desiredRetention: Double = FsrsScheduler.DEFAULT_DESIRED_RETENTION
+        desiredRetention: Double = FsrsScheduler.DEFAULT_DESIRED_RETENTION,
+        /** Id del evento que se guarda; lo usa «Deshacer» para borrarlo. */
+        eventId: String = UUID.randomUUID().toString()
     ): FsrsCardState = withContext(Dispatchers.IO) {
         val vocab = dao.getVocabularyById(vocabId)
         val existingCard = dao.getReviewCard(vocabId)
@@ -561,7 +578,7 @@ class LearningRepository internal constructor(
         )
         dao.insertReviewEvent(
             ReviewEventEntity(
-                id = UUID.randomUUID().toString(),
+                id = eventId,
                 vocabId = vocabId,
                 targetLang = targetLang,
                 rating = rating.value,

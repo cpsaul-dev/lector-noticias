@@ -252,6 +252,10 @@ private class FakeLearningDaoForUnsave : LearningDao {
     override suspend fun deleteReviewCard(vocabId: String) { cards.remove(vocabId) }
 
     override suspend fun insertReviewEvent(event: ReviewEventEntity) { events += event }
+    override suspend fun deleteReviewEvent(id: String) { events.removeAll { it.id == id } }
+    override suspend fun setVocabularyState(id: String, state: String, now: Long) {
+        vocabFlow.value = vocabFlow.value.map { if (it.id == id) it.copy(state = state, updatedAt = now) else it }
+    }
     override suspend fun getReviewTimestampsSince(targetLang: String, sinceMillis: Long): List<Long> =
         events.filter { it.targetLang == targetLang && it.reviewedAtMillis >= sinceMillis }.map { it.reviewedAtMillis }
     override suspend fun countVocabFirstReviewedSince(targetLang: String, sinceMillis: Long): Int =
