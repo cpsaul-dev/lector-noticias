@@ -117,6 +117,8 @@ private class FakeNewsDaoForCap : NewsDao {
     override suspend fun truncateOversizedContent(maxChars: Int) = 0
     override suspend fun updateArticleSummary(articleId: String, summary: String, summaryOrigin: String) {}
     override suspend fun updateArticleRewrittenTitle(articleId: String, rewrittenTitle: String) {}
+    override suspend fun imageUrlForLocalPath(imageLocalPath: String): String? = null
+    override suspend fun updateArticleImagePathForUrl(imageUrl: String, imageLocalPath: String) {}
     override suspend fun updateArticleImageLocalPath(articleId: String, imageLocalPath: String?) {}
     override fun observeTimelines(): Flow<List<ArticleTimelineEntity>> = MutableStateFlow(emptyList())
     override suspend fun upsertTimeline(timeline: ArticleTimelineEntity) {}
