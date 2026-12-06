@@ -306,10 +306,20 @@ class LearningRepository internal constructor(
         ReviewCardItem(vocab = vocab, card = card, contextSentence = contextSentenceFor(vocab))
     }
 
-    /** La frase más reciente del artículo que contiene la palabra; si no hay, la de ejemplo. */
-    private suspend fun contextSentenceFor(vocab: VocabularyKnowledgeEntity): String {
+    /**
+     * Una frase real de tus lecturas que contiene la palabra; si hay varias (se guardan hasta 5), cambia
+     * cada día para que se aprenda la palabra y no una frase de memoria. Si no hay ninguna, la de ejemplo.
+     */
+    private suspend fun contextSentenceFor(
+        vocab: VocabularyKnowledgeEntity,
+        nowMillis: Long = System.currentTimeMillis()
+    ): String {
         val contexts = dao.getContextsForVocab(vocab.id).map { it.sentence.trim() }.filter { it.isNotBlank() }
-        return contexts.firstOrNull { it.contains(vocab.surfaceForm, ignoreCase = true) }
+        val real = contexts.filter {
+            it.contains(vocab.surfaceForm, ignoreCase = true) ||
+                (vocab.lemma.isNotBlank() && it.contains(vocab.lemma, ignoreCase = true))
+        }.distinct()
+        return ContextRotation.pick(real, vocab.id, nowMillis / 86_400_000L)
             ?: vocab.exampleSentence.takeIf { it.isNotBlank() }
             ?: contexts.firstOrNull()
             ?: ""

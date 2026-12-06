@@ -631,7 +631,11 @@ private fun CardFront(item: ReviewCardItem) {
     val highlight = MaterialTheme.colorScheme.primary
     val annotated = remember(sentence, item.vocab.id, highlight) {
         val forms = setOf(item.vocab.surfaceForm.lowercase(locale), item.vocab.lemma.lowercase(locale))
-        val spans = UnknownWordMarker.spansToMark(sentence, forms, locale)
+        // Verbo separable partido en la frase («kündigt … an»): se marcan las dos partes
+        val prefix = item.grammar.entries.firstOrNull {
+            it.key.lowercase(java.util.Locale.ROOT).replace("_", "") in setOf("separableprefix", "prefix")
+        }?.value
+        val spans = UnknownWordMarker.spansWithSeparablePrefix(sentence, forms, prefix, locale)
         buildAnnotatedString {
             append(sentence)
             spans.forEach { range ->

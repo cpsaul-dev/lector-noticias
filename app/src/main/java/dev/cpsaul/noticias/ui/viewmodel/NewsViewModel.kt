@@ -1458,8 +1458,9 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update { s -> s.copy(writingPractice = s.writingPractice?.copy(isChecking = false, feedback = feedback)) }
                 // Cada palabra que usaste cuenta para el objetivo y la racha
                 val locale = dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer.localeForLanguage(prefs.targetLanguage)
+                // Cuentan las palabras que escribiste tú, no las que metió la corrección
                 val used = dev.cpsaul.noticias.learning.engine.PracticeParsing.usedWords(
-                    feedback.corrected,
+                    ui.text,
                     ui.words.map { it.surfaceForm to it.lemma },
                     locale
                 )

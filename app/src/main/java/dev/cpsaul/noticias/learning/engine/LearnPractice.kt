@@ -337,6 +337,40 @@ object UnknownWordMarker {
             .filter { it.text.lowercase(locale) in markedForms }
             .map { it.start until it.end }
     }
+
+    /**
+     * Como [spansToMark], y si la palabra es un verbo separable que en la frase va partido
+     * («kündigt … an»), marca también el prefijo suelto que va detrás del verbo.
+     */
+    fun spansWithSeparablePrefix(
+        text: String,
+        markedForms: Set<String>,
+        separablePrefix: String?,
+        locale: Locale
+    ): List<IntRange> {
+        val base = spansToMark(text, markedForms, locale)
+        val prefix = separablePrefix?.trim()?.lowercase(locale).orEmpty()
+        if (prefix.isBlank()) return base
+        val tokens = UnicodeTextTokenizer.tokenizeWords(text, locale)
+        // La forma conjugada va sin prefijo («kündigt» de «ankündigen»): se busca por la raíz
+        val stems = markedForms.filter { it.startsWith(prefix) && it.length > prefix.length }
+            .map { it.removePrefix(prefix).removeSuffix("en").removeSuffix("n") }
+            .filter { it.length >= 3 }
+        val verb = tokens.firstOrNull { it.text.lowercase(locale) in markedForms }
+            ?: tokens.firstOrNull { t -> stems.any { t.text.lowercase(locale).startsWith(it) } }
+            ?: return base
+        val particle = tokens.lastOrNull { it.start > verb.start && it.text.lowercase(locale) == prefix } ?: return base
+        return (base + listOf(verb.start until verb.end, particle.start until particle.end)).distinct().sortedBy { it.first }
+    }
+}
+
+/** Cuál de tus frases reales sale hoy para una palabra: cambia cada día y es estable dentro del día. */
+object ContextRotation {
+    fun pick(sentences: List<String>, vocabId: String, epochDay: Long): String? {
+        if (sentences.isEmpty()) return null
+        val index = Math.floorMod(epochDay + vocabId.hashCode().toLong(), sentences.size.toLong()).toInt()
+        return sentences[index]
+    }
 }
 
 /**
