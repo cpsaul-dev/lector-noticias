@@ -1,0 +1,105 @@
+package dev.cpsaul.noticias.ui
+
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * Reglas fijas de la interfaz que pidió Saúl, comprobadas sobre el código:
+ * - el texto de un botón o de una opción de menú nunca ocupa dos líneas (`maxLines = 1`);
+ * - el trabajo de la IA solo se ve en el botón de IA que gira (sin barras ni textos de «procesando»);
+ * - los márgenes y esquinas salen de `Fiordo` (sin `RoundedCornerShape(n.dp)` sueltos).
+ *
+ * Aprender (`LearnScreens.kt`, `LearningScreens.kt`) se revisa en su propio hilo y queda fuera.
+ */
+class InterfaceRulesTest {
+
+    private val uiDir = listOf(
+        File("src/main/java/dev/cpsaul/noticias/ui"),
+        File("app/src/main/java/dev/cpsaul/noticias/ui")
+    ).first { it.isDirectory }
+
+    private val excluded = setOf("LearnScreens.kt", "LearningScreens.kt")
+
+    private val files: List<File> = uiDir.walkTopDown()
+        .filter { it.isFile && it.extension == "kt" && it.name !in excluded }
+        .toList()
+
+    @Test
+    fun buttonAndMenuLabelsStayOnOneLine() {
+        val offenders = mutableListOf<String>()
+        val button = Regex("""(?<!\w)(Button|TextButton|OutlinedButton|FilledTonalButton|ElevatedButton)\(""")
+        val menuItemText = Regex("""DropdownMenuItem\(\s*text = \{""")
+        files.forEach { file ->
+            val src = file.readText()
+            button.findAll(src).forEach { match ->
+                val argsEnd = closingParen(src, match.range.last)
+                if (argsEnd < 0) return@forEach
+                val braceAt = src.indexOfFirstNonSpace(argsEnd + 1)
+                if (braceAt < 0 || src[braceAt] != '{') return@forEach
+                val body = src.substring(braceAt, closingBrace(src, braceAt) + 1)
+                offenders += textCallsWithoutOneLine(body).map { "${file.name}:${lineOf(src, braceAt + it)}" }
+            }
+            menuItemText.findAll(src).forEach { match ->
+                val braceAt = match.range.last
+                val body = src.substring(braceAt, closingBrace(src, braceAt) + 1)
+                offenders += textCallsWithoutOneLine(body).map { "${file.name}:${lineOf(src, braceAt + it)}" }
+            }
+        }
+        assertTrue("Botones u opciones de menú sin maxLines = 1: $offenders", offenders.isEmpty())
+    }
+
+    @Test
+    fun aiWorkShowsOnlyOnTheAiButton() {
+        val strings = listOf(File("src/main/res/values/strings.xml"), File("app/src/main/res/values/strings.xml"))
+            .first { it.isFile }
+            .readText()
+        assertTrue("No debe volver «Procesando con IA…»", !strings.contains("Procesando con IA"))
+        // Las únicas barras son de lectura: lo leído de Portada y la línea fina del lector.
+        val reader = files.first { it.name == "NewsScreens.kt" }.readText()
+        val bars = Regex("""LinearProgressIndicator\(""").findAll(reader).count()
+        assertTrue("Solo las barras de lectura pueden ser barras (hay $bars)", bars <= 2)
+    }
+
+    @Test
+    fun cornersComeFromFiordo() {
+        val loose = files.filter { it.parentFile.name != "theme" }.flatMap { file ->
+            val src = file.readText()
+            Regex("""RoundedCornerShape\(\d+\.dp\)""").findAll(src).map { "${file.name}:${lineOf(src, it.range.first)}" }.toList()
+        }
+        assertTrue("Esquinas sueltas; usa Fiordo.cornerSmall/cornerCard/cornerSheet: $loose", loose.isEmpty())
+    }
+
+    /** Posiciones (dentro de [body]) de las llamadas a `Text(` que no fijan una sola línea. */
+    private fun textCallsWithoutOneLine(body: String): List<Int> =
+        Regex("""(?<![\w.])Text\(""").findAll(body).mapNotNull { m ->
+            val end = closingParen(body, m.range.last)
+            val call = if (end > 0) body.substring(m.range.first, end + 1) else body.substring(m.range.first)
+            if (call.contains("maxLines = 1")) null else m.range.first
+        }.toList()
+
+    private fun closingParen(src: String, openAt: Int): Int = closing(src, openAt, '(', ')')
+
+    private fun closingBrace(src: String, openAt: Int): Int = closing(src, openAt, '{', '}')
+
+    private fun closing(src: String, openAt: Int, open: Char, close: Char): Int {
+        var depth = 0
+        for (i in openAt until src.length) {
+            when (src[i]) {
+                open -> depth++
+                close -> {
+                    depth--
+                    if (depth == 0) return i
+                }
+            }
+        }
+        return src.length - 1
+    }
+
+    private fun String.indexOfFirstNonSpace(from: Int): Int {
+        for (i in from until length) if (!this[i].isWhitespace()) return i
+        return -1
+    }
+
+    private fun lineOf(src: String, index: Int): Int = src.substring(0, index).count { it == '\n' } + 1
+}
