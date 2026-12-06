@@ -49,6 +49,25 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      - name: Upload interface screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: capturas-interfaz
+          path: app/build/capturas-interfaz/*.png
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Print interface screenshots (temporal, para revisarlas)
+        if: always() && github.event_name == 'pull_request'
+        run: |
+          if [ -d app/build/capturas-interfaz ]; then
+            echo "===CAPTURAS-INICIO==="
+            tar czf - -C app/build capturas-interfaz | base64 -w0
+            echo
+            echo "===CAPTURAS-FIN==="
+          fi
+
       - name: Decode release keystore
         if: github.event_name != 'pull_request'
         env:
