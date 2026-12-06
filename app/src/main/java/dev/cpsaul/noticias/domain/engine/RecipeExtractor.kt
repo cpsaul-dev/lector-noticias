@@ -47,6 +47,13 @@ object RecipeExtractor {
             .firstOrNull { it.isUseful }
     }
 
+    private val ingredientsHeading = Regex(
+        """(?im)^(#{1,4}\s*|\*\*)?\s*(ingredientes|zutaten|ingredients)\b"""
+    )
+
+    /** Si un texto sin datos estructurados parece una receta (tiene su apartado de ingredientes). */
+    fun looksLikeRecipe(markdown: String): Boolean = ingredientsHeading.containsMatchIn(markdown)
+
     fun toMarkdown(recipe: Recipe, labels: RecipeLabels = RecipeLabels()): String = buildString {
         val facts = listOfNotNull(
             recipe.servings?.let { labels.servings.format(it) },

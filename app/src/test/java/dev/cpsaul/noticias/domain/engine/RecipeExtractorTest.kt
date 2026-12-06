@@ -159,4 +159,51 @@ class RecipeExtractorTest {
             server.close()
         }
     }
+
+    @Test
+    fun parecerRecetaPorSuApartadoDeIngredientes() {
+        assertTrue(RecipeExtractor.looksLikeRecipe("Intro.\n\n## Ingredientes\n\n- 2 huevos"))
+        assertTrue(RecipeExtractor.looksLikeRecipe("Text\n\n**Zutaten** für 4 Personen"))
+        assertFalse(RecipeExtractor.looksLikeRecipe("Los colores que agrandan una cocina pequeña, sin ingredientes de por medio."))
+    }
+
+    @Test
+    fun unaFuenteDeRecetasNoBajaMasPaginasDeLaCuenta() = runBlocking {
+        val server = MockWebServer()
+        val pageRequests = java.util.concurrent.atomic.AtomicInteger()
+        val longText = "Texto completo de la receta en el propio feed, suficiente para no bajar la página. ".repeat(4)
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.url.encodedPath
+                if (path == "/feed.xml") {
+                    val items = (1..20).joinToString("\n") { i ->
+                        "<item><guid>r$i</guid><title>Receta $i</title><link>${server.url("/r$i")}</link><description>$longText</description></item>"
+                    }
+                    return MockResponse.Builder().code(200)
+                        .body("<rss version=\"2.0\"><channel><title>Cocina</title>$items</channel></rss>").build()
+                }
+                pageRequests.incrementAndGet()
+                return MockResponse.Builder().code(200).body(page(yoastGraph)).build()
+            }
+        }
+        server.start()
+        try {
+            val feed = FeedEntity(
+                id = "cocina", title = "Cocina", url = server.url("/feed.xml").toString(),
+                category = RecipeFeeds.CATEGORY, lastSyncedAt = 0L
+            )
+            val result = FeedNetworkFetcher().fetchFeed(feed, emptySet())
+            // Solo entran las que dan tiempo a bajar, todas con ficha; el resto llega en la próxima.
+            assertEquals(FeedNetworkFetcher.MAX_RECIPE_PAGES_PER_SYNC, pageRequests.get())
+            assertEquals(FeedNetworkFetcher.MAX_RECIPE_PAGES_PER_SYNC, result.newArticles.size)
+            assertTrue(result.newArticles.all { it.contentMarkdown.contains("## Ingredientes") })
+
+            // La siguiente sincronización trae las siguientes.
+            val second = FeedNetworkFetcher().fetchFeed(feed, result.newArticles.map { it.id }.toSet())
+            assertEquals(FeedNetworkFetcher.MAX_RECIPE_PAGES_PER_SYNC, second.newArticles.size)
+            assertTrue(second.newArticles.none { a -> result.newArticles.any { it.id == a.id } })
+        } finally {
+            server.close()
+        }
+    }
 }
