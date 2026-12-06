@@ -465,4 +465,11 @@
     <string name="category_delete_body">«%1$s» tiene %2$s. ¿Qué hacemos con ellas?</string>
     <string name="category_delete_move">Pasarlas a General</string>
     <string name="category_delete_all">Eliminar también las fuentes</string>
+    <string name="recipe_ingredients">Ingredientes</string>
+    <string name="recipe_steps">Preparación</string>
+    <string name="recipe_servings">Para %1$s</string>
+    <string name="recipe_minutes">%1$d min</string>
+    <string name="recipe_hours">%1$d h</string>
+    <string name="recipe_hours_minutes">%1$d h %2$d min</string>
+    <string name="recipe_from_article">Del artículo</string>
 </resources>

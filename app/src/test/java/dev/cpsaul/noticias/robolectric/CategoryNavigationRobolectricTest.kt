@@ -57,6 +57,7 @@ class CategoryNavigationRobolectricTest {
                 .setExecutor(SynchronousExecutor())
                 .build()
             WorkManagerTestInitHelper.initializeTestWorkManager(context, config)
+            RobolectricDb.skipRecipeSeed()
             runBlocking {
                 val dao = NewsDatabase.getInstance(context).newsDao()
                 val now = System.currentTimeMillis()

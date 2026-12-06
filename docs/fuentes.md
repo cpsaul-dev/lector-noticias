@@ -24,8 +24,15 @@ Fuente en código: [`FeedCatalog.kt`](../app/src/main/java/dev/cpsaul/noticias/d
 | **Der Standard · Inland** | Austria | `de` | Austria | `https://www.derstandard.at/rss/inland` | ✅ Sí (2026-12-05) | **Solo resumen**. Sustituye al general `/rss`, que mezclaba deporte |
 | **Die Presse · Innenpolitik** | Austria | `de` | Austria | `https://www.diepresse.com/rss/innenpolitik` | ✅ Sí (2026-12-05) | **Solo resumen**, muchos con muro de pago. Sustituye al general `/rss/` |
 | **Kurier · Politik** | Austria | `de` | Austria | `https://kurier.at/politik/xml/rss` | ✅ Sí (2026-12-05, Inland y Ausland) | **Solo resumen**. Sustituye al general `/xml/rss` |
+| **Bon Viveur** ★R | España | `es` | Recetas | `https://bonviveur.com/es/rss` | ✅ Sí (2026-12-06) | **Texto completo** (`content:encoded`), casi todo recetas |
+| **Directo al Paladar** ★R | España | `es` | Recetas | `https://www.directoalpaladar.com/feedburner.xml` | ✅ Sí (2026-12-06) | **Texto completo**. Mezcla viajes, salud y decoración: solo entran artículos con receta (`onlyRecipes`) |
+| **Recetas de Rechupete** | España | `es` | Recetas | `https://www.recetasderechupete.com/feed/` | ✅ Sí (2026-12-06; XML con comillas dobles en `media:content`, Jsoup lo tolera) | **Solo resumen**. Solo entran artículos con receta |
+| **ichkoche.at** ★R | Austria | `de` | Recetas | `https://www.ichkoche.at/rss/rezepte/1` | ✅ Sí (2026-12-06, «Was koche ich heute?») | Resumen y pasos |
+| **Cooking Catrin** | Austria | `de` | Recetas | `https://cookingcatrin.at/feed/` | ✅ Sí (2026-12-06) | **Solo resumen** |
 
-★ = Incluida en `FeedCatalog.defaultInitialSources` (arranque inicial).
+★ = Incluida en `FeedCatalog.defaultInitialSources` (arranque inicial). ★R = se añade una vez, también a quien ya tenía la app (1.3.0, `FeedCatalog.defaultRecipeSources`).
+
+**Recetas** (Saúl, 2026-12-06): categoría propia en Artículos, estanca y editable como las demás, que no entra en la Edición de noticias. Al sincronizar una fuente de recetas (categoría «Recetas» o del catálogo) se baja la página de cada artículo y, si trae datos schema.org `Recipe` (JSON-LD), arriba del texto va una ficha: raciones y tiempo, ingredientes y pasos numerados (`RecipeExtractor`). Las fuentes `.at` de recetas no pasan por el filtro de deporte de Austria.
 
 **Austria = política y actualidad, sin deportes** (Saúl, 2026-12-05): las fuentes austriacas (categoría Austria o dominio `.at`) descartan las noticias de deporte por la sección del feed (`<category>`, `dc:subject`) o por la URL (`/sport/`, `/c-sport/`, `sport.orf.at`). Las fuentes ya guardadas con la URL general se pasan solas a la sección de política al abrir la app (`AustriaFeedPolicy`).
 

@@ -4,13 +4,17 @@ data class CuratedFeedSource(
     val title: String,
     val url: String,
     val category: String,
-    val language: String
+    val language: String,
+    /** Solo guarda los artículos que traen receta (para medios de cocina que mezclan otros temas). */
+    val onlyRecipes: Boolean = false
 )
 
 /**
  * Directorio curado de fuentes RSS/Atom reales y públicas para añadir en 1 toque.
  */
 object FeedCatalog {
+    const val RECIPES = dev.cpsaul.noticias.domain.engine.RecipeFeeds.CATEGORY
+
     val curatedSources: List<CuratedFeedSource> = listOf(
         CuratedFeedSource("BBC News Mundo", "https://feeds.bbci.co.uk/mundo/rss.xml", "Actualidad", "es"),
         CuratedFeedSource("El País", "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/portada", "Actualidad", "es"),
@@ -38,7 +42,32 @@ object FeedCatalog {
         // Kontrast.at lo edita el club parlamentario del SPÖ: medio de opinión, no neutral.
         CuratedFeedSource("Kontrast.at", "https://kontrast.at/feed/", "Austria", "de"),
         CuratedFeedSource("MeinBezirk Margareten (Wien 5.)", "https://www.meinbezirk.at/margareten/rss", "Austria", "de")
+    ) + recipeSources()
+
+    /**
+     * Recetas (2026-12-06): medios de cocina con receta completa en la página (datos
+     * schema.org Recipe), en español y en alemán de Austria. Comprobados el 2026-12-06.
+     * - Bon Viveur: casi todo recetas, con el texto completo en el feed.
+     * - ichkoche.at «Was koche ich heute?»: el recetario austriaco más grande.
+     * - Cooking Catrin: blog austriaco de cocina casera; el feed trae solo un resumen.
+     * - Directo al Paladar mezcla recetas con viajes, salud o decoración: solo entran recetas.
+     * - Recetas de Rechupete: recetas con algún artículo de nutrición.
+     */
+    private fun recipeSources(): List<CuratedFeedSource> = listOf(
+        CuratedFeedSource("Bon Viveur", "https://bonviveur.com/es/rss", RECIPES, "es"),
+        CuratedFeedSource("Directo al Paladar", "https://www.directoalpaladar.com/feedburner.xml", RECIPES, "es", onlyRecipes = true),
+        CuratedFeedSource("Recetas de Rechupete", "https://www.recetasderechupete.com/feed/", RECIPES, "es", onlyRecipes = true),
+        CuratedFeedSource("ichkoche.at", "https://www.ichkoche.at/rss/rezepte/1", RECIPES, "de"),
+        CuratedFeedSource("Cooking Catrin", "https://cookingcatrin.at/feed/", RECIPES, "de")
     )
+
+    val recipeSourceUrls: Set<String> get() = curatedSources.filter { it.category == RECIPES }.map { it.url }.toSet()
+
+    /** Fuentes de recetas que se añaden una vez (también a quien ya usa la app). */
+    val defaultRecipeSources: List<CuratedFeedSource>
+        get() = curatedSources.filter { it.title in setOf("Bon Viveur", "Directo al Paladar", "ichkoche.at") }
+
+    fun onlyRecipes(url: String): Boolean = curatedSources.any { it.url == url && it.onlyRecipes }
 
     val defaultInitialSources: List<CuratedFeedSource> = listOf(
         curatedSources[0], // BBC News Mundo

@@ -30,12 +30,15 @@ import dev.cpsaul.noticias.data.local.FeedEntity
 import dev.cpsaul.noticias.data.local.ImageDiskCache
 import dev.cpsaul.noticias.data.local.NewsDatabase
 import dev.cpsaul.noticias.data.local.ThemeMode
+import dev.cpsaul.noticias.data.remote.FeedCatalog
 import dev.cpsaul.noticias.data.remote.FeedNetworkFetcher
+import dev.cpsaul.noticias.data.remote.recipeLabelsFrom
 import dev.cpsaul.noticias.data.repository.NewsRepository
 import dev.cpsaul.noticias.diagnostics.ErrorLog
 import dev.cpsaul.noticias.domain.engine.ClaimReviewEntry
 import dev.cpsaul.noticias.domain.engine.BriefingStory
 import dev.cpsaul.noticias.domain.engine.BriefingStoryBuilder
+import dev.cpsaul.noticias.domain.engine.RecipeFeeds
 import dev.cpsaul.noticias.domain.engine.StoryCluster
 import dev.cpsaul.noticias.domain.engine.TimelineReconstructor
 import dev.cpsaul.noticias.domain.engine.VisualStoryClusterer
@@ -284,7 +287,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     private val factCheckRepo = FactCheckRepository(database.newsDao())
     private val repository = NewsRepository(
         dao = database.newsDao(),
-        fetcher = FeedNetworkFetcher(imageDiskCache = imageCache),
+        fetcher = FeedNetworkFetcher(imageDiskCache = imageCache, recipeLabels = recipeLabelsFrom(appContext)),
         imageDiskCache = imageCache,
         factCheckRepository = factCheckRepo,
         aiConnector = compositeAiConnector
@@ -338,8 +341,14 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         if (chatGptOAuthManager.session.value != null) refreshChatGptModels()
         viewModelScope.launch {
             repository.ensureSeedData(appContext)
+            // Recetas (1.3.0): la categoría llega una vez, también a quien ya tenía la app.
+            val newRecipeSources = if (preferences.recipesSeeded()) 0 else {
+                runCatching { repository.addDefaultRecipeSources() }.getOrDefault(-1).also {
+                    if (it >= 0) preferences.markRecipesSeeded()
+                }
+            }
             refreshDiagnosticsAndCloudState()
-            if (!repository.hasAnyArticles()) {
+            if (!repository.hasAnyArticles() || newRecipeSources > 0) {
                 syncNow()
             }
         }
@@ -357,8 +366,13 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             ) { feeds, articles, bookmarked, settings, session ->
                 Tuple5(feeds, articles, bookmarked, settings, session)
             }.conflate().collect { (feeds, articles, bookmarked, settings, session) ->
+                // Las recetas tienen su categoría en Artículos, pero no entran en la Edición de noticias.
+                val recipeFeedIds = feeds
+                    .filter { RecipeFeeds.isRecipeFeed(it.category, it.url, FeedCatalog.recipeSourceUrls) }
+                    .map { it.id }.toSet()
+                val newsArticles = if (recipeFeedIds.isEmpty()) articles else articles.filterNot { it.feedId in recipeFeedIds }
                 // Clustering is O(n²); only recent articles matter for story groups.
-                val clusterInput = articles.take(MAX_CLUSTERED_ARTICLES)
+                val clusterInput = newsArticles.take(MAX_CLUSTERED_ARTICLES)
                 val clusterKey = clusterInput.map { it.id }
                 val (stories, clusters) = withContext(Dispatchers.Default) {
                     val c = if (clusterKey != lastClusterKey) {
@@ -368,7 +382,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                         cachedClusters
                     }
                     // La Edición se arma por historias: una por grupo de noticias similares.
-                    BriefingStoryBuilder.build(articles, c) to c
+                    BriefingStoryBuilder.build(newsArticles, c) to c
                 }
                 _uiState.update { state ->
                     state.copy(

@@ -464,4 +464,11 @@
     <string name="category_delete_body">“%1$s” has %2$s. What should happen to them?</string>
     <string name="category_delete_move">Move them to General</string>
     <string name="category_delete_all">Delete the sources too</string>
+    <string name="recipe_ingredients">Ingredients</string>
+    <string name="recipe_steps">Method</string>
+    <string name="recipe_servings">Serves %1$s</string>
+    <string name="recipe_minutes">%1$d min</string>
+    <string name="recipe_hours">%1$d h</string>
+    <string name="recipe_hours_minutes">%1$d h %2$d min</string>
+    <string name="recipe_from_article">From the article</string>
 </resources>

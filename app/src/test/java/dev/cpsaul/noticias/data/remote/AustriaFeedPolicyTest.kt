@@ -49,6 +49,7 @@ class AustriaFeedPolicyTest {
         assertTrue(AustriaFeedPolicy.isAustrian(feed("https://example.com/rss")))
         assertTrue(AustriaFeedPolicy.isAustrian(feed("https://www.falter.at/rss", category = "General")))
         assertFalse(AustriaFeedPolicy.isAustrian(feed("https://www.eldiario.es/rss/", category = "Actualidad")))
+        assertFalse(AustriaFeedPolicy.isAustrian(feed("https://www.ichkoche.at/rss/rezepte/1", category = "Recetas")))
     }
 
     @Test

@@ -11,6 +11,11 @@ import dev.cpsaul.noticias.data.local.NewsDatabase
 internal object RobolectricDb {
     fun context(): Context = ApplicationProvider.getApplicationContext()
 
+    /** Sin las fuentes de recetas del primer arranque: añadirlas sincronizaría por la red. */
+    fun skipRecipeSeed() {
+        dev.cpsaul.noticias.data.local.AppPreferences(context()).markRecipesSeeded()
+    }
+
     fun inMemory(): NewsDatabase =
         Room.inMemoryDatabaseBuilder(context(), NewsDatabase::class.java)
             .allowMainThreadQueries()
