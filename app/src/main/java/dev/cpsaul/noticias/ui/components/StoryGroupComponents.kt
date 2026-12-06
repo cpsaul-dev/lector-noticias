@@ -245,7 +245,7 @@ private fun CombinedSummaryCard(summary: StorySummaryState?, onRetry: () -> Unit
                         color = MaterialTheme.colorScheme.onSecondaryContainer
                     )
                     TextButton(onClick = onRetry) {
-                        Text(stringResource(R.string.story_summary_retry))
+                        Text(stringResource(R.string.story_summary_retry), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }

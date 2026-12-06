@@ -447,6 +447,18 @@ class NewsRepository(
 
     fun imageCacheSizeBytes(): Long = imageDiskCache.sizeBytes()
 
+    /**
+     * Vuelve a bajar la foto de una noticia cuyo archivo local ya no está (caché llena o borrada, o la
+     * descarga falló al sincronizar). La ruta es fija para cada dirección, así que queda en el mismo sitio.
+     * Devuelve true si el archivo vuelve a estar.
+     */
+    suspend fun recoverImage(imageLocalPath: String): Boolean = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val url = dao.imageUrlForLocalPath(imageLocalPath) ?: return@withContext false
+        val path = fetcher.downloadImage(url) ?: return@withContext false
+        if (path != imageLocalPath) dao.updateArticleImagePathForUrl(url, path)
+        true
+    }
+
     suspend fun clearCaches() {
         imageDiskCache.clear()
         dao.clearQuickActionCache()

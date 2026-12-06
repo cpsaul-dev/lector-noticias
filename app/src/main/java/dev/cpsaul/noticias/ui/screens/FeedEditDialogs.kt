@@ -1,5 +1,6 @@
 package dev.cpsaul.noticias.ui.screens
 
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -67,14 +68,14 @@ fun EditFeedDialog(
             Button(
                 onClick = { onSave(title, url, category) },
                 enabled = url.isNotBlank()
-            ) { Text(stringResource(R.string.action_save)) }
+            ) { Text(stringResource(R.string.action_save), maxLines = 1, overflow = TextOverflow.Ellipsis) }
         },
         dismissButton = {
             Row {
                 TextButton(onClick = onDelete) {
-                    Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel), maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
         }
     )
@@ -208,17 +209,17 @@ fun EditCategoryDialog(
         },
         confirmButton = {
             Button(onClick = { onSave(name, selected) }, enabled = canSave) {
-                Text(stringResource(R.string.action_save))
+                Text(stringResource(R.string.action_save), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         },
         dismissButton = {
             Row {
                 if (onDelete != null) {
                     TextButton(onClick = onDelete) {
-                        Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error)
+                        Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel), maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
         }
     )
@@ -241,7 +242,7 @@ fun DeleteCategoryDialog(
             Column(horizontalAlignment = Alignment.End) {
                 if (name != FeedCategories.DEFAULT) {
                     TextButton(onClick = { onConfirm(false) }) {
-                        Text(stringResource(R.string.category_delete_move))
+                        Text(stringResource(R.string.category_delete_move), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 Button(
@@ -250,8 +251,8 @@ fun DeleteCategoryDialog(
                         containerColor = MaterialTheme.colorScheme.error,
                         contentColor = MaterialTheme.colorScheme.onError
                     )
-                ) { Text(stringResource(R.string.category_delete_all)) }
-                TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
+                ) { Text(stringResource(R.string.category_delete_all), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel), maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
         }
     )

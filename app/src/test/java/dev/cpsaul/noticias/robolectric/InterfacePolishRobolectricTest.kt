@@ -1,0 +1,117 @@
+package dev.cpsaul.noticias.robolectric
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.cpsaul.noticias.R
+import dev.cpsaul.noticias.data.local.UserProfile
+import dev.cpsaul.noticias.ui.components.HEADER_BRAND_TAG
+import dev.cpsaul.noticias.ui.components.HEADER_DATE_TAG
+import dev.cpsaul.noticias.ui.components.ImageRecovery
+import dev.cpsaul.noticias.ui.components.MainHeader
+import dev.cpsaul.noticias.ui.components.MarkdownArticleBody
+import dev.cpsaul.noticias.ui.screens.ComprehensionSectionCard
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/** Botones en una línea, mancheta de Portada y Artículos, y fotos que se recuperan. */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w360dp-h780dp-xxhdpi")
+class InterfacePolishRobolectricTest {
+
+    @get:Rule
+    val compose = createComposeRule()
+
+    private fun text(id: Int): String = RobolectricDb.context().getString(id)
+
+    @After
+    fun tearDown() {
+        ImageRecovery.resetForTests()
+    }
+
+    private fun layoutOf(label: String): TextLayoutResult {
+        val node = compose.onNodeWithText(label, useUnmergedTree = true).fetchSemanticsNode()
+        val results = mutableListOf<TextLayoutResult>()
+        node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+        return results.first()
+    }
+
+    @Test
+    fun checkYourReadingButtonFitsOnOneLine() {
+        // La tarjeta de la captura: «Comprueba tu lectura» con «Generar 2 preguntas» partido en dos
+        compose.setContent {
+            MaterialTheme {
+                Box(Modifier.width(328.dp)) {
+                    ComprehensionSectionCard(questions = emptyList(), isLoading = false, onGenerate = {})
+                }
+            }
+        }
+        compose.waitForIdle()
+        val layout = layoutOf(text(R.string.learning_comprehension_generate))
+        assertEquals(1, layout.lineCount)
+        assertFalse("El texto del botón no debe cortarse", layout.isLineEllipsized(0))
+    }
+
+    @Test
+    fun headerShowsLogoAndNameWithTheDateBelow() {
+        compose.setContent {
+            MaterialTheme {
+                MainHeader(
+                    title = text(R.string.app_name),
+                    profile = UserProfile(displayName = "Saúl"),
+                    onProfileClick = {},
+                    applyStatusBarsPadding = false,
+                    showBrand = true
+                )
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("Pulse").assertExists()
+        val brand = compose.onNodeWithTag(HEADER_BRAND_TAG).fetchSemanticsNode().boundsInRoot
+        val date = compose.onNodeWithTag(HEADER_DATE_TAG).fetchSemanticsNode().boundsInRoot
+        assertTrue("La fecha va debajo del logo y el nombre", date.top >= brand.bottom - 1f)
+        assertTrue("El logo empieza a la izquierda", brand.left < 100f)
+    }
+
+    @Test
+    fun missingPhotoIsDownloadedAgainAndShown() {
+        val path = File(RobolectricDb.context().cacheDir, "perdida-${System.nanoTime()}.img").absolutePath
+        var asked = 0
+        ImageRecovery.recover = { p ->
+            asked++
+            // Lo que hace el repositorio: bajar la foto de la web a la misma ruta
+            val bmp = Bitmap.createBitmap(40, 30, Bitmap.Config.ARGB_8888)
+            File(p).outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            true
+        }
+        compose.setContent {
+            MaterialTheme {
+                MarkdownArticleBody(markdown = "Texto de la noticia.", imageLocalPath = path, imageContentDescription = "Foto")
+            }
+        }
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithContentDescription("Foto").fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(1, asked)
+        assertTrue(File(path).exists())
+    }
+}

@@ -5,7 +5,7 @@
     <string name="fecha_cabecera">EEEE d \'de\' MMMM</string>
 
     <!-- Navegación principal -->
-    <string name="nav_briefing">Edición</string>
+    <string name="nav_briefing">Portada</string>
     <string name="nav_feed">Artículos</string>
     <string name="nav_clusters">Sucesos</string>
     <string name="nav_saved">Guardados</string>
@@ -13,9 +13,9 @@
     <string name="nav_profile">Perfil</string>
     <string name="action_back">Volver</string>
 
-    <!-- Edición diaria -->
-    <string name="briefing_title">Edición diaria</string>
-    <string name="briefing_progress">Edición diaria · %1$d de %2$d</string>
+    <!-- Portada (antes «Edición») -->
+    <string name="briefing_title">Portada de hoy</string>
+    <string name="briefing_progress">Portada de hoy · %1$d de %2$d</string>
     <string name="briefing_subtitle">De 5 a 7 lecturas esenciales seleccionadas en tu dispositivo.</string>
     <string name="briefing_empty">Sin artículos aún. Sincroniza tus fuentes o añade un feed.</string>
     <string name="briefing_end">Fin de la edición de hoy</string>

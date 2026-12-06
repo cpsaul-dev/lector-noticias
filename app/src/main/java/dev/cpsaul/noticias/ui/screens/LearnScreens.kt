@@ -131,7 +131,7 @@ fun LearnHomeScreen(
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Button(onClick = onOpenSettings) { Text(stringResource(R.string.learn_open_settings)) }
+                    Button(onClick = onOpenSettings) { Text(stringResource(R.string.learn_open_settings), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
             }
             return@LazyColumn
@@ -157,7 +157,7 @@ fun LearnHomeScreen(
                         onClick = onStartReview,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
                     ) {
-                        Text(stringResource(R.string.learn_review_button))
+                        Text(stringResource(R.string.learn_review_button), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 } else {
                     NextReviewLine(nextReviewMillis = progress?.nextReviewMillis)
@@ -165,7 +165,7 @@ fun LearnHomeScreen(
                         onClick = onStartDictation,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
                     ) {
-                        Text(stringResource(R.string.learn_no_due_dictation))
+                        Text(stringResource(R.string.learn_no_due_dictation), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 LinearProgressIndicator(
@@ -240,7 +240,7 @@ fun LearnHomeScreen(
             LearnSection(
                 title = stringResource(R.string.learn_words_title),
                 action = {
-                    TextButton(onClick = onOpenVocabulary) { Text(stringResource(R.string.learn_words_open)) }
+                    TextButton(onClick = onOpenVocabulary) { Text(stringResource(R.string.learn_words_open), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
             ) {
                 Text(
@@ -488,16 +488,16 @@ private fun ReviewFinished(
             Button(
                 onClick = onAnotherRound,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
-            ) { Text(stringResource(R.string.review_another_round)) }
+            ) { Text(stringResource(R.string.review_another_round), maxLines = 1, overflow = TextOverflow.Ellipsis) }
             OutlinedButton(
                 onClick = onClose,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
-            ) { Text(stringResource(R.string.learn_finish)) }
+            ) { Text(stringResource(R.string.learn_finish), maxLines = 1, overflow = TextOverflow.Ellipsis) }
         } else {
             Button(
                 onClick = onClose,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
-            ) { Text(stringResource(R.string.learn_finish)) }
+            ) { Text(stringResource(R.string.learn_finish), maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
     }
 }
@@ -557,7 +557,7 @@ private fun ReviewCardStep(
                 },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
             ) {
-                Text(stringResource(R.string.review_show_answer))
+                Text(stringResource(R.string.review_show_answer), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         } else {
             GradeButtons(previews = previews, fourGrades = fourGrades, enabled = gradingEnabled, onGrade = onGrade)
@@ -789,7 +789,7 @@ private fun CardBack(item: ReviewCardItem, onSpeak: (String, String) -> Unit) {
         }
         if (grammar.more.isNotEmpty()) {
             TextButton(onClick = { showMore = !showMore }) {
-                Text(stringResource(if (showMore) R.string.review_less_grammar else R.string.review_more_grammar))
+                Text(stringResource(if (showMore) R.string.review_less_grammar else R.string.review_more_grammar), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (showMore) {
                 grammar.moreEntries.forEach { (key, value) ->
@@ -933,7 +933,7 @@ fun DictationScreen(
                         textAlign = TextAlign.Center,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Button(onClick = onClose) { Text(stringResource(R.string.learn_finish)) }
+                    Button(onClick = onClose) { Text(stringResource(R.string.learn_finish), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
                 exercise == null -> PracticeFinished(
                     title = pluralStringResource(R.plurals.learn_dictation_done, ui.exercises.size, ui.exercises.size),
@@ -997,7 +997,7 @@ fun DictationScreen(
                             onClick = { showText = true },
                             modifier = Modifier.align(Alignment.CenterHorizontally)
                         ) {
-                            Text(stringResource(R.string.learn_dictation_show_text))
+                            Text(stringResource(R.string.learn_dictation_show_text), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     PracticeOptions(
@@ -1029,7 +1029,7 @@ fun DictationScreen(
                             onClick = onNext,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
                         ) {
-                            Text(stringResource(R.string.learn_dictation_next))
+                            Text(stringResource(R.string.learn_dictation_next), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -1167,7 +1167,7 @@ fun GrammarPracticeScreen(
                             OutlinedButton(
                                 onClick = onRetry,
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
-                            ) { Text(stringResource(R.string.learn_retry)) }
+                            ) { Text(stringResource(R.string.learn_retry), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                         }
                         exercise != null -> {
                             // La etiqueta («DATIV») daría la respuesta: se muestra al responder
@@ -1215,7 +1215,7 @@ fun GrammarPracticeScreen(
                                 Button(
                                     onClick = onNext,
                                     modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
-                                ) { Text(stringResource(R.string.learn_dictation_next)) }
+                                ) { Text(stringResource(R.string.learn_dictation_next), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                             }
                         }
                     }
@@ -1293,7 +1293,7 @@ fun WritingPracticeScreen(
                             if (ui.isChecking) {
                                 CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                             } else {
-                                Text(stringResource(R.string.learn_writing_check))
+                                Text(stringResource(R.string.learn_writing_check), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     } else {
@@ -1365,11 +1365,11 @@ fun WritingPracticeScreen(
                         Button(
                             onClick = onClose,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
-                        ) { Text(stringResource(R.string.learn_finish)) }
+                        ) { Text(stringResource(R.string.learn_finish), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                         OutlinedButton(
                             onClick = onRetry,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
-                        ) { Text(stringResource(R.string.learn_writing_again)) }
+                        ) { Text(stringResource(R.string.learn_writing_again), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     }
                 }
             }
@@ -1423,7 +1423,7 @@ private fun PracticeMessage(text: String, onClose: () -> Unit) {
             textAlign = TextAlign.Center,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Button(onClick = onClose) { Text(stringResource(R.string.learn_finish)) }
+        Button(onClick = onClose) { Text(stringResource(R.string.learn_finish), maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
 }
 
@@ -1457,11 +1457,11 @@ private fun PracticeFinished(
         Button(
             onClick = onAnotherRound,
             modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
-        ) { Text(stringResource(R.string.review_another_round)) }
+        ) { Text(stringResource(R.string.review_another_round), maxLines = 1, overflow = TextOverflow.Ellipsis) }
         OutlinedButton(
             onClick = onClose,
             modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
-        ) { Text(stringResource(R.string.learn_finish)) }
+        ) { Text(stringResource(R.string.learn_finish), maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
 }
 

@@ -320,6 +320,8 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         ErrorLog.isEnabled = preferences.state.value.saveErrorReports
+        // Las fotos que falten en disco se vuelven a bajar al mostrarlas (lista y lector).
+        dev.cpsaul.noticias.ui.components.ImageRecovery.recover = { path -> repository.recoverImage(path) }
         viewModelScope.launch {
             audioController.state.collect { playback ->
                 _uiState.update { it.copy(playbackState = playback) }

@@ -65,7 +65,9 @@ data class ArticleEntity(
     @ColumnInfo(name = "published_at") val publishedAt: Long,
     @ColumnInfo(name = "is_read", defaultValue = "0") val isRead: Boolean = false,
     @ColumnInfo(name = "is_bookmarked", defaultValue = "0") val isBookmarked: Boolean = false,
-    @ColumnInfo(name = "is_truncated", defaultValue = "0") val isTruncated: Boolean = false
+    @ColumnInfo(name = "is_truncated", defaultValue = "0") val isTruncated: Boolean = false,
+    /** Dirección de la foto en la web: con ella se vuelve a bajar si el archivo local ya no está (v7). */
+    @ColumnInfo(name = "image_url") val imageUrl: String? = null
 )
 
 // unicode61: sin mayúsculas ni tildes también fuera del ASCII («österreich» encuentra «Österreich»,
@@ -344,6 +346,13 @@ interface NewsDao {
     @Query("UPDATE articles SET rewritten_title = :rewrittenTitle WHERE id = :articleId")
     suspend fun updateArticleRewrittenTitle(articleId: String, rewrittenTitle: String)
 
+    /** Foto de la web de la noticia cuyo archivo local es [imageLocalPath] (para volver a bajarla). */
+    @Query("SELECT image_url FROM articles WHERE image_local_path = :imageLocalPath AND image_url IS NOT NULL LIMIT 1")
+    suspend fun imageUrlForLocalPath(imageLocalPath: String): String?
+
+    @Query("UPDATE articles SET image_local_path = :imageLocalPath WHERE image_url = :imageUrl")
+    suspend fun updateArticleImagePathForUrl(imageUrl: String, imageLocalPath: String)
+
     @Query("UPDATE articles SET image_local_path = :imageLocalPath WHERE id = :articleId")
     suspend fun updateArticleImageLocalPath(articleId: String, imageLocalPath: String?)
 
@@ -458,7 +467,7 @@ interface NewsDao {
         LexicalEntryEntity::class,
         AudioCacheIndexEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = true
 )
 abstract class NewsDatabase : RoomDatabase() {
@@ -590,6 +599,13 @@ abstract class NewsDatabase : RoomDatabase() {
             }
         }
 
+        /** Guarda la dirección web de la foto para recuperarla si se borra el archivo local. */
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `articles` ADD COLUMN `image_url` TEXT")
+            }
+        }
+
         @Volatile
         private var instance: NewsDatabase? = null
 
@@ -600,7 +616,7 @@ abstract class NewsDatabase : RoomDatabase() {
                     NewsDatabase::class.java,
                     DATABASE_NAME
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                     .build()
                     .also { instance = it }
             }
