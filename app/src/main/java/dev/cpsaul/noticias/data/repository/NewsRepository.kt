@@ -30,7 +30,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import java.security.MessageDigest
 
@@ -260,26 +262,25 @@ class NewsRepository(
         // Each fetch can hold a 2 MB page plus its Jsoup DOM; keep peak memory low.
         val semaphore = Semaphore(2)
 
-        val results = feeds.map { feed ->
+        var totalNew = 0
+        val errors = mutableListOf<String>()
+        // Cada fuente se guarda en cuanto termina (antes se esperaba a todas: una lenta, como las
+        // de recetas, dejaba la app cargando sin mostrar nada). El cerrojo mantiene el guardado
+        // de una en una: si dos fuentes traen la misma noticia, cada una se queda la suya.
+        val saveLock = Mutex()
+        feeds.map { feed ->
             val known = ArticleOwnership.knownItemIds(feed.id, owners)
             async {
-                semaphore.withPermit {
-                    feed to fetcher.fetchFeed(feed, known)
+                val result = semaphore.withPermit { fetcher.fetchFeed(feed, known) }
+                saveLock.withLock {
+                    if (result.error != null) {
+                        errors += "${result.feed.title}: ${result.error}"
+                    } else {
+                        totalNew += saveSyncResult(feed, result.feed, result.newArticles, owners)
+                    }
                 }
             }
         }.awaitAll()
-
-        var totalNew = 0
-        val errors = mutableListOf<String>()
-
-        // Se guardan de una en una: si dos fuentes traen la misma noticia, cada una se queda la suya.
-        for ((feed, result) in results) {
-            if (result.error != null) {
-                errors += "${result.feed.title}: ${result.error}"
-            } else {
-                totalNew += saveSyncResult(feed, result.feed, result.newArticles, owners)
-            }
-        }
 
         if (syncOpenFactCheck) {
             runCatching { factCheckRepository.syncOpenFactCheckFeeds() }
