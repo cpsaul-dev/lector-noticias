@@ -133,7 +133,8 @@ import dev.cpsaul.noticias.domain.engine.ClaimReviewEntry
 import dev.cpsaul.noticias.domain.engine.ReadabilityMarkdownExtractor
 import dev.cpsaul.noticias.ui.components.MarkdownArticleBody
 import dev.cpsaul.noticias.ui.components.SubScreenTopAppBar
-import dev.cpsaul.noticias.ui.theme.EditorialSerifFamily
+import dev.cpsaul.noticias.ui.theme.Fiordo
+import dev.cpsaul.noticias.ui.theme.FiordoText
 import dev.cpsaul.noticias.ui.viewmodel.ArticleAiState
 import dev.cpsaul.noticias.ui.viewmodel.ArticleFactCheckState
 import java.io.File
@@ -231,16 +232,16 @@ fun BriefingScreen(
             // Píldora nórdica interactiva: tocar filtra solo las lecturas pendientes
             item {
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
+                    shape = Fiordo.cornerSmall,
                     color = if (onlyUnread) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 8.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(Fiordo.cornerSmall)
                         .clickable(enabled = totalCount > 0) { onlyUnread = !onlyUnread }
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        modifier = Modifier.padding(horizontal = Fiordo.gap, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
@@ -282,7 +283,7 @@ fun BriefingScreen(
             if (displayedArticles.isEmpty()) {
                 item {
                     Column(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 24.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = Fiordo.gutter, vertical = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text(
@@ -313,7 +314,7 @@ fun BriefingScreen(
                 item(key = "hero-${displayedArticles.first().id}") {
                     val hero = displayedArticles.first()
                     Column(
-                        modifier = Modifier.padding(horizontal = 16.dp),
+                        modifier = Modifier.padding(horizontal = Fiordo.gutter),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         SwipeableArticleWrapper(
@@ -344,7 +345,7 @@ fun BriefingScreen(
                 // Resto de lecturas de la edición diaria en tarjetas horizontales con miniatura
                 items(displayedArticles.drop(1), key = { it.id }) { article ->
                     Column(
-                        modifier = Modifier.padding(horizontal = 16.dp),
+                        modifier = Modifier.padding(horizontal = Fiordo.gutter),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         SwipeableArticleWrapper(
@@ -378,7 +379,7 @@ fun BriefingScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 28.dp),
+                            .padding(horizontal = Fiordo.gutter, vertical = 28.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
@@ -550,7 +551,7 @@ private fun HeroArticleCard(
         Column(modifier = Modifier.fillMaxWidth()) {
             LocalThumbnail(
                 imageLocalPath = article.imageLocalPath,
-                cornerRadius = 6.dp,
+                cornerRadius = 8.dp,
                 large = true,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -563,11 +564,7 @@ private fun HeroArticleCard(
                 SourceEyebrowRow(sourceName = sourceName, readingTime = readingTime, isHero = true)
                 Text(
                     text = article.title,
-                    style = MaterialTheme.typography.headlineSmall.copy(
-                        fontSize = 22.sp,
-                        lineHeight = 28.sp,
-                        letterSpacing = (-0.2).sp
-                    ),
+                    style = FiordoText.leadHeadline,
                     fontWeight = if (article.isRead) FontWeight.Normal else FontWeight.SemiBold,
                     color = if (article.isRead) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
                 )
@@ -614,7 +611,7 @@ private fun ScandinavianArticleCard(
                 SourceEyebrowRow(sourceName = sourceName, readingTime = readingTime, isHero = false)
                 Text(
                     text = article.title,
-                    style = MaterialTheme.typography.titleMedium.copy(lineHeight = 21.sp),
+                    style = FiordoText.storyHeadline,
                     fontWeight = if (article.isRead) FontWeight.Normal else FontWeight.SemiBold,
                     color = if (article.isRead) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                     maxLines = 3,
@@ -632,7 +629,7 @@ private fun ScandinavianArticleCard(
             }
             LocalThumbnail(
                 imageLocalPath = article.imageLocalPath,
-                cornerRadius = 6.dp,
+                cornerRadius = 8.dp,
                 modifier = Modifier.size(72.dp)
             )
         }
@@ -649,8 +646,7 @@ private fun SourceEyebrowRow(
     val text = listOf(sourceName.trim(), readingTime).filter { it.isNotBlank() }.joinToString(" · ")
     Text(
         text = text.uppercase(),
-        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp),
-        fontWeight = FontWeight.SemiBold,
+        style = FiordoText.eyebrow,
         color = if (isHero) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis
@@ -749,7 +745,7 @@ fun FeedScreen(
             if (sections.size > 1) {
                 LazyRow(
                     state = categoryRowState,
-                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    contentPadding = PaddingValues(horizontal = Fiordo.gutter),
                     horizontalArrangement = Arrangement.spacedBy(20.dp),
                     modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)
                 ) {
@@ -821,12 +817,12 @@ fun FeedScreen(
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp)
+                                modifier = Modifier.padding(horizontal = Fiordo.gutter, vertical = 24.dp)
                             )
                         }
                     } else {
                         items(pageArticles, key = { it.id }) { article ->
-                            Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                            Box(modifier = Modifier.padding(horizontal = Fiordo.gutter)) {
                                 SwipeableArticleWrapper(
                                     article = article,
                                     cornerRadius = 8.dp,
@@ -913,7 +909,7 @@ fun SavedScreen(
             }
         } else {
             items(articles, key = { it.id }) { article ->
-                Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                Box(modifier = Modifier.padding(horizontal = Fiordo.gutter)) {
                     SwipeableArticleWrapper(
                         article = article,
                         cornerRadius = 8.dp,
@@ -989,7 +985,7 @@ fun SearchScreen(
                 }
             },
             singleLine = true,
-            shape = RoundedCornerShape(12.dp),
+            shape = Fiordo.cornerSmall,
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
                 imeAction = androidx.compose.ui.text.input.ImeAction.Search
             ),
@@ -1001,7 +997,7 @@ fun SearchScreen(
             ),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .padding(horizontal = Fiordo.gutter, vertical = 8.dp)
                 .focusRequester(focusRequester)
         )
 
@@ -1040,7 +1036,7 @@ fun SearchScreen(
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
                                 .clickable(onClickLabel = stringResource(R.string.search_recent_use)) { onQueryChange(term) }
-                                .padding(horizontal = 20.dp),
+                                .padding(horizontal = Fiordo.gutter),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
@@ -1064,7 +1060,7 @@ fun SearchScreen(
                         text = stringResource(R.string.search_idle_hint),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)
+                        modifier = Modifier.padding(horizontal = Fiordo.gutter, vertical = 16.dp)
                     )
                 }
                 results.isEmpty() -> item {
@@ -1072,11 +1068,11 @@ fun SearchScreen(
                         text = stringResource(R.string.feed_search_empty),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)
+                        modifier = Modifier.padding(horizontal = Fiordo.gutter, vertical = 16.dp)
                     )
                 }
                 else -> items(results, key = { it.id }) { article ->
-                    Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    Box(modifier = Modifier.padding(horizontal = Fiordo.gutter)) {
                         SwipeableArticleWrapper(
                             article = article,
                             cornerRadius = 8.dp,
@@ -1354,7 +1350,7 @@ fun ArticleDetailScreen(
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
                         text = aiState.translatedTitle?.takeIf { aiState.showTranslation && it.isNotBlank() } ?: article.title,
-                        style = MaterialTheme.typography.headlineMedium.copy(fontFamily = EditorialSerifFamily),
+                        style = FiordoText.articleTitle,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -1364,7 +1360,7 @@ fun ArticleDetailScreen(
                     item {
                         val summaryContent = aiState.summaryText ?: storedSummary.orEmpty()
                         Surface(
-                            shape = RoundedCornerShape(20.dp),
+                            shape = Fiordo.cornerCard,
                             color = MaterialTheme.colorScheme.surfaceContainer,
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -1411,7 +1407,7 @@ fun ArticleDetailScreen(
                             ExecutionTarget.DETERMINISTIC_FALLBACK, null -> originLabel
                         }
                         Surface(
-                            shape = RoundedCornerShape(20.dp),
+                            shape = Fiordo.cornerCard,
                             color = MaterialTheme.colorScheme.secondaryContainer,
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -1467,7 +1463,7 @@ fun ArticleDetailScreen(
                 if (!aiState.coverageMatrixText.isNullOrBlank()) {
                     item {
                         Surface(
-                            shape = RoundedCornerShape(20.dp),
+                            shape = Fiordo.cornerCard,
                             color = MaterialTheme.colorScheme.tertiaryContainer,
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -1505,7 +1501,7 @@ fun ArticleDetailScreen(
                 if (!aiState.statusMessage.isNullOrBlank()) {
                     item {
                         Surface(
-                            shape = RoundedCornerShape(16.dp),
+                            shape = Fiordo.cornerCard,
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -1526,7 +1522,7 @@ fun ArticleDetailScreen(
                 ) {
                     item {
                         Surface(
-                            shape = RoundedCornerShape(16.dp),
+                            shape = Fiordo.cornerCard,
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -1776,7 +1772,7 @@ fun ArticleDetailScreen(
                 if (timelineArticles.size > 1) {
                     item {
                         Surface(
-                            shape = RoundedCornerShape(20.dp),
+                            shape = Fiordo.cornerCard,
                             color = MaterialTheme.colorScheme.surfaceContainer,
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -1832,7 +1828,7 @@ fun ArticleDetailScreen(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .navigationBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                    .padding(horizontal = Fiordo.gutter, vertical = 14.dp)
             ) {
                 FloatingAiActionHub(
                     aiState = aiState,
@@ -1963,7 +1959,7 @@ fun ArticleDetailScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
+                    .padding(horizontal = Fiordo.gutter)
                     .padding(bottom = 28.dp)
             ) {
                 FactCheckSectionCard(
@@ -1982,7 +1978,7 @@ private fun FactCheckSectionCard(
     onOpenSource: (String) -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = Fiordo.cornerCard,
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -2095,7 +2091,7 @@ fun AddFeedDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = Fiordo.gutter)
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -2126,7 +2122,7 @@ fun AddFeedDialog(
                                 }
                             }
                         ),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = Fiordo.cornerCard,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -2137,7 +2133,7 @@ fun AddFeedDialog(
                         label = { Text(stringResource(R.string.feed_name_label)) },
                         singleLine = true,
                         enabled = !isAdding,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = Fiordo.cornerCard,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -2148,7 +2144,7 @@ fun AddFeedDialog(
                         label = { Text(stringResource(R.string.feed_category_label)) },
                         singleLine = true,
                         enabled = !isAdding,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = Fiordo.cornerCard,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -2179,7 +2175,7 @@ fun AddFeedDialog(
                 items(FeedCatalog.curatedSources, key = { it.url }) { src ->
                     val alreadyAdded = src.url in existingFeedUrls
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = Fiordo.cornerSmall,
                         color = MaterialTheme.colorScheme.surfaceContainer,
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -2261,7 +2257,7 @@ fun FloatingAiActionHub(
             exit = fadeOut() + androidx.compose.animation.shrinkVertically(shrinkTowards = Alignment.Bottom)
         ) {
             Surface(
-                shape = RoundedCornerShape(24.dp),
+                shape = Fiordo.cornerSheet,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 tonalElevation = 6.dp,
                 shadowElevation = 12.dp,
@@ -2380,7 +2376,7 @@ private fun AiActionGridTile(
     // Todas las acciones con la misma forma, tamaño y color: ninguna parece «seleccionada».
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
+        shape = Fiordo.cornerCard,
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
         contentColor = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.size(width = 92.dp, height = 84.dp)

@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FactCheck
 import androidx.compose.material.icons.filled.AccountCircle
@@ -92,6 +91,7 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.core.os.LocaleListCompat
 import dev.cpsaul.noticias.BuildConfig
 import dev.cpsaul.noticias.R
+import dev.cpsaul.noticias.ui.theme.Fiordo
 import dev.cpsaul.noticias.data.local.AiSourceMode
 import dev.cpsaul.noticias.data.local.FactCheckConfig
 import dev.cpsaul.noticias.data.local.FeedEntity
@@ -238,7 +238,7 @@ fun ProfileScreen(
                                     Box(
                                         modifier = Modifier
                                             .size(48.dp)
-                                            .clip(RoundedCornerShape(6.dp))
+                                            .clip(Fiordo.cornerSmall)
                                             .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                                         contentAlignment = Alignment.Center
                                     ) {
@@ -1501,7 +1501,7 @@ fun AboutScreen(onBack: () -> Unit) {
         ) {
             item {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = Fiordo.cornerCard,
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
                 ) {

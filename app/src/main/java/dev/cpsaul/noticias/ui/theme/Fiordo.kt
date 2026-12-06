@@ -1,0 +1,139 @@
+package dev.cpsaul.noticias.ui.theme
+
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/**
+ * Medidas fijas del estilo Fiordo. Toda pantalla nueva usa estos valores en vez de números sueltos,
+ * para que márgenes y esquinas sean iguales en Portada, Artículos, lector, Perfil y Ajustes.
+ */
+object Fiordo {
+    /** Margen lateral de cada pantalla. */
+    val gutter = 20.dp
+
+    /** Relleno interior de una tarjeta o fila. */
+    val inset = 16.dp
+
+    /** Separación pequeña entre elementos de una misma fila. */
+    val gapSmall = 8.dp
+
+    /** Separación normal entre bloques. */
+    val gap = 12.dp
+
+    /** Separación grande entre secciones. */
+    val gapLarge = 24.dp
+
+    /** Tamaño mínimo de todo lo que se toca (accesibilidad). */
+    val minTouch = 48.dp
+
+    /** Esquina pequeña: chips, etiquetas, miniaturas y campos. */
+    val cornerSmall = RoundedCornerShape(8.dp)
+
+    /** Esquina de tarjeta: tarjetas, fotos grandes y bloques de IA. */
+    val cornerCard = RoundedCornerShape(16.dp)
+
+    /** Esquina de hoja: menús flotantes y hojas inferiores. */
+    val cornerSheet = RoundedCornerShape(24.dp)
+}
+
+/** Formas de Material alineadas con las esquinas Fiordo. */
+internal val PulseShapes = Shapes(
+    extraSmall = RoundedCornerShape(4.dp),
+    small = Fiordo.cornerSmall,
+    medium = Fiordo.cornerCard,
+    large = Fiordo.cornerCard,
+    extraLarge = Fiordo.cornerSheet
+)
+
+/**
+ * Escala tipográfica Fiordo: interfaz y titulares de las listas en sans del sistema con
+ * interlineado amplio; el serif queda para el titular y los encabezados dentro del lector (ver [FiordoText]).
+ */
+internal val PulseTypography: Typography = Typography().let { base ->
+    base.copy(
+        headlineLarge = base.headlineLarge.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp),
+        headlineMedium = base.headlineMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.25).sp),
+        headlineSmall = base.headlineSmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.25).sp),
+        titleLarge = base.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+        titleMedium = base.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+        bodyLarge = base.bodyLarge.copy(lineHeight = 26.sp),
+        bodyMedium = base.bodyMedium.copy(lineHeight = 22.sp),
+        labelSmall = base.labelSmall.copy(fontWeight = FontWeight.Medium, letterSpacing = 0.6.sp)
+    )
+}
+
+/** Estilos editoriales con nombre, para no repetir tamaños sueltos en cada pantalla. */
+object FiordoText {
+    /** Nombre de la mancheta («Pulse») y título de cada sección principal. */
+    val masthead: TextStyle
+        @Composable @ReadOnlyComposable
+        get() = MaterialTheme.typography.headlineSmall.copy(
+            fontSize = 28.sp,
+            lineHeight = 34.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.5).sp
+        )
+
+    /** Titular de la noticia principal de Portada (sans, como pide Fiordo). */
+    val leadHeadline: TextStyle
+        @Composable @ReadOnlyComposable
+        get() = MaterialTheme.typography.headlineSmall.copy(
+            fontSize = 22.sp,
+            lineHeight = 28.sp,
+            letterSpacing = (-0.2).sp
+        )
+
+    /** Titular de una noticia en una lista (sans). */
+    val storyHeadline: TextStyle
+        @Composable @ReadOnlyComposable
+        get() = MaterialTheme.typography.titleMedium.copy(lineHeight = 22.sp)
+
+    /** Titular de un artículo abierto en el lector. */
+    val articleTitle: TextStyle
+        @Composable @ReadOnlyComposable
+        get() = MaterialTheme.typography.headlineMedium.copy(
+            fontFamily = EditorialSerifFamily,
+            fontWeight = FontWeight.SemiBold
+        )
+
+    /** Encabezados dentro del cuerpo de un artículo (# , ## y ###). */
+    val bodyHeading1: TextStyle
+        @Composable @ReadOnlyComposable
+        get() = MaterialTheme.typography.headlineSmall.copy(fontFamily = EditorialSerifFamily, fontWeight = FontWeight.Bold)
+
+    val bodyHeading2: TextStyle
+        @Composable @ReadOnlyComposable
+        get() = MaterialTheme.typography.titleLarge.copy(fontFamily = EditorialSerifFamily, fontWeight = FontWeight.SemiBold)
+
+    val bodyHeading3: TextStyle
+        @Composable @ReadOnlyComposable
+        get() = MaterialTheme.typography.titleMedium.copy(fontFamily = EditorialSerifFamily, fontWeight = FontWeight.SemiBold)
+
+    /** Antetítulo sobre un titular: medio y tiempo de lectura, en mayúsculas discretas. */
+    val eyebrow: TextStyle
+        @Composable @ReadOnlyComposable
+        get() = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
+
+    /** Etiqueta de sección en mayúsculas (Ajustes, Perfil, Fuentes). */
+    val sectionLabel: TextStyle
+        @Composable @ReadOnlyComposable
+        get() = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
+
+    /** Título de una subpantalla (Ajustes, Fuentes, Acerca de…). */
+    val screenTitle: TextStyle
+        @Composable @ReadOnlyComposable
+        get() = MaterialTheme.typography.headlineMedium.copy(
+            fontSize = 24.sp,
+            lineHeight = 32.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.2).sp
+        )
+}

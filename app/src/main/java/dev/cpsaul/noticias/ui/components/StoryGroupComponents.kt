@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -38,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.cpsaul.noticias.R
+import dev.cpsaul.noticias.ui.theme.Fiordo
 import dev.cpsaul.noticias.ai.ExecutionTarget
 import dev.cpsaul.noticias.data.local.ArticleEntity
 import dev.cpsaul.noticias.domain.engine.BriefingStory
@@ -188,7 +188,7 @@ private fun CombinedSummaryCard(summary: StorySummaryState?, onRetry: () -> Unit
         else -> stringResource(R.string.ai_origin_on_device)
     }
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = Fiordo.cornerCard,
         color = MaterialTheme.colorScheme.secondaryContainer,
         modifier = Modifier.fillMaxWidth()
     ) {
