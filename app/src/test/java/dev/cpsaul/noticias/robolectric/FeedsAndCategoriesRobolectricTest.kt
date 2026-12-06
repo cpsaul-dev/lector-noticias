@@ -1,6 +1,9 @@
 package dev.cpsaul.noticias.robolectric
 
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -216,6 +219,9 @@ class FeedsAndCategoriesRobolectricTest {
     fun dialogoEditarFuente_eligeOtraCategoriaYGuarda() {
         val orf = FeedEntity("orf", "ORF.at News", "https://rss.orf.at/news.xml", "Actualidad", lastSyncedAt = 0L)
         var saved: List<String>? = null
+        // Con el diálogo abierto, Robolectric no llega nunca a «quieto» (el reloj de fotogramas no
+        // para): se avanza a mano.
+        compose.mainClock.autoAdvance = false
         compose.setContent {
             PulsoTheme(themeMode = ThemeMode.LIGHT) {
                 EditFeedDialog(
@@ -227,9 +233,13 @@ class FeedsAndCategoriesRobolectricTest {
                 )
             }
         }
-        compose.onNodeWithText("Editar fuente").assertExists()
+        compose.mainClock.advanceTimeBy(1_000)
+        val tree = compose.onAllNodes(isRoot()).printToString()
+        assertTrue(tree, compose.onAllNodesWithText("Editar fuente").fetchSemanticsNodes().isNotEmpty())
         compose.onNode(hasText("Austria") and hasClickAction()).performClick()
+        compose.mainClock.advanceTimeBy(500)
         compose.onNodeWithText("Guardar").performClick()
+        compose.mainClock.advanceTimeBy(500)
         assertEquals(listOf("ORF.at News", "Austria"), saved)
     }
 }
