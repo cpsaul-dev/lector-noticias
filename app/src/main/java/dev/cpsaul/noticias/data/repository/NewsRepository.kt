@@ -449,6 +449,33 @@ class NewsRepository(
     fun imageCacheSizeBytes(): Long = imageDiskCache.sizeBytes()
 
     /**
+     * Fotos perdidas de noticias descargadas antes de la 1.3.2 (no guardaban la dirección de la foto):
+     * se mira la página de cada una, como mucho [maxPages] por vez y de las más recientes. Las que tienen
+     * su foto en disco solo apuntan la dirección (si es la del feed no se conoce: quedan como están).
+     * Devuelve cuántas recuperan la foto.
+     */
+    suspend fun recoverOldImages(maxPages: Int = OLD_IMAGE_PAGES_PER_RUN): Int = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val candidates = dao.articlesWithoutImageUrl(OLD_IMAGE_SCAN)
+            .filter { a -> a.imageLocalPath.isNullOrBlank() || !java.io.File(a.imageLocalPath).exists() }
+            .take(maxPages)
+        var recovered = 0
+        for (article in candidates) {
+            val lookup = fetcher.findPageImage(article.url)
+            val pageImage = lookup.imageUrl
+            if (pageImage == null) {
+                // Página sin foto: se marca como mirada. Sin respuesta (sin red, web caída) no se marca
+                // y se reintenta la próxima vez.
+                if (lookup.reachable) dao.setArticleImage(article.id, "", article.imageLocalPath)
+                continue
+            }
+            val path = fetcher.downloadImage(pageImage) ?: imageDiskCache.fileForUrl(pageImage).absolutePath
+            dao.setArticleImage(article.id, pageImage, path)
+            if (java.io.File(path).exists()) recovered++
+        }
+        recovered
+    }
+
+    /**
      * Vuelve a bajar la foto de una noticia cuyo archivo local ya no está (caché llena o borrada, o la
      * descarga falló al sincronizar). La ruta es fija para cada dirección, así que queda en el mismo sitio.
      * Devuelve true si el archivo vuelve a estar.
@@ -473,5 +500,9 @@ class NewsRepository(
     companion object {
         /** Non-bookmarked articles kept on the device (newest first). */
         const val MAX_STORED_ARTICLES = 600
+
+        /** Páginas que se miran por vez para recuperar fotos antiguas, y cuántas noticias se revisan. */
+        const val OLD_IMAGE_PAGES_PER_RUN = 15
+        private const val OLD_IMAGE_SCAN = 120
     }
 }

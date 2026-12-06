@@ -347,8 +347,16 @@ interface NewsDao {
     suspend fun updateArticleRewrittenTitle(articleId: String, rewrittenTitle: String)
 
     /** Foto de la web de la noticia cuyo archivo local es [imageLocalPath] (para volver a bajarla). */
-    @Query("SELECT image_url FROM articles WHERE image_local_path = :imageLocalPath AND image_url IS NOT NULL LIMIT 1")
+    @Query("SELECT image_url FROM articles WHERE image_local_path = :imageLocalPath AND image_url IS NOT NULL AND image_url != '' LIMIT 1")
     suspend fun imageUrlForLocalPath(imageLocalPath: String): String?
+
+    /** Noticias de antes de la v7 (sin dirección de foto), las más recientes primero. */
+    @Query("SELECT * FROM articles WHERE image_url IS NULL ORDER BY published_at DESC LIMIT :limit")
+    suspend fun articlesWithoutImageUrl(limit: Int): List<ArticleEntity>
+
+    /** Guarda la foto encontrada; `image_url` vacío marca «ya mirada, sin foto» para no volver a bajar la página. */
+    @Query("UPDATE articles SET image_url = :imageUrl, image_local_path = :imageLocalPath WHERE id = :articleId")
+    suspend fun setArticleImage(articleId: String, imageUrl: String, imageLocalPath: String?)
 
     @Query("UPDATE articles SET image_local_path = :imageLocalPath WHERE image_url = :imageUrl")
     suspend fun updateArticleImagePathForUrl(imageUrl: String, imageLocalPath: String)

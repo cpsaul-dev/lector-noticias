@@ -117,6 +117,8 @@ private class FakeNewsDaoForCap : NewsDao {
     override suspend fun truncateOversizedContent(maxChars: Int) = 0
     override suspend fun updateArticleSummary(articleId: String, summary: String, summaryOrigin: String) {}
     override suspend fun updateArticleRewrittenTitle(articleId: String, rewrittenTitle: String) {}
+    override suspend fun articlesWithoutImageUrl(limit: Int): List<ArticleEntity> = emptyList()
+    override suspend fun setArticleImage(articleId: String, imageUrl: String, imageLocalPath: String?) {}
     override suspend fun imageUrlForLocalPath(imageLocalPath: String): String? = null
     override suspend fun updateArticleImagePathForUrl(imageUrl: String, imageLocalPath: String) {}
     override suspend fun updateArticleImageLocalPath(articleId: String, imageLocalPath: String?) {}

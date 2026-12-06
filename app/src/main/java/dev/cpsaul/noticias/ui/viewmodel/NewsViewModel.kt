@@ -316,12 +316,18 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     val uiState: StateFlow<NewsUiState> = _uiState.asStateFlow()
 
     private var activeAiJob: Job? = null
+    private val oldImagesRunning = java.util.concurrent.atomic.AtomicBoolean(false)
     private var activeLearningJob: Job? = null
 
     init {
         ErrorLog.isEnabled = preferences.state.value.saveErrorReports
         // Las fotos que falten en disco se vuelven a bajar al mostrarlas (lista y lector).
         dev.cpsaul.noticias.ui.components.ImageRecovery.recover = { path -> repository.recoverImage(path) }
+        // Fotos perdidas de noticias de antes de la 1.3.2: poco a poco, sin frenar el arranque.
+        viewModelScope.launch {
+            kotlinx.coroutines.delay(OLD_IMAGES_START_DELAY_MS)
+            recoverOldImages()
+        }
         viewModelScope.launch {
             audioController.state.collect { playback ->
                 _uiState.update { it.copy(playbackState = playback) }
@@ -486,6 +492,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                         cacheSizeBytes = repository.imageCacheSizeBytes()
                     )
                 }
+                recoverOldImages()
             } catch (e: Exception) {
                 ErrorLog.record(appContext, "Sincronización manual", e)
                 _uiState.update {
@@ -1882,12 +1889,30 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Recupera en segundo plano unas pocas fotos antiguas; nunca dos tandas a la vez. */
+    private fun recoverOldImages() {
+        if (!oldImagesRunning.compareAndSet(false, true)) return
+        viewModelScope.launch {
+            try {
+                repository.recoverOldImages()
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                ErrorLog.record(appContext, "Recuperar fotos antiguas", e)
+            } finally {
+                oldImagesRunning.set(false)
+            }
+        }
+    }
+
     override fun onCleared() {
         audioController.release()
         super.onCleared()
     }
 
     private companion object {
+        /** Espera tras abrir la app antes de buscar fotos antiguas: primero lo que se ve. */
+        const val OLD_IMAGES_START_DELAY_MS = 20_000L
+
         const val MAX_CLUSTERED_ARTICLES = 250
         const val MAX_WRITING_CHARS = 600
     }

@@ -329,6 +329,21 @@ class FeedNetworkFetcher(
         return buffer.readByteArray(bytesToRead.toLong()).toString(Charsets.UTF_8)
     }
 
+    /** Resultado de mirar la página: si respondió y la foto de portada (`og:image`…) si la tiene. */
+    data class PageImageLookup(val reachable: Boolean, val imageUrl: String?)
+
+    fun findPageImage(pageUrl: String): PageImageLookup {
+        if (!pageUrl.startsWith("http")) return PageImageLookup(reachable = true, imageUrl = null)
+        // Sin respuesta (sin red, tiempo agotado) = no alcanzable; una respuesta, aunque sea 404, sí.
+        return runCatching {
+            val req = Request.Builder().url(pageUrl).header("User-Agent", USER_AGENT).build()
+            pageClient.newCall(req).execute().use { res ->
+                val html = if (res.isSuccessful) readLimitedText(res.body) else null
+                PageImageLookup(reachable = true, imageUrl = html?.let { ImageUrls.pageImage(it, pageUrl) })
+            }
+        }.getOrElse { PageImageLookup(reachable = false, imageUrl = null) }
+    }
+
     /** Vuelve a bajar una foto ya conocida (el archivo se borró al limpiar la caché o por falta de sitio). */
     fun downloadImage(imageUrl: String): String? = downloadImageToCache(imageUrl)
 
