@@ -205,7 +205,7 @@ fun ProfileScreen(
                     )
                     if (savedArticles.isNotEmpty()) {
                         TextButton(onClick = onOpenAllSaved) {
-                            Text(stringResource(R.string.profile_saved_see_all) + " (${savedArticles.size})")
+                            Text(stringResource(R.string.profile_saved_see_all) + " (${savedArticles.size})", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -330,12 +330,12 @@ fun ProfileScreen(
                     onSetName(draft)
                     showNameDialog = false
                 }) {
-                    Text(stringResource(R.string.action_save))
+                    Text(stringResource(R.string.action_save), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showNameDialog = false }) {
-                    Text(stringResource(R.string.action_cancel))
+                    Text(stringResource(R.string.action_cancel), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         )
@@ -351,7 +351,7 @@ fun ProfileScreen(
                     showPhotoDialog = false
                     pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 }) {
-                    Text(stringResource(R.string.profile_photo_change))
+                    Text(stringResource(R.string.profile_photo_change), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             },
             dismissButton = {
@@ -359,7 +359,7 @@ fun ProfileScreen(
                     showPhotoDialog = false
                     onRemovePhoto()
                 }) {
-                    Text(stringResource(R.string.profile_photo_remove), color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.profile_photo_remove), color = MaterialTheme.colorScheme.error, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         )
@@ -442,10 +442,10 @@ fun SettingsScreen(
                             when {
                                 uiState.isAuthInProgress -> LoadingIndicator(modifier = Modifier.size(24.dp))
                                 session != null -> TextButton(onClick = onSignOutChatGpt) {
-                                    Text(stringResource(R.string.settings_chatgpt_sign_out), color = MaterialTheme.colorScheme.error)
+                                    Text(stringResource(R.string.settings_chatgpt_sign_out), color = MaterialTheme.colorScheme.error, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 else -> TextButton(onClick = onStartChatGptSignIn) {
-                                    Text(stringResource(R.string.settings_chatgpt_connect))
+                                    Text(stringResource(R.string.settings_chatgpt_connect), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
@@ -511,10 +511,10 @@ fun SettingsScreen(
                                 when {
                                     !uiState.aiHubInstalled -> Unit
                                     !uiState.aiHubConnected -> TextButton(onClick = onConnectAiHub) {
-                                        Text(stringResource(R.string.settings_aihub_connect))
+                                        Text(stringResource(R.string.settings_aihub_connect), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                     else -> TextButton(onClick = onOpenAiHub) {
-                                        Text(stringResource(R.string.settings_aihub_open))
+                                        Text(stringResource(R.string.settings_aihub_open), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
                             }
@@ -532,7 +532,7 @@ fun SettingsScreen(
                                 subtitle = stringResource(R.string.settings_chatgpt_consent_pending),
                                 trailing = {
                                     TextButton(onClick = { showChatGptConsentDialog = true }) {
-                                        Text(stringResource(R.string.settings_chatgpt_consent_review))
+                                        Text(stringResource(R.string.settings_chatgpt_consent_review), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
                             )
@@ -744,10 +744,10 @@ fun SettingsScreen(
                             trailing = {
                                 Row {
                                     TextButton(onClick = onExportLearningJson) {
-                                        Text(stringResource(R.string.learning_export_json_short))
+                                        Text(stringResource(R.string.learning_export_json_short), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                     TextButton(onClick = onExportLearningCsv) {
-                                        Text(stringResource(R.string.learning_export_csv_short))
+                                        Text(stringResource(R.string.learning_export_csv_short), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
                             }
@@ -913,7 +913,7 @@ fun SettingsScreen(
                         subtitle = stringResource(R.string.settings_sync_sub),
                         trailing = {
                             TextButton(onClick = onSyncNow) {
-                                Text(stringResource(R.string.action_sync_short))
+                                Text(stringResource(R.string.action_sync_short), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     )
@@ -926,7 +926,7 @@ fun SettingsScreen(
                         subtitle = "${stringResource(R.string.settings_cache_sub)} · $cacheMb",
                         trailing = {
                             TextButton(onClick = onClearCaches) {
-                                Text(stringResource(R.string.settings_clear_action))
+                                Text(stringResource(R.string.settings_clear_action), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     )
@@ -939,7 +939,7 @@ fun SettingsScreen(
                         subtitle = reportsValue,
                         trailing = {
                             TextButton(onClick = onClearErrorReports) {
-                                Text(stringResource(R.string.settings_clear_action))
+                                Text(stringResource(R.string.settings_clear_action), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     )
@@ -975,12 +975,12 @@ fun SettingsScreen(
                     onSetChatGptConsent(true)
                     onSelectAiSource(AiSourceMode.CHATGPT_OAUTH)
                 }) {
-                    Text(stringResource(R.string.settings_chatgpt_consent_accept))
+                    Text(stringResource(R.string.settings_chatgpt_consent_accept), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showChatGptConsentDialog = false }) {
-                    Text(stringResource(R.string.action_cancel))
+                    Text(stringResource(R.string.action_cancel), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         )
@@ -996,12 +996,12 @@ fun SettingsScreen(
                     showLearningPrivacyDialog = false
                     onUpdateLearning { it.copy(enabled = true, privacyNoticeAccepted = true) }
                 }) {
-                    Text(stringResource(R.string.learning_privacy_accept))
+                    Text(stringResource(R.string.learning_privacy_accept), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showLearningPrivacyDialog = false }) {
-                    Text(stringResource(R.string.action_cancel))
+                    Text(stringResource(R.string.action_cancel), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         )
@@ -1042,12 +1042,12 @@ fun SettingsScreen(
                     }
                     showFactCheckDialog = false
                 }) {
-                    Text(stringResource(R.string.action_save))
+                    Text(stringResource(R.string.action_save), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showFactCheckDialog = false }) {
-                    Text(stringResource(R.string.action_cancel))
+                    Text(stringResource(R.string.action_cancel), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         )
@@ -1143,7 +1143,7 @@ fun FeedsManageScreen(
                             if (isAddingFeed) {
                                 LoadingIndicator(modifier = Modifier.size(18.dp))
                             } else {
-                                Text(stringResource(R.string.action_add))
+                                Text(stringResource(R.string.action_add), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
@@ -1348,14 +1348,14 @@ fun FeedsManageScreen(
                         shape = CircleShape,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text(stringResource(R.string.feed_import_opml_file))
+                        Text(stringResource(R.string.feed_import_opml_file), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     OutlinedButton(
                         onClick = onExportOpml,
                         shape = CircleShape,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text(stringResource(R.string.feed_export_opml))
+                        Text(stringResource(R.string.feed_export_opml), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 Row(
@@ -1363,7 +1363,7 @@ fun FeedsManageScreen(
                     horizontalArrangement = Arrangement.Center
                 ) {
                     TextButton(onClick = { showImportDialog = true }) {
-                        Text(stringResource(R.string.feed_import_opml))
+                        Text(stringResource(R.string.feed_import_opml), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -1392,12 +1392,12 @@ fun FeedsManageScreen(
                     },
                     enabled = opmlText.contains("<outline", ignoreCase = true)
                 ) {
-                    Text(stringResource(R.string.action_save))
+                    Text(stringResource(R.string.action_save), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showImportDialog = false }) {
-                    Text(stringResource(R.string.action_cancel))
+                    Text(stringResource(R.string.action_cancel), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         )
@@ -1466,12 +1466,12 @@ fun FeedsManageScreen(
                         contentColor = MaterialTheme.colorScheme.onError
                     )
                 ) {
-                    Text(stringResource(R.string.action_delete))
+                    Text(stringResource(R.string.action_delete), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { feedPendingDelete = null }) {
-                    Text(stringResource(R.string.action_cancel))
+                    Text(stringResource(R.string.action_cancel), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         )

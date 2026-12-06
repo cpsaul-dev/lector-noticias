@@ -377,11 +377,11 @@ fun WordLookupBottomSheet(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     TextButton(onClick = { showMore = !showMore }) {
-                        Text(if (showMore) "−" else "+")
+                        Text(if (showMore) "−" else "+", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     if (onExplainSentence != null) {
                         TextButton(onClick = onExplainSentence) {
-                            Text(stringResource(R.string.learning_explain_sentence))
+                            Text(stringResource(R.string.learning_explain_sentence), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -580,7 +580,7 @@ fun LearningOptionsBottomSheet(
                 Text(
                     stringResource(
                         if (playbackState.isPlaying) R.string.learning_pause_audio else R.string.learning_listen_article
-                    )
+                    ), maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -637,7 +637,7 @@ fun BimodalMiniPlayerStrip(
                             )
                         }
                     }) {
-                        Text(stringResource(R.string.audio_install_voice))
+                        Text(stringResource(R.string.audio_install_voice), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -709,7 +709,7 @@ fun BimodalMiniPlayerStrip(
                     onClick = onCycleSpeed,
                     modifier = Modifier.semantics { contentDescription = speedDescription }
                 ) {
-                    Text(speedLabel, style = MaterialTheme.typography.labelLarge)
+                    Text(speedLabel, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 IconButton(onClick = onClose) {
                     Icon(Icons.Default.Close, contentDescription = stringResource(R.string.audio_stop))
@@ -886,11 +886,13 @@ fun ComprehensionSectionCard(
                 Text(
                     text = stringResource(R.string.learning_comprehension_title),
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    // El título cede espacio: el botón se mide antes y nunca se parte en dos líneas
+                    modifier = Modifier.weight(1f)
                 )
                 if (questions.isEmpty() && !isLoading) {
                     TextButton(onClick = onGenerate) {
-                        Text(stringResource(R.string.learning_comprehension_generate))
+                        Text(stringResource(R.string.learning_comprehension_generate), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }

@@ -141,6 +141,7 @@ class FeedNetworkFetcher(
             val recipeDeadline = System.nanoTime() + RECIPE_PAGE_BUDGET_MS * 1_000_000L
             var recipePages = 0
             var deferred = false
+            var imagePageFetches = 0
             val articles = freshItems.mapNotNull { item ->
                 if (onlyRecipes && item.id in notRecipeIds) return@mapNotNull null
                 var markdown = ReadabilityMarkdownExtractor.htmlToMarkdown(item.contentHtml)
@@ -181,7 +182,21 @@ class FeedNetworkFetcher(
                     markdown = RecipeExtractor.withArticle(recipe, markdown, recipeLabels)
                     truncated = false
                 }
-                val localImage = (item.imageUrl ?: recipe?.imageUrl)?.let { downloadImageToCache(it) }
+                // Foto: la del feed, la de la receta o, si no hay, la de portada de la página.
+                val imageUrl = item.imageUrl
+                    ?: ImageUrls.normalize(recipe?.imageUrl, item.url)
+                    ?: fullHtml?.let { ImageUrls.pageImage(it, item.url) }
+                    ?: if (canDownload && fullHtml == null && imagePageFetches < MAX_IMAGE_PAGE_FETCHES) {
+                        // El feed no trae foto y el texto era largo (no se bajó la página): se mira la
+                        // portada de la noticia, con tope por fuente para no alargar la sincronización.
+                        imagePageFetches++
+                        downloadText(item.url, pageClient)?.let { ImageUrls.pageImage(it, item.url) }
+                    } else {
+                        null
+                    }
+                // Si la descarga falla ahora, la ruta se guarda igual (es fija para cada dirección):
+                // la pantalla la vuelve a pedir al mostrarla, y la noticia no se queda sin foto.
+                val localImage = imageUrl?.let { downloadImageToCache(it) ?: imageDiskCache?.fileForUrl(it)?.absolutePath }
                 ArticleEntity(
                     id = item.id,
                     feedId = feed.id,
@@ -191,7 +206,8 @@ class FeedNetworkFetcher(
                     url = item.url,
                     imageLocalPath = localImage,
                     publishedAt = item.publishedAt,
-                    isTruncated = truncated
+                    isTruncated = truncated,
+                    imageUrl = imageUrl
                 )
             }
             FeedSyncResult(
@@ -313,6 +329,24 @@ class FeedNetworkFetcher(
         return buffer.readByteArray(bytesToRead.toLong()).toString(Charsets.UTF_8)
     }
 
+    /** Resultado de mirar la página: si respondió y la foto de portada (`og:image`…) si la tiene. */
+    data class PageImageLookup(val reachable: Boolean, val imageUrl: String?)
+
+    fun findPageImage(pageUrl: String): PageImageLookup {
+        if (!pageUrl.startsWith("http")) return PageImageLookup(reachable = true, imageUrl = null)
+        // Sin respuesta (sin red, tiempo agotado) = no alcanzable; una respuesta, aunque sea 404, sí.
+        return runCatching {
+            val req = Request.Builder().url(pageUrl).header("User-Agent", USER_AGENT).build()
+            pageClient.newCall(req).execute().use { res ->
+                val html = if (res.isSuccessful) readLimitedText(res.body) else null
+                PageImageLookup(reachable = true, imageUrl = html?.let { ImageUrls.pageImage(it, pageUrl) })
+            }
+        }.getOrElse { PageImageLookup(reachable = false, imageUrl = null) }
+    }
+
+    /** Vuelve a bajar una foto ya conocida (el archivo se borró al limpiar la caché o por falta de sitio). */
+    fun downloadImage(imageUrl: String): String? = downloadImageToCache(imageUrl)
+
     private fun downloadImageToCache(imageUrl: String): String? {
         val cache = imageDiskCache ?: return null
         cache.get(imageUrl)?.let { return it.absolutePath }
@@ -342,6 +376,9 @@ class FeedNetworkFetcher(
     companion object {
         private const val USER_AGENT = "PulsoNewsReader/1.0 (+https://github.com/cpsaul-dev/lector-noticias)"
         private const val MAX_IMAGE_BYTES = 5 * 1024 * 1024
+
+        /** Páginas que se bajan por fuente y sincronización solo para buscar la foto de portada. */
+        private const val MAX_IMAGE_PAGE_FETCHES = 6
         private const val MAX_TEXT_BYTES = 2 * 1024 * 1024
         /** Longest article body stored; longer extractions are page boilerplate, not the story. */
         const val MAX_MARKDOWN_CHARS = 40_000

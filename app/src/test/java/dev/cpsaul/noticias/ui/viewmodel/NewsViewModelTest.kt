@@ -344,6 +344,10 @@ private class FakeNewsDao(
             if (it.id == articleId) it.copy(rewrittenTitle = rewrittenTitle) else it
         }
     }
+    override suspend fun articlesWithoutImageUrl(limit: Int): List<ArticleEntity> = emptyList()
+    override suspend fun setArticleImage(articleId: String, imageUrl: String, imageLocalPath: String?) {}
+    override suspend fun imageUrlForLocalPath(imageLocalPath: String): String? = null
+    override suspend fun updateArticleImagePathForUrl(imageUrl: String, imageLocalPath: String) {}
     override suspend fun updateArticleImageLocalPath(articleId: String, imageLocalPath: String?) {
         articlesFlow.value = articlesFlow.value.map {
             if (it.id == articleId) it.copy(imageLocalPath = imageLocalPath) else it

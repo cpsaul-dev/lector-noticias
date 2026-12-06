@@ -863,9 +863,10 @@ private fun HomeTabScaffold(
     }
 
     @Composable
-    fun pageHeader(title: String) {
+    fun pageHeader(title: String, showBrand: Boolean = false) {
         MainHeader(
             title = title,
+            showBrand = showBrand,
             profile = uiState.settings.userProfile,
             onProfileClick = onProfileClick,
             applyStatusBarsPadding = false,
@@ -911,7 +912,7 @@ private fun HomeTabScaffold(
                         onAddFeed = viewModel::addFeed,
                         bottomPadding = bottomPadding,
                         modifier = contentModifier,
-                        header = { pageHeader(title) },
+                        header = { pageHeader(title, showBrand = true) },
                         onDeleteArticle = viewModel::deleteArticle,
                         stories = uiState.briefingStories,
                         storySummaries = uiState.storySummaries,
@@ -920,7 +921,8 @@ private fun HomeTabScaffold(
                     )
                 }
                 1 -> {
-                    val title = stringResource(R.string.nav_feed)
+                    // Artículos lleva la misma mancheta que Portada: logo, «Pulse» y la fecha
+                    val title = stringResource(R.string.app_name)
                     val feedCategoriesById = remember(uiState.feeds) { uiState.feeds.associate { it.id to it.category } }
                     FeedScreen(
                         articles = uiState.articles,
@@ -942,7 +944,7 @@ private fun HomeTabScaffold(
                         onAddFeed = viewModel::addFeed,
                         bottomPadding = bottomPadding,
                         modifier = contentModifier,
-                        header = { pageHeader(title) },
+                        header = { pageHeader(title, showBrand = true) },
                         feedCategoriesById = feedCategoriesById,
                         onDeleteArticle = viewModel::deleteArticle
                     )

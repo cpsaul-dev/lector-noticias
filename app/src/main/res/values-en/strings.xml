@@ -4,7 +4,7 @@
     <string name="fecha_cabecera">EEEE, MMMM d</string>
 
     <!-- Main navigation -->
-    <string name="nav_briefing">Briefing</string>
+    <string name="nav_briefing">Front page</string>
     <string name="nav_feed">Articles</string>
     <string name="nav_clusters">Stories</string>
     <string name="nav_saved">Saved</string>
@@ -13,8 +13,8 @@
     <string name="action_back">Back</string>
 
     <!-- Daily briefing -->
-    <string name="briefing_title">Daily briefing</string>
-    <string name="briefing_progress">Daily briefing · %1$d of %2$d</string>
+    <string name="briefing_title">Today\'s front page</string>
+    <string name="briefing_progress">Today\'s front page · %1$d of %2$d</string>
     <string name="briefing_subtitle">5 to 7 essential reads selected on your device.</string>
     <string name="briefing_empty">No articles yet. Sync your sources or add a feed.</string>
     <string name="briefing_end">End of today\'s edition</string>

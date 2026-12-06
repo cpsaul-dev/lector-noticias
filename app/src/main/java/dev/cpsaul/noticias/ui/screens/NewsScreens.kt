@@ -299,10 +299,10 @@ fun BriefingScreen(
                                 Button(onClick = { showAddDialog = true }) {
                                     Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text(stringResource(R.string.feed_add_title))
+                                    Text(stringResource(R.string.feed_add_title), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 OutlinedButton(onClick = onSyncNow, enabled = !isSyncing) {
-                                    Text(stringResource(R.string.action_sync_now))
+                                    Text(stringResource(R.string.action_sync_now), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
@@ -1604,7 +1604,7 @@ fun ArticleDetailScreen(
                                         stringResource(
                                             if (aiState.showTranslation) R.string.translation_show_original
                                             else R.string.translation_show_translated
-                                        )
+                                        ), maxLines = 1, overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
@@ -1658,7 +1658,7 @@ fun ArticleDetailScreen(
                                     onSelectVersion(dev.cpsaul.noticias.learning.model.ArticleVersionType.ORIGINAL, null)
                                 }
                             ) {
-                                Text(stringResource(R.string.learning_version_original))
+                                Text(stringResource(R.string.learning_version_original), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
@@ -2063,7 +2063,7 @@ private fun FactCheckSectionCard(
                                     onClick = { onOpenSource(entry.reviewUrl) },
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                                 ) {
-                                    Text(stringResource(R.string.factcheck_open_source))
+                                    Text(stringResource(R.string.factcheck_open_source), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
@@ -2206,7 +2206,7 @@ fun AddFeedDialog(
                                     enabled = !isAdding,
                                     onClick = { onConfirm(src.title, src.url, src.category) }
                                 ) {
-                                    Text(stringResource(R.string.action_add))
+                                    Text(stringResource(R.string.action_add), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
@@ -2218,13 +2218,13 @@ fun AddFeedDialog(
                 horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)
             ) {
                 TextButton(onClick = onDismiss, enabled = !isAdding) {
-                    Text(stringResource(R.string.action_cancel))
+                    Text(stringResource(R.string.action_cancel), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Button(
                     onClick = { onConfirm(name, url, category) },
                     enabled = url.trim().length >= 4 && !isAdding
                 ) {
-                    Text(stringResource(R.string.action_save))
+                    Text(stringResource(R.string.action_save), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

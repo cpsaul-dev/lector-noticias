@@ -112,8 +112,8 @@ object FeedParser {
             val author = obj.optJSONArray("authors")?.optJSONObject(0)?.optString("name")
                 ?.takeIf { it.isNotBlank() }
                 ?: obj.optJSONObject("author")?.optString("name")?.takeIf { it.isNotBlank() }
-            val image = obj.optString("image").ifBlank { obj.optString("banner_image") }
-                .takeIf { it.isNotBlank() }
+            val image = ImageUrls.normalize(obj.optString("image").ifBlank { obj.optString("banner_image") }, url)
+                ?: ImageUrls.firstImageInHtml(obj.optString("content_html"), url)
             val published = parseDateMillis(obj.optString("date_published").ifBlank { obj.optString("date_modified") })
             items += ParsedFeedItem(
                 id = stableId(rawId),
@@ -152,7 +152,7 @@ object FeedParser {
             val contentHtml = if (contentEncoded.length >= description.length) contentEncoded else description
             val author = childText(el, "dc:creator", "creator", "author").takeIf { it.isNotBlank() }
             val pubDate = childText(el, "pubdate", "dc:date", "date")
-            val imageUrl = extractMediaImageUrl(el) ?: extractFirstImageFromHtml(contentHtml)
+            val imageUrl = extractMediaImageUrl(el, link) ?: extractFirstImageFromHtml(contentHtml, link)
 
             ParsedFeedItem(
                 id = stableId(guid.ifBlank { link.ifBlank { title } }),
@@ -187,7 +187,7 @@ object FeedParser {
                 ?.let { childText(it, "name") }
                 ?.takeIf { it.isNotBlank() }
             val published = childText(el, "published", "updated")
-            val imageUrl = extractMediaImageUrl(el) ?: extractFirstImageFromHtml(contentHtml)
+            val imageUrl = extractMediaImageUrl(el, link) ?: extractFirstImageFromHtml(contentHtml, link)
 
             ParsedFeedItem(
                 id = stableId(rawId.ifBlank { link.ifBlank { title } }),
@@ -223,31 +223,36 @@ object FeedParser {
         return ""
     }
 
-    private fun extractMediaImageUrl(item: Element): String? {
-        for (child in item.children()) {
+    /**
+     * Foto del feed: media:content / media:thumbnail (también dentro de media:group), enclosure de imagen
+     * y, en Atom, link rel="enclosure". Acepta direcciones `//cdn…` y relativas a la noticia.
+     */
+    private fun extractMediaImageUrl(item: Element, base: String? = null): String? {
+        for (child in item.getAllElements()) {
+            if (child === item) continue
             val tag = child.tagName().lowercase()
             if (tag == "media:content" || tag == "media:thumbnail") {
-                val url = child.attr("url").trim()
-                if (url.startsWith("http://") || url.startsWith("https://")) return url
-            }
-            if (tag == "enclosure") {
+                val medium = child.attr("medium").lowercase()
                 val type = child.attr("type").lowercase()
-                val url = child.attr("url").trim()
-                if ((type.startsWith("image/") || url.endsWith(".jpg", true) || url.endsWith(".png", true) || url.endsWith(".webp", true)) &&
-                    (url.startsWith("http://") || url.startsWith("https://"))
-                ) {
-                    return url
-                }
+                if (medium.isNotBlank() && medium != "image") continue
+                if (type.isNotBlank() && !type.startsWith("image/")) continue
+                ImageUrls.normalize(child.attr("url"), base)?.let { return it }
+            }
+            if (tag == "enclosure" || (tag == "link" && child.attr("rel").equals("enclosure", ignoreCase = true))) {
+                val type = child.attr("type").lowercase()
+                val url = child.attr("url").ifBlank { child.attr("href") }.trim()
+                val looksImage = type.startsWith("image/") ||
+                    IMAGE_EXTENSIONS.any { url.substringBefore('?').endsWith(it, ignoreCase = true) }
+                if (looksImage) ImageUrls.normalize(url, base)?.let { return it }
             }
         }
         return null
     }
 
-    private fun extractFirstImageFromHtml(html: String): String? {
-        if (html.isBlank()) return null
-        val img = Jsoup.parseBodyFragment(html).selectFirst("img[src]")?.attr("src")?.trim()
-        return img?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
-    }
+    private fun extractFirstImageFromHtml(html: String, base: String? = null): String? =
+        ImageUrls.firstImageInHtml(html, base)
+
+    private val IMAGE_EXTENSIONS = listOf(".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif")
 
     internal fun parseDateMillis(raw: String): Long {
         if (raw.isBlank()) return System.currentTimeMillis()

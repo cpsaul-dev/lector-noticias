@@ -8,7 +8,8 @@ import java.security.MessageDigest
  */
 class ImageDiskCache(
     private val cacheDir: File,
-    private val maxSizeBytes: Long = 50L * 1024L * 1024L
+    // 150 MB: con 50 MB se borraban fotos de noticias que seguían en la lista (1.3.2)
+    private val maxSizeBytes: Long = 150L * 1024L * 1024L
 ) {
     private val lock = Any()
 
