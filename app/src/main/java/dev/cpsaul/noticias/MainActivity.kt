@@ -713,7 +713,8 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                             viewModel.endReviewSession()
                             currentRoute = AppRoute.Home
                         },
-                        fourGrades = uiState.settings.learning.fourGrades
+                        fourGrades = uiState.settings.learning.fourGrades,
+                        onUndo = viewModel::undoLastReview
                     )
                 }
 
@@ -733,7 +734,10 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                         },
                         goal = uiState.settings.learning.dailyReviewGoal.coerceAtLeast(1),
                         reviewsToday = uiState.learningActivity.reviewsToday,
-                        onAnotherRound = viewModel::startDictation
+                        onAnotherRound = viewModel::startDictation,
+                        onListenSlow = viewModel::speakDictationSentenceSlow,
+                        missingVoiceLang = uiState.playbackState.missingVoiceLang
+                            ?.takeIf { it == uiState.settings.learning.targetLanguage }
                     )
                 }
 
@@ -965,7 +969,9 @@ private fun HomeTabScaffold(
                         onSpeakWord = viewModel::speakWord,
                         bottomPadding = bottomPadding,
                         modifier = contentModifier,
-                        header = { pageHeader(title) }
+                        header = { pageHeader(title) },
+                        onOpenPortada = { onTabChange(0) },
+                        resume = uiState.learningResume
                     )
                 }
             }

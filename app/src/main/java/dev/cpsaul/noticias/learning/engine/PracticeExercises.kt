@@ -52,15 +52,46 @@ object PracticeParsing {
         val question = obj.optString("question").trim()
         val explanation = obj.optString("explanation").trim()
         if (question.isBlank() || explanation.isBlank()) return null
+        // Si la frase ya contiene otra opción tal cual como foco, habría dos respuestas defendibles
+        if (options.withIndex().any { (i, o) -> i != correct && o.equals(focus, ignoreCase = true) }) return null
+        val point = obj.optString("point").trim()
+        // Preguntas de caso: las 4 opciones las pone la app (siempre los 4 casos, en el mismo orden),
+        // así la IA no puede dejar dos casos válidos ni inventar uno
+        val caseAnswer = caseOf(options[correct])
+        val closed = if (caseAnswer != null && (isCaseQuestion(point) || options.count { caseOf(it) != null } >= 3)) {
+            CASES to CASES.indexOf(caseAnswer)
+        } else {
+            options to correct
+        }
         return GrammarExercise(
             sentence = sentence,
             focus = focus,
-            point = obj.optString("point").trim(),
+            point = point,
             question = question,
-            options = options,
-            correctIndex = correct,
+            options = closed.first,
+            correctIndex = closed.second,
             explanation = explanation
         )
+    }
+
+    /** Los cuatro casos del alemán, en el orden de las gramáticas. */
+    val CASES = listOf("Nominativ", "Akkusativ", "Dativ", "Genitiv")
+
+    private fun isCaseQuestion(point: String): Boolean {
+        val p = point.lowercase(Locale.ROOT)
+        return listOf("kasus", "case", "caso", "dativ", "akkusativ", "genitiv", "nominativ").any { p.contains(it) }
+    }
+
+    /** «Dativ», «dativo», «dative», «Dat.», «Akk.» → el caso; cualquier otra cosa → null. */
+    internal fun caseOf(option: String): String? {
+        val o = option.trim().lowercase(Locale.ROOT).removeSuffix(".")
+        return when (o) {
+            "nom", "nominativ", "nominative", "nominativo" -> "Nominativ"
+            "akk", "acc", "akkusativ", "accusative", "acusativo" -> "Akkusativ"
+            "dat", "dativ", "dative", "dativo" -> "Dativ"
+            "gen", "genitiv", "genitive", "genitivo" -> "Genitiv"
+            else -> null
+        }
     }
 
     fun parseWriting(rawJson: String): WritingFeedback? {
@@ -82,15 +113,38 @@ object PracticeParsing {
         )
     }
 
-    /** Qué palabras de la lista usaste de verdad en el texto corregido (por forma o lema, sin mayúsculas). */
+    /**
+     * Qué palabras de la lista usaste de verdad en tu texto (por forma o lema, sin mayúsculas).
+     * Formas flexionadas: un sustantivo o adjetivo cuenta si una palabra empieza por el lema
+     * («Gesetzes»); un verbo, si aparece su raíz sin la terminación del infinitivo («beschloss»,
+     * «kündigte … an»). Así «Gesetz» ya no cuenta por «Gesellschaft».
+     */
     fun usedWords(text: String, words: List<Pair<String, String>>, locale: Locale): List<Int> {
         val tokens = UnicodeTextTokenizer.tokenizeWords(text, locale).map { it.text.lowercase(locale) }.toSet()
         return words.indices.filter { i ->
-            val (surface, lemma) = words[i]
-            surface.lowercase(locale) in tokens || lemma.lowercase(locale) in tokens ||
-                // Verbos separables y formas flexionadas: basta con que aparezca la raíz del lema
-                (lemma.length >= 5 && tokens.any { it.contains(lemma.lowercase(locale).dropLast(2)) })
+            val (surface, lemmaRaw) = words[i]
+            val lemma = lemmaRaw.removePrefix("sich ").trim().lowercase(locale)
+            val form = surface.lowercase(locale)
+            if (form in tokens || lemma in tokens) return@filter true
+            val verbStem = verbStem(lemmaRaw.removePrefix("sich ").trim(), locale)
+            when {
+                verbStem != null -> tokens.any { it.contains(verbStem) }
+                lemma.length >= 4 -> tokens.any { it.startsWith(lemma) }
+                else -> false
+            }
         }
+    }
+
+    /** Raíz de un infinitivo alemán en minúscula («beschließen» → «beschließ»); null si no parece un verbo. */
+    private fun verbStem(lemma: String, locale: Locale): String? {
+        if (lemma.isBlank() || lemma.first().isUpperCase()) return null
+        val l = lemma.lowercase(locale)
+        val stem = when {
+            l.endsWith("ern") || l.endsWith("eln") -> l.dropLast(1)
+            l.endsWith("en") -> l.dropLast(2)
+            else -> return null
+        }
+        return stem.takeIf { it.length >= 4 }
     }
 
     private fun JSONArray?.strings(): List<String> =

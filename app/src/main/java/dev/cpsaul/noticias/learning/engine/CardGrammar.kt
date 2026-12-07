@@ -43,6 +43,14 @@ object CardGrammarFormatter {
     private val GOVERNS_KEYS = listOf("governs", "case", "kasus", "rektion", "caso")
     private val REGIONAL_KEYS = listOf("austrian", "regional", "austriaco", "österreichisch")
     private val COLLOCATION_KEYS = listOf("collocation", "collocations", "kollokation", "colocacion", "colocación")
+    private val PLURALE_TANTUM_KEYS = listOf("pluraletantum", "plurale_tantum", "pluralonly", "onlyplural")
+    private val REFLEXIVE_KEYS = listOf("reflexive", "reflexiv", "reflexivo")
+
+    /** «yes», «true», «ja», «sí»: lo que la IA escribe para una clave de sí o no. */
+    internal fun isYes(value: String?): Boolean {
+        val v = value?.trim()?.lowercase(Locale.ROOT) ?: return false
+        return v in setOf("yes", "true", "ja", "sí", "si", "1", "y")
+    }
 
     fun format(
         lemma: String,
@@ -73,6 +81,14 @@ object CardGrammarFormatter {
 
         var gender: GrammaticalGender? = null
         val headline = when {
+            // Solo plural (die Eltern, die Leute): sin color de género, porque «die» aquí no es femenino
+            isGerman && group != PosGroup.VERB && isYes(pick(PLURALE_TANTUM_KEYS)) -> {
+                take(PLURALE_TANTUM_KEYS)
+                take(ARTICLE_KEYS)
+                take(GENDER_KEYS)
+                take(PLURAL_KEYS)
+                "die $word (Pl.)"
+            }
             isGerman && (group == PosGroup.NOUN || pick(ARTICLE_KEYS) != null || pick(GENDER_KEYS) != null) &&
                 group != PosGroup.VERB -> {
                 val article = take(ARTICLE_KEYS)
@@ -96,8 +112,11 @@ object CardGrammarFormatter {
                 } else {
                     word
                 }
+                // Verbo reflexivo: «sich entscheiden» (si la IA no lo puso ya en el lema)
+                val reflexive = isYes(pick(REFLEXIVE_KEYS)).also { if (it) take(REFLEXIVE_KEYS) }
+                val withSich = if (reflexive && !base.lowercase(Locale.GERMAN).startsWith("sich ")) "sich $base" else base
                 val perfect = listOfNotNull(auxForm(aux), participle).joinToString(" ")
-                if (perfect.isBlank()) base else "$base · $perfect"
+                if (perfect.isBlank()) withSich else "$withSich · $perfect"
             }
             else -> word
         }
@@ -138,7 +157,10 @@ object CardGrammarFormatter {
 
     private fun auxForm(aux: String?): String? {
         val a = aux?.trim()?.lowercase(Locale.GERMAN) ?: return null
+        val hasBoth = (a.contains("haben") || a.contains("hat")) && (a.contains("sein") || a.contains("ist"))
         return when {
+            // Verbos con los dos auxiliares (fahren: hat/ist gefahren)
+            hasBoth -> "hat/ist"
             a.startsWith("sein") || a == "ist" -> "ist"
             a.startsWith("haben") || a == "hat" -> "hat"
             a.isBlank() -> null

@@ -355,6 +355,15 @@
     <string name="review_listen_sentence">Escuchar la frase</string>
     <string name="review_regional_note">Austria · %1$s</string>
     <string name="learn_dictation_show_text">Ver la frase</string>
+    <string name="review_undo">Deshacer</string>
+    <string name="review_flip">Girar la tarjeta</string>
+    <string name="learn_option_correct">Respuesta correcta</string>
+    <string name="learn_option_chosen">Tu elección</string>
+    <string name="learn_empty_title">Empieza leyendo</string>
+    <string name="learn_empty_body">Abre una noticia y toca una palabra que no conozcas. La guardas y aquí la repasas con tarjetas.</string>
+    <string name="learn_empty_button">Ir a la portada</string>
+    <string name="review_example_sentence">Frase de ejemplo</string>
+    <string name="learn_dictation_slower">Más despacio</string>
     <string name="learn_dictation_listen_prompt">Escucha y elige la palabra que falta</string>
     <string name="learn_dictation_voice_not_ready">La voz aún no está lista. Puedes leer la frase.</string>
     <string name="learning_save_for_review">Guardar para repasar</string>
@@ -379,6 +388,10 @@
     <plurals name="learn_active_days_month">
         <item quantity="one">%1$d día practicado este mes</item>
         <item quantity="other">%1$d días practicados este mes</item>
+    </plurals>
+    <plurals name="learn_resume_left">
+        <item quantity="one">Sigue donde lo dejaste: queda %1$d</item>
+        <item quantity="other">Sigue donde lo dejaste: quedan %1$d</item>
     </plurals>
     <plurals name="learn_due_cards">
         <item quantity="one">%1$d tarjeta para repasar</item>

@@ -153,4 +153,12 @@ class LearningScheduleRobolectricTest {
         assertEquals(FsrsScheduler.DEFAULT_DIFFICULTY, after.difficulty, 0.01)
         assertFalse(after.difficulty < 2.0)
     }
+
+    @Test
+    fun cardWithoutARealSentence_saysItIsAnExample() = runBlocking {
+        seed(vocab("heuer").copy(exampleSentence = "Heuer fahren wir nach Tirol.") to card("heuer", reps = 1, stability = 2.0, next = now - 1))
+        val item = repo.getReviewSessionItems("de", nowMillis = now, zone = utc).single()
+        assertEquals("Heuer fahren wir nach Tirol.", item.contextSentence)
+        assertTrue(item.contextIsExample)
+    }
 }

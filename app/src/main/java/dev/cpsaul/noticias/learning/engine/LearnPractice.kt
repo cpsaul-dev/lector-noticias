@@ -170,8 +170,12 @@ object DictationEngine {
             .filter { it.text.lowercase(locale) != answerKey && it.text.lowercase(locale) !in sentenceWords }
             .filter { answerIsFunction || !(isGerman && it.text.lowercase(locale) in GERMAN_FUNCTION_WORDS) }
 
+        // Sustantivos de la lista de frecuencia (en minúscula y sin categoría): por la terminación
+        fun looksLikeLowercaseNoun(c: DistractorCandidate): Boolean =
+            c.partOfSpeech == null && GERMAN_NOUN_SUFFIXES.any { c.text.lowercase(locale).endsWith(it) }
+
         var pool = if (isGerman) {
-            if (answerIsNoun) clean.filter { isNoun(it) } else clean.filter { !isNoun(it) }
+            if (answerIsNoun) clean.filter { isNoun(it) } else clean.filter { !isNoun(it) && !looksLikeLowercaseNoun(it) }
         } else {
             clean
         }
@@ -185,19 +189,27 @@ object DictationEngine {
         if (pool.size < OPTION_COUNT - 1) return null
 
         val ending = answerKey.takeLast(2)
+        // De oído: primero las que suenan parecido (Stadt / Staat / statt, schon / schön), que obligan
+        // a escuchar; después, misma clase de palabra, misma terminación y largo parecido
         val distractors = pool
             .shuffled(random)
             .sortedWith(
                 compareBy<DistractorCandidate> {
-                    val g = PartOfSpeech.group(it.partOfSpeech)
-                    if (answerGroup != null && g == answerGroup) 0 else 1
+                    if (isGerman && PhoneticKey.soundsAlike(it.text, shownAnswer)) 0 else 1
                 }
+                    .thenBy {
+                        val g = PartOfSpeech.group(it.partOfSpeech)
+                        if (answerGroup != null && g == answerGroup) 0 else 1
+                    }
                     .thenBy { if (it.text.lowercase(locale).endsWith(ending)) 0 else 1 }
                     .thenBy { kotlin.math.abs(it.text.length - shownAnswer.length) }
             )
-            .take((OPTION_COUNT - 1) * 2)
-            .shuffled(random)
-            .take(OPTION_COUNT - 1)
+            .let { sorted ->
+                val alike = if (isGerman) sorted.takeWhile { PhoneticKey.soundsAlike(it.text, shownAnswer) } else emptyList()
+                // Las parecidas siempre entran; el resto, con algo de variedad
+                val rest = sorted.drop(alike.size).take((OPTION_COUNT - 1) * 2).shuffled(random)
+                (alike.take(OPTION_COUNT - 1) + rest).take(OPTION_COUNT - 1)
+            }
             .map { if (isGerman && answerIsNoun) it.text else matchCase(it.text, shownAnswer, locale) }
 
         val options = (distractors + shownAnswer).shuffled(random)
@@ -336,6 +348,40 @@ object UnknownWordMarker {
         return UnicodeTextTokenizer.tokenizeWords(text, locale)
             .filter { it.text.lowercase(locale) in markedForms }
             .map { it.start until it.end }
+    }
+
+    /**
+     * Como [spansToMark], y si la palabra es un verbo separable que en la frase va partido
+     * («kündigt … an»), marca también el prefijo suelto que va detrás del verbo.
+     */
+    fun spansWithSeparablePrefix(
+        text: String,
+        markedForms: Set<String>,
+        separablePrefix: String?,
+        locale: Locale
+    ): List<IntRange> {
+        val base = spansToMark(text, markedForms, locale)
+        val prefix = separablePrefix?.trim()?.lowercase(locale).orEmpty()
+        if (prefix.isBlank()) return base
+        val tokens = UnicodeTextTokenizer.tokenizeWords(text, locale)
+        // La forma conjugada va sin prefijo («kündigt» de «ankündigen»): se busca por la raíz
+        val stems = markedForms.filter { it.startsWith(prefix) && it.length > prefix.length }
+            .map { it.removePrefix(prefix).removeSuffix("en").removeSuffix("n") }
+            .filter { it.length >= 3 }
+        val verb = tokens.firstOrNull { it.text.lowercase(locale) in markedForms }
+            ?: tokens.firstOrNull { t -> stems.any { t.text.lowercase(locale).startsWith(it) } }
+            ?: return base
+        val particle = tokens.lastOrNull { it.start > verb.start && it.text.lowercase(locale) == prefix } ?: return base
+        return (base + listOf(verb.start until verb.end, particle.start until particle.end)).distinct().sortedBy { it.first }
+    }
+}
+
+/** Cuál de tus frases reales sale hoy para una palabra: cambia cada día y es estable dentro del día. */
+object ContextRotation {
+    fun pick(sentences: List<String>, vocabId: String, epochDay: Long): String? {
+        if (sentences.isEmpty()) return null
+        val index = Math.floorMod(epochDay + vocabId.hashCode().toLong(), sentences.size.toLong()).toInt()
+        return sentences[index]
     }
 }
 

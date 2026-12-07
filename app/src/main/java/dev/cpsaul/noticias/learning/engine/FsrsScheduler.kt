@@ -66,7 +66,9 @@ object FsrsScheduler {
         current: FsrsCardState,
         rating: FsrsRating,
         nowMillis: Long,
-        desiredRetention: Double = DEFAULT_DESIRED_RETENTION
+        desiredRetention: Double = DEFAULT_DESIRED_RETENTION,
+        /** Semilla de la variación del intervalo (p. ej. el id de la palabra); null = sin variación. */
+        fuzzSeed: Int? = null
     ): FsrsCardState {
         val clampedRetention = desiredRetention.coerceIn(0.75, 0.97)
         val isFirstReview = current.reps == 0 || current.stabilityDays <= 0.0
@@ -101,7 +103,7 @@ object FsrsScheduler {
             }
         }
 
-        val intervalDays = nextIntervalDays(newStability, clampedRetention)
+        val intervalDays = fuzz(nextIntervalDays(newStability, clampedRetention), fuzzSeed, newReps)
         // Al fallar, FSRS actualiza estabilidad y dificultad, pero la tarjeta se repasa hoy mismo
         val nextReview = if (rating == FsrsRating.AGAIN) {
             nowMillis + RELEARN_STEP_MILLIS
@@ -154,6 +156,19 @@ object FsrsScheduler {
             else -> VocabState.LEARNING
         }
     }
+
+    /**
+     * Variación pequeña (±5 %) de los intervalos de 3 días o más, estable para la misma palabra y repaso:
+     * así las palabras guardadas del mismo artículo no vuelven todas el mismo día.
+     */
+    internal fun fuzz(intervalDays: Double, seed: Int?, reps: Int): Double {
+        if (seed == null || intervalDays < FUZZ_MIN_DAYS) return intervalDays
+        val unit = kotlin.random.Random(seed * 31 + reps).nextDouble()
+        return intervalDays * (1.0 - FUZZ_FRACTION + 2.0 * FUZZ_FRACTION * unit)
+    }
+
+    private const val FUZZ_MIN_DAYS = 3.0
+    private const val FUZZ_FRACTION = 0.05
 
     fun nextIntervalDays(stabilityDays: Double, desiredRetention: Double): Double {
         val raw = (stabilityDays / FACTOR) * (desiredRetention.pow(1.0 / DECAY) - 1.0)

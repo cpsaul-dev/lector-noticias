@@ -211,6 +211,12 @@ interface LearningDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertReviewEvent(event: ReviewEventEntity)
 
+    @Query("DELETE FROM review_events WHERE id = :id")
+    suspend fun deleteReviewEvent(id: String)
+
+    @Query("UPDATE vocabulary_knowledge SET state = :state, updated_at = :now WHERE id = :id")
+    suspend fun setVocabularyState(id: String, state: String, now: Long)
+
     @Query("SELECT reviewed_at_millis FROM review_events WHERE target_lang = :targetLang AND reviewed_at_millis >= :sinceMillis")
     suspend fun getReviewTimestampsSince(targetLang: String, sinceMillis: Long): List<Long>
 

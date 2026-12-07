@@ -354,6 +354,15 @@
     <string name="review_listen_sentence">Listen to the sentence</string>
     <string name="review_regional_note">Austria · %1$s</string>
     <string name="learn_dictation_show_text">Show the sentence</string>
+    <string name="review_undo">Undo</string>
+    <string name="review_flip">Flip the card</string>
+    <string name="learn_option_correct">Correct answer</string>
+    <string name="learn_option_chosen">Your choice</string>
+    <string name="learn_empty_title">Start by reading</string>
+    <string name="learn_empty_body">Open a story and tap a word you do not know. Save it and review it here with cards.</string>
+    <string name="learn_empty_button">Go to the front page</string>
+    <string name="review_example_sentence">Example sentence</string>
+    <string name="learn_dictation_slower">Slower</string>
     <string name="learn_dictation_listen_prompt">Listen and pick the missing word</string>
     <string name="learn_dictation_voice_not_ready">The voice is not ready yet. You can read the sentence.</string>
     <string name="learning_save_for_review">Save to review</string>
@@ -378,6 +387,10 @@
     <plurals name="learn_active_days_month">
         <item quantity="one">%1$d day practised this month</item>
         <item quantity="other">%1$d days practised this month</item>
+    </plurals>
+    <plurals name="learn_resume_left">
+        <item quantity="one">Pick up where you left off: %1$d left</item>
+        <item quantity="other">Pick up where you left off: %1$d left</item>
     </plurals>
     <plurals name="learn_due_cards">
         <item quantity="one">%1$d card to review</item>
