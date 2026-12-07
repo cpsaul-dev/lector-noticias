@@ -204,6 +204,22 @@ data class AudioCacheIndexEntity(
     @ColumnInfo(name = "last_accessed_at") val lastAccessedAt: Long
 )
 
+/** Lo que hace falta para decidir qué artículos se recortan (ver ArticleRetention). */
+data class RetentionRow(
+    val id: String,
+    @ColumnInfo(name = "feed_id") val feedId: String,
+    @ColumnInfo(name = "published_at") val publishedAt: Long
+)
+
+/**
+ * Fuente oculta que guarda los artículos guardados de una fuente o categoría borrada: así un
+ * favorito no se pierde al borrar su fuente. No se sincroniza ni sale en las listas.
+ */
+object SavedArchiveFeed {
+    const val ID = "pulse-guardados"
+    fun entity(): FeedEntity = FeedEntity(id = ID, title = "", url = "", category = "", lastSyncedAt = 0L)
+}
+
 /** Dueño de cada artículo: la fuente que lo guardó (ver ArticleOwnership). */
 data class ArticleOwner(
     val id: String,
@@ -212,11 +228,27 @@ data class ArticleOwner(
 
 @Dao
 interface NewsDao {
-    @Query("SELECT * FROM feeds ORDER BY category ASC, title ASC")
+    @Query("SELECT * FROM feeds WHERE id != 'pulse-guardados' ORDER BY category ASC, title ASC")
     fun observeFeeds(): Flow<List<FeedEntity>>
 
-    @Query("SELECT * FROM feeds ORDER BY category ASC, title ASC")
+    @Query("SELECT * FROM feeds WHERE id != 'pulse-guardados' ORDER BY category ASC, title ASC")
     suspend fun getAllFeeds(): List<FeedEntity>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertFeedIfMissing(feed: FeedEntity)
+
+    /** Pasa los guardados de [feedId] a [toFeedId]; el medio queda en el autor si no había. */
+    @Query(
+        "UPDATE articles SET feed_id = :toFeedId, author = COALESCE(NULLIF(author, ''), :sourceName) " +
+            "WHERE feed_id = :feedId AND is_bookmarked = 1"
+    )
+    suspend fun moveBookmarkedArticles(feedId: String, toFeedId: String, sourceName: String): Int
+
+    @Query("SELECT id, feed_id, published_at FROM articles WHERE is_bookmarked = 0")
+    suspend fun getRetentionRows(): List<RetentionRow>
+
+    @Query("DELETE FROM articles WHERE id IN (:ids)")
+    suspend fun deleteArticlesByIds(ids: List<String>): Int
 
     @Upsert
     suspend fun upsertFeeds(feeds: List<FeedEntity>)

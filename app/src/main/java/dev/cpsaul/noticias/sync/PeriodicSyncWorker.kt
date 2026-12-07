@@ -46,13 +46,20 @@ class PeriodicSyncWorker(
 
             for (feed in feeds) {
                 val res = fetcher.fetchFeed(feed, ArticleOwnership.knownItemIds(feed.id, owners))
+                // Se guarda el estado entero (ETag, fallos y espera), como en la sincronización manual.
+                dao.updateFeedSyncState(
+                    feed.id, res.feed.lastSyncedAt, res.feed.etag, res.feed.lastModified,
+                    res.feed.consecutiveFailures, res.feed.backoffUntil
+                )
                 if (res.error == null) {
-                    dao.updateFeedLastSynced(feed.id, res.feed.lastSyncedAt)
                     // Cada artículo, solo de su fuente: así no se cuela en otra categoría.
                     val claimed = ArticleOwnership.claim(res.newArticles, owners)
                     if (claimed.isNotEmpty()) dao.insertNewArticles(claimed)
                 }
             }
+
+            // Sin recortar aquí, la tabla crecía hasta la siguiente sincronización manual.
+            runCatching { dev.cpsaul.noticias.data.repository.NewsRepository.trimArticles(dao) }
 
             val fcConfig = prefs.state.value.factCheckConfig
             if (fcConfig.offlineCatalogEnabled) {

@@ -242,4 +242,42 @@ class FeedsAndCategoriesRobolectricTest {
         // Ahora el campo también dice «Austria»: el chip es el que se puede seleccionar.
         compose.onNode(hasText("Austria") and isSelectable()).assertIsSelected()
     }
+
+    @Test
+    fun borrarUnaFuenteOCategoriaNoBorraSusGuardados() = runBlocking {
+        val dao = db.newsDao()
+        dao.upsertFeeds(listOf(feed("cocina", "Recetas"), feed("orf", "Austria")))
+        dao.upsertArticles(
+            listOf(
+                RobolectricDb.article(id = "fav", title = "Gulasch", body = "Receta", feedId = "cocina", bookmarked = true),
+                RobolectricDb.article(id = "otra", title = "Suppe", body = "Receta", feedId = "cocina"),
+                RobolectricDb.article(id = "fav-at", title = "Wahl", body = "Text", feedId = "orf", bookmarked = true)
+            )
+        )
+        repository.deleteFeed("cocina")
+        repository.deleteCategory("Austria", deleteFeeds = true)
+
+        val left = dao.getAllArticlesOnce().associateBy { it.id }
+        assertEquals(setOf("fav", "fav-at"), left.keys)
+        // El medio se conserva en el autor y la fuente oculta no sale en las listas.
+        assertEquals("cocina", left.getValue("fav").author)
+        assertTrue(dao.getAllFeeds().none { it.id == dev.cpsaul.noticias.data.local.SavedArchiveFeed.ID })
+    }
+
+    @Test
+    fun lasRecetasAntiguasNoSeBorranPorLasNoticiasDelDia() = runBlocking {
+        val dao = db.newsDao()
+        dao.upsertFeeds(listOf(feed("orf", "Austria"), feed("cocina", "Recetas")))
+        val news = (1..700).map { i ->
+            RobolectricDb.article(id = "n$i", title = "N$i", body = "x", feedId = "orf", publishedAt = 1_000_000L + i)
+        }
+        val recipes = (1..30).map { i ->
+            RobolectricDb.article(id = "r$i", title = "R$i", body = "x", feedId = "cocina", publishedAt = i.toLong())
+        }
+        dao.upsertArticles(news + recipes)
+        repository.trimStorage()
+        val left = dao.getExistingArticleIds()
+        assertEquals(30, left.count { it.startsWith("r") })
+        assertEquals(dev.cpsaul.noticias.data.repository.ArticleRetention.PER_FEED, left.count { it.startsWith("n") })
+    }
 }

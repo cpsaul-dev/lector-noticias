@@ -493,7 +493,8 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                 val fcConfig = preferences.state.value.factCheckConfig
                 val summary = repository.syncAllFeeds(
                     claimReviewDumpUrl = fcConfig.claimReviewDumpUrl,
-                    syncOpenFactCheck = fcConfig.offlineCatalogEnabled
+                    syncOpenFactCheck = fcConfig.offlineCatalogEnabled,
+                    ignoreBackoff = true
                 )
                 val msg = if (summary.errors.isEmpty()) {
                     appContext.getString(R.string.sync_done_ok, summary.newArticlesCount)

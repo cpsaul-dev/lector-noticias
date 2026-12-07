@@ -17,6 +17,7 @@ import dev.cpsaul.noticias.data.local.FeedEntity
 import dev.cpsaul.noticias.data.local.ImageDiskCache
 import dev.cpsaul.noticias.data.local.NewsDao
 import dev.cpsaul.noticias.data.local.QuickActionCacheEntity
+import dev.cpsaul.noticias.data.local.SavedArchiveFeed
 import dev.cpsaul.noticias.data.remote.AustriaFeedPolicy
 import dev.cpsaul.noticias.data.remote.DiscoveredFeedResult
 import dev.cpsaul.noticias.data.remote.FeedCatalog
@@ -169,7 +170,15 @@ class NewsRepository(
     }
 
     suspend fun deleteFeed(feedId: String) {
+        keepBookmarksOf(dao.getAllFeeds().filter { it.id == feedId })
         dao.deleteFeed(feedId)
+    }
+
+    /** Antes de borrar fuentes, sus guardados pasan a la fuente oculta: un favorito no se borra nunca. */
+    private suspend fun keepBookmarksOf(feeds: List<FeedEntity>) {
+        if (feeds.isEmpty()) return
+        dao.insertFeedIfMissing(SavedArchiveFeed.entity())
+        feeds.forEach { dao.moveBookmarkedArticles(it.id, SavedArchiveFeed.ID, it.title) }
     }
 
     /** Cambia nombre, dirección o categoría de una fuente. Sus artículos van con ella. */
@@ -200,6 +209,7 @@ class NewsRepository(
     /** Borra una categoría: sus fuentes pasan a «General» o se eliminan con sus artículos. */
     suspend fun deleteCategory(name: String, deleteFeeds: Boolean) {
         if (deleteFeeds) {
+            keepBookmarksOf(dao.getAllFeeds().filter { it.category == name })
             dao.deleteFeedsInCategory(name)
         } else if (name != FeedCategories.DEFAULT) {
             dao.renameCategory(name, FeedCategories.DEFAULT)
@@ -245,7 +255,7 @@ class NewsRepository(
         val feed = dao.getAllFeeds().firstOrNull { it.id == feedId }
             ?: return SyncSummary(0, 0, listOf("Fuente no encontrada"))
         val owners = loadOwners()
-        val result = fetcher.fetchFeed(feed, ArticleOwnership.knownItemIds(feed.id, owners))
+        val result = fetcher.fetchFeed(feed, ArticleOwnership.knownItemIds(feed.id, owners), ignoreBackoff = true)
         if (result.error != null) {
             return SyncSummary(1, 0, listOf("${feed.title}: ${result.error}"))
         }
@@ -255,7 +265,9 @@ class NewsRepository(
 
     suspend fun syncAllFeeds(
         claimReviewDumpUrl: String = "",
-        syncOpenFactCheck: Boolean = true
+        syncOpenFactCheck: Boolean = true,
+        /** Al tocar «Actualizar» no se respeta la espera por fallos: sin red, cada fuente acumulaba horas de espera. */
+        ignoreBackoff: Boolean = false
     ): SyncSummary = coroutineScope {
         val feeds = dao.getAllFeeds()
         val owners = loadOwners()
@@ -271,7 +283,7 @@ class NewsRepository(
         feeds.map { feed ->
             val known = ArticleOwnership.knownItemIds(feed.id, owners)
             async {
-                val result = semaphore.withPermit { fetcher.fetchFeed(feed, known) }
+                val result = semaphore.withPermit { fetcher.fetchFeed(feed, known, ignoreBackoff = ignoreBackoff) }
                 saveLock.withLock {
                     if (result.error != null) {
                         errors += "${result.feed.title}: ${result.error}"
@@ -299,14 +311,10 @@ class NewsRepository(
     }
 
     /**
-     * The whole articles table is observed in memory, so it has to stay bounded:
-     * drop non-bookmarked articles beyond the newest [MAX_STORED_ARTICLES] and cut
-     * oversized bodies stored by older versions. Bookmarks are never deleted.
+     * La tabla de artículos se observa entera en memoria, así que tiene tope: por fuente y en
+     * total, repartido entre fuentes (ver [ArticleRetention]). Los guardados no se borran nunca.
      */
-    suspend fun trimStorage() {
-        dao.truncateOversizedContent(FeedNetworkFetcher.MAX_MARKDOWN_CHARS)
-        dao.trimArticlesToNewest(MAX_STORED_ARTICLES)
-    }
+    suspend fun trimStorage() = trimArticles(dao)
 
     suspend fun markRead(articleId: String, isRead: Boolean = true) {
         dao.setArticleRead(articleId, isRead)
@@ -500,7 +508,15 @@ class NewsRepository(
 
     companion object {
         /** Non-bookmarked articles kept on the device (newest first). */
-        const val MAX_STORED_ARTICLES = 600
+        /** Tope total de artículos no guardados (antes 600, todas las fuentes juntas). */
+        const val MAX_STORED_ARTICLES = ArticleRetention.TOTAL
+
+        /** Recorta artículos viejos por fuente y en total; también lo usa la sincronización periódica. */
+        suspend fun trimArticles(dao: NewsDao) {
+            dao.truncateOversizedContent(FeedNetworkFetcher.MAX_MARKDOWN_CHARS)
+            val drop = ArticleRetention.idsToDrop(dao.getRetentionRows())
+            drop.chunked(500).forEach { dao.deleteArticlesByIds(it) }
+        }
 
         /** Páginas que se miran por vez para recuperar fotos antiguas, y cuántas noticias se revisan. */
         const val OLD_IMAGE_PAGES_PER_RUN = 15
