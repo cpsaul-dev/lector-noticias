@@ -521,7 +521,6 @@
     <string name="learning_translation_written">Written</string>
     <string name="learning_translation_spoken">Spoken</string>
     <string name="learning_translation_not_needed">With the translated text there is no need for a translation while listening.</string>
-    <string name="learning_variant_loading">Preparing the text…</string>
     <string name="profile_saved_see_all_count">See all (%1$d)</string>
     <string name="learning_word_known">I already know it</string>
     <string name="learning_word_delete">Delete word</string>

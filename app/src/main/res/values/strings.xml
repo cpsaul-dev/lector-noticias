@@ -522,7 +522,6 @@
     <string name="learning_translation_written">Escrita</string>
     <string name="learning_translation_spoken">Hablada</string>
     <string name="learning_translation_not_needed">Con el texto traducido no hace falta la traducción al escuchar.</string>
-    <string name="learning_variant_loading">Preparando el texto…</string>
     <string name="profile_saved_see_all_count">Ver todos (%1$d)</string>
     <string name="learning_word_known">Ya la conozco</string>
     <string name="learning_word_delete">Borrar palabra</string>
