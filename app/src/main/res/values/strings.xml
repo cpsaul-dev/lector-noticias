@@ -114,7 +114,7 @@
     <string name="settings_section_ai">INTELIGENCIA ARTIFICIAL</string>
     <string name="settings_ai_source">Fuente de IA</string>
     <string name="settings_ai_source_nucleo">AiHub</string>
-    <string name="settings_ai_source_chatgpt">ChatGPT OAuth</string>
+    <string name="settings_ai_source_chatgpt">ChatGPT</string>
     <string name="settings_ai_source_on_device">En este móvil</string>
     <string name="settings_ai_source_disabled">Desactivada</string>
     <string name="settings_ai_cloud_row">Nube</string>
@@ -178,7 +178,7 @@
     <string name="feed_search_clear">Limpiar búsqueda</string>
     <string name="feed_search_empty">No hay artículos que coincidan con tu búsqueda.</string>
     <string name="feed_delete_confirm_title">Eliminar fuente</string>
-    <string name="feed_delete_confirm_body">¿Eliminar «%1$s»? También se borrarán sus artículos guardados en el dispositivo.</string>
+    <string name="feed_delete_confirm_body">¿Eliminar «%1$s»? Sus artículos se borran del móvil; los que guardaste siguen en Guardados.</string>
     <string name="action_delete">Eliminar</string>
     <string name="article_share">Compartir artículo</string>
     <string name="settings_ai_status_ready">Motor activo</string>
@@ -450,7 +450,7 @@
     <string name="grammar_key_synonym">Sinónimo</string>
     <string name="grammar_key_antonym">Contrario</string>
     <!-- Karaoke del modo aprender (fase 1) -->
-    <string name="karaoke_title">Karaoke</string>
+    <string name="karaoke_title">Modo de escucha</string>
     <string name="karaoke_off">Normal</string>
     <string name="karaoke_loop">Bucle</string>
     <string name="karaoke_listen_repeat">Escucha y repite</string>
@@ -513,4 +513,17 @@
     <string name="ai_tile_context">Contexto</string>
     <string name="ai_tile_sources">Fuentes</string>
     <string name="ai_tile_contrast">Contraste</string>
+    <string name="learning_text_title">Texto</string>
+    <string name="learning_version_adapted_short">Adaptado</string>
+    <string name="learning_adapted_level">Adaptado a tu nivel (%1$s)</string>
+    <string name="learning_more_options">Más opciones</string>
+    <string name="learning_fewer_options">Menos opciones</string>
+    <string name="learning_translation_off">No</string>
+    <string name="learning_translation_written">Escrita</string>
+    <string name="learning_translation_spoken">Hablada</string>
+    <string name="learning_translation_not_needed">Con el texto traducido no hace falta la traducción al escuchar.</string>
+    <string name="learning_variant_loading">Preparando el texto…</string>
+    <string name="profile_saved_see_all_count">Ver todos (%1$d)</string>
+    <string name="learning_word_known">Ya la conozco</string>
+    <string name="learning_word_delete">Borrar palabra</string>
 </resources>

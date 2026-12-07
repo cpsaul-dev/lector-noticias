@@ -95,8 +95,8 @@ class AprenderUiRobolectricTest {
         compose.onNodeWithText("No tienes tarjetas pendientes").assertIsDisplayed()
         compose.onNodeWithText("Haz un dictado").performClick()
         assertEquals(1, dictation)
-        // El dictado ya es el botón principal: no se repite en la lista de prácticas
-        compose.onAllNodesWithText("Dictado").assertCountEquals(0)
+        // Practicar tiene siempre las mismas filas (comité TDAH, 1.6.0): el dictado sigue en la lista
+        compose.onAllNodesWithText("Dictado").assertCountEquals(1)
         compose.onNodeWithText("Gramática en contexto").assertExists()
     }
 
@@ -132,8 +132,10 @@ class AprenderUiRobolectricTest {
         compose.onNodeWithText("42 palabras · 12 consolidadas").assertExists()
         compose.onAllNodesWithText("retención", substring = true).assertCountEquals(0)
         compose.onAllNodesWithText("VOCABULARIO Y PROGRESO").assertCountEquals(0)
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Gesetz"))
+        // Solo las 3 últimas: el resto, en «Ver todas»
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Jänner"))
         compose.onNodeWithText("Regierung").assertExists()
+        compose.onAllNodesWithText("Gesetz").assertCountEquals(0)
         capture("04-inicio-palabras-final")
     }
 
@@ -190,7 +192,7 @@ class AprenderUiRobolectricTest {
     }
 
     @Test
-    fun hojaDelArticulo_tresModosDeAudioConNombre() {
+    fun hojaDelArticulo_escucharArribaYOpcionesAgrupadas() {
         val picked = mutableListOf<BimodalMode>()
         setContent {
             LearningOptionsBottomSheet(
@@ -209,9 +211,13 @@ class AprenderUiRobolectricTest {
         // La hoja vive en su propia ventana: la captura es de la última raíz y, si Robolectric no puede, se omite
         runCatching { capture("08-hoja-articulo", root = -1) }
         listOf("Off", "M1 · Sub", "M5 · Alt").forEach { compose.onAllNodesWithText(it).assertCountEquals(0) }
-        compose.onNodeWithText("Solo audio").assertExists()
-        compose.onNodeWithText("Con traducción hablada").performClick()
+        // Con traducción escrita elegida, «Más opciones» sale abierto y se puede pasar a hablada.
+        compose.onNodeWithText("Escrita").assertExists()
+        compose.onNodeWithText("Hablada").performClick()
         assertEquals(listOf(BimodalMode.M5_ALTERNATING), picked)
+        // El modo de escucha: las tres de uso diario y, con «Más opciones», Bucle y Sin voz.
+        listOf("Normal", "Escucha y repite", "Huecos", "Bucle", "Sin voz").forEach { compose.onNodeWithText(it).assertExists() }
+        compose.onNodeWithText("Escuchar artículo").assertExists()
     }
 
     // ---------- Repaso con tarjetas ----------

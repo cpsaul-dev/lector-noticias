@@ -113,7 +113,7 @@
     <string name="settings_section_ai">ARTIFICIAL INTELLIGENCE</string>
     <string name="settings_ai_source">AI source</string>
     <string name="settings_ai_source_nucleo">AiHub</string>
-    <string name="settings_ai_source_chatgpt">ChatGPT OAuth</string>
+    <string name="settings_ai_source_chatgpt">ChatGPT</string>
     <string name="settings_ai_source_on_device">On this phone</string>
     <string name="settings_ai_source_disabled">Disabled</string>
     <string name="settings_ai_cloud_row">Cloud</string>
@@ -177,7 +177,7 @@
     <string name="feed_search_clear">Clear search</string>
     <string name="feed_search_empty">No articles match your search.</string>
     <string name="feed_delete_confirm_title">Remove source</string>
-    <string name="feed_delete_confirm_body">Remove “%1$s”? Its locally stored articles will also be deleted.</string>
+    <string name="feed_delete_confirm_body">Remove “%1$s”? Its articles are deleted from the phone; the ones you saved stay in Saved.</string>
     <string name="action_delete">Remove</string>
     <string name="article_share">Share article</string>
     <string name="settings_ai_status_ready">Engine active</string>
@@ -449,7 +449,7 @@
     <string name="grammar_key_synonym">Synonym</string>
     <string name="grammar_key_antonym">Opposite</string>
     <!-- Learning-mode karaoke (phase 1) -->
-    <string name="karaoke_title">Karaoke</string>
+    <string name="karaoke_title">Listening mode</string>
     <string name="karaoke_off">Normal</string>
     <string name="karaoke_loop">Loop</string>
     <string name="karaoke_listen_repeat">Listen and repeat</string>
@@ -512,4 +512,17 @@
     <string name="ai_tile_context">Context</string>
     <string name="ai_tile_sources">Sources</string>
     <string name="ai_tile_contrast">Contrast</string>
+    <string name="learning_text_title">Text</string>
+    <string name="learning_version_adapted_short">Adapted</string>
+    <string name="learning_adapted_level">Adapted to your level (%1$s)</string>
+    <string name="learning_more_options">More options</string>
+    <string name="learning_fewer_options">Fewer options</string>
+    <string name="learning_translation_off">Off</string>
+    <string name="learning_translation_written">Written</string>
+    <string name="learning_translation_spoken">Spoken</string>
+    <string name="learning_translation_not_needed">With the translated text there is no need for a translation while listening.</string>
+    <string name="learning_variant_loading">Preparing the text…</string>
+    <string name="profile_saved_see_all_count">See all (%1$d)</string>
+    <string name="learning_word_known">I already know it</string>
+    <string name="learning_word_delete">Delete word</string>
 </resources>

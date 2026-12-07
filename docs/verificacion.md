@@ -6,14 +6,22 @@ Pulso separa estrictamente las **verificaciones periodísticas reales** (`Schema
 
 ## 1. Catálogo local y feeds abiertos IFCN (`ClaimReview`)
 
-- **Qué hace:** Sincroniza verificaciones recientes desde feeds RSS públicos de verificadores independientes (**Maldita.es**, **Newtral**, **Chequeado** y **Full Fact**), extrae metadatos `ClaimReview` (JSON-LD o etiquetas HTML de veredicto) y los guarda en Room (`claim_reviews`) para cruzar artículos **100 % offline** mediante `ClaimReviewMatcher`.
+- **Qué hace:** Sincroniza verificaciones recientes desde feeds RSS públicos de verificadores independientes (**Maldita.es**, **Newtral**, **Chequeado** y **Full Fact**), extrae metadatos `ClaimReview` (JSON-LD) y los guarda en Room (`claim_reviews`) para cruzar artículos **100 % offline** mediante `ClaimReviewMatcher`.
 - **Qué necesita para funcionar:**
   - Funciona **sin claves de API** y sin configuración adicional.
   - Solo requiere conexión puntual al sincronizar los feeds RSS/HTML; una vez guardados en Room, el cruce es completamente offline.
 - **Límites:**
   - Solo puede detectar afirmaciones que ya hayan sido verificadas y publicadas por esos medios en el historial sincronizado.
-  - Si una página no publica `ClaimReview` en JSON-LD ni un veredicto reconocible en sus metadatos/DOM, se indexa con la etiqueta genérica *«Verificación publicada»*.
+  - Si una página no publica `ClaimReview` en JSON-LD, se indexa como *«Verificación publicada»* y la app la enseña como «Verificación relacionada», sin veredicto. Desde la 1.6.0 el veredicto nunca se deduce de etiquetas, palabras clave ni clases CSS, y un `ratingValue` numérico no cuenta como veredicto.
   - El historial guardado está acotado para proteger la memoria del dispositivo.
+
+---
+
+## 1b. Recontrastar con verificadores (1.6.0)
+
+- **Dónde:** lector › Más opciones › «Recontrastar con verificadores». Solo a demanda.
+- **Qué hace:** vuelve a leer ahora los feeds de Maldita.es, Newtral, Chequeado y Full Fact (30 piezas y 6 páginas por verificador) y, si hay clave, Google Fact Check (la clave va en la cabecera `X-Goog-Api-Key`, no en la URL). Cruza el artículo entero con `ClaimReviewMatcher`, sin IA.
+- **Qué enseña:** por cada coincidencia, el verificador, el veredicto (solo si viene en ClaimReview) o «Verificación relacionada», la afirmación verificada, la fecha, el enlace y la frase del artículo con la que se emparejó (`ClaimReviewMatcher.bestMatchingSentence`). Sin coincidencias: «Ningún verificador ha publicado sobre esto (consultado: …, a las HH:MM)». Sin red, lo dice y usa lo ya guardado.
 
 ---
 

@@ -89,7 +89,7 @@ import dev.cpsaul.noticias.ui.viewmodel.ReviewSessionUi
 
 /** Opciones del objetivo diario (se elige en Ajustes). */
 val DAILY_GOAL_OPTIONS = listOf(5, 10, 20, 30)
-private const val RECENT_WORDS_SHOWN = 5
+private const val RECENT_WORDS_SHOWN = 3
 
 /**
  * Pestaña «Aprender» de la píldora: lo que haces fuera del artículo
@@ -125,7 +125,7 @@ fun LearnHomeScreen(
         if (!learningPrefs.enabled) {
             item(key = "learn_disabled") {
                 Column(
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
@@ -203,7 +203,7 @@ fun LearnHomeScreen(
                 }
                 LinearProgressIndicator(
                     progress = { (activity.reviewsToday.toFloat() / goal).coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+                    modifier = Modifier.fillMaxWidth()
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -238,11 +238,12 @@ fun LearnHomeScreen(
             }
         }
 
-        // Practicar: una lista corta; sin tarjetas, el dictado ya es el botón principal de «Hoy»
+        // Practicar: siempre las mismas tres filas y en el mismo orden (comité TDAH, 1.6.0): antes el
+        // dictado desaparecía los días sin tarjetas y la lista cambiaba de un día a otro.
         item(key = "learn_practice") {
             LearnSection(title = stringResource(R.string.learn_practice_title)) {
                 Column {
-                    if (due > 0 || resume.dictationLeft > 0) {
+                    run {
                         PracticeRow(
                             title = stringResource(R.string.learn_dictation_title),
                             subtitle = if (resume.dictationLeft > 0) {
@@ -295,7 +296,9 @@ fun LearnHomeScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 2.dp),
+                    // A la derecha 8 dp: el icono del altavoz (centrado en su botón de 48 dp) queda en la
+                    // misma vertical que las flechas de Practicar, a 20 dp del borde.
+                    .padding(start = 20.dp, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
@@ -376,8 +379,9 @@ private fun LearnSection(
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            // Todas las cabeceras miden lo mismo, tengan o no «Ver todas» a la derecha.
             Row(
-                modifier = Modifier.fillMaxWidth().heightIn(min = 24.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(

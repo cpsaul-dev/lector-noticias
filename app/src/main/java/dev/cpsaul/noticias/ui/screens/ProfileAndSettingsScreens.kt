@@ -204,7 +204,7 @@ fun ProfileScreen(
                     )
                     if (savedArticles.isNotEmpty()) {
                         TextButton(onClick = onOpenAllSaved) {
-                            Text(stringResource(R.string.profile_saved_see_all) + " (${savedArticles.size})", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(stringResource(R.string.profile_saved_see_all_count, savedArticles.size), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -493,7 +493,7 @@ fun SettingsScreen(
                                     shape = SegmentedButtonDefaults.itemShape(idx, aiOptions.size),
                                     icon = {}
                                 ) {
-                                    Text(stringResource(labelRes), maxLines = 1)
+                                    Text(stringResource(labelRes), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
@@ -790,7 +790,7 @@ fun SettingsScreen(
                                     shape = SegmentedButtonDefaults.itemShape(idx, options.size),
                                     icon = {}
                                 ) {
-                                    Text(stringResource(labelRes), maxLines = 1)
+                                    Text(stringResource(labelRes), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
@@ -1169,7 +1169,7 @@ fun FeedsManageScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(cat, style = MaterialTheme.typography.bodyLarge)
+                                Text(cat, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
                                     pluralStringResource(R.plurals.sources_plural, count, count),
                                     style = MaterialTheme.typography.bodySmall,
@@ -1247,7 +1247,7 @@ fun FeedsManageScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(feed.title, style = MaterialTheme.typography.bodyLarge)
+                                        Text(feed.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         Text(
                                             feed.url.removePrefix("https://").removePrefix("http://"),
                                             style = MaterialTheme.typography.bodySmall,
