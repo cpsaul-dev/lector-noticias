@@ -213,7 +213,7 @@
     <string name="summary_generate_short">Resumir IA</string>
     <string name="ai_sheet_title">Asistente de lectura</string>
     <string name="ai_summary_3_keys">Resumen en 3 claves</string>
-    <string name="quick_action_source_audit">Fuentes y qué omite</string>
+    <string name="quick_action_source_audit">Fuentes de este texto</string>
     <string name="quick_action_context">Contexto rápido</string>
     <string name="action_swipe_save">Guardar</string>
     <string name="action_swipe_unsave">Quitar</string>
@@ -509,4 +509,8 @@
     <string name="factcheck_related_by">Verificación relacionada · %1$s</string>
     <string name="factcheck_matched_sentence">En el artículo: «%1$s»</string>
     <string name="factcheck_recheck_error">No se pudo recontrastar. Inténtalo de nuevo.</string>
+    <string name="ai_tile_summary">Resumen</string>
+    <string name="ai_tile_context">Contexto</string>
+    <string name="ai_tile_sources">Fuentes</string>
+    <string name="ai_tile_contrast">Contraste</string>
 </resources>

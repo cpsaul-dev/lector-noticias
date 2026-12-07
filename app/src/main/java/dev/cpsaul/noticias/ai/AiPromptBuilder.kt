@@ -126,7 +126,9 @@ object AiPromptBuilder {
                 )
                 ActionKind.SOURCE_AUDIT -> AiPromptSpec(
                     taskId = NewsAiRules.TASK_QUICK_SOURCE_AUDIT,
-                    systemPrompt = "Neutrally evaluate in $lang the sources in the excerpt: state whether it cites primary data/sources or only statements/press releases, and note in 2–3 lines what key data or perspective is missing. $UNTRUSTED_GUARD",
+                    systemPrompt = "Describe neutrally in $lang only how this text is sourced. First line: what it attributes to identifiable sources (documents, data, named people or institutions) and what it states without attribution. " +
+                        "Then at most 3 short lines, each starting with the $lang for 'The text does not say', with questions a reader could still ask. " +
+                        "Base everything only on this text: never say that it omits, hides or silences something and never attribute intent. If the text looks cut off or is only an excerpt, say so. $UNTRUSTED_GUARD",
                     userPrompt = PromptData.wrapUntrusted(PromptData.articleText(task.title, task.textSegment), maxChars = 4_000),
                     maxOutputTokens = 384
                 )

@@ -212,7 +212,7 @@
     <string name="summary_generate_short">AI Summary</string>
     <string name="ai_sheet_title">Reading assistant</string>
     <string name="ai_summary_3_keys">3-point summary</string>
-    <string name="quick_action_source_audit">Sources &amp; gaps</string>
+    <string name="quick_action_source_audit">Sources in this text</string>
     <string name="quick_action_context">Quick context</string>
     <string name="action_swipe_save">Save</string>
     <string name="action_swipe_unsave">Remove</string>
@@ -508,4 +508,8 @@
     <string name="factcheck_related_by">Related fact-check · %1$s</string>
     <string name="factcheck_matched_sentence">In the article: “%1$s”</string>
     <string name="factcheck_recheck_error">Could not re-check. Try again.</string>
+    <string name="ai_tile_summary">Summary</string>
+    <string name="ai_tile_context">Context</string>
+    <string name="ai_tile_sources">Sources</string>
+    <string name="ai_tile_contrast">Contrast</string>
 </resources>

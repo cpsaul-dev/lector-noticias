@@ -2404,7 +2404,7 @@ fun FloatingAiActionHub(
                 ) {
                     AiActionGridTile(
                         icon = Icons.Default.AutoAwesome,
-                        label = stringResource(R.string.summary_title),
+                        label = stringResource(R.string.ai_tile_summary),
                         isPrimary = true,
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -2423,7 +2423,7 @@ fun FloatingAiActionHub(
                     )
                     AiActionGridTile(
                         icon = Icons.Default.History,
-                        label = stringResource(R.string.quick_action_context),
+                        label = stringResource(R.string.ai_tile_context),
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onDismiss()
@@ -2432,7 +2432,7 @@ fun FloatingAiActionHub(
                     )
                     AiActionGridTile(
                         icon = Icons.Default.VerifiedUser,
-                        label = stringResource(R.string.quick_action_source_audit),
+                        label = stringResource(R.string.ai_tile_sources),
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onDismiss()
@@ -2441,7 +2441,7 @@ fun FloatingAiActionHub(
                     )
                     AiActionGridTile(
                         icon = Icons.Default.Public,
-                        label = stringResource(R.string.contrast_title),
+                        label = stringResource(R.string.ai_tile_contrast),
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onDismiss()
@@ -2531,7 +2531,7 @@ private fun AiActionGridTile(
                 style = MaterialTheme.typography.labelSmall.copy(lineHeight = 14.sp),
                 fontWeight = FontWeight.SemiBold,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                maxLines = 2,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         }
