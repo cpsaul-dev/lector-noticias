@@ -135,8 +135,9 @@ fun SettingsSectionLabel(title: String) {
         text = title.uppercase(),
         style = FiordoText.sectionLabel,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        // Alineada con el texto de las filas: margen de pantalla + relleno de la fila
-        modifier = Modifier.padding(start = Fiordo.gutter + Fiordo.gap, end = Fiordo.gutter, top = Fiordo.gapLarge, bottom = Fiordo.gapSmall)
+        // Alineada con el texto de las filas: margen de pantalla + relleno de la fila.
+        // Ocupa todo el ancho para no centrarse en listas centradas (Perfil).
+        modifier = Modifier.fillMaxWidth().padding(start = Fiordo.gutter + Fiordo.gap, end = Fiordo.gutter, top = Fiordo.gapLarge, bottom = Fiordo.gapSmall)
     )
 }
 
