@@ -4,6 +4,7 @@ import android.content.Context
 import dev.cpsaul.noticias.learning.engine.ArticleWordCounter
 import dev.cpsaul.noticias.learning.engine.ArticleWordStats
 import dev.cpsaul.noticias.learning.engine.DictationEngine
+import dev.cpsaul.noticias.learning.engine.ContextRotation
 import dev.cpsaul.noticias.learning.engine.DictationExercise
 import dev.cpsaul.noticias.learning.engine.FsrsCardState
 import dev.cpsaul.noticias.learning.engine.LearningDailyActivity
