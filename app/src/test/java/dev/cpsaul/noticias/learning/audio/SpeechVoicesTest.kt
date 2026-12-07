@@ -69,4 +69,14 @@ class SpeechVoicesTest {
         assertEquals("1.25×", formatSpeechRate(1.25f))
         assertEquals("0.8×", formatSpeechRate(0.8f))
     }
+
+    @Test
+    fun accentCode_saysIfTheVoiceIsAustrianOrGerman() {
+        assertEquals("AT", SpeechVoices.accentCode("de", "at"))
+        assertEquals("DE", SpeechVoices.accentCode("de-DE", "DE"))
+        assertNull(SpeechVoices.accentCode("de", ""))
+        assertNull(SpeechVoices.accentCode("de", null))
+        assertNull(SpeechVoices.accentCode("ja", "JP"))
+        assertEquals(true, SpeechVoices.accentDescription("de", "AT", Locale("es")).contains("Austria"))
+    }
 }

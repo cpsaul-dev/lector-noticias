@@ -243,6 +243,7 @@
     <string name="audio_stop">Detener lectura</string>
     <string name="audio_speed">Velocidad de lectura: %1$s</string>
     <string name="audio_missing_voice">No hay voz de %1$s en el móvil; se usa la voz por defecto.</string>
+    <string name="audio_voice_accent">Voz: %1$s</string>
     <string name="audio_install_voice">Instalar voz</string>
     <string name="learning_vocab_and_progress">Vocabulario y progreso</string>
     <string name="learning_vocab_empty">Toca cualquier palabra en un artículo con el modo activado para consultarla y guardarla.</string>
