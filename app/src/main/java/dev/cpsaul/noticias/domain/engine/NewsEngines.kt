@@ -302,6 +302,28 @@ object ClaimReviewMatcher {
             .map { it.first }
     }
 
+    /**
+     * La frase del artículo que más se parece a la afirmación verificada, para que el usuario juzgue
+     * si de verdad hablan de lo mismo. Null si ninguna comparte al menos dos palabras con ella.
+     */
+    fun bestMatchingSentence(claimText: String, articleText: String): String? {
+        val claimTokens = normalizeTokens(claimText)
+        if (claimTokens.isEmpty()) return null
+        val plain = articleText
+            .replace(Regex("""!\[[^\]]*]\([^)]*\)"""), " ")
+            .replace(Regex("""\[([^\]]*)]\([^)]*\)"""), "$1")
+            .replace(Regex("""(?m)^\s{0,3}(#{1,6}|>|[-*+])\s+"""), "")
+            .replace(Regex("""[*_`]+"""), "")
+        val sentences = plain.split(Regex("""(?<=[.!?…])\s+|\n+"""))
+            .map { it.trim() }
+            .filter { it.length in 20..400 }
+        return sentences
+            .map { it to normalizeTokens(it).count { token -> token in claimTokens } }
+            .filter { it.second >= 2 }
+            .maxByOrNull { it.second }
+            ?.first
+    }
+
     private fun isGenericHubTitle(claimText: String): Boolean {
         val normalized = stripAccents(claimText.trim().lowercase())
         return genericHubPrefixes.any { normalized.startsWith(it) }

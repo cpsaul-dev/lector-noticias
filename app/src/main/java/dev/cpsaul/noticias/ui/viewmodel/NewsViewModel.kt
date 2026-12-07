@@ -107,7 +107,10 @@ data class StorySummaryState(
 data class ArticleFactCheckState(
     val isChecking: Boolean = false,
     val matches: List<ClaimReviewEntry> = emptyList(),
-    val checkedOnce: Boolean = false
+    val checkedOnce: Boolean = false,
+    /** «Recontrastar con verificadores»: en curso y su último resultado. */
+    val isRechecking: Boolean = false,
+    val recheck: dev.cpsaul.noticias.data.factcheck.FactCheckRecheck? = null
 )
 
 /** Sesión de repaso con tarjetas que se giran (sección Aprender). */
@@ -331,6 +334,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     val uiState: StateFlow<NewsUiState> = _uiState.asStateFlow()
 
     private var activeAiJob: Job? = null
+    private var activeAiArticleId: String? = null
     private val oldImagesRunning = java.util.concurrent.atomic.AtomicBoolean(false)
     private var activeLearningJob: Job? = null
 
@@ -903,6 +907,25 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Recontrasta la noticia con los verificadores ahora mismo; un segundo toque mientras busca no hace nada. */
+    fun recheckWithFactCheckers(article: ArticleEntity, languageCode: String) {
+        if (_uiState.value.articleFactCheckStates[article.id]?.isRechecking == true) return
+        updateArticleFactCheck(article.id) { it.copy(isRechecking = true) }
+        viewModelScope.launch {
+            try {
+                val result = repository.recheckArticle(article, preferences.state.value.factCheckConfig, languageCode)
+                updateArticleFactCheck(article.id) { it.copy(isRechecking = false, recheck = result) }
+            } catch (e: CancellationException) {
+                updateArticleFactCheck(article.id) { it.copy(isRechecking = false) }
+                throw e
+            } catch (e: Exception) {
+                ErrorLog.record(appContext, "Recontrastar con verificadores", e)
+                updateArticleFactCheck(article.id) { it.copy(isRechecking = false) }
+                _uiState.update { it.copy(snackbarMessage = appContext.getString(R.string.factcheck_recheck_error)) }
+            }
+        }
+    }
+
     fun startChatGptSignIn(onLaunchBrowser: (String) -> Unit) {
         if (_uiState.value.isAuthInProgress) return
         viewModelScope.launch {
@@ -1168,11 +1191,16 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     private fun launchCancellableAiTask(articleId: String, block: suspend () -> Unit) {
         activeAiJob?.cancel()
         updateArticleAi(articleId) { it.copy(isLoading = true, statusMessage = null) }
+        activeAiArticleId = articleId
         activeAiJob = viewModelScope.launch {
             try {
                 block()
             } catch (_: CancellationException) {
-                updateArticleAi(articleId) { it.copy(isLoading = false, isTranslating = false) }
+                // Si otra tarea del mismo artículo ya ocupa su lugar, su giro no se apaga aquí.
+                val me = coroutineContext[Job]
+                if (activeAiJob === me || activeAiArticleId != articleId || activeAiJob == null) {
+                    updateArticleAi(articleId) { it.copy(isLoading = false, isTranslating = false) }
+                }
             } catch (e: Exception) {
                 ErrorLog.record(appContext, "Tarea de IA", e)
                 updateArticleAi(articleId) { it.copy(isLoading = false, statusMessage = e.message) }

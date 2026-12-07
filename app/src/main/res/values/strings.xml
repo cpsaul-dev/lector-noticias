@@ -79,7 +79,7 @@
     <string name="article_bookmark">Guardar</string>
     <string name="article_bookmarked">Guardado</string>
     <string name="article_open_original">Abrir original</string>
-    <string name="article_verify">Verificar</string>
+    <string name="article_verify">Recontrastar con verificadores</string>
 
     <!-- Verificación de noticias (ClaimReview / Full Fact / Google Fact Check) -->
     <string name="factcheck_section_title">Verificaciones relacionadas</string>
@@ -498,4 +498,15 @@
     <string name="recipe_hours">%1$d h</string>
     <string name="recipe_hours_minutes">%1$d h %2$d min</string>
     <string name="recipe_from_article">Del artículo</string>
+    <string name="factcheck_recheck_title">Recontrastar con verificadores</string>
+    <string name="factcheck_recheck_running">Consultando a los verificadores…</string>
+    <string name="factcheck_recheck_offline">Ahora no se pudo leer a los verificadores (¿sin red?). Se usa lo que ya estaba guardado.</string>
+    <string name="factcheck_recheck_none">Ningún verificador ha publicado sobre esto (consultado: %1$s, a las %2$s).</string>
+    <string name="factcheck_recheck_consulted">Consultado: %1$s, a las %2$s.</string>
+    <string name="factcheck_recheck_footer">El veredicto solo aparece si el verificador lo publica en su ficha estructurada (ClaimReview). El emparejamiento es por palabras, sin IA: compara la frase del artículo con la verificación.</string>
+    <string name="factcheck_recheck_again">Volver a consultar</string>
+    <string name="factcheck_verdict_by">%1$s: %2$s</string>
+    <string name="factcheck_related_by">Verificación relacionada · %1$s</string>
+    <string name="factcheck_matched_sentence">En el artículo: «%1$s»</string>
+    <string name="factcheck_recheck_error">No se pudo recontrastar. Inténtalo de nuevo.</string>
 </resources>

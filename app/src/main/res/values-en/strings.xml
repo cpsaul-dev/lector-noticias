@@ -78,7 +78,7 @@
     <string name="article_bookmark">Save</string>
     <string name="article_bookmarked">Saved</string>
     <string name="article_open_original">Open original</string>
-    <string name="article_verify">Verify</string>
+    <string name="article_verify">Re-check with fact-checkers</string>
 
     <!-- News fact-checking (ClaimReview / Full Fact / Google Fact Check) -->
     <string name="factcheck_section_title">Related fact-checks</string>
@@ -497,4 +497,15 @@
     <string name="recipe_hours">%1$d h</string>
     <string name="recipe_hours_minutes">%1$d h %2$d min</string>
     <string name="recipe_from_article">From the article</string>
+    <string name="factcheck_recheck_title">Re-check with fact-checkers</string>
+    <string name="factcheck_recheck_running">Asking the fact-checkers…</string>
+    <string name="factcheck_recheck_offline">The fact-checkers could not be reached right now (offline?). Showing what was already saved.</string>
+    <string name="factcheck_recheck_none">No fact-checker has published on this (checked: %1$s, at %2$s).</string>
+    <string name="factcheck_recheck_consulted">Checked: %1$s, at %2$s.</string>
+    <string name="factcheck_recheck_footer">A verdict only appears if the fact-checker publishes it in its structured record (ClaimReview). Matching is by words, without AI: compare the article sentence with the fact-check.</string>
+    <string name="factcheck_recheck_again">Check again</string>
+    <string name="factcheck_verdict_by">%1$s: %2$s</string>
+    <string name="factcheck_related_by">Related fact-check · %1$s</string>
+    <string name="factcheck_matched_sentence">In the article: “%1$s”</string>
+    <string name="factcheck_recheck_error">Could not re-check. Try again.</string>
 </resources>

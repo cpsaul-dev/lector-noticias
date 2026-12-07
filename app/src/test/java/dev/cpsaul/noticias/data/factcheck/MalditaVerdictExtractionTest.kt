@@ -10,7 +10,7 @@ import org.junit.Test
 class MalditaVerdictExtractionTest {
 
     @Test
-    fun extractVerdictFromHtml_readsJsonLdAndHtmlMetaAndDomBadges() {
+    fun extractVerdictFromHtml_readsOnlyClaimReview() {
         val malditaJsonLdHtml = """
             <!doctype html>
             <html lang="es">
@@ -46,7 +46,8 @@ class MalditaVerdictExtractionTest {
             </html>
         """.trimIndent()
 
-        assertEquals("Engañoso", ClaimReviewJsonLdParser.extractVerdictFromHtml(malditaMetaBadgeHtml))
+        // Sin ClaimReview no hay veredicto: ni etiquetas ni clases CSS cuentan (1.6.0).
+        assertNull(ClaimReviewJsonLdParser.extractVerdictFromHtml(malditaMetaBadgeHtml))
 
         val plainHtmlWithoutVerdict = """
             <!doctype html>
@@ -59,7 +60,7 @@ class MalditaVerdictExtractionTest {
     }
 
     @Test
-    fun openFeedSyncClient_fallsBackToHtmlVerdictOrDefaultPublishedLabel() = runBlocking {
+    fun openFeedSyncClient_withoutClaimReviewSaysOnlyPublished() = runBlocking {
         val server = MockWebServer()
         server.start()
         try {
@@ -103,7 +104,7 @@ class MalditaVerdictExtractionTest {
             )
             val claims = client.fetchRecentClaims(maxItemsPerFeed = 5)
             assertEquals(2, claims.size)
-            assertEquals("Bulo", claims[0].ratingLabel)
+            assertEquals("Verificación publicada", claims[0].ratingLabel)
             assertEquals("Verificación publicada", claims[1].ratingLabel)
         } finally {
             server.close()

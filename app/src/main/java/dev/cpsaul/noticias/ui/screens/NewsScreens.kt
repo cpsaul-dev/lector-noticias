@@ -117,6 +117,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -1139,6 +1140,8 @@ fun ArticleDetailScreen(
     onAnalyzeContrast: () -> Unit,
     onStopAi: (String) -> Unit,
     onVerifyClaims: (String) -> Unit,
+    /** «Recontrastar con verificadores»: consulta ahora a los verificadores (Más opciones). */
+    onRecheckFactCheckers: (String) -> Unit = {},
     onOpenUrl: (String) -> Unit,
     onShareArticle: (ArticleEntity) -> Unit,
     onSelectRelatedArticle: (ArticleEntity) -> Unit,
@@ -1266,7 +1269,7 @@ fun ArticleDetailScreen(
                             },
                             onVerify = {
                                 showAiMenu = false
-                                onVerifyClaims(localeLang)
+                                onRecheckFactCheckers(localeLang)
                                 showFactCheckSheet = true
                             },
                             onToggleBookmark = onToggleBookmark,
@@ -1777,8 +1780,9 @@ fun ArticleDetailScreen(
                     .padding(horizontal = Fiordo.gutter)
                     .padding(bottom = 28.dp)
             ) {
-                FactCheckSectionCard(
+                FactCheckRecheckCard(
                     state = factCheckState,
+                    onRecheck = { onRecheckFactCheckers(localeLang) },
                     onOpenSource = onOpenUrl
                 )
             }
@@ -1971,6 +1975,132 @@ private fun ReaderNote(text: String, isError: Boolean = false) {
             color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = Fiordo.inset, vertical = Fiordo.gap)
         )
+    }
+}
+
+/**
+ * «Recontrastar con verificadores»: lo que se consultó y cuándo, y cada verificación con su
+ * verificador, fecha, enlace y la frase del artículo con la que se emparejó. El veredicto solo
+ * aparece si el verificador lo publica en ClaimReview; si no, es una «verificación relacionada».
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun FactCheckRecheckCard(
+    state: ArticleFactCheckState,
+    onRecheck: () -> Unit,
+    onOpenSource: (String) -> Unit
+) {
+    val recheck = state.recheck
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(Fiordo.gap)
+    ) {
+        Text(
+            text = stringResource(R.string.factcheck_recheck_title),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.semantics { heading() }
+        )
+        when {
+            state.isRechecking -> Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.semantics(mergeDescendants = true) {
+                    liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite
+                }
+            ) {
+                LoadingIndicator(modifier = Modifier.size(22.dp))
+                Text(
+                    text = stringResource(R.string.factcheck_recheck_running),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            recheck == null -> Unit
+            else -> {
+                val time = remember(recheck.checkedAtMillis) {
+                    java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(recheck.checkedAtMillis))
+                }
+                val consulted = recheck.consulted.joinToString(", ")
+                if (!recheck.feedsReached) {
+                    ReaderNote(text = stringResource(R.string.factcheck_recheck_offline))
+                }
+                if (recheck.matches.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.factcheck_recheck_none, consulted, time),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                } else {
+                    recheck.matches.forEach { match ->
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        FactCheckMatchBlock(match = match, onOpenSource = onOpenSource)
+                    }
+                    Text(
+                        text = stringResource(R.string.factcheck_recheck_consulted, consulted, time),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.factcheck_recheck_footer),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        if (!state.isRechecking) {
+            OutlinedButton(
+                onClick = onRecheck,
+                modifier = Modifier.fillMaxWidth().heightIn(min = Fiordo.minTouch)
+            ) {
+                Text(stringResource(R.string.factcheck_recheck_again), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+@Composable
+private fun FactCheckMatchBlock(
+    match: dev.cpsaul.noticias.data.factcheck.FactCheckMatch,
+    onOpenSource: (String) -> Unit
+) {
+    val entry = match.entry
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        val verdict = match.verdict
+        Text(
+            text = if (verdict != null) {
+                stringResource(R.string.factcheck_verdict_by, entry.publisherName, verdict)
+            } else {
+                stringResource(R.string.factcheck_related_by, entry.publisherName)
+            },
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = if (verdict != null) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(text = "«${entry.claimText}»", style = MaterialTheme.typography.bodyMedium)
+        entry.publishedDate?.takeIf { it.isNotBlank() }?.let { date ->
+            Text(
+                text = date.take(10),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        match.articleSentence?.let { sentence ->
+            Text(
+                text = stringResource(R.string.factcheck_matched_sentence, sentence),
+                style = MaterialTheme.typography.bodySmall,
+                fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        if (entry.reviewUrl.startsWith("http")) {
+            TextButton(
+                onClick = { onOpenSource(entry.reviewUrl) },
+                contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)
+            ) {
+                Text(stringResource(R.string.factcheck_open_source), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
     }
 }
 

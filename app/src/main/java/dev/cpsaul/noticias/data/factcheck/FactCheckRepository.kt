@@ -107,6 +107,47 @@ class FactCheckRepository(
         return (remoteMatched + offlineMatched).distinctBy { it.id }
     }
 
+    /**
+     * «Recontrastar con verificadores», a demanda: vuelve a leer ahora los feeds de los verificadores
+     * (y Google Fact Check si hay clave), guarda lo nuevo y cruza el artículo con todo. Sin IA: el
+     * emparejamiento es el mismo filtro estricto de siempre, y cada resultado lleva la frase del
+     * artículo con la que se emparejó.
+     */
+    suspend fun recheckArticle(
+        article: ArticleEntity,
+        config: FactCheckConfig,
+        languageCode: String = "es",
+        nowMillis: Long = System.currentTimeMillis()
+    ): FactCheckRecheck {
+        val fresh = runCatching {
+            openFeedSyncClient.fetchRecentClaims(maxItemsPerFeed = RECHECK_ITEMS_PER_FEED, maxHtmlFetchesPerFeed = RECHECK_PAGES_PER_FEED)
+        }
+        val freshClaims = fresh.getOrDefault(emptyList())
+        if (freshClaims.isNotEmpty()) {
+            dao.upsertClaimReviews(freshClaims)
+            dao.trimOldestClaimReviews(MAX_TOTAL_CLAIM_REVIEWS)
+        }
+        val useGoogle = config.googleFactCheckEnabled && config.googleFactCheckApiKey.isNotBlank()
+        val googleClaims = if (useGoogle) {
+            runCatching { googleFactCheckClient.searchClaims(article.title, config.googleFactCheckApiKey, languageCode) }
+                .getOrDefault(emptyList())
+                .also { if (it.isNotEmpty()) dao.upsertClaimReviews(it) }
+        } else {
+            emptyList()
+        }
+        val catalog = (freshClaims + googleClaims + dao.getAllClaimReviews()).distinctBy { it.id }.map { it.toDomain() }
+        val text = "${article.title}\n${article.contentMarkdown}"
+        val matches = ClaimReviewMatcher.findMatchingClaims(text, catalog).map { entry ->
+            FactCheckMatch(entry, ClaimReviewMatcher.bestMatchingSentence(entry.claimText, text))
+        }
+        return FactCheckRecheck(
+            matches = matches,
+            consulted = OpenFactCheckFeedSyncClient.DEFAULT_SOURCES.map { it.name } + listOfNotNull("Google Fact Check".takeIf { useGoogle }),
+            checkedAtMillis = nowMillis,
+            feedsReached = fresh.isSuccess && freshClaims.isNotEmpty()
+        )
+    }
+
     private fun ClaimReviewEntity.toDomain(): ClaimReviewEntry = ClaimReviewEntry(
         id = id,
         claimText = claimText,
@@ -122,6 +163,8 @@ class FactCheckRepository(
         private const val SEED_ONLY_THRESHOLD = 0
         const val MAX_ITEMS_PER_FEED = 200
         const val MAX_TOTAL_CLAIM_REVIEWS = 800
+        const val RECHECK_ITEMS_PER_FEED = 30
+        const val RECHECK_PAGES_PER_FEED = 6
         val LEGACY_SEED_URLS = listOf(
             "https://fullfact.org/health/hot-water-virus-claim/",
             "https://datacommons.org/factcheck/renewable-grid-blackout-myth",
@@ -130,3 +173,26 @@ class FactCheckRepository(
         )
     }
 }
+
+/** Una verificación que coincide con el artículo y la frase del artículo que más se le parece. */
+data class FactCheckMatch(
+    val entry: ClaimReviewEntry,
+    val articleSentence: String?
+) {
+    /** Veredicto solo si viene de ClaimReview; si no, es una «verificación relacionada». */
+    val verdict: String?
+        get() = entry.ratingLabel.trim().takeIf { it.isNotBlank() && it !in NO_VERDICT_LABELS }
+
+    companion object {
+        val NO_VERDICT_LABELS = setOf("Verificado", "Verificación publicada")
+    }
+}
+
+/** Resultado de recontrastar: qué se encontró, a quién se consultó y cuándo. */
+data class FactCheckRecheck(
+    val matches: List<FactCheckMatch>,
+    val consulted: List<String>,
+    val checkedAtMillis: Long,
+    /** false si no se pudo leer ningún verificador ahora (sin red): se usó solo lo ya guardado. */
+    val feedsReached: Boolean
+)

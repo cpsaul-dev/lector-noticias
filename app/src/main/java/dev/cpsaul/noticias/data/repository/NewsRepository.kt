@@ -455,6 +455,12 @@ class NewsRepository(
         languageCode: String = "es"
     ): List<ClaimReviewEntry> = factCheckRepository.verifyArticle(article, config, languageCode)
 
+    suspend fun recheckArticle(
+        article: ArticleEntity,
+        config: FactCheckConfig,
+        languageCode: String = "es"
+    ): dev.cpsaul.noticias.data.factcheck.FactCheckRecheck = factCheckRepository.recheckArticle(article, config, languageCode)
+
     fun imageCacheSizeBytes(): Long = imageDiskCache.sizeBytes()
 
     /**
