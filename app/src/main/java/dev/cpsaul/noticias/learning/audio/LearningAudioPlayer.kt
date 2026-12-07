@@ -60,6 +60,8 @@ data class PlaybackUiState(
     /** Idioma de la voz actual y, si no hay voz instalada para él, ese idioma (se usa la voz por defecto). */
     val speakingLang: String = "",
     val missingVoiceLang: String? = null,
+    /** País de la voz que suena (AT, DE…), para saber si es acento austriaco o alemán; null si no se sabe. */
+    val voiceCountry: String? = null,
     /** Modo karaoke del modo aprender (bucle, escucha y repite, voz silenciada o huecos). */
     val karaokeMode: KaraokeMode = KaraokeMode.OFF,
     /** true durante el silencio de «Escucha y repite»: es tu turno de leer la frase. */
@@ -102,6 +104,10 @@ class LearningAudioController(context: Context) {
             if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) pause()
         }
         .build()
+
+    /** País de la última voz puesta con [applyLanguage]. */
+    @Volatile
+    private var lastVoiceCountry: String? = null
 
     /** Palabra o frase pedida antes de que la voz estuviera lista. */
     @Volatile
@@ -350,6 +356,7 @@ class LearningAudioController(context: Context) {
                 spokenWordEnd = -1,
                 speakingLang = lang,
                 missingVoiceLang = if (hasVoice) null else lang,
+                voiceCountry = if (hasVoice) lastVoiceCountry else null,
                 isRepeatGap = false
             )
         }
@@ -454,8 +461,10 @@ class LearningAudioController(context: Context) {
             voices.firstOrNull { it.name == best?.name }
         }?.also { found -> synchronized(voiceByLang) { voiceByLang[langCode] = found } }
         if (voice != null && runCatching { engine.setVoice(voice) }.getOrDefault(TextToSpeech.ERROR) == TextToSpeech.SUCCESS) {
+            lastVoiceCountry = voice.locale.country.ifBlank { null }
             return true
         }
+        lastVoiceCountry = null
         val result = runCatching { engine.setLanguage(Locale.forLanguageTag(langCode)) }.getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
         return result != TextToSpeech.LANG_MISSING_DATA && result != TextToSpeech.LANG_NOT_SUPPORTED
     }

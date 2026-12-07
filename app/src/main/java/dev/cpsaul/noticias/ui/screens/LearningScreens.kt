@@ -71,6 +71,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
@@ -668,10 +669,20 @@ fun BimodalMiniPlayerStrip(
                 IconButton(onClick = onNext) {
                     Icon(Icons.Default.SkipNext, contentDescription = stringResource(R.string.audio_next))
                 }
+                // Posición y acento de la voz («3/12 · AT»): así se sabe si suena austriaca o alemana
+                val accent = dev.cpsaul.noticias.learning.audio.SpeechVoices.accentCode(playback.speakingLang, playback.voiceCountry)
+                val accentA11y = accent?.let {
+                    stringResource(
+                        R.string.audio_voice_accent,
+                        dev.cpsaul.noticias.learning.audio.SpeechVoices.accentDescription(playback.speakingLang, it)
+                    )
+                }
                 Text(
-                    text = "${playback.currentIndex + 1}/${playback.totalItems.coerceAtLeast(1)}",
+                    text = "${playback.currentIndex + 1}/${playback.totalItems.coerceAtLeast(1)}" +
+                        (accent?.let { " · $it" } ?: ""),
                     style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.weight(1f)
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f).semantics { if (accentA11y != null) stateDescription = accentA11y }
                 )
                 val speedLabel = formatSpeechRate(playback.speechRate)
                 val speedDescription = stringResource(R.string.audio_speed, speedLabel)
