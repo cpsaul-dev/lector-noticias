@@ -44,9 +44,9 @@ class SourceContrastTest {
     fun twoSectionsOfTheSameNewspaperAreOneOutlet() {
         // Dos feeds (portada e internacional) del mismo dominio no cuentan como dos medios.
         val portada = ArticleEntity(id = "a", feedId = "ep-portada", title = "Reforma", contentMarkdown = "Texto",
-            url = "https://elpais.com/espana/a.html")
+            url = "https://elpais.com/espana/a.html", publishedAt = 1L)
         val internacional = ArticleEntity(id = "b", feedId = "ep-inter", title = "Reforma II", contentMarkdown = "Texto largo",
-            url = "https://www.elpais.com/internacional/b.html")
+            url = "https://www.elpais.com/internacional/b.html", publishedAt = 2L)
         val candidates = SourceContrastBuilder.selectSources(portada, listOf(internacional), { it.feedId })
         assertEquals(1, candidates.size)
         assertFalse(SourceContrastBuilder.hasEnoughSources(candidates))
