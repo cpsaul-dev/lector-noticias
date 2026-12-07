@@ -46,6 +46,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.cpsaul.noticias.R
+import dev.cpsaul.noticias.ui.theme.Fiordo
+import dev.cpsaul.noticias.ui.theme.FiordoText
 
 /**
  * §1.1 Barra estándar de subpantallas: TopAppBar con botón de volver y título a la izquierda (28 sp, Medium).
@@ -62,12 +64,7 @@ fun SubScreenTopAppBar(
         title = {
             Text(
                 text = title,
-                style = MaterialTheme.typography.headlineMedium.copy(
-                    fontSize = 24.sp,
-                    lineHeight = 32.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.2).sp
-                ),
+                style = FiordoText.screenTitle,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -136,23 +133,25 @@ fun Avatar(
 fun SettingsSectionLabel(title: String) {
     Text(
         text = title.uppercase(),
-        style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 1.sp, fontWeight = FontWeight.SemiBold),
+        style = FiordoText.sectionLabel,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 28.dp, end = 28.dp, top = 24.dp, bottom = 8.dp)
+        // Alineada con el texto de las filas: margen de pantalla + relleno de la fila.
+        // Ocupa todo el ancho para no centrarse en listas centradas (Perfil).
+        modifier = Modifier.fillMaxWidth().padding(start = Fiordo.gutter + Fiordo.gap, end = Fiordo.gutter, top = Fiordo.gapLarge, bottom = Fiordo.gapSmall)
     )
 }
 
 /**
- * §3.2 Tarjeta contenedora de filas (`surfaceContainer`, esquinas 16 dp, margen lateral 12 dp).
+ * §3.2 Tarjeta contenedora de filas (esquinas [Fiordo.cornerCard], margen lateral [Fiordo.gutter]).
  */
 @Composable
 fun SettingsGroup(content: @Composable ColumnScope.() -> Unit) {
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = Fiordo.cornerCard,
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = Fiordo.gutter)
     ) {
         Column(content = content)
     }
@@ -211,7 +210,7 @@ fun SettingsRow(
         .let { base ->
             if (onClick != null) base.clickable(role = Role.Button, onClick = onClick) else base
         }
-        .padding(horizontal = 12.dp, vertical = 8.dp)
+        .padding(horizontal = Fiordo.gap, vertical = Fiordo.gapSmall)
 
     Row(
         modifier = rowModifier,
@@ -229,7 +228,7 @@ fun SettingsRow(
         ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
+                style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
@@ -237,7 +236,7 @@ fun SettingsRow(
             if (!subtitle.isNullOrBlank()) {
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
@@ -248,7 +247,7 @@ fun SettingsRow(
             Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = value,
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis

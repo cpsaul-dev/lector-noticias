@@ -17,18 +17,22 @@ import dev.cpsaul.noticias.data.local.FeedEntity
 import dev.cpsaul.noticias.data.local.ImageDiskCache
 import dev.cpsaul.noticias.data.local.NewsDao
 import dev.cpsaul.noticias.data.local.QuickActionCacheEntity
+import dev.cpsaul.noticias.data.remote.AustriaFeedPolicy
 import dev.cpsaul.noticias.data.remote.DiscoveredFeedResult
 import dev.cpsaul.noticias.data.remote.FeedCatalog
 import dev.cpsaul.noticias.data.remote.FeedNetworkFetcher
 import dev.cpsaul.noticias.data.remote.OpmlParser
 import dev.cpsaul.noticias.domain.engine.BriefingStory
 import dev.cpsaul.noticias.domain.engine.ClaimReviewEntry
+import dev.cpsaul.noticias.domain.engine.FeedCategories
 import dev.cpsaul.noticias.domain.engine.ReadabilityMarkdownExtractor
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import java.security.MessageDigest
 
@@ -72,7 +76,11 @@ class NewsRepository(
      */
     suspend fun ensureSeedData(context: Context) {
         factCheckRepository.ensureSeedCatalogLoaded(context)
-        if (dao.getAllFeeds().isNotEmpty()) return
+        val stored = dao.getAllFeeds()
+        if (stored.isNotEmpty()) {
+            migrateAustrianFeeds(stored)
+            return
+        }
         val initialFeeds = FeedCatalog.defaultInitialSources.map { src ->
             FeedEntity(
                 id = OpmlParser.feedIdForUrl(src.url),
@@ -83,6 +91,45 @@ class NewsRepository(
             )
         }
         dao.upsertFeeds(initialFeeds)
+    }
+
+    /**
+     * Añade la categoría Recetas con sus fuentes por defecto, sin tocar las que ya estén.
+     * Devuelve cuántas fuentes nuevas hay.
+     */
+    suspend fun addDefaultRecipeSources(): Int {
+        val stored = dao.getAllFeeds()
+        val urls = stored.map { it.url }.toSet()
+        val category = FeedCategories.resolve(FeedCatalog.RECIPES, stored.map { it.category })
+        val fresh = FeedCatalog.defaultRecipeSources.filter { it.url !in urls }.map { src ->
+            FeedEntity(
+                id = OpmlParser.feedIdForUrl(src.url),
+                title = src.title,
+                url = src.url,
+                category = category,
+                lastSyncedAt = 0L
+            )
+        }
+        if (fresh.isNotEmpty()) dao.upsertFeeds(fresh)
+        return fresh.size
+    }
+
+    /**
+     * Austria = política y actualidad: pasa los feeds generales antiguos a su sección de
+     * política y quita las noticias de deporte ya guardadas (nunca las guardadas en favoritos).
+     */
+    suspend fun migrateAustrianFeeds(stored: List<FeedEntity>) {
+        val migrated = stored.mapNotNull { AustriaFeedPolicy.migrated(it) }
+        if (migrated.isNotEmpty()) {
+            dao.upsertFeeds(migrated)
+            // Los generales mezclaban deporte sin marcarlo en la URL: se vacían y la sección los rellena.
+            migrated.forEach { dao.deleteUnsavedArticlesOfFeed(it.id) }
+        }
+        val austrianIds = stored.filter { AustriaFeedPolicy.isAustrian(it) }.map { it.id }.toSet()
+        if (austrianIds.isEmpty()) return
+        dao.getAllArticlesOnce()
+            .filter { it.feedId in austrianIds && !it.isBookmarked && AustriaFeedPolicy.isSport(it.url) }
+            .forEach { dao.deleteArticleById(it.id) }
     }
 
     /**
@@ -109,23 +156,79 @@ class NewsRepository(
         )
         dao.upsertFeed(feed)
 
-        val existingIds = dao.getExistingArticleIds().toSet()
-        val syncResult = fetcher.fetchFeed(feed, existingIds)
+        val owners = loadOwners()
+        val syncResult = fetcher.fetchFeed(feed, ArticleOwnership.knownItemIds(feed.id, owners))
         if (syncResult.error != null) {
             return AddFeedResult.Success(feed = feed, newArticlesCount = 0)
         }
-        dao.upsertFeed(syncResult.feed)
-        if (syncResult.newArticles.isNotEmpty()) {
-            dao.upsertArticles(syncResult.newArticles)
-        }
+        val saved = saveSyncResult(feed, syncResult.feed, syncResult.newArticles, owners)
         return AddFeedResult.Success(
             feed = syncResult.feed,
-            newArticlesCount = syncResult.newArticles.size
+            newArticlesCount = saved
         )
     }
 
     suspend fun deleteFeed(feedId: String) {
         dao.deleteFeed(feedId)
+    }
+
+    /** Cambia nombre, dirección o categoría de una fuente. Sus artículos van con ella. */
+    suspend fun updateFeed(feedId: String, title: String, url: String, category: String) {
+        val feed = dao.getAllFeeds().firstOrNull { it.id == feedId } ?: return
+        val cleanUrl = url.trim().ifBlank { feed.url }
+        dao.updateFeedDetails(feedId, title.trim().ifBlank { feed.title }, cleanUrl, category)
+        if (cleanUrl != feed.url) {
+            // Otra dirección: se vuelve a pedir entera, sin la caché ni la espera de la anterior.
+            dao.updateFeedSyncState(feedId, feed.lastSyncedAt, null, null, 0, 0L)
+        }
+    }
+
+    /**
+     * Crea o edita una categoría: [original] es su nombre actual (null si es nueva), [name] el
+     * nuevo y [memberIds] las fuentes que debe tener. Las que se quitan pasan a «General».
+     */
+    suspend fun saveCategory(original: String?, name: String, memberIds: Set<String>) {
+        val before = if (original == null) emptyList() else dao.getAllFeeds().filter { it.category == original }
+        if (original != null && original != name) dao.renameCategory(original, name)
+        val removed = before.map { it.id }.filterNot { it in memberIds }
+        if (removed.isNotEmpty() && name != FeedCategories.DEFAULT) {
+            dao.setFeedsCategory(removed, FeedCategories.DEFAULT)
+        }
+        if (memberIds.isNotEmpty()) dao.setFeedsCategory(memberIds.toList(), name)
+    }
+
+    /** Borra una categoría: sus fuentes pasan a «General» o se eliminan con sus artículos. */
+    suspend fun deleteCategory(name: String, deleteFeeds: Boolean) {
+        if (deleteFeeds) {
+            dao.deleteFeedsInCategory(name)
+        } else if (name != FeedCategories.DEFAULT) {
+            dao.renameCategory(name, FeedCategories.DEFAULT)
+        }
+    }
+
+    private suspend fun loadOwners(): MutableMap<String, String> =
+        dao.getArticleOwners().associateTo(HashMap()) { it.id to it.feedId }
+
+    /**
+     * Guarda el resultado de sincronizar [original]: solo el estado de la sincronización (no
+     * pisa una edición del usuario hecha mientras tanto) y los artículos nuevos, cada uno con un
+     * id que es solo de esta fuente. Devuelve cuántos artículos se guardaron.
+     */
+    private suspend fun saveSyncResult(
+        original: FeedEntity,
+        synced: FeedEntity,
+        newArticles: List<ArticleEntity>,
+        owners: MutableMap<String, String>
+    ): Int {
+        dao.updateFeedSyncState(
+            synced.id, synced.lastSyncedAt, synced.etag, synced.lastModified,
+            synced.consecutiveFailures, synced.backoffUntil
+        )
+        if (synced.url != original.url) dao.updateFeedUrlIfUnchanged(synced.id, original.url, synced.url)
+        if (original.title.isBlank() && synced.title.isNotBlank()) dao.fillFeedTitleIfBlank(synced.id, synced.title)
+        val claimed = ArticleOwnership.claim(newArticles, owners)
+        if (claimed.isNotEmpty()) dao.insertNewArticles(claimed)
+        return claimed.size
     }
 
     suspend fun importOpml(opmlXml: String): Int {
@@ -141,16 +244,13 @@ class NewsRepository(
     suspend fun syncSingleFeed(feedId: String): SyncSummary {
         val feed = dao.getAllFeeds().firstOrNull { it.id == feedId }
             ?: return SyncSummary(0, 0, listOf("Fuente no encontrada"))
-        val existingIds = dao.getExistingArticleIds().toSet()
-        val result = fetcher.fetchFeed(feed, existingIds)
+        val owners = loadOwners()
+        val result = fetcher.fetchFeed(feed, ArticleOwnership.knownItemIds(feed.id, owners))
         if (result.error != null) {
             return SyncSummary(1, 0, listOf("${feed.title}: ${result.error}"))
         }
-        dao.upsertFeed(result.feed)
-        if (result.newArticles.isNotEmpty()) {
-            dao.upsertArticles(result.newArticles)
-        }
-        return SyncSummary(1, result.newArticles.size, emptyList())
+        val saved = saveSyncResult(feed, result.feed, result.newArticles, owners)
+        return SyncSummary(1, saved, emptyList())
     }
 
     suspend fun syncAllFeeds(
@@ -158,32 +258,29 @@ class NewsRepository(
         syncOpenFactCheck: Boolean = true
     ): SyncSummary = coroutineScope {
         val feeds = dao.getAllFeeds()
-        val existingIds = dao.getExistingArticleIds().toSet()
+        val owners = loadOwners()
         // Each fetch can hold a 2 MB page plus its Jsoup DOM; keep peak memory low.
         val semaphore = Semaphore(2)
 
-        val results = feeds.map { feed ->
+        var totalNew = 0
+        val errors = mutableListOf<String>()
+        // Cada fuente se guarda en cuanto termina (antes se esperaba a todas: una lenta, como las
+        // de recetas, dejaba la app cargando sin mostrar nada). El cerrojo mantiene el guardado
+        // de una en una: si dos fuentes traen la misma noticia, cada una se queda la suya.
+        val saveLock = Mutex()
+        feeds.map { feed ->
+            val known = ArticleOwnership.knownItemIds(feed.id, owners)
             async {
-                semaphore.withPermit {
-                    fetcher.fetchFeed(feed, existingIds)
+                val result = semaphore.withPermit { fetcher.fetchFeed(feed, known) }
+                saveLock.withLock {
+                    if (result.error != null) {
+                        errors += "${result.feed.title}: ${result.error}"
+                    } else {
+                        totalNew += saveSyncResult(feed, result.feed, result.newArticles, owners)
+                    }
                 }
             }
         }.awaitAll()
-
-        var totalNew = 0
-        val errors = mutableListOf<String>()
-
-        for (result in results) {
-            if (result.error != null) {
-                errors += "${result.feed.title}: ${result.error}"
-            } else {
-                dao.upsertFeed(result.feed)
-                if (result.newArticles.isNotEmpty()) {
-                    dao.upsertArticles(result.newArticles)
-                    totalNew += result.newArticles.size
-                }
-            }
-        }
 
         if (syncOpenFactCheck) {
             runCatching { factCheckRepository.syncOpenFactCheckFeeds() }
@@ -352,6 +449,45 @@ class NewsRepository(
 
     fun imageCacheSizeBytes(): Long = imageDiskCache.sizeBytes()
 
+    /**
+     * Fotos perdidas de noticias descargadas antes de la 1.3.2 (no guardaban la dirección de la foto):
+     * se mira la página de cada una, como mucho [maxPages] por vez y de las más recientes. Las que tienen
+     * su foto en disco solo apuntan la dirección (si es la del feed no se conoce: quedan como están).
+     * Devuelve cuántas recuperan la foto.
+     */
+    suspend fun recoverOldImages(maxPages: Int = OLD_IMAGE_PAGES_PER_RUN): Int = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val candidates = dao.articlesWithoutImageUrl(OLD_IMAGE_SCAN)
+            .filter { a -> a.imageLocalPath.isNullOrBlank() || !java.io.File(a.imageLocalPath).exists() }
+            .take(maxPages)
+        var recovered = 0
+        for (article in candidates) {
+            val lookup = fetcher.findPageImage(article.url)
+            val pageImage = lookup.imageUrl
+            if (pageImage == null) {
+                // Página sin foto: se marca como mirada. Sin respuesta (sin red, web caída) no se marca
+                // y se reintenta la próxima vez.
+                if (lookup.reachable) dao.setArticleImage(article.id, "", article.imageLocalPath)
+                continue
+            }
+            val path = fetcher.downloadImage(pageImage) ?: imageDiskCache.fileForUrl(pageImage).absolutePath
+            dao.setArticleImage(article.id, pageImage, path)
+            if (java.io.File(path).exists()) recovered++
+        }
+        recovered
+    }
+
+    /**
+     * Vuelve a bajar la foto de una noticia cuyo archivo local ya no está (caché llena o borrada, o la
+     * descarga falló al sincronizar). La ruta es fija para cada dirección, así que queda en el mismo sitio.
+     * Devuelve true si el archivo vuelve a estar.
+     */
+    suspend fun recoverImage(imageLocalPath: String): Boolean = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val url = dao.imageUrlForLocalPath(imageLocalPath) ?: return@withContext false
+        val path = fetcher.downloadImage(url) ?: return@withContext false
+        if (path != imageLocalPath) dao.updateArticleImagePathForUrl(url, path)
+        true
+    }
+
     suspend fun clearCaches() {
         imageDiskCache.clear()
         dao.clearQuickActionCache()
@@ -365,5 +501,9 @@ class NewsRepository(
     companion object {
         /** Non-bookmarked articles kept on the device (newest first). */
         const val MAX_STORED_ARTICLES = 600
+
+        /** Páginas que se miran por vez para recuperar fotos antiguas, y cuántas noticias se revisan. */
+        const val OLD_IMAGE_PAGES_PER_RUN = 15
+        private const val OLD_IMAGE_SCAN = 120
     }
 }

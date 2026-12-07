@@ -85,7 +85,8 @@ class SearchIndexMigrationRobolectricTest {
                 NewsDatabase.MIGRATION_2_3,
                 NewsDatabase.MIGRATION_3_4,
                 NewsDatabase.MIGRATION_4_5,
-                NewsDatabase.MIGRATION_5_6
+                NewsDatabase.MIGRATION_5_6,
+                NewsDatabase.MIGRATION_6_7
             )
             .allowMainThreadQueries()
             .build()
@@ -127,5 +128,28 @@ class SearchIndexMigrationRobolectricTest {
 
         dao.deleteArticleById("nuevo")
         assertTrue(dao.searchArticleIdsFts("munich*").isEmpty())
+    }
+
+    @Test
+    fun photoUrlSurvivesMigrationAndFindsTheLocalFile() = runBlocking {
+        createV5Database()
+        val dao = openWithRoom().newsDao()
+        dao.upsertArticles(
+            listOf(
+                ArticleEntity(
+                    id = "foto",
+                    feedId = "f",
+                    title = "Con foto",
+                    contentMarkdown = "Texto.",
+                    url = "https://example.org/foto",
+                    imageLocalPath = "/cache/abc.img",
+                    publishedAt = 1L,
+                    imageUrl = "https://example.org/foto.jpg"
+                )
+            )
+        )
+        assertEquals("https://example.org/foto.jpg", dao.imageUrlForLocalPath("/cache/abc.img"))
+        // Las noticias de antes de la v7 no tienen dirección: no se inventa ninguna.
+        assertEquals(null, dao.imageUrlForLocalPath("/cache/otra.img"))
     }
 }

@@ -262,9 +262,14 @@ class AprenderUiRobolectricTest {
     @Test
     fun repaso_tocarLaTarjeta_tambienLaGira() {
         showReview()
-        compose.onNodeWithContentDescription("Anverso de la tarjeta").performClick()
+        // El lado va como estado (TalkBack lee la frase) y el toque se anuncia como «Girar la tarjeta»
+        fun side(name: String) = androidx.compose.ui.test.SemanticsMatcher.expectValue(
+            androidx.compose.ui.semantics.SemanticsProperties.StateDescription,
+            name
+        )
+        compose.onNode(side("Anverso de la tarjeta")).performClick()
         compose.waitForIdle()
-        compose.onNodeWithContentDescription("Reverso de la tarjeta").assertExists()
+        compose.onNode(side("Reverso de la tarjeta")).assertExists()
         compose.onAllNodesWithText("Ver respuesta").assertCountEquals(0)
     }
 
@@ -303,6 +308,75 @@ class AprenderUiRobolectricTest {
         compose.onAllNodesWithText("Otra ronda").assertCountEquals(0)
     }
 
+    // ---------- TDAH y accesibilidad (iteración 4) ----------
+
+    @Test
+    fun inicio_sinPalabras_unSoloPasoQueFunciona() {
+        var portada = 0
+        showHome(due = 0, totalWords = 0, onOpenPortada = { portada++ })
+        capture("03b-inicio-vacio")
+        compose.onNodeWithText("Empieza leyendo").assertIsDisplayed()
+        compose.onAllNodesWithText("Haz un dictado").assertCountEquals(0)
+        compose.onNodeWithText("Ir a la portada").performClick()
+        assertEquals(1, portada)
+    }
+
+    @Test
+    fun inicio_practicaAMedias_diceQueSiguesDondeLoDejaste() {
+        var dictation = 0
+        showHome(
+            due = 0,
+            resume = dev.cpsaul.noticias.ui.viewmodel.LearningResume(dictationLeft = 3, grammarLeft = 1),
+            onStartDictation = { dictation++ }
+        )
+        compose.onNodeWithText("Sigue donde lo dejaste: quedan 3").performClick()
+        assertEquals(1, dictation)
+        compose.onNodeWithText("Sigue donde lo dejaste: queda 1").assertExists()
+    }
+
+    @Test
+    fun repaso_dobleToqueImpulsivo_noPuntuaSinVerLaTarjeta() {
+        val grades = mutableListOf<FsrsRating>()
+        showReview(onGrade = { grades += it })
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithText("Ver respuesta").performClick()
+        compose.mainClock.advanceTimeBy(100)
+        compose.onNodeWithText("Bien").assertIsNotEnabled()
+        compose.mainClock.advanceTimeBy(600)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        compose.onNodeWithText("Bien").performClick()
+        assertEquals(listOf(FsrsRating.GOOD), grades)
+    }
+
+    @Test
+    fun repaso_deshacerLaUltimaNota() {
+        var undo = 0
+        showReview(withUndo = true, onUndo = { undo++ })
+        compose.onNodeWithText("Deshacer").performClick()
+        assertEquals(1, undo)
+    }
+
+    @Test
+    fun repaso_sinNotaPrevia_noHayDeshacer() {
+        showReview()
+        compose.onAllNodesWithText("Deshacer").assertCountEquals(0)
+    }
+
+    @Test
+    fun dictado_opciones_dicenCualEsLaCorrectaATalkBack() {
+        showDictation(selected = 0)
+        compose.onNode(
+            androidx.compose.ui.test.SemanticsMatcher.expectValue(
+                androidx.compose.ui.semantics.SemanticsProperties.StateDescription,
+                "Respuesta correcta"
+            )
+        ).assertExists()
+        compose.onNode(
+            androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.LiveRegion)
+        ).assertExists()
+    }
+
     // ---------- Dictado ----------
 
     @Test
@@ -318,6 +392,25 @@ class AprenderUiRobolectricTest {
         compose.onAllNodesWithText("Escuchar otra vez").assertCountEquals(0)
         compose.onNodeWithContentDescription("Escuchar otra vez").performClick()
         assertEquals(listOf(DICT_FULL), heard)
+    }
+
+    @Test
+    fun dictado_masDespacio_repiteLaFraseLenta() {
+        val slow = mutableListOf<String>()
+        showDictation(onListenSlow = { slow += it })
+        compose.onNodeWithText("Más despacio").performClick()
+        assertEquals(listOf(DICT_FULL), slow)
+        // La frase sigue oculta: es un dictado de oído
+        compose.onAllNodesWithText(DICT_CLOZE).assertCountEquals(0)
+    }
+
+    @Test
+    fun dictado_sinVozAlemana_avisaSinRojoYEnseñaLaFrase() {
+        showDictation(missingVoiceLang = "de")
+        capture("21b-dictado-falta-voz")
+        compose.onNodeWithText("No hay voz de", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Instalar voz", substring = true).assertExists()
+        compose.onNodeWithText(DICT_CLOZE).assertIsDisplayed()
     }
 
     @Test
@@ -452,11 +545,14 @@ class AprenderUiRobolectricTest {
         onStartWriting: () -> Unit = {},
         onOpenVocabulary: () -> Unit = {},
         onOpenSettings: () -> Unit = {},
-        onSpeakWord: (String, String) -> Unit = { _, _ -> }
+        onSpeakWord: (String, String) -> Unit = { _, _ -> },
+        totalWords: Int = 42,
+        onOpenPortada: () -> Unit = {},
+        resume: dev.cpsaul.noticias.ui.viewmodel.LearningResume = dev.cpsaul.noticias.ui.viewmodel.LearningResume()
     ) = setContent {
         LearnHomeScreen(
             learningPrefs = LearningPreferences(enabled = enabled, targetLanguage = "de", dailyReviewGoal = 10),
-            progress = progress(due),
+            progress = progress(due).copy(totalVocabulary = totalWords),
             activity = activity,
             vocabulary = VOCAB,
             onStartReview = onStartReview,
@@ -466,7 +562,9 @@ class AprenderUiRobolectricTest {
             onOpenVocabulary = onOpenVocabulary,
             onOpenSettings = onOpenSettings,
             onSpeakWord = onSpeakWord,
-            bottomPadding = PaddingValues()
+            bottomPadding = PaddingValues(),
+            onOpenPortada = onOpenPortada,
+            resume = resume
         )
     }
 
@@ -477,7 +575,9 @@ class AprenderUiRobolectricTest {
         fourGrades: Boolean = false,
         onGrade: (FsrsRating) -> Unit = {},
         onSpeak: (String, String) -> Unit = { _, _ -> },
-        onAnotherRound: () -> Unit = {}
+        onAnotherRound: () -> Unit = {},
+        withUndo: Boolean = false,
+        onUndo: () -> Unit = {}
     ) {
         val card = reviewCard(VOCAB[0], "Die Regierung hat am Montag ein neues Klimagesetz vorgelegt.")
         val ui = ReviewSessionUi(
@@ -494,7 +594,12 @@ class AprenderUiRobolectricTest {
                 FsrsRating.GOOD to 3 * DAY,
                 FsrsRating.EASY to 9 * DAY
             ),
-            outlook = if (finished) ReviewOutlook(availableNow = availableNow, nextReviewMillis = null) else null
+            outlook = if (finished) ReviewOutlook(availableNow = availableNow, nextReviewMillis = null) else null,
+            undo = if (withUndo) {
+                dev.cpsaul.noticias.ui.viewmodel.ReviewUndo(card, ReviewSessionState(queue = listOf(card.vocab.id), totalCards = 1), "e1")
+            } else {
+                null
+            }
         )
         setContent {
             ReviewSessionScreen(
@@ -505,7 +610,8 @@ class AprenderUiRobolectricTest {
                 onSpeak = onSpeak,
                 onAnotherRound = onAnotherRound,
                 onClose = {},
-                fourGrades = fourGrades
+                fourGrades = fourGrades,
+                onUndo = onUndo
             )
         }
     }
@@ -515,6 +621,8 @@ class AprenderUiRobolectricTest {
         selected: Int? = null,
         finished: Boolean = false,
         onListen: (String) -> Unit = {},
+        onListenSlow: (String) -> Unit = {},
+        missingVoiceLang: String? = null,
         onNext: () -> Unit = {},
         onAnotherRound: () -> Unit = {},
         onClose: () -> Unit = {}
@@ -545,7 +653,9 @@ class AprenderUiRobolectricTest {
                 onClose = onClose,
                 goal = 10,
                 reviewsToday = 4,
-                onAnotherRound = onAnotherRound
+                onAnotherRound = onAnotherRound,
+                onListenSlow = onListenSlow,
+                missingVoiceLang = missingVoiceLang
             )
         }
     }

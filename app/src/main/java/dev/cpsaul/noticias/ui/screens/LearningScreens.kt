@@ -71,6 +71,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
@@ -290,7 +291,7 @@ fun WordLookupBottomSheet(
                     ) {
                         Icon(Icons.Default.Bookmark, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(saveLabel)
+                        Text(saveLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 } else {
                     Button(
@@ -299,7 +300,7 @@ fun WordLookupBottomSheet(
                     ) {
                         Icon(Icons.Default.BookmarkBorder, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(saveLabel)
+                        Text(saveLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -377,11 +378,11 @@ fun WordLookupBottomSheet(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     TextButton(onClick = { showMore = !showMore }) {
-                        Text(if (showMore) "−" else "+")
+                        Text(if (showMore) "−" else "+", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     if (onExplainSentence != null) {
                         TextButton(onClick = onExplainSentence) {
-                            Text(stringResource(R.string.learning_explain_sentence))
+                            Text(stringResource(R.string.learning_explain_sentence), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -580,7 +581,7 @@ fun LearningOptionsBottomSheet(
                 Text(
                     stringResource(
                         if (playbackState.isPlaying) R.string.learning_pause_audio else R.string.learning_listen_article
-                    )
+                    ), maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -604,43 +605,13 @@ fun BimodalMiniPlayerStrip(
     karaokeContent: (@Composable () -> Unit)? = null
 ) {
     var hideSubtitle by remember(playback.currentSentenceId) { mutableStateOf(false) }
-    val context = androidx.compose.ui.platform.LocalContext.current
     Column(
         modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         val missingVoice = playback.missingVoiceLang
         if (missingVoice != null) {
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.errorContainer,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = stringResource(
-                            R.string.audio_missing_voice,
-                            dev.cpsaul.noticias.learning.audio.SpeechVoices.displayLanguage(missingVoice)
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.weight(1f)
-                    )
-                    TextButton(onClick = {
-                        runCatching {
-                            context.startActivity(
-                                android.content.Intent(android.speech.tts.TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA)
-                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                            )
-                        }
-                    }) {
-                        Text(stringResource(R.string.audio_install_voice))
-                    }
-                }
-            }
+            MissingVoiceNotice(missingVoice)
         }
 
         val subtitle = playback.activeL1Subtitle
@@ -698,10 +669,20 @@ fun BimodalMiniPlayerStrip(
                 IconButton(onClick = onNext) {
                     Icon(Icons.Default.SkipNext, contentDescription = stringResource(R.string.audio_next))
                 }
+                // Posición y acento de la voz («3/12 · AT»): así se sabe si suena austriaca o alemana
+                val accent = dev.cpsaul.noticias.learning.audio.SpeechVoices.accentCode(playback.speakingLang, playback.voiceCountry)
+                val accentA11y = accent?.let {
+                    stringResource(
+                        R.string.audio_voice_accent,
+                        dev.cpsaul.noticias.learning.audio.SpeechVoices.accentDescription(playback.speakingLang, it)
+                    )
+                }
                 Text(
-                    text = "${playback.currentIndex + 1}/${playback.totalItems.coerceAtLeast(1)}",
+                    text = "${playback.currentIndex + 1}/${playback.totalItems.coerceAtLeast(1)}" +
+                        (accent?.let { " · $it" } ?: ""),
                     style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.weight(1f)
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f).semantics { if (accentA11y != null) stateDescription = accentA11y }
                 )
                 val speedLabel = formatSpeechRate(playback.speechRate)
                 val speedDescription = stringResource(R.string.audio_speed, speedLabel)
@@ -709,7 +690,7 @@ fun BimodalMiniPlayerStrip(
                     onClick = onCycleSpeed,
                     modifier = Modifier.semantics { contentDescription = speedDescription }
                 ) {
-                    Text(speedLabel, style = MaterialTheme.typography.labelLarge)
+                    Text(speedLabel, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 IconButton(onClick = onClose) {
                     Icon(Icons.Default.Close, contentDescription = stringResource(R.string.audio_stop))
@@ -886,11 +867,13 @@ fun ComprehensionSectionCard(
                 Text(
                     text = stringResource(R.string.learning_comprehension_title),
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    // El título cede espacio: el botón se mide antes y nunca se parte en dos líneas
+                    modifier = Modifier.weight(1f)
                 )
                 if (questions.isEmpty() && !isLoading) {
                     TextButton(onClick = onGenerate) {
-                        Text(stringResource(R.string.learning_comprehension_generate))
+                        Text(stringResource(R.string.learning_comprehension_generate), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -1169,7 +1152,7 @@ fun KaraokeStatusCard(
                         androidx.compose.material3.AssistChip(
                             onClick = { if (!wrong) onPickCloze(option) },
                             enabled = !wrong,
-                            label = { Text(option) }
+                            label = { Text(option, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                         )
                     }
                 }

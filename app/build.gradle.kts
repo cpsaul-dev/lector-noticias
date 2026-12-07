@@ -22,8 +22,8 @@ android {
     applicationId = "dev.cpsaul.noticias"
     minSdk = 34
     targetSdk = 37
-    versionCode = 29
-    versionName = "1.1.0"
+    versionCode = 37
+    versionName = "1.5.1"
     versionNameSuffix = if (stage == "final") null else "-$stage"
     buildConfigField("String", "STAGE", "\"$stage\"")
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -144,4 +144,12 @@ dependencies {
   testImplementation(libs.androidx.work.testing)
   debugImplementation(libs.androidx.compose.ui.test.manifest)
   testImplementation("org.json:json:20260814")
+}
+
+// Traza completa de los tests que fallan en el registro de la CI (no se pueden bajar los informes).
+tasks.withType<Test>().configureEach {
+  testLogging {
+    events("failed")
+    exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+  }
 }

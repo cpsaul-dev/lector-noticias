@@ -4,7 +4,7 @@
     <string name="fecha_cabecera">EEEE, MMMM d</string>
 
     <!-- Main navigation -->
-    <string name="nav_briefing">Briefing</string>
+    <string name="nav_briefing">Front page</string>
     <string name="nav_feed">Articles</string>
     <string name="nav_clusters">Stories</string>
     <string name="nav_saved">Saved</string>
@@ -13,8 +13,8 @@
     <string name="action_back">Back</string>
 
     <!-- Daily briefing -->
-    <string name="briefing_title">Daily briefing</string>
-    <string name="briefing_progress">Daily briefing · %1$d of %2$d</string>
+    <string name="briefing_title">Today\'s front page</string>
+    <string name="briefing_progress">Today\'s front page · %1$d of %2$d</string>
     <string name="briefing_subtitle">5 to 7 essential reads selected on your device.</string>
     <string name="briefing_empty">No articles yet. Sync your sources or add a feed.</string>
     <string name="briefing_end">End of today\'s edition</string>
@@ -38,7 +38,7 @@
     <string name="feed_curated_title">Recommended</string>
     <string name="feed_your_sources">Your sources (%d)</string>
     <string name="feed_already_added">Added</string>
-    <string name="feed_manage_title">Sources</string>
+    <string name="feed_manage_title">Sources and categories</string>
     <string name="feed_import_opml">Paste OPML</string>
     <string name="feed_import_opml_file">Import OPML</string>
     <string name="feed_export_opml">Export OPML</string>
@@ -254,6 +254,7 @@
     <string name="audio_stop">Stop reading</string>
     <string name="audio_speed">Reading speed: %1$s</string>
     <string name="audio_missing_voice">No %1$s voice installed; using the default voice.</string>
+    <string name="audio_voice_accent">Voice: %1$s</string>
     <string name="audio_install_voice">Install voice</string>
     <string name="learning_vocab_and_progress">Vocabulary &amp; progress</string>
     <string name="learning_vocab_empty">Tap any word in an article while learning mode is enabled to look it up and save it.</string>
@@ -366,6 +367,15 @@
     <string name="review_listen_sentence">Listen to the sentence</string>
     <string name="review_regional_note">Austria · %1$s</string>
     <string name="learn_dictation_show_text">Show the sentence</string>
+    <string name="review_undo">Undo</string>
+    <string name="review_flip">Flip the card</string>
+    <string name="learn_option_correct">Correct answer</string>
+    <string name="learn_option_chosen">Your choice</string>
+    <string name="learn_empty_title">Start by reading</string>
+    <string name="learn_empty_body">Open a story and tap a word you do not know. Save it and review it here with cards.</string>
+    <string name="learn_empty_button">Go to the front page</string>
+    <string name="review_example_sentence">Example sentence</string>
+    <string name="learn_dictation_slower">Slower</string>
     <string name="learn_dictation_listen_prompt">Listen and pick the missing word</string>
     <string name="learn_dictation_voice_not_ready">The voice is not ready yet. You can read the sentence.</string>
     <string name="learning_save_for_review">Save to review</string>
@@ -390,6 +400,10 @@
     <plurals name="learn_active_days_month">
         <item quantity="one">%1$d day practised this month</item>
         <item quantity="other">%1$d days practised this month</item>
+    </plurals>
+    <plurals name="learn_resume_left">
+        <item quantity="one">Pick up where you left off: %1$d left</item>
+        <item quantity="other">Pick up where you left off: %1$d left</item>
     </plurals>
     <plurals name="learn_due_cards">
         <item quantity="one">%1$d card to review</item>
@@ -455,4 +469,32 @@
     <string name="learning_audio_written_translation">With written translation</string>
     <string name="learning_audio_spoken_translation">With spoken translation</string>
     <string name="learning_vocab_search_hint">Search your words</string>
+    <!-- Editable sources and categories (watertight categories) -->
+    <string name="feed_edit_title">Edit source</string>
+    <string name="feed_edit_open">Edit %1$s</string>
+    <string name="feed_saved_msg">Source saved</string>
+    <string name="feed_category_hint">Pick one or type a new one</string>
+    <string name="category_section">Categories</string>
+    <string name="category_section_hint">Each category only shows articles from its own sources.</string>
+    <string name="category_new">New category</string>
+    <string name="category_edit_title">Edit category</string>
+    <string name="category_name_label">Name</string>
+    <string name="category_sources_label">Sources in this category</string>
+    <string name="category_removed_hint">Sources you remove go to “General”.</string>
+    <string name="category_feed_in">Now in %1$s</string>
+    <string name="category_move_up">Move %1$s up</string>
+    <string name="category_move_down">Move %1$s down</string>
+    <string name="category_saved_msg">Category “%1$s” saved</string>
+    <string name="category_deleted_msg">Category “%1$s” deleted</string>
+    <string name="category_delete_title">Delete category</string>
+    <string name="category_delete_body">“%1$s” has %2$s. What should happen to them?</string>
+    <string name="category_delete_move">Move them to General</string>
+    <string name="category_delete_all">Delete the sources too</string>
+    <string name="recipe_ingredients">Ingredients</string>
+    <string name="recipe_steps">Method</string>
+    <string name="recipe_servings">Serves %1$s</string>
+    <string name="recipe_minutes">%1$d min</string>
+    <string name="recipe_hours">%1$d h</string>
+    <string name="recipe_hours_minutes">%1$d h %2$d min</string>
+    <string name="recipe_from_article">From the article</string>
 </resources>

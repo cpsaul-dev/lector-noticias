@@ -25,7 +25,11 @@ data class FsrsCardState(
  * La retención nunca se almacena: se deriva de `stabilityDays` y el tiempo transcurrido.
  */
 object FsrsScheduler {
-    const val VERSION = "fsrs-4.5-default"
+    /** v2: fórmulas de dificultad de FSRS-4.5 (antes se mezclaba la de FSRS-5 y casi todo nacía con D=1). */
+    const val VERSION = "fsrs-4.5-v2"
+
+    /** Dificultad con la que nace una tarjeta con «Bien» (D0(3) = w4); también la de las tarjetas antiguas al repararlas. */
+    val DEFAULT_DIFFICULTY: Double get() = W[4]
     const val DEFAULT_DESIRED_RETENTION = 0.90
     const val CONSOLIDATION_MIN_STABILITY_DAYS = 21.0
     const val CONSOLIDATION_MIN_REPS_WITHOUT_LAPSE = 3
@@ -62,7 +66,9 @@ object FsrsScheduler {
         current: FsrsCardState,
         rating: FsrsRating,
         nowMillis: Long,
-        desiredRetention: Double = DEFAULT_DESIRED_RETENTION
+        desiredRetention: Double = DEFAULT_DESIRED_RETENTION,
+        /** Semilla de la variación del intervalo (p. ej. el id de la palabra); null = sin variación. */
+        fuzzSeed: Int? = null
     ): FsrsCardState {
         val clampedRetention = desiredRetention.coerceIn(0.75, 0.97)
         val isFirstReview = current.reps == 0 || current.stabilityDays <= 0.0
@@ -77,7 +83,8 @@ object FsrsScheduler {
             newDifficulty = initDifficulty(rating)
             newStability = initStability(rating)
             newReps = 1
-            newLapses = if (rating == FsrsRating.AGAIN) current.lapses + 1 else current.lapses
+            // No saberla la primera vez no es olvidarla: no cuenta como fallo
+            newLapses = current.lapses
             newConsecutiveGood = if (rating == FsrsRating.AGAIN) 0 else 1
         } else {
             val elapsedDays = max(0.0, (nowMillis - current.lastReviewMillis).toDouble() / DAY_MS)
@@ -96,7 +103,7 @@ object FsrsScheduler {
             }
         }
 
-        val intervalDays = nextIntervalDays(newStability, clampedRetention)
+        val intervalDays = fuzz(nextIntervalDays(newStability, clampedRetention), fuzzSeed, newReps)
         // Al fallar, FSRS actualiza estabilidad y dificultad, pero la tarjeta se repasa hoy mismo
         val nextReview = if (rating == FsrsRating.AGAIN) {
             nowMillis + RELEARN_STEP_MILLIS
@@ -150,6 +157,19 @@ object FsrsScheduler {
         }
     }
 
+    /**
+     * Variación pequeña (±5 %) de los intervalos de 3 días o más, estable para la misma palabra y repaso:
+     * así las palabras guardadas del mismo artículo no vuelven todas el mismo día.
+     */
+    internal fun fuzz(intervalDays: Double, seed: Int?, reps: Int): Double {
+        if (seed == null || intervalDays < FUZZ_MIN_DAYS) return intervalDays
+        val unit = kotlin.random.Random(seed * 31 + reps).nextDouble()
+        return intervalDays * (1.0 - FUZZ_FRACTION + 2.0 * FUZZ_FRACTION * unit)
+    }
+
+    private const val FUZZ_MIN_DAYS = 3.0
+    private const val FUZZ_FRACTION = 0.05
+
     fun nextIntervalDays(stabilityDays: Double, desiredRetention: Double): Double {
         val raw = (stabilityDays / FACTOR) * (desiredRetention.pow(1.0 / DECAY) - 1.0)
         return max(1.0, min(36_500.0, raw))
@@ -157,17 +177,23 @@ object FsrsScheduler {
 
     private fun initStability(rating: FsrsRating): Double = max(0.1, W[rating.value - 1])
 
-    private fun initDifficulty(rating: FsrsRating): Double {
-        val d = W[4] - exp(W[5] * (rating.value - 1)) + 1.0
-        return d.coerceIn(1.0, 10.0)
-    }
+    /** FSRS-4.5: D0(G) = w4 − (G − 3)·w5. */
+    internal fun initDifficulty(rating: FsrsRating): Double =
+        (W[4] - (rating.value - 3) * W[5]).coerceIn(1.0, 10.0)
 
-    private fun nextDifficulty(d: Double, rating: FsrsRating): Double {
-        val delta = -W[6] * (rating.value - 3)
-        val nextD = d + delta * (10.0 - d) / 9.0
-        val meanReverted = W[7] * initDifficulty(FsrsRating.EASY) + (1.0 - W[7]) * nextD
+    /** FSRS-4.5: D' = w7·D0(3) + (1 − w7)·(D − w6·(G − 3)), con reversión a la media hacia D0(«Bien»). */
+    internal fun nextDifficulty(d: Double, rating: FsrsRating): Double {
+        val nextD = d - W[6] * (rating.value - 3)
+        val meanReverted = W[7] * initDifficulty(FsrsRating.GOOD) + (1.0 - W[7]) * nextD
         return meanReverted.coerceIn(1.0, 10.0)
     }
+
+    /**
+     * Las tarjetas guardadas con la fórmula antigua tienen la dificultad hundida en 1: se reparan una vez
+     * con la dificultad media al repasarlas. Estabilidad y fechas se conservan.
+     */
+    fun repairLegacy(card: FsrsCardState, version: String?): FsrsCardState =
+        if (version == VERSION || card.reps == 0) card else card.copy(difficulty = DEFAULT_DIFFICULTY)
 
     private fun nextRecallStability(d: Double, s: Double, r: Double, rating: FsrsRating): Double {
         val hardPenalty = if (rating == FsrsRating.HARD) W[15] else 1.0

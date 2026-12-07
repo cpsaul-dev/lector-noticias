@@ -78,18 +78,52 @@ fun rememberScaledFileBitmap(
             return@produceState
         }
         value = withContext(Dispatchers.IO) {
-            runCatching {
-                val file = File(path)
-                if (!file.exists()) return@runCatching null
-                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeFile(file.absolutePath, bounds)
-                val sample = calculateInSampleSize(bounds.outWidth, bounds.outHeight, maxDimensionPx)
-                val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-                BitmapFactory.decodeFile(file.absolutePath, opts)?.asImageBitmap()
-            }.getOrNull()
+            decodeScaledFile(path, maxDimensionPx) ?: run {
+                // Sin archivo (caché borrada o llena, o la descarga falló) o archivo roto: se vuelve
+                // a bajar la foto de la web y se intenta otra vez. Una noticia con foto no se queda sin ella.
+                File(path).takeIf { it.exists() }?.delete()
+                if (ImageRecovery.tryRecover(path)) decodeScaledFile(path, maxDimensionPx) else null
+            }
         }?.also { DecodedImageCache.put(cacheKey, it) }
     }
     return bitmap
+}
+
+private fun decodeScaledFile(path: String, maxDimensionPx: Int): ImageBitmap? = runCatching {
+    val file = File(path)
+    if (!file.exists() || file.length() == 0L) return@runCatching null
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(file.absolutePath, bounds)
+    val sample = calculateInSampleSize(bounds.outWidth, bounds.outHeight, maxDimensionPx)
+    val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+    BitmapFactory.decodeFile(file.absolutePath, opts)?.asImageBitmap()
+}.getOrNull()
+
+/**
+ * Recupera fotos de noticias cuyo archivo local ya no está. La app conecta [recover] con el
+ * repositorio (que sabe la dirección web de cada foto). Un fallo (sin red) se reintenta pasado un minuto.
+ */
+object ImageRecovery {
+    @Volatile
+    var recover: (suspend (String) -> Boolean)? = null
+
+    private val lastAttempt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private const val RETRY_AFTER_MS = 60_000L
+
+    suspend fun tryRecover(path: String, nowMs: Long = System.currentTimeMillis()): Boolean {
+        val fn = recover ?: return false
+        val previous = lastAttempt[path]
+        if (previous != null && nowMs - previous < RETRY_AFTER_MS) return false
+        lastAttempt[path] = nowMs
+        val ok = runCatching { fn(path) }.getOrDefault(false)
+        if (ok) lastAttempt.remove(path)
+        return ok
+    }
+
+    internal fun resetForTests() {
+        lastAttempt.clear()
+        recover = null
+    }
 }
 
 @Composable

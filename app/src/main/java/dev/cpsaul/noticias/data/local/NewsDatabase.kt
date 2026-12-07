@@ -65,7 +65,9 @@ data class ArticleEntity(
     @ColumnInfo(name = "published_at") val publishedAt: Long,
     @ColumnInfo(name = "is_read", defaultValue = "0") val isRead: Boolean = false,
     @ColumnInfo(name = "is_bookmarked", defaultValue = "0") val isBookmarked: Boolean = false,
-    @ColumnInfo(name = "is_truncated", defaultValue = "0") val isTruncated: Boolean = false
+    @ColumnInfo(name = "is_truncated", defaultValue = "0") val isTruncated: Boolean = false,
+    /** Dirección de la foto en la web: con ella se vuelve a bajar si el archivo local ya no está (v7). */
+    @ColumnInfo(name = "image_url") val imageUrl: String? = null
 )
 
 // unicode61: sin mayúsculas ni tildes también fuera del ASCII («österreich» encuentra «Österreich»,
@@ -202,6 +204,12 @@ data class AudioCacheIndexEntity(
     @ColumnInfo(name = "last_accessed_at") val lastAccessedAt: Long
 )
 
+/** Dueño de cada artículo: la fuente que lo guardó (ver ArticleOwnership). */
+data class ArticleOwner(
+    val id: String,
+    @ColumnInfo(name = "feed_id") val feedId: String
+)
+
 @Dao
 interface NewsDao {
     @Query("SELECT * FROM feeds ORDER BY category ASC, title ASC")
@@ -221,6 +229,43 @@ interface NewsDao {
 
     @Query("UPDATE feeds SET last_synced_at = :timestamp WHERE id = :feedId")
     suspend fun updateFeedLastSynced(feedId: String, timestamp: Long)
+
+    /** Lo que edita el usuario; la sincronización nunca escribe estas columnas. */
+    @Query("UPDATE feeds SET title = :title, url = :url, category = :category WHERE id = :feedId")
+    suspend fun updateFeedDetails(feedId: String, title: String, url: String, category: String)
+
+    /** Lo que guarda la sincronización, sin tocar nombre ni categoría (pueden cambiar mientras tanto). */
+    @Query(
+        """
+        UPDATE feeds SET last_synced_at = :lastSyncedAt, etag = :etag, last_modified = :lastModified,
+            consecutive_failures = :consecutiveFailures, backoff_until = :backoffUntil
+        WHERE id = :feedId
+        """
+    )
+    suspend fun updateFeedSyncState(
+        feedId: String,
+        lastSyncedAt: Long,
+        etag: String?,
+        lastModified: String?,
+        consecutiveFailures: Int,
+        backoffUntil: Long
+    )
+
+    /** La dirección real del feed (redirecciones), solo si el usuario no la ha cambiado entretanto. */
+    @Query("UPDATE feeds SET url = :newUrl WHERE id = :feedId AND url = :oldUrl")
+    suspend fun updateFeedUrlIfUnchanged(feedId: String, oldUrl: String, newUrl: String)
+
+    @Query("UPDATE feeds SET title = :title WHERE id = :feedId AND title = ''")
+    suspend fun fillFeedTitleIfBlank(feedId: String, title: String)
+
+    @Query("UPDATE feeds SET category = :newName WHERE category = :oldName")
+    suspend fun renameCategory(oldName: String, newName: String)
+
+    @Query("UPDATE feeds SET category = :category WHERE id IN (:feedIds)")
+    suspend fun setFeedsCategory(feedIds: List<String>, category: String)
+
+    @Query("DELETE FROM feeds WHERE category = :category")
+    suspend fun deleteFeedsInCategory(category: String)
 
     @Query("SELECT * FROM articles ORDER BY published_at DESC")
     fun observeArticles(): Flow<List<ArticleEntity>>
@@ -250,6 +295,13 @@ interface NewsDao {
 
     @Query("SELECT id FROM articles")
     suspend fun getExistingArticleIds(): List<String>
+
+    @Query("SELECT id, feed_id FROM articles")
+    suspend fun getArticleOwners(): List<ArticleOwner>
+
+    /** Solo artículos nuevos: uno que ya existe no cambia de fuente ni pierde leído o favorito. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertNewArticles(articles: List<ArticleEntity>)
 
     @Upsert
     suspend fun upsertArticles(articles: List<ArticleEntity>)
@@ -282,11 +334,32 @@ interface NewsDao {
     @Query("DELETE FROM articles WHERE id = :articleId")
     suspend fun deleteArticleById(articleId: String)
 
+    @Query("DELETE FROM articles WHERE feed_id = :feedId AND is_bookmarked = 0")
+    suspend fun deleteUnsavedArticlesOfFeed(feedId: String)
+
+    @Query("SELECT * FROM articles")
+    suspend fun getAllArticlesOnce(): List<ArticleEntity>
+
     @Query("UPDATE articles SET summary = :summary, summary_origin = :summaryOrigin WHERE id = :articleId")
     suspend fun updateArticleSummary(articleId: String, summary: String, summaryOrigin: String)
 
     @Query("UPDATE articles SET rewritten_title = :rewrittenTitle WHERE id = :articleId")
     suspend fun updateArticleRewrittenTitle(articleId: String, rewrittenTitle: String)
+
+    /** Foto de la web de la noticia cuyo archivo local es [imageLocalPath] (para volver a bajarla). */
+    @Query("SELECT image_url FROM articles WHERE image_local_path = :imageLocalPath AND image_url IS NOT NULL AND image_url != '' LIMIT 1")
+    suspend fun imageUrlForLocalPath(imageLocalPath: String): String?
+
+    /** Noticias de antes de la v7 (sin dirección de foto), las más recientes primero. */
+    @Query("SELECT * FROM articles WHERE image_url IS NULL ORDER BY published_at DESC LIMIT :limit")
+    suspend fun articlesWithoutImageUrl(limit: Int): List<ArticleEntity>
+
+    /** Guarda la foto encontrada; `image_url` vacío marca «ya mirada, sin foto» para no volver a bajar la página. */
+    @Query("UPDATE articles SET image_url = :imageUrl, image_local_path = :imageLocalPath WHERE id = :articleId")
+    suspend fun setArticleImage(articleId: String, imageUrl: String, imageLocalPath: String?)
+
+    @Query("UPDATE articles SET image_local_path = :imageLocalPath WHERE image_url = :imageUrl")
+    suspend fun updateArticleImagePathForUrl(imageUrl: String, imageLocalPath: String)
 
     @Query("UPDATE articles SET image_local_path = :imageLocalPath WHERE id = :articleId")
     suspend fun updateArticleImageLocalPath(articleId: String, imageLocalPath: String?)
@@ -402,7 +475,7 @@ interface NewsDao {
         LexicalEntryEntity::class,
         AudioCacheIndexEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = true
 )
 abstract class NewsDatabase : RoomDatabase() {
@@ -534,6 +607,13 @@ abstract class NewsDatabase : RoomDatabase() {
             }
         }
 
+        /** Guarda la dirección web de la foto para recuperarla si se borra el archivo local. */
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `articles` ADD COLUMN `image_url` TEXT")
+            }
+        }
+
         @Volatile
         private var instance: NewsDatabase? = null
 
@@ -544,7 +624,7 @@ abstract class NewsDatabase : RoomDatabase() {
                     NewsDatabase::class.java,
                     DATABASE_NAME
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                     .build()
                     .also { instance = it }
             }

@@ -66,6 +66,21 @@ object SpeechVoices {
     }
 
     /** Nombre del idioma para mostrarlo al usuario, en el idioma de la app. */
+    /**
+     * Acento de la voz en dos letras («AT», «DE», «CH») para idiomas con variantes que se notan al oído;
+     * null si no se sabe el país o el idioma no tiene variantes que importen aquí.
+     */
+    fun accentCode(langCode: String, country: String?): String? {
+        val c = country?.trim()?.uppercase(Locale.ROOT)?.takeIf { it.length == 2 } ?: return null
+        val lang = Locale.forLanguageTag(langCode).language
+        return if (lang in setOf("de", "en", "es", "fr", "pt")) c else null
+    }
+
+    /** «alemán de Austria», para TalkBack. */
+    fun accentDescription(langCode: String, country: String, uiLocale: Locale = Locale.getDefault()): String =
+        Locale.Builder().setLanguage(Locale.forLanguageTag(langCode).language).setRegion(country).build()
+            .getDisplayName(uiLocale)
+
     fun displayLanguage(langCode: String, uiLocale: Locale = Locale.getDefault()): String =
         Locale.forLanguageTag(langCode).getDisplayLanguage(uiLocale).ifBlank { langCode }
 }

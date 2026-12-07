@@ -1,5 +1,6 @@
 package dev.cpsaul.noticias.ui.viewmodel
 
+import dev.cpsaul.noticias.domain.engine.FeedCategories
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
@@ -29,12 +30,15 @@ import dev.cpsaul.noticias.data.local.FeedEntity
 import dev.cpsaul.noticias.data.local.ImageDiskCache
 import dev.cpsaul.noticias.data.local.NewsDatabase
 import dev.cpsaul.noticias.data.local.ThemeMode
+import dev.cpsaul.noticias.data.remote.FeedCatalog
 import dev.cpsaul.noticias.data.remote.FeedNetworkFetcher
+import dev.cpsaul.noticias.data.remote.recipeLabelsFrom
 import dev.cpsaul.noticias.data.repository.NewsRepository
 import dev.cpsaul.noticias.diagnostics.ErrorLog
 import dev.cpsaul.noticias.domain.engine.ClaimReviewEntry
 import dev.cpsaul.noticias.domain.engine.BriefingStory
 import dev.cpsaul.noticias.domain.engine.BriefingStoryBuilder
+import dev.cpsaul.noticias.domain.engine.RecipeFeeds
 import dev.cpsaul.noticias.domain.engine.StoryCluster
 import dev.cpsaul.noticias.domain.engine.TimelineReconstructor
 import dev.cpsaul.noticias.domain.engine.VisualStoryClusterer
@@ -107,6 +111,13 @@ data class ArticleFactCheckState(
 )
 
 /** Sesión de repaso con tarjetas que se giran (sección Aprender). */
+/** Lo necesario para deshacer la última nota: la tarjeta y la ronda como estaban, y el evento guardado. */
+data class ReviewUndo(
+    val previousItem: dev.cpsaul.noticias.learning.data.ReviewCardItem,
+    val previousSession: dev.cpsaul.noticias.learning.engine.ReviewSessionState,
+    val eventId: String
+)
+
 data class ReviewSessionUi(
     val isLoading: Boolean = true,
     val session: dev.cpsaul.noticias.learning.engine.ReviewSessionState =
@@ -117,7 +128,9 @@ data class ReviewSessionUi(
     /** Mientras se guarda una nota los botones no responden: dos toques no califican dos veces. */
     val isGrading: Boolean = false,
     /** Al acabar la ronda: cuántas quedan hoy y cuándo vuelve la siguiente. */
-    val outlook: dev.cpsaul.noticias.learning.data.ReviewOutlook? = null
+    val outlook: dev.cpsaul.noticias.learning.data.ReviewOutlook? = null,
+    /** La última nota, para «Deshacer» (solo la última). */
+    val undo: ReviewUndo? = null
 ) {
     val currentCard: dev.cpsaul.noticias.learning.data.ReviewCardItem?
         get() = session.current?.let { cards[it] }
@@ -134,6 +147,9 @@ data class DictationUi(
     val current: dev.cpsaul.noticias.learning.engine.DictationExercise? get() = exercises.getOrNull(index)
     val isFinished: Boolean get() = !isLoading && index >= exercises.size
 }
+
+/** Lo que queda de un dictado o de una ronda de gramática que dejaste a medias (0 = nada). */
+data class LearningResume(val dictationLeft: Int = 0, val grammarLeft: Int = 0)
 
 /** Gramática en contexto: ronda corta de preguntas sobre frases de tus lecturas. */
 data class GrammarPracticeUi(
@@ -217,14 +233,17 @@ data class NewsUiState(
     val learningMarkedWords: Set<String> = emptySet(),
     val reviewSession: ReviewSessionUi? = null,
     val dictation: DictationUi? = null,
+    /** Prácticas que dejaste a medias hoy: cuántas preguntas quedan, para seguir donde lo dejaste. */
+    val learningResume: LearningResume = LearningResume(),
     val grammarPractice: GrammarPracticeUi? = null,
     val writingPractice: WritingPracticeUi? = null,
     val playbackState: PlaybackUiState = PlaybackUiState(),
     val ftsMatchedIds: Set<String>? = null,
     val visibleFeedLimit: Int = 80
 ) {
+    /** Categorías en el orden que eligió el usuario (las nuevas, al final por orden alfabético). */
     val categories: List<String>
-        get() = feeds.map { it.category }.distinct().sorted()
+        get() = dev.cpsaul.noticias.domain.engine.FeedCategories.ordered(feeds.map { it.category }, settings.categoryOrder)
 
     fun filteredArticles(): List<ArticleEntity> {
         val feedCategoryMap = feeds.associate { it.id to it.category }
@@ -283,7 +302,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     private val factCheckRepo = FactCheckRepository(database.newsDao())
     private val repository = NewsRepository(
         dao = database.newsDao(),
-        fetcher = FeedNetworkFetcher(imageDiskCache = imageCache),
+        fetcher = FeedNetworkFetcher(imageDiskCache = imageCache, recipeLabels = recipeLabelsFrom(appContext)),
         imageDiskCache = imageCache,
         factCheckRepository = factCheckRepo,
         aiConnector = compositeAiConnector
@@ -312,10 +331,18 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     val uiState: StateFlow<NewsUiState> = _uiState.asStateFlow()
 
     private var activeAiJob: Job? = null
+    private val oldImagesRunning = java.util.concurrent.atomic.AtomicBoolean(false)
     private var activeLearningJob: Job? = null
 
     init {
         ErrorLog.isEnabled = preferences.state.value.saveErrorReports
+        // Las fotos que falten en disco se vuelven a bajar al mostrarlas (lista y lector).
+        dev.cpsaul.noticias.ui.components.ImageRecovery.recover = { path -> repository.recoverImage(path) }
+        // Fotos perdidas de noticias de antes de la 1.3.2: poco a poco, sin frenar el arranque.
+        viewModelScope.launch {
+            kotlinx.coroutines.delay(OLD_IMAGES_START_DELAY_MS)
+            recoverOldImages()
+        }
         viewModelScope.launch {
             audioController.state.collect { playback ->
                 _uiState.update { it.copy(playbackState = playback) }
@@ -337,8 +364,14 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         if (chatGptOAuthManager.session.value != null) refreshChatGptModels()
         viewModelScope.launch {
             repository.ensureSeedData(appContext)
+            // Recetas (1.3.0): la categoría llega una vez, también a quien ya tenía la app.
+            val newRecipeSources = if (preferences.recipesSeeded()) 0 else {
+                runCatching { repository.addDefaultRecipeSources() }.getOrDefault(-1).also {
+                    if (it >= 0) preferences.markRecipesSeeded()
+                }
+            }
             refreshDiagnosticsAndCloudState()
-            if (!repository.hasAnyArticles()) {
+            if (!repository.hasAnyArticles() || newRecipeSources > 0) {
                 syncNow()
             }
         }
@@ -356,8 +389,13 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             ) { feeds, articles, bookmarked, settings, session ->
                 Tuple5(feeds, articles, bookmarked, settings, session)
             }.conflate().collect { (feeds, articles, bookmarked, settings, session) ->
+                // Las recetas tienen su categoría en Artículos, pero no entran en la Edición de noticias.
+                val recipeFeedIds = feeds
+                    .filter { RecipeFeeds.isRecipeFeed(it.category, it.url, FeedCatalog.recipeSourceUrls) }
+                    .map { it.id }.toSet()
+                val newsArticles = if (recipeFeedIds.isEmpty()) articles else articles.filterNot { it.feedId in recipeFeedIds }
                 // Clustering is O(n²); only recent articles matter for story groups.
-                val clusterInput = articles.take(MAX_CLUSTERED_ARTICLES)
+                val clusterInput = newsArticles.take(MAX_CLUSTERED_ARTICLES)
                 val clusterKey = clusterInput.map { it.id }
                 val (stories, clusters) = withContext(Dispatchers.Default) {
                     val c = if (clusterKey != lastClusterKey) {
@@ -367,7 +405,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                         cachedClusters
                     }
                     // La Edición se arma por historias: una por grupo de noticias similares.
-                    BriefingStoryBuilder.build(articles, c) to c
+                    BriefingStoryBuilder.build(newsArticles, c) to c
                 }
                 _uiState.update { state ->
                     state.copy(
@@ -469,6 +507,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                         cacheSizeBytes = repository.imageCacheSizeBytes()
                     )
                 }
+                recoverOldImages()
             } catch (e: Exception) {
                 ErrorLog.record(appContext, "Sincronización manual", e)
                 _uiState.update {
@@ -507,9 +546,10 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
 
     fun addFeed(title: String, url: String, category: String, onDone: (Boolean) -> Unit = {}) {
         if (url.isBlank() || _uiState.value.isAddingFeed) return
+        val resolved = FeedCategories.resolve(category, existingCategories())
         viewModelScope.launch {
             _uiState.update { it.copy(isAddingFeed = true) }
-            when (val res = repository.addAndSyncFeed(title, url, category)) {
+            when (val res = repository.addAndSyncFeed(title, url, resolved)) {
                 is dev.cpsaul.noticias.data.repository.AddFeedResult.Success -> {
                     _uiState.update {
                         it.copy(
@@ -538,6 +578,58 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             repository.deleteFeed(feedId)
             _uiState.update { it.copy(snackbarMessage = appContext.getString(R.string.feed_deleted_msg)) }
         }
+    }
+
+    private fun existingCategories(): List<String> = _uiState.value.feeds.map { it.category }.distinct()
+
+    /** Guarda nombre, dirección y categoría de una fuente (Perfil › Fuentes). */
+    fun updateFeed(feedId: String, title: String, url: String, category: String) {
+        if (_uiState.value.feeds.none { it.id == feedId }) return
+        val resolved = FeedCategories.resolve(category, existingCategories())
+        viewModelScope.launch {
+            repository.updateFeed(feedId, title, url, resolved)
+            _uiState.update { it.copy(snackbarMessage = appContext.getString(R.string.feed_saved_msg)) }
+        }
+    }
+
+    /**
+     * Crea ([original] null) o edita una categoría con su nombre y sus fuentes. Si el nombre
+     * coincide con otra categoría (sin mirar mayúsculas), se juntan.
+     */
+    fun saveCategory(original: String?, name: String, feedIds: Set<String>) {
+        val others = existingCategories().filterNot { it == original }
+        val resolved = FeedCategories.resolve(name, others)
+        if (original == null && feedIds.isEmpty()) return
+        val prefs = preferences.state.value
+        if (original != null && original != resolved) {
+            preferences.setCategoryOrder(FeedCategories.renamed(_uiState.value.categories, original, resolved))
+        } else if (original == null && resolved !in prefs.categoryOrder) {
+            preferences.setCategoryOrder(_uiState.value.categories + resolved)
+        }
+        _uiState.update { state ->
+            if (original != null && state.selectedCategory == original) state.copy(selectedCategory = resolved) else state
+        }
+        viewModelScope.launch {
+            repository.saveCategory(original, resolved, feedIds)
+            _uiState.update { it.copy(snackbarMessage = appContext.getString(R.string.category_saved_msg, resolved)) }
+        }
+    }
+
+    /** Borra una categoría: sus fuentes pasan a «General» o se eliminan, según [deleteFeeds]. */
+    fun deleteCategory(name: String, deleteFeeds: Boolean) {
+        preferences.setCategoryOrder(_uiState.value.categories.filterNot { it == name })
+        _uiState.update { state ->
+            if (state.selectedCategory == name) state.copy(selectedCategory = null) else state
+        }
+        viewModelScope.launch {
+            repository.deleteCategory(name, deleteFeeds)
+            _uiState.update { it.copy(snackbarMessage = appContext.getString(R.string.category_deleted_msg, name)) }
+        }
+    }
+
+    /** Sube (−1) o baja (+1) una categoría en la fila de Artículos. */
+    fun moveCategory(name: String, delta: Int) {
+        preferences.setCategoryOrder(FeedCategories.moved(_uiState.value.categories, name, delta))
     }
 
     fun importOpml(xml: String) {
@@ -1168,12 +1260,14 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         // Se bloquea la tarjeta antes de escribir: un segundo toque rápido no hace nada
         var vocabId: String? = null
         var nextSession: dev.cpsaul.noticias.learning.engine.ReviewSessionState? = null
+        var undo: ReviewUndo? = null
         _uiState.update { state ->
             val ui = state.reviewSession ?: return@update state
             val id = ui.session.current
             if (ui.isGrading || id == null) return@update state
             vocabId = id
             nextSession = ui.session.afterGrade(rating)
+            undo = ui.cards[id]?.let { ReviewUndo(it, ui.session, java.util.UUID.randomUUID().toString()) }
             state.copy(reviewSession = ui.copy(isGrading = true))
         }
         val id = vocabId ?: return
@@ -1181,8 +1275,15 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val lang = preferences.state.value.learning.targetLanguage
             val retention = preferences.state.value.learning.desiredRetention
+            var saved = false
             try {
-                learningRepository.submitReview(id, rating, desiredRetention = retention)
+                learningRepository.submitReview(
+                    id,
+                    rating,
+                    desiredRetention = retention,
+                    eventId = undo?.eventId ?: java.util.UUID.randomUUID().toString()
+                )
+                saved = true
             } catch (e: Exception) {
                 ErrorLog.record(appContext, "Nota del repaso", e)
             }
@@ -1198,9 +1299,45 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                         cards = cards,
                         previews = previewsFor(next.current?.let(cards::get)),
                         isGrading = false,
-                        outlook = outlook
+                        outlook = outlook,
+                        undo = if (saved) undo else null
                     )
                 )
+            }
+            refreshLearningStats()
+        }
+    }
+
+    /** Deshace la última nota: la tarjeta vuelve a salir como estaba y la nota no cuenta. */
+    fun undoLastReview() {
+        var undo: ReviewUndo? = null
+        _uiState.update { state ->
+            val ui = state.reviewSession ?: return@update state
+            val u = ui.undo
+            if (ui.isGrading || u == null) return@update state
+            undo = u
+            val cards = ui.cards + (u.previousItem.vocab.id to u.previousItem)
+            state.copy(
+                reviewSession = ui.copy(
+                    session = u.previousSession,
+                    cards = cards,
+                    previews = previewsFor(u.previousItem),
+                    isGrading = true,
+                    outlook = null,
+                    undo = null
+                )
+            )
+        }
+        val u = undo ?: return
+        viewModelScope.launch {
+            try {
+                learningRepository.undoReview(u.previousItem.card, u.previousItem.vocab.state, u.eventId)
+            } catch (e: Exception) {
+                ErrorLog.record(appContext, "Deshacer nota", e)
+            }
+            _uiState.update { state ->
+                val ui = state.reviewSession ?: return@update state
+                state.copy(reviewSession = ui.copy(isGrading = false))
             }
             refreshLearningStats()
         }
@@ -1227,8 +1364,29 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
 
     // --- Sección Aprender: dictado con opciones ---
 
+    /** Dictado o gramática a medias de hoy: al volver se sigue donde lo dejaste, sin decidir nada. */
+    private var pausedDictation: Pair<Long, DictationUi>? = null
+    private var pausedGrammar: Pair<Long, GrammarPracticeUi>? = null
+
+    private fun today(): Long = java.time.LocalDate.now().toEpochDay()
+
+    private fun publishResume() {
+        val day = today()
+        val dictLeft = pausedDictation?.takeIf { it.first == day }?.second?.let { it.exercises.size - it.index } ?: 0
+        val gramLeft = pausedGrammar?.takeIf { it.first == day }?.second?.let { it.sentences.size - it.index } ?: 0
+        _uiState.update { it.copy(learningResume = LearningResume(dictLeft.coerceAtLeast(0), gramLeft.coerceAtLeast(0))) }
+    }
+
     fun startDictation() {
         val lang = preferences.state.value.learning.targetLanguage
+        val paused = pausedDictation?.takeIf { it.first == today() }?.second
+        pausedDictation = null
+        publishResume()
+        if (paused != null && !paused.isFinished) {
+            _uiState.update { it.copy(dictation = paused.copy(selectedIndex = null)) }
+            paused.current?.let { speakDictationSentence(it.fullSentence) }
+            return
+        }
         _uiState.update { it.copy(dictation = DictationUi(isLoading = true)) }
         viewModelScope.launch {
             val exercises = learningRepository.buildDictationExercises(lang)
@@ -1280,8 +1438,22 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         audioController.speakSingleWord(sentence, preferences.state.value.learning.targetLanguage)
     }
 
+    /** «Más despacio»: la frase a 0,7× solo esta vez. */
+    fun speakDictationSentenceSlow(sentence: String) {
+        audioController.speakSingleWord(
+            sentence,
+            preferences.state.value.learning.targetLanguage,
+            rateOverride = LearningAudioController.SLOW_RATE
+        )
+    }
+
     fun endDictation() {
+        val ui = _uiState.value.dictation
+        // Si respondiste la pregunta actual, se sigue por la siguiente
+        val resumeAt = ui?.let { if (it.selectedIndex != null) it.copy(index = it.index + 1, selectedIndex = null) else it }
+        pausedDictation = resumeAt?.takeIf { !it.isLoading && !it.isFinished && it.index > 0 }?.let { today() to it }
         _uiState.update { it.copy(dictation = null) }
+        publishResume()
     }
 
     // --- Sección Aprender: gramática en contexto ---
@@ -1291,6 +1463,14 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     fun startGrammarPractice() {
         val lang = preferences.state.value.learning.targetLanguage
         practiceJob?.cancel()
+        val paused = pausedGrammar?.takeIf { it.first == today() }?.second
+        pausedGrammar = null
+        publishResume()
+        if (paused != null && !paused.isFinished) {
+            _uiState.update { it.copy(grammarPractice = paused.copy(isLoading = false, selectedIndex = null, exercise = null, errorMessage = null)) }
+            loadGrammarExercise()
+            return
+        }
         _uiState.update { it.copy(grammarPractice = GrammarPracticeUi(isLoading = true)) }
         practiceJob = viewModelScope.launch {
             val sentences = learningRepository.grammarPracticeSentences(lang)
@@ -1362,7 +1542,13 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
 
     fun endGrammarPractice() {
         practiceJob?.cancel()
+        val ui = _uiState.value.grammarPractice
+        val resumeAt = ui?.let { if (it.selectedIndex != null) it.copy(index = it.index + 1, selectedIndex = null) else it }
+        pausedGrammar = resumeAt
+            ?.takeIf { it.sentences.isNotEmpty() && !it.isFinished && it.index > 0 && it.index < it.sentences.size }
+            ?.let { today() to it.copy(isLoading = false) }
         _uiState.update { it.copy(grammarPractice = null) }
+        publishResume()
     }
 
     // --- Sección Aprender: escribir y corregir ---
@@ -1400,8 +1586,9 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update { s -> s.copy(writingPractice = s.writingPractice?.copy(isChecking = false, feedback = feedback)) }
                 // Cada palabra que usaste cuenta para el objetivo y la racha
                 val locale = dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer.localeForLanguage(prefs.targetLanguage)
+                // Cuentan las palabras que escribiste tú, no las que metió la corrección
                 val used = dev.cpsaul.noticias.learning.engine.PracticeParsing.usedWords(
-                    feedback.corrected,
+                    ui.text,
                     ui.words.map { it.surfaceForm to it.lemma },
                     locale
                 )
@@ -1831,12 +2018,30 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Recupera en segundo plano unas pocas fotos antiguas; nunca dos tandas a la vez. */
+    private fun recoverOldImages() {
+        if (!oldImagesRunning.compareAndSet(false, true)) return
+        viewModelScope.launch {
+            try {
+                repository.recoverOldImages()
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                ErrorLog.record(appContext, "Recuperar fotos antiguas", e)
+            } finally {
+                oldImagesRunning.set(false)
+            }
+        }
+    }
+
     override fun onCleared() {
         audioController.release()
         super.onCleared()
     }
 
     private companion object {
+        /** Espera tras abrir la app antes de buscar fotos antiguas: primero lo que se ve. */
+        const val OLD_IMAGES_START_DELAY_MS = 20_000L
+
         const val MAX_CLUSTERED_ARTICLES = 250
         const val MAX_WRITING_CHARS = 600
     }

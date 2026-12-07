@@ -246,6 +246,41 @@ private class FakeNewsDao(
         }
     }
 
+    private fun editFeeds(predicate: (FeedEntity) -> Boolean, change: (FeedEntity) -> FeedEntity) {
+        feedsFlow.value = feedsFlow.value.map { if (predicate(it)) change(it) else it }
+    }
+    override suspend fun updateFeedDetails(feedId: String, title: String, url: String, category: String) =
+        editFeeds({ it.id == feedId }) { it.copy(title = title, url = url, category = category) }
+    override suspend fun updateFeedSyncState(
+        feedId: String, lastSyncedAt: Long, etag: String?, lastModified: String?,
+        consecutiveFailures: Int, backoffUntil: Long
+    ) = editFeeds({ it.id == feedId }) {
+        it.copy(
+            lastSyncedAt = lastSyncedAt, etag = etag, lastModified = lastModified,
+            consecutiveFailures = consecutiveFailures, backoffUntil = backoffUntil
+        )
+    }
+    override suspend fun updateFeedUrlIfUnchanged(feedId: String, oldUrl: String, newUrl: String) =
+        editFeeds({ it.id == feedId && it.url == oldUrl }) { it.copy(url = newUrl) }
+    override suspend fun fillFeedTitleIfBlank(feedId: String, title: String) =
+        editFeeds({ it.id == feedId && it.title.isEmpty() }) { it.copy(title = title) }
+    override suspend fun renameCategory(oldName: String, newName: String) =
+        editFeeds({ it.category == oldName }) { it.copy(category = newName) }
+    override suspend fun setFeedsCategory(feedIds: List<String>, category: String) =
+        editFeeds({ it.id in feedIds }) { it.copy(category = category) }
+    override suspend fun deleteFeedsInCategory(category: String) {
+        val gone = feedsFlow.value.filter { it.category == category }.map { it.id }.toSet()
+        feedsFlow.value = feedsFlow.value.filterNot { it.id in gone }
+        articlesFlow.value = articlesFlow.value.filterNot { it.feedId in gone }
+    }
+    override suspend fun getArticleOwners() =
+        articlesFlow.value.map { dev.cpsaul.noticias.data.local.ArticleOwner(it.id, it.feedId) }
+    override suspend fun insertNewArticles(articles: List<ArticleEntity>) {
+        val map = articlesFlow.value.associateBy { it.id }.toMutableMap()
+        articles.forEach { map.putIfAbsent(it.id, it) }
+        articlesFlow.value = map.values.toList()
+    }
+
     override fun observeArticles(): Flow<List<ArticleEntity>> = articlesFlow
     override fun observeBookmarkedArticles(): Flow<List<ArticleEntity>> =
         articlesFlow.map { list -> list.filter { it.isBookmarked } }
@@ -293,6 +328,10 @@ private class FakeNewsDao(
     override suspend fun deleteArticleById(articleId: String) {
         articlesFlow.value = articlesFlow.value.filterNot { it.id == articleId }
     }
+    override suspend fun deleteUnsavedArticlesOfFeed(feedId: String) {
+        articlesFlow.value = articlesFlow.value.filterNot { it.feedId == feedId && !it.isBookmarked }
+    }
+    override suspend fun getAllArticlesOnce(): List<ArticleEntity> = articlesFlow.value
     override suspend fun trimArticlesToNewest(keep: Int): Int = 0
     override suspend fun truncateOversizedContent(maxChars: Int): Int = 0
     override suspend fun updateArticleSummary(articleId: String, summary: String, summaryOrigin: String) {
@@ -305,6 +344,10 @@ private class FakeNewsDao(
             if (it.id == articleId) it.copy(rewrittenTitle = rewrittenTitle) else it
         }
     }
+    override suspend fun articlesWithoutImageUrl(limit: Int): List<ArticleEntity> = emptyList()
+    override suspend fun setArticleImage(articleId: String, imageUrl: String, imageLocalPath: String?) {}
+    override suspend fun imageUrlForLocalPath(imageLocalPath: String): String? = null
+    override suspend fun updateArticleImagePathForUrl(imageUrl: String, imageLocalPath: String) {}
     override suspend fun updateArticleImageLocalPath(articleId: String, imageLocalPath: String?) {
         articlesFlow.value = articlesFlow.value.map {
             if (it.id == articleId) it.copy(imageLocalPath = imageLocalPath) else it

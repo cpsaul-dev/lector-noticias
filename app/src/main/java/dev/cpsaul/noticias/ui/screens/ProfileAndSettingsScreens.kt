@@ -24,10 +24,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FactCheck
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Build
@@ -82,12 +85,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.core.os.LocaleListCompat
 import dev.cpsaul.noticias.BuildConfig
 import dev.cpsaul.noticias.R
+import dev.cpsaul.noticias.ui.theme.Fiordo
+import dev.cpsaul.noticias.ui.theme.FiordoText
 import dev.cpsaul.noticias.data.local.AiSourceMode
 import dev.cpsaul.noticias.data.local.FactCheckConfig
 import dev.cpsaul.noticias.data.local.FeedEntity
@@ -179,7 +183,7 @@ fun ProfileScreen(
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
                     text = profile.displayName.ifBlank { stringResource(R.string.profile_default_title) },
-                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp, fontWeight = FontWeight.Normal)
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Normal)
                 )
                 Spacer(modifier = Modifier.height(8.dp))
             }
@@ -189,19 +193,18 @@ fun ProfileScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 28.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
+                        .padding(start = Fiordo.gutter + Fiordo.gap, end = Fiordo.gutter, top = Fiordo.gap, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = stringResource(R.string.nav_saved).uppercase(),
-                        style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 1.sp),
-                        fontWeight = FontWeight.SemiBold,
+                        style = FiordoText.sectionLabel,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f)
                     )
                     if (savedArticles.isNotEmpty()) {
                         TextButton(onClick = onOpenAllSaved) {
-                            Text(stringResource(R.string.profile_saved_see_all) + " (${savedArticles.size})")
+                            Text(stringResource(R.string.profile_saved_see_all) + " (${savedArticles.size})", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -220,21 +223,21 @@ fun ProfileScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable(role = Role.Button) { onOpenSavedArticle(article) }
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    .padding(horizontal = Fiordo.gap, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(14.dp)
                             ) {
                                 if (!article.imageLocalPath.isNullOrBlank()) {
                                     LocalThumbnail(
                                         imageLocalPath = article.imageLocalPath,
-                                        cornerRadius = 6.dp,
+                                        cornerRadius = 8.dp,
                                         modifier = Modifier.size(48.dp)
                                     )
                                 } else {
                                     Box(
                                         modifier = Modifier
                                             .size(48.dp)
-                                            .clip(RoundedCornerShape(6.dp))
+                                            .clip(Fiordo.cornerSmall)
                                             .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                                         contentAlignment = Alignment.Center
                                     ) {
@@ -251,8 +254,7 @@ fun ProfileScreen(
                                     if (source.isNotBlank()) {
                                         Text(
                                             text = source.uppercase(),
-                                            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp),
-                                            fontWeight = FontWeight.SemiBold,
+                                            style = FiordoText.eyebrow,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -326,12 +328,12 @@ fun ProfileScreen(
                     onSetName(draft)
                     showNameDialog = false
                 }) {
-                    Text(stringResource(R.string.action_save))
+                    Text(stringResource(R.string.action_save), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showNameDialog = false }) {
-                    Text(stringResource(R.string.action_cancel))
+                    Text(stringResource(R.string.action_cancel), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         )
@@ -347,7 +349,7 @@ fun ProfileScreen(
                     showPhotoDialog = false
                     pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 }) {
-                    Text(stringResource(R.string.profile_photo_change))
+                    Text(stringResource(R.string.profile_photo_change), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             },
             dismissButton = {
@@ -355,7 +357,7 @@ fun ProfileScreen(
                     showPhotoDialog = false
                     onRemovePhoto()
                 }) {
-                    Text(stringResource(R.string.profile_photo_remove), color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.profile_photo_remove), color = MaterialTheme.colorScheme.error, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         )
@@ -438,10 +440,10 @@ fun SettingsScreen(
                             when {
                                 uiState.isAuthInProgress -> LoadingIndicator(modifier = Modifier.size(24.dp))
                                 session != null -> TextButton(onClick = onSignOutChatGpt) {
-                                    Text(stringResource(R.string.settings_chatgpt_sign_out), color = MaterialTheme.colorScheme.error)
+                                    Text(stringResource(R.string.settings_chatgpt_sign_out), color = MaterialTheme.colorScheme.error, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 else -> TextButton(onClick = onStartChatGptSignIn) {
-                                    Text(stringResource(R.string.settings_chatgpt_connect))
+                                    Text(stringResource(R.string.settings_chatgpt_connect), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
@@ -507,10 +509,10 @@ fun SettingsScreen(
                                 when {
                                     !uiState.aiHubInstalled -> Unit
                                     !uiState.aiHubConnected -> TextButton(onClick = onConnectAiHub) {
-                                        Text(stringResource(R.string.settings_aihub_connect))
+                                        Text(stringResource(R.string.settings_aihub_connect), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                     else -> TextButton(onClick = onOpenAiHub) {
-                                        Text(stringResource(R.string.settings_aihub_open))
+                                        Text(stringResource(R.string.settings_aihub_open), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
                             }
@@ -528,7 +530,7 @@ fun SettingsScreen(
                                 subtitle = stringResource(R.string.settings_chatgpt_consent_pending),
                                 trailing = {
                                     TextButton(onClick = { showChatGptConsentDialog = true }) {
-                                        Text(stringResource(R.string.settings_chatgpt_consent_review))
+                                        Text(stringResource(R.string.settings_chatgpt_consent_review), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
                             )
@@ -538,7 +540,7 @@ fun SettingsScreen(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                                    .padding(horizontal = Fiordo.gap, vertical = 10.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
@@ -640,7 +642,7 @@ fun SettingsScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                                .padding(horizontal = Fiordo.gap, vertical = 10.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
@@ -740,10 +742,10 @@ fun SettingsScreen(
                             trailing = {
                                 Row {
                                     TextButton(onClick = onExportLearningJson) {
-                                        Text(stringResource(R.string.learning_export_json_short))
+                                        Text(stringResource(R.string.learning_export_json_short), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                     TextButton(onClick = onExportLearningCsv) {
-                                        Text(stringResource(R.string.learning_export_csv_short))
+                                        Text(stringResource(R.string.learning_export_csv_short), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
                             }
@@ -909,7 +911,7 @@ fun SettingsScreen(
                         subtitle = stringResource(R.string.settings_sync_sub),
                         trailing = {
                             TextButton(onClick = onSyncNow) {
-                                Text(stringResource(R.string.action_sync_short))
+                                Text(stringResource(R.string.action_sync_short), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     )
@@ -922,7 +924,7 @@ fun SettingsScreen(
                         subtitle = "${stringResource(R.string.settings_cache_sub)} · $cacheMb",
                         trailing = {
                             TextButton(onClick = onClearCaches) {
-                                Text(stringResource(R.string.settings_clear_action))
+                                Text(stringResource(R.string.settings_clear_action), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     )
@@ -935,7 +937,7 @@ fun SettingsScreen(
                         subtitle = reportsValue,
                         trailing = {
                             TextButton(onClick = onClearErrorReports) {
-                                Text(stringResource(R.string.settings_clear_action))
+                                Text(stringResource(R.string.settings_clear_action), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     )
@@ -971,12 +973,12 @@ fun SettingsScreen(
                     onSetChatGptConsent(true)
                     onSelectAiSource(AiSourceMode.CHATGPT_OAUTH)
                 }) {
-                    Text(stringResource(R.string.settings_chatgpt_consent_accept))
+                    Text(stringResource(R.string.settings_chatgpt_consent_accept), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showChatGptConsentDialog = false }) {
-                    Text(stringResource(R.string.action_cancel))
+                    Text(stringResource(R.string.action_cancel), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         )
@@ -992,12 +994,12 @@ fun SettingsScreen(
                     showLearningPrivacyDialog = false
                     onUpdateLearning { it.copy(enabled = true, privacyNoticeAccepted = true) }
                 }) {
-                    Text(stringResource(R.string.learning_privacy_accept))
+                    Text(stringResource(R.string.learning_privacy_accept), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showLearningPrivacyDialog = false }) {
-                    Text(stringResource(R.string.action_cancel))
+                    Text(stringResource(R.string.action_cancel), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         )
@@ -1038,12 +1040,12 @@ fun SettingsScreen(
                     }
                     showFactCheckDialog = false
                 }) {
-                    Text(stringResource(R.string.action_save))
+                    Text(stringResource(R.string.action_save), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showFactCheckDialog = false }) {
-                    Text(stringResource(R.string.action_cancel))
+                    Text(stringResource(R.string.action_cancel), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         )
@@ -1061,11 +1063,21 @@ fun FeedsManageScreen(
     onDeleteFeed: (String) -> Unit,
     onImportOpml: (String) -> Unit,
     onImportOpmlUri: (Uri) -> Unit,
-    onExportOpml: () -> Unit
+    onExportOpml: () -> Unit,
+    categories: List<String> = feeds.map { it.category }.distinct().sorted(),
+    onUpdateFeed: (feedId: String, title: String, url: String, category: String) -> Unit = { _, _, _, _ -> },
+    onSaveCategory: (original: String?, name: String, feedIds: Set<String>) -> Unit = { _, _, _ -> },
+    onDeleteCategory: (name: String, deleteFeeds: Boolean) -> Unit = { _, _ -> },
+    onMoveCategory: (name: String, delta: Int) -> Unit = { _, _ -> }
 ) {
     var showImportDialog by remember { mutableStateOf(false) }
     var quickUrl by remember { mutableStateOf("") }
     var feedPendingDelete by remember { mutableStateOf<FeedEntity?>(null) }
+    var feedEditing by remember { mutableStateOf<FeedEntity?>(null) }
+    // null = sin diálogo; "" = categoría nueva; otro = la categoría que se edita
+    var categoryEditing by remember { mutableStateOf<String?>(null) }
+    var categoryPendingDelete by remember { mutableStateOf<String?>(null) }
+    val feedsByCategory = remember(feeds) { feeds.groupBy { it.category } }
     val existingUrls = remember(feeds) { feeds.map { it.url }.toSet() }
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
 
@@ -1090,7 +1102,7 @@ fun FeedsManageScreen(
             // Campo superior en píldora con autodetección + botón Añadir
             item {
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = Fiordo.gutter, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Row(
@@ -1101,7 +1113,7 @@ fun FeedsManageScreen(
                         OutlinedTextField(
                             value = quickUrl,
                             onValueChange = { quickUrl = it },
-                            placeholder = { Text(stringResource(R.string.feed_url_placeholder)) },
+                            placeholder = { Text(stringResource(R.string.feed_url_placeholder), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             singleLine = true,
                             enabled = !isAddingFeed,
                             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
@@ -1129,7 +1141,7 @@ fun FeedsManageScreen(
                             if (isAddingFeed) {
                                 LoadingIndicator(modifier = Modifier.size(18.dp))
                             } else {
-                                Text(stringResource(R.string.action_add))
+                                Text(stringResource(R.string.action_add), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
@@ -1137,8 +1149,138 @@ fun FeedsManageScreen(
                         text = stringResource(R.string.feed_autodiscover_hint),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 8.dp)
+                        modifier = Modifier.padding(start = Fiordo.gap)
                     )
+                }
+            }
+
+            // CATEGORÍAS: orden de la fila de Artículos, nombre y fuentes de cada una
+            item {
+                SettingsSectionLabel(stringResource(R.string.category_section))
+                SettingsGroup {
+                    categories.forEachIndexed { idx, cat ->
+                        if (idx > 0) SettingsDivider()
+                        val count = feedsByCategory[cat]?.size ?: 0
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(role = Role.Button) { categoryEditing = cat }
+                                .padding(start = Fiordo.gap, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(cat, style = MaterialTheme.typography.bodyLarge)
+                                Text(
+                                    pluralStringResource(R.plurals.sources_plural, count, count),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            IconButton(onClick = { onMoveCategory(cat, -1) }, enabled = idx > 0) {
+                                Icon(
+                                    imageVector = Icons.Default.KeyboardArrowUp,
+                                    contentDescription = stringResource(R.string.category_move_up, cat)
+                                )
+                            }
+                            IconButton(onClick = { onMoveCategory(cat, 1) }, enabled = idx < categories.lastIndex) {
+                                Icon(
+                                    imageVector = Icons.Default.KeyboardArrowDown,
+                                    contentDescription = stringResource(R.string.category_move_down, cat)
+                                )
+                            }
+                        }
+                    }
+                    if (categories.isNotEmpty()) SettingsDivider()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = feeds.isNotEmpty(), role = Role.Button) { categoryEditing = "" }
+                            .padding(horizontal = Fiordo.gap, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = stringResource(R.string.category_new),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+                Text(
+                    text = stringResource(R.string.category_section_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = Fiordo.gutter + Fiordo.gap, vertical = 6.dp)
+                )
+            }
+
+            // TUS FUENTES (N), agrupadas por categoría. Tocar una fuente la edita.
+            item {
+                SettingsSectionLabel(stringResource(R.string.feed_your_sources, feeds.size))
+            }
+            categories.forEach { cat ->
+                val catFeeds = feedsByCategory[cat].orEmpty()
+                if (catFeeds.isEmpty()) return@forEach
+                item(key = "cat-$cat") {
+                    Column {
+                        Text(
+                            text = cat,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = Fiordo.gutter + Fiordo.gap, top = 8.dp, bottom = 4.dp)
+                        )
+                        SettingsGroup {
+                            catFeeds.forEachIndexed { idx, feed ->
+                                if (idx > 0) SettingsDivider()
+                                val editLabel = stringResource(R.string.feed_edit_open, feed.title)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable(role = Role.Button, onClickLabel = editLabel) { feedEditing = feed }
+                                        .padding(start = Fiordo.gap, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(feed.title, style = MaterialTheme.typography.bodyLarge)
+                                        Text(
+                                            feed.url.removePrefix("https://").removePrefix("http://"),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    IconButton(onClick = { feedEditing = feed }) {
+                                        Icon(
+                                            imageVector = Icons.Default.Edit,
+                                            contentDescription = editLabel,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    IconButton(onClick = { onSyncFeed(feed.id) }) {
+                                        Icon(
+                                            imageVector = Icons.Default.Sync,
+                                            contentDescription = stringResource(R.string.feed_sync_one),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    IconButton(onClick = { feedPendingDelete = feed }) {
+                                        Icon(
+                                            imageVector = Icons.Default.Delete,
+                                            contentDescription = stringResource(R.string.feed_delete),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -1152,10 +1294,10 @@ fun FeedsManageScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable(enabled = !added && !isAddingFeed) {
+                                .clickable(enabled = !added && !isAddingFeed, role = Role.Button) {
                                     onAddFeed(src.title, src.url, src.category) {}
                                 }
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                                .padding(horizontal = Fiordo.gap, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
@@ -1192,50 +1334,11 @@ fun FeedsManageScreen(
                 }
             }
 
-            // TUS FUENTES (N)
-            item {
-                SettingsSectionLabel(stringResource(R.string.feed_your_sources, feeds.size))
-                SettingsGroup {
-                    feeds.forEachIndexed { idx, feed ->
-                        if (idx > 0) SettingsDivider()
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(feed.title, style = MaterialTheme.typography.bodyLarge)
-                                Text(
-                                    feed.category,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            IconButton(onClick = { onSyncFeed(feed.id) }) {
-                                Icon(
-                                    imageVector = Icons.Default.Sync,
-                                    contentDescription = stringResource(R.string.feed_sync_one),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            IconButton(onClick = { feedPendingDelete = feed }) {
-                                Icon(
-                                    imageVector = Icons.Default.Delete,
-                                    contentDescription = stringResource(R.string.feed_delete),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
             // Botones OPML en píldora abajo
             item {
                 Spacer(modifier = Modifier.height(20.dp))
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = Fiordo.gutter),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     OutlinedButton(
@@ -1243,22 +1346,22 @@ fun FeedsManageScreen(
                         shape = CircleShape,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text(stringResource(R.string.feed_import_opml_file))
+                        Text(stringResource(R.string.feed_import_opml_file), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     OutlinedButton(
                         onClick = onExportOpml,
                         shape = CircleShape,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text(stringResource(R.string.feed_export_opml))
+                        Text(stringResource(R.string.feed_export_opml), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = Fiordo.gutter, vertical = 4.dp),
                     horizontalArrangement = Arrangement.Center
                 ) {
                     TextButton(onClick = { showImportDialog = true }) {
-                        Text(stringResource(R.string.feed_import_opml))
+                        Text(stringResource(R.string.feed_import_opml), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -1287,13 +1390,60 @@ fun FeedsManageScreen(
                     },
                     enabled = opmlText.contains("<outline", ignoreCase = true)
                 ) {
-                    Text(stringResource(R.string.action_save))
+                    Text(stringResource(R.string.action_save), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showImportDialog = false }) {
-                    Text(stringResource(R.string.action_cancel))
+                    Text(stringResource(R.string.action_cancel), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+            }
+        )
+    }
+
+    feedEditing?.let { target ->
+        EditFeedDialog(
+            feed = target,
+            categories = categories,
+            onDismiss = { feedEditing = null },
+            onSave = { title, url, category ->
+                onUpdateFeed(target.id, title, url, category)
+                feedEditing = null
+            },
+            onDelete = {
+                feedEditing = null
+                feedPendingDelete = target
+            }
+        )
+    }
+
+    categoryEditing?.let { editing ->
+        val original = editing.ifEmpty { null }
+        EditCategoryDialog(
+            original = original,
+            feeds = feeds,
+            onDismiss = { categoryEditing = null },
+            onSave = { name, ids ->
+                onSaveCategory(original, name, ids)
+                categoryEditing = null
+            },
+            onDelete = original?.let { cat ->
+                {
+                    categoryEditing = null
+                    if (feedsByCategory[cat].isNullOrEmpty()) onDeleteCategory(cat, false) else categoryPendingDelete = cat
+                }
+            }
+        )
+    }
+
+    categoryPendingDelete?.let { cat ->
+        DeleteCategoryDialog(
+            name = cat,
+            feedCount = feedsByCategory[cat]?.size ?: 0,
+            onDismiss = { categoryPendingDelete = null },
+            onConfirm = { deleteFeeds ->
+                onDeleteCategory(cat, deleteFeeds)
+                categoryPendingDelete = null
             }
         )
     }
@@ -1314,12 +1464,12 @@ fun FeedsManageScreen(
                         contentColor = MaterialTheme.colorScheme.onError
                     )
                 ) {
-                    Text(stringResource(R.string.action_delete))
+                    Text(stringResource(R.string.action_delete), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { feedPendingDelete = null }) {
-                    Text(stringResource(R.string.action_cancel))
+                    Text(stringResource(R.string.action_cancel), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         )
@@ -1349,9 +1499,9 @@ fun AboutScreen(onBack: () -> Unit) {
         ) {
             item {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = Fiordo.cornerCard,
                     color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = Fiordo.gutter, vertical = 8.dp)
                 ) {
                     Row(
                         modifier = Modifier.padding(16.dp),
@@ -1378,7 +1528,7 @@ fun AboutScreen(onBack: () -> Unit) {
                     text = stringResource(R.string.about_description),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
+                    modifier = Modifier.padding(horizontal = Fiordo.gutter + Fiordo.gap, vertical = 8.dp)
                 )
             }
 

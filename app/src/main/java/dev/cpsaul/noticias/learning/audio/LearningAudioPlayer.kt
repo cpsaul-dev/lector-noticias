@@ -60,6 +60,8 @@ data class PlaybackUiState(
     /** Idioma de la voz actual y, si no hay voz instalada para él, ese idioma (se usa la voz por defecto). */
     val speakingLang: String = "",
     val missingVoiceLang: String? = null,
+    /** País de la voz que suena (AT, DE…), para saber si es acento austriaco o alemán; null si no se sabe. */
+    val voiceCountry: String? = null,
     /** Modo karaoke del modo aprender (bucle, escucha y repite, voz silenciada o huecos). */
     val karaokeMode: KaraokeMode = KaraokeMode.OFF,
     /** true durante el silencio de «Escucha y repite»: es tu turno de leer la frase. */
@@ -102,6 +104,10 @@ class LearningAudioController(context: Context) {
             if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) pause()
         }
         .build()
+
+    /** País de la última voz puesta con [applyLanguage]. */
+    @Volatile
+    private var lastVoiceCountry: String? = null
 
     /** Palabra o frase pedida antes de que la voz estuviera lista. */
     @Volatile
@@ -245,7 +251,12 @@ class LearningAudioController(context: Context) {
         return true
     }
 
-    fun speakSingleWord(word: String, langCode: String) {
+    /**
+     * Dice una palabra o una frase suelta. [rateOverride] (p. ej. «Más despacio» en el dictado) cambia
+     * la velocidad solo para esta vez, sin tocar la del reproductor. Si el móvil no tiene voz para
+     * [langCode], lo deja en [PlaybackUiState.missingVoiceLang] para avisar.
+     */
+    fun speakSingleWord(word: String, langCode: String, rateOverride: Float? = null) {
         if (word.isBlank()) return
         if (!_state.value.isTtsReady) {
             // La voz aún arranca: se dice en cuanto esté lista (p. ej. la primera frase del dictado)
@@ -254,8 +265,9 @@ class LearningAudioController(context: Context) {
         }
         if (_state.value.isPlaying) pause()
         val engine = tts ?: return
-        applyLanguage(engine, langCode)
-        engine.setSpeechRate(_state.value.speechRate)
+        val hasVoice = applyLanguage(engine, langCode)
+        _state.update { it.copy(missingVoiceLang = if (hasVoice) null else langCode) }
+        engine.setSpeechRate((rateOverride ?: _state.value.speechRate).coerceIn(0.5f, 2.0f))
         engine.speak(word, TextToSpeech.QUEUE_FLUSH, null, "word_${System.currentTimeMillis()}")
     }
 
@@ -344,6 +356,7 @@ class LearningAudioController(context: Context) {
                 spokenWordEnd = -1,
                 speakingLang = lang,
                 missingVoiceLang = if (hasVoice) null else lang,
+                voiceCountry = if (hasVoice) lastVoiceCountry else null,
                 isRepeatGap = false
             )
         }
@@ -376,6 +389,8 @@ class LearningAudioController(context: Context) {
                 return
             }
             KaraokeMode.LISTEN_REPEAT -> if (!st.isRepeatGap && startRepeatGap(st, item)) return
+            // Lectura normal: un respiro corto entre frases para procesar la que acaba de sonar
+            KaraokeMode.OFF -> if (!st.isRepeatGap && st.currentIndex + 1 < playlist.size && startSentencePause(st)) return
             else -> Unit
         }
         if (st.currentIndex + 1 < playlist.size) {
@@ -412,6 +427,19 @@ class LearningAudioController(context: Context) {
         return engine.playSilentUtterance(pause, TextToSpeech.QUEUE_FLUSH, gapId) == TextToSpeech.SUCCESS
     }
 
+    /** Silencio corto entre frases en la lectura normal; al acabar, [advanceAfterUtterance] sigue. */
+    private fun startSentencePause(st: PlaybackUiState): Boolean {
+        val engine = tts ?: return false
+        val gapId = "gap_${st.currentIndex}_${System.nanoTime()}"
+        currentUtteranceId = gapId
+        _state.update { it.copy(isRepeatGap = true, spokenWordStart = -1, spokenWordEnd = -1) }
+        return engine.playSilentUtterance(
+            KaraokeTiming.SENTENCE_PAUSE_MS,
+            TextToSpeech.QUEUE_FLUSH,
+            gapId
+        ) == TextToSpeech.SUCCESS
+    }
+
     /**
      * Pone la mejor voz instalada para [langCode] (por ejemplo, voz alemana para un artículo en alemán).
      * Devuelve false si el móvil no tiene voz para ese idioma y se queda la voz por defecto.
@@ -433,8 +461,10 @@ class LearningAudioController(context: Context) {
             voices.firstOrNull { it.name == best?.name }
         }?.also { found -> synchronized(voiceByLang) { voiceByLang[langCode] = found } }
         if (voice != null && runCatching { engine.setVoice(voice) }.getOrDefault(TextToSpeech.ERROR) == TextToSpeech.SUCCESS) {
+            lastVoiceCountry = voice.locale.country.ifBlank { null }
             return true
         }
+        lastVoiceCountry = null
         val result = runCatching { engine.setLanguage(Locale.forLanguageTag(langCode)) }.getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
         return result != TextToSpeech.LANG_MISSING_DATA && result != TextToSpeech.LANG_NOT_SUPPORTED
     }
@@ -463,7 +493,10 @@ class LearningAudioController(context: Context) {
         @Volatile
         private var activeInstance: WeakReference<LearningAudioController>? = null
 
-        val SPEECH_RATES = listOf(0.8f, 1.0f, 1.25f, 1.5f)
+        val SPEECH_RATES = listOf(0.7f, 0.8f, 1.0f, 1.25f, 1.5f)
+
+        /** Velocidad de «Más despacio» en el dictado: para separar las palabras de una frase de prensa. */
+        const val SLOW_RATE = 0.7f
 
         /** Siguiente velocidad del ciclo; si la actual no está en la lista, vuelve a 1×. */
         fun nextSpeechRate(current: Float): Float {

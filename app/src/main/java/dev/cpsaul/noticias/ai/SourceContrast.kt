@@ -58,18 +58,36 @@ object SourceContrastBuilder {
         sourceNameOf: (ArticleEntity) -> String
     ): List<ContrastCandidate> {
         val all = (listOf(current) + group).distinctBy { it.id }
-        val currentSource = sourceNameOf(current)
-        val bySource = all.groupBy { sourceNameOf(it).trim() }
-            .filterKeys { it.isNotBlank() }
-        val ordered = bySource.entries.sortedWith(
-            compareByDescending<Map.Entry<String, List<ArticleEntity>>> { it.key == currentSource.trim() }
+        // Un medio es un dominio, no un feed: dos secciones del mismo periódico son un solo medio.
+        val keyOf: (ArticleEntity) -> String = { outletKey(it, sourceNameOf(it)) }
+        val currentKey = keyOf(current)
+        val byOutlet = all.groupBy(keyOf).filterKeys { it.isNotBlank() }
+        val ordered = byOutlet.entries.sortedWith(
+            compareByDescending<Map.Entry<String, List<ArticleEntity>>> { it.key == currentKey }
                 .thenByDescending { entry -> entry.value.maxOf { it.publishedAt } }
         )
-        return ordered.take(MAX_SOURCES).mapIndexed { index, (source, articles) ->
-            val chosen = if (source == currentSource.trim()) current
+        return ordered.take(MAX_SOURCES).mapIndexed { index, (key, articles) ->
+            val chosen = if (key == currentKey) current
             else articles.maxBy { it.contentMarkdown.length }
-            ContrastCandidate(number = index + 1, sourceName = source, article = chosen)
+            ContrastCandidate(number = index + 1, sourceName = sourceNameOf(chosen).trim(), article = chosen)
         }
+    }
+
+    /** Dominio del artículo sin «www.» (o el nombre del medio si no hay URL). */
+    fun outletKey(article: ArticleEntity, sourceName: String): String {
+        val host = runCatching { java.net.URI(article.url.trim()).host }.getOrNull()
+            ?.lowercase()?.removePrefix("www.")?.removePrefix("m.")
+        if (!host.isNullOrBlank()) return registrableDomain(host)
+        return sourceName.trim().lowercase()
+    }
+
+    /** «feeds.elpais.com» y «elpais.com» son el mismo medio; «bbc.co.uk» guarda sus dos últimas partes. */
+    internal fun registrableDomain(host: String): String {
+        val parts = host.split('.').filter { it.isNotBlank() }
+        if (parts.size <= 2) return parts.joinToString(".")
+        val secondLevel = parts[parts.size - 2]
+        val keep = if (secondLevel in setOf("co", "com", "org", "gv", "or", "ac", "gob", "net") && secondLevel.length <= 3) 3 else 2
+        return parts.takeLast(keep).joinToString(".")
     }
 
     fun hasEnoughSources(candidates: List<ContrastCandidate>): Boolean = candidates.size >= MIN_SOURCES

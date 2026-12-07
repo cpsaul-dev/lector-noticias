@@ -188,7 +188,12 @@ interface LearningDao {
     @Query("SELECT * FROM vocabulary_context WHERE vocab_id = :vocabId ORDER BY created_at DESC LIMIT 5")
     suspend fun getContextsForVocab(vocabId: String): List<VocabularyContextEntity>
 
-    @Query("SELECT * FROM review_cards WHERE target_lang = :targetLang AND next_review_millis <= :nowMillis ORDER BY next_review_millis ASC LIMIT :limit")
+    /** Tarjetas que tocan ahora, sin las palabras marcadas «Ya la conozco». */
+    @Query(
+        "SELECT * FROM review_cards WHERE target_lang = :targetLang AND next_review_millis <= :nowMillis " +
+            "AND vocab_id NOT IN (SELECT id FROM vocabulary_knowledge WHERE declared_known = 1) " +
+            "ORDER BY next_review_millis ASC LIMIT :limit"
+    )
     suspend fun getDueReviewCards(targetLang: String, nowMillis: Long, limit: Int = 5): List<ReviewCardEntity>
 
     @Query("SELECT * FROM review_cards WHERE vocab_id = :vocabId LIMIT 1")
@@ -206,19 +211,32 @@ interface LearningDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertReviewEvent(event: ReviewEventEntity)
 
+    @Query("DELETE FROM review_events WHERE id = :id")
+    suspend fun deleteReviewEvent(id: String)
+
+    @Query("UPDATE vocabulary_knowledge SET state = :state, updated_at = :now WHERE id = :id")
+    suspend fun setVocabularyState(id: String, state: String, now: Long)
+
     @Query("SELECT reviewed_at_millis FROM review_events WHERE target_lang = :targetLang AND reviewed_at_millis >= :sinceMillis")
     suspend fun getReviewTimestampsSince(targetLang: String, sinceMillis: Long): List<Long>
 
-    /** Palabras con tarjeta cuyo primer repaso fue después de [sinceMillis]: las nuevas que ya empezaste hoy. */
+    /**
+     * Palabras con tarjeta cuyo primer repaso fue después de [sinceMillis]: las nuevas que ya empezaste hoy.
+     * Los eventos de práctica (dictado, gramática, escribir) llevan `elapsed_days` < 0 y no cuentan.
+     */
     @Query(
         "SELECT COUNT(*) FROM (SELECT e.vocab_id FROM review_events e " +
             "INNER JOIN review_cards c ON c.vocab_id = e.vocab_id " +
-            "WHERE e.target_lang = :targetLang GROUP BY e.vocab_id HAVING MIN(e.reviewed_at_millis) >= :sinceMillis)"
+            "WHERE e.target_lang = :targetLang AND e.elapsed_days >= 0 " +
+            "GROUP BY e.vocab_id HAVING MIN(e.reviewed_at_millis) >= :sinceMillis)"
     )
     suspend fun countVocabFirstReviewedSince(targetLang: String, sinceMillis: Long): Int
 
     /** Cuándo vuelve la próxima tarjeta que aún no toca. */
-    @Query("SELECT MIN(next_review_millis) FROM review_cards WHERE target_lang = :targetLang AND next_review_millis > :nowMillis")
+    @Query(
+        "SELECT MIN(next_review_millis) FROM review_cards WHERE target_lang = :targetLang AND next_review_millis > :nowMillis " +
+            "AND vocab_id NOT IN (SELECT id FROM vocabulary_knowledge WHERE declared_known = 1)"
+    )
     suspend fun getNextReviewAfter(targetLang: String, nowMillis: Long): Long?
 
     @Upsert

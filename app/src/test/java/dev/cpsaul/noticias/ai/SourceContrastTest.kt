@@ -41,6 +41,20 @@ class SourceContrastTest {
     }
 
     @Test
+    fun twoSectionsOfTheSameNewspaperAreOneOutlet() {
+        // Dos feeds (portada e internacional) del mismo dominio no cuentan como dos medios.
+        val portada = ArticleEntity(id = "a", feedId = "ep-portada", title = "Reforma", contentMarkdown = "Texto",
+            url = "https://elpais.com/espana/a.html")
+        val internacional = ArticleEntity(id = "b", feedId = "ep-inter", title = "Reforma II", contentMarkdown = "Texto largo",
+            url = "https://www.elpais.com/internacional/b.html")
+        val candidates = SourceContrastBuilder.selectSources(portada, listOf(internacional), { it.feedId })
+        assertEquals(1, candidates.size)
+        assertFalse(SourceContrastBuilder.hasEnoughSources(candidates))
+        assertEquals("bbc.co.uk", SourceContrastBuilder.registrableDomain("feeds.bbci.co.uk".replace("bbci", "bbc")))
+        assertEquals("orf.at", SourceContrastBuilder.registrableDomain("rss.orf.at"))
+    }
+
+    @Test
     fun selectSourcesKeepsOneArticlePerOutletWithTheOpenOneFirst() {
         val candidates = SourceContrastBuilder.selectSources(pais, listOf(rtve, diario, pais), nameOf)
         assertEquals(listOf("El País", "RTVE", "elDiario.es"), candidates.map { it.sourceName })

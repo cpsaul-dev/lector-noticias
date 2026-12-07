@@ -38,6 +38,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.selection.selectable
+import dev.cpsaul.noticias.ui.components.centerOnItem
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -47,6 +49,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FactCheck
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -119,6 +122,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.focus.focusRequester
@@ -131,7 +135,8 @@ import dev.cpsaul.noticias.domain.engine.ClaimReviewEntry
 import dev.cpsaul.noticias.domain.engine.ReadabilityMarkdownExtractor
 import dev.cpsaul.noticias.ui.components.MarkdownArticleBody
 import dev.cpsaul.noticias.ui.components.SubScreenTopAppBar
-import dev.cpsaul.noticias.ui.theme.EditorialSerifFamily
+import dev.cpsaul.noticias.ui.theme.Fiordo
+import dev.cpsaul.noticias.ui.theme.FiordoText
 import dev.cpsaul.noticias.ui.viewmodel.ArticleAiState
 import dev.cpsaul.noticias.ui.viewmodel.ArticleFactCheckState
 import java.io.File
@@ -229,16 +234,16 @@ fun BriefingScreen(
             // Píldora nórdica interactiva: tocar filtra solo las lecturas pendientes
             item {
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
+                    shape = Fiordo.cornerSmall,
                     color = if (onlyUnread) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 8.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable(enabled = totalCount > 0) { onlyUnread = !onlyUnread }
+                        .clip(Fiordo.cornerSmall)
+                        .clickable(enabled = totalCount > 0, role = Role.Button) { onlyUnread = !onlyUnread }
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        modifier = Modifier.padding(horizontal = Fiordo.gap, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
@@ -263,7 +268,7 @@ fun BriefingScreen(
                         } else {
                             IconButton(
                                 onClick = onSyncNow,
-                                modifier = Modifier.size(32.dp)
+                                modifier = Modifier.size(Fiordo.minTouch)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Sync,
@@ -280,7 +285,7 @@ fun BriefingScreen(
             if (displayedArticles.isEmpty()) {
                 item {
                     Column(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 24.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = Fiordo.gutter, vertical = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text(
@@ -297,10 +302,10 @@ fun BriefingScreen(
                                 Button(onClick = { showAddDialog = true }) {
                                     Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text(stringResource(R.string.feed_add_title))
+                                    Text(stringResource(R.string.feed_add_title), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 OutlinedButton(onClick = onSyncNow, enabled = !isSyncing) {
-                                    Text(stringResource(R.string.action_sync_now))
+                                    Text(stringResource(R.string.action_sync_now), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
@@ -311,25 +316,20 @@ fun BriefingScreen(
                 item(key = "hero-${displayedArticles.first().id}") {
                     val hero = displayedArticles.first()
                     Column(
-                        modifier = Modifier.padding(horizontal = 16.dp),
+                        modifier = Modifier.padding(horizontal = Fiordo.gutter),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        SwipeableArticleWrapper(
+                        ArticleListItem(
                             article = hero,
-                            cornerRadius = 8.dp,
+                            sourceName = feedTitlesById[hero.feedId] ?: hero.author.orEmpty(),
+                            style = ArticleItemStyle.LEAD,
                             onSelect = { onSelectArticle(hero) },
                             onToggleBookmark = { onToggleBookmark(hero) },
                             onToggleRead = { onToggleRead(hero) },
                             onDelete = { onDeleteArticle(hero) },
                             onShare = { onShareArticle(hero) },
                             onOpenOriginal = { onOpenUrl(hero.url) }
-                        ) { cardModifier ->
-                            HeroArticleCard(
-                                article = hero,
-                                sourceName = feedTitlesById[hero.feedId] ?: hero.author.orEmpty(),
-                                modifier = cardModifier
-                            )
-                        }
+                        )
                         storyByLeadId[hero.id]?.let { story ->
                             StorySourcesStrip(
                                 story = story,
@@ -342,26 +342,20 @@ fun BriefingScreen(
                 // Resto de lecturas de la edición diaria en tarjetas horizontales con miniatura
                 items(displayedArticles.drop(1), key = { it.id }) { article ->
                     Column(
-                        modifier = Modifier.padding(horizontal = 16.dp),
+                        modifier = Modifier.padding(horizontal = Fiordo.gutter),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        SwipeableArticleWrapper(
+                        ArticleListItem(
                             article = article,
-                            cornerRadius = 8.dp,
+                            sourceName = feedTitlesById[article.feedId] ?: article.author.orEmpty(),
+                            style = ArticleItemStyle.ROW,
                             onSelect = { onSelectArticle(article) },
                             onToggleBookmark = { onToggleBookmark(article) },
                             onToggleRead = { onToggleRead(article) },
                             onDelete = { onDeleteArticle(article) },
                             onShare = { onShareArticle(article) },
                             onOpenOriginal = { onOpenUrl(article.url) }
-                        ) { cardModifier ->
-                            ScandinavianArticleCard(
-                                article = article,
-                                sourceName = feedTitlesById[article.feedId] ?: article.author.orEmpty(),
-                                showExcerpt = false,
-                                modifier = cardModifier
-                            )
-                        }
+                        )
                         storyByLeadId[article.id]?.let { story ->
                             StorySourcesStrip(
                                 story = story,
@@ -376,7 +370,7 @@ fun BriefingScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 28.dp),
+                            .padding(horizontal = Fiordo.gutter, vertical = 28.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
@@ -429,6 +423,48 @@ fun BriefingScreen(
     }
 }
 
+/** Cómo se pinta una noticia en una lista: la principal de Portada, o una fila con o sin entradilla. */
+internal enum class ArticleItemStyle { LEAD, ROW, ROW_WITH_EXCERPT }
+
+/**
+ * Una noticia en cualquier lista (Portada, Artículos, Guardados y Buscar): misma tarjeta, mismos
+ * gestos (deslizar y mantener pulsado) y misma foto, para que todas las listas se vean igual.
+ */
+@Composable
+internal fun ArticleListItem(
+    article: ArticleEntity,
+    sourceName: String,
+    style: ArticleItemStyle,
+    onSelect: () -> Unit,
+    onToggleBookmark: () -> Unit,
+    onToggleRead: () -> Unit,
+    onDelete: () -> Unit,
+    onShare: () -> Unit,
+    onOpenOriginal: () -> Unit
+) {
+    SwipeableArticleWrapper(
+        article = article,
+        cornerRadius = 8.dp,
+        onSelect = onSelect,
+        onToggleBookmark = onToggleBookmark,
+        onToggleRead = onToggleRead,
+        onDelete = onDelete,
+        onShare = onShare,
+        onOpenOriginal = onOpenOriginal
+    ) { cardModifier ->
+        if (style == ArticleItemStyle.LEAD) {
+            HeroArticleCard(article = article, sourceName = sourceName, modifier = cardModifier)
+        } else {
+            ScandinavianArticleCard(
+                article = article,
+                sourceName = sourceName,
+                showExcerpt = style == ArticleItemStyle.ROW_WITH_EXCERPT,
+                modifier = cardModifier
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SwipeableArticleWrapper(
@@ -469,7 +505,9 @@ private fun SwipeableArticleWrapper(
                     Text(
                         stringResource(
                             if (article.isRead) R.string.article_mark_unread else R.string.article_mark_read
-                        )
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 },
                 leadingIcon = {
@@ -488,7 +526,9 @@ private fun SwipeableArticleWrapper(
                     Text(
                         stringResource(
                             if (article.isBookmarked) R.string.action_swipe_unsave else R.string.article_bookmark
-                        )
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 },
                 leadingIcon = {
@@ -503,7 +543,7 @@ private fun SwipeableArticleWrapper(
                 }
             )
             DropdownMenuItem(
-                text = { Text(stringResource(R.string.action_delete_article)) },
+                text = { Text(stringResource(R.string.action_delete_article), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
                 onClick = {
                     showMenu = false
@@ -511,7 +551,7 @@ private fun SwipeableArticleWrapper(
                 }
             )
             DropdownMenuItem(
-                text = { Text(stringResource(R.string.article_share)) },
+                text = { Text(stringResource(R.string.article_share), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) },
                 onClick = {
                     showMenu = false
@@ -520,7 +560,7 @@ private fun SwipeableArticleWrapper(
             )
             if (article.url.startsWith("http")) {
                 DropdownMenuItem(
-                    text = { Text(stringResource(R.string.article_open_original)) },
+                    text = { Text(stringResource(R.string.article_open_original), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     leadingIcon = { Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null) },
                     onClick = {
                         showMenu = false
@@ -548,7 +588,7 @@ private fun HeroArticleCard(
         Column(modifier = Modifier.fillMaxWidth()) {
             LocalThumbnail(
                 imageLocalPath = article.imageLocalPath,
-                cornerRadius = 6.dp,
+                cornerRadius = 8.dp,
                 large = true,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -561,11 +601,7 @@ private fun HeroArticleCard(
                 SourceEyebrowRow(sourceName = sourceName, readingTime = readingTime, isHero = true)
                 Text(
                     text = article.title,
-                    style = MaterialTheme.typography.headlineSmall.copy(
-                        fontSize = 22.sp,
-                        lineHeight = 28.sp,
-                        letterSpacing = (-0.2).sp
-                    ),
+                    style = FiordoText.leadHeadline,
                     fontWeight = if (article.isRead) FontWeight.Normal else FontWeight.SemiBold,
                     color = if (article.isRead) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
                 )
@@ -612,7 +648,7 @@ private fun ScandinavianArticleCard(
                 SourceEyebrowRow(sourceName = sourceName, readingTime = readingTime, isHero = false)
                 Text(
                     text = article.title,
-                    style = MaterialTheme.typography.titleMedium.copy(lineHeight = 21.sp),
+                    style = FiordoText.storyHeadline,
                     fontWeight = if (article.isRead) FontWeight.Normal else FontWeight.SemiBold,
                     color = if (article.isRead) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                     maxLines = 3,
@@ -630,7 +666,7 @@ private fun ScandinavianArticleCard(
             }
             LocalThumbnail(
                 imageLocalPath = article.imageLocalPath,
-                cornerRadius = 6.dp,
+                cornerRadius = 8.dp,
                 modifier = Modifier.size(72.dp)
             )
         }
@@ -647,8 +683,7 @@ private fun SourceEyebrowRow(
     val text = listOf(sourceName.trim(), readingTime).filter { it.isNotBlank() }.joinToString(" · ")
     Text(
         text = text.uppercase(),
-        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp),
-        fontWeight = FontWeight.SemiBold,
+        style = FiordoText.eyebrow,
         color = if (isHero) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis
@@ -692,21 +727,48 @@ fun FeedScreen(
     )
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(selectedCategory, sections) {
-        val idx = sections.indexOf(selectedCategory).coerceAtLeast(0)
-        // While the pager is already heading to a page (chip tap or swipe), don't restart the animation.
-        if (sectionPagerState.isScrollInProgress) return@LaunchedEffect
+    val currentSections by androidx.compose.runtime.rememberUpdatedState(sections)
+    val currentSelectedCategory by androidx.compose.runtime.rememberUpdatedState(selectedCategory)
+    val categoryRowState = androidx.compose.foundation.lazy.rememberLazyListState()
+
+    // ViewModel → pager. Al cambiar la lista de secciones (llegan las fuentes, se añade una
+    // categoría) la página se recoloca sin animar en la categoría elegida, para que un índice
+    // viejo no apunte a otra categoría.
+    LaunchedEffect(sections) {
+        val idx = sections.indexOf(selectedCategory)
+        if (idx < 0) {
+            sectionPagerState.scrollToPage(0)
+            if (selectedCategory != null) onSelectCategory(null)
+        } else if (sectionPagerState.currentPage != idx && !sectionPagerState.isScrollInProgress) {
+            sectionPagerState.scrollToPage(idx)
+        }
+    }
+    LaunchedEffect(selectedCategory) {
+        val idx = currentSections.indexOf(selectedCategory)
+        // Mientras el pager ya va hacia una página (toque o deslizamiento), no se reinicia la animación.
+        if (idx < 0 || sectionPagerState.isScrollInProgress) return@LaunchedEffect
         if (sectionPagerState.currentPage != idx) {
             sectionPagerState.animateScrollToPage(idx)
         }
     }
-    // Sync the selected section only once the pager settles; reacting to currentPage would
-    // select every intermediate section and cancel the animation halfway.
-    LaunchedEffect(sectionPagerState.settledPage, sections) {
-        val cat = sections.getOrNull(sectionPagerState.settledPage)
-        if (cat != selectedCategory) {
+    // Pager → ViewModel, solo cuando el pager se asienta: reaccionar a currentPage elegiría cada
+    // sección intermedia y cortaría la animación. Con la clave solo en settledPage, un cambio de
+    // secciones no devuelve la elección a «Todas» antes de recolocar la página.
+    LaunchedEffect(sectionPagerState.settledPage) {
+        val cat = currentSections.getOrNull(sectionPagerState.settledPage)
+        if (cat != currentSelectedCategory) {
             onSelectCategory(cat)
         }
+    }
+    // La fila de categorías sigue a la página: la elegida queda siempre a la vista (centrada si
+    // cabe). Antes la fila no se movía y la categoría elegida podía quedar fuera de la pantalla.
+    LaunchedEffect(sectionPagerState, categoryRowState) {
+        var first = true
+        androidx.compose.runtime.snapshotFlow { sectionPagerState.targetPage }
+            .collect { page ->
+                categoryRowState.centerOnItem(page, animate = !first)
+                first = false
+            }
     }
 
     PullToRefreshBox(
@@ -719,19 +781,24 @@ fun FeedScreen(
 
             if (sections.size > 1) {
                 LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    state = categoryRowState,
+                    contentPadding = PaddingValues(horizontal = Fiordo.gutter),
                     horizontalArrangement = Arrangement.spacedBy(20.dp),
                     modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)
                 ) {
                     items(sections.size) { idx ->
                         val cat = sections[idx]
-                        val isSelected = sectionPagerState.currentPage == idx
+                        val isSelected = sectionPagerState.targetPage == idx
                         val label = cat ?: stringResource(R.string.feed_all_categories)
                         Column(
                             modifier = Modifier
-                                .clickable {
-                                    scope.launch { sectionPagerState.animateScrollToPage(idx) }
-                                }
+                                .selectable(
+                                    selected = isSelected,
+                                    role = androidx.compose.ui.semantics.Role.Tab,
+                                    onClick = {
+                                        scope.launch { sectionPagerState.animateScrollToPage(idx) }
+                                    }
+                                )
                                 .padding(vertical = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
@@ -763,7 +830,9 @@ fun FeedScreen(
             ) { page ->
                 val pageCategory = sections.getOrNull(page)
                 val pageArticles = remember(articles, pageCategory, feedCategoriesById) {
-                    if (pageCategory == null) articles
+                    // «Todas»: una noticia que traen dos fuentes sale una vez. Cada categoría,
+                    // solo con los artículos de sus fuentes (estanca).
+                    if (pageCategory == null) articles.distinctBy { it.url.ifBlank { it.id } }
                     else articles.filter { feedCategoriesById[it.feedId] == pageCategory }
                 }
 
@@ -785,29 +854,23 @@ fun FeedScreen(
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp)
+                                modifier = Modifier.padding(horizontal = Fiordo.gutter, vertical = 24.dp)
                             )
                         }
                     } else {
                         items(pageArticles, key = { it.id }) { article ->
-                            Box(modifier = Modifier.padding(horizontal = 16.dp)) {
-                                SwipeableArticleWrapper(
+                            Box(modifier = Modifier.padding(horizontal = Fiordo.gutter)) {
+                                ArticleListItem(
                                     article = article,
-                                    cornerRadius = 8.dp,
+                                    sourceName = feedTitlesById[article.feedId] ?: article.author.orEmpty(),
+                                    style = ArticleItemStyle.ROW_WITH_EXCERPT,
                                     onSelect = { onSelectArticle(article) },
                                     onToggleBookmark = { onToggleBookmark(article) },
                                     onToggleRead = { onToggleRead(article) },
                                     onDelete = { onDeleteArticle(article) },
                                     onShare = { onShareArticle(article) },
                                     onOpenOriginal = { onOpenUrl(article.url) }
-                                ) { cardModifier ->
-                                    ScandinavianArticleCard(
-                                        article = article,
-                                        sourceName = feedTitlesById[article.feedId] ?: article.author.orEmpty(),
-                                        showExcerpt = true,
-                                        modifier = cardModifier
-                                    )
-                                }
+                                )
                             }
                         }
                     }
@@ -877,24 +940,18 @@ fun SavedScreen(
             }
         } else {
             items(articles, key = { it.id }) { article ->
-                Box(modifier = Modifier.padding(horizontal = 16.dp)) {
-                    SwipeableArticleWrapper(
+                Box(modifier = Modifier.padding(horizontal = Fiordo.gutter)) {
+                    ArticleListItem(
                         article = article,
-                        cornerRadius = 8.dp,
+                        sourceName = feedTitlesById[article.feedId] ?: article.author.orEmpty(),
+                        style = ArticleItemStyle.ROW_WITH_EXCERPT,
                         onSelect = { onSelectArticle(article) },
                         onToggleBookmark = { onToggleBookmark(article) },
                         onToggleRead = { onToggleRead(article) },
                         onDelete = { onDeleteArticle(article) },
                         onShare = { onShareArticle(article) },
                         onOpenOriginal = { onOpenUrl(article.url) }
-                    ) { cardModifier ->
-                        ScandinavianArticleCard(
-                            article = article,
-                            sourceName = feedTitlesById[article.feedId] ?: article.author.orEmpty(),
-                            showExcerpt = true,
-                            modifier = cardModifier
-                        )
-                    }
+                    )
                 }
             }
         }
@@ -953,7 +1010,7 @@ fun SearchScreen(
                 }
             },
             singleLine = true,
-            shape = RoundedCornerShape(12.dp),
+            shape = Fiordo.cornerSmall,
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
                 imeAction = androidx.compose.ui.text.input.ImeAction.Search
             ),
@@ -965,7 +1022,7 @@ fun SearchScreen(
             ),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .padding(horizontal = Fiordo.gutter, vertical = 8.dp)
                 .focusRequester(focusRequester)
         )
 
@@ -994,7 +1051,7 @@ fun SearchScreen(
                                     .semantics { heading() }
                             )
                             androidx.compose.material3.TextButton(onClick = onClearRecentSearches) {
-                                Text(stringResource(R.string.search_recent_clear))
+                                Text(stringResource(R.string.search_recent_clear), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
@@ -1004,7 +1061,7 @@ fun SearchScreen(
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
                                 .clickable(onClickLabel = stringResource(R.string.search_recent_use)) { onQueryChange(term) }
-                                .padding(horizontal = 20.dp),
+                                .padding(horizontal = Fiordo.gutter),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
@@ -1028,7 +1085,7 @@ fun SearchScreen(
                         text = stringResource(R.string.search_idle_hint),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)
+                        modifier = Modifier.padding(horizontal = Fiordo.gutter, vertical = 16.dp)
                     )
                 }
                 results.isEmpty() -> item {
@@ -1036,28 +1093,22 @@ fun SearchScreen(
                         text = stringResource(R.string.feed_search_empty),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)
+                        modifier = Modifier.padding(horizontal = Fiordo.gutter, vertical = 16.dp)
                     )
                 }
                 else -> items(results, key = { it.id }) { article ->
-                    Box(modifier = Modifier.padding(horizontal = 16.dp)) {
-                        SwipeableArticleWrapper(
+                    Box(modifier = Modifier.padding(horizontal = Fiordo.gutter)) {
+                        ArticleListItem(
                             article = article,
-                            cornerRadius = 8.dp,
+                            sourceName = feedTitlesById[article.feedId] ?: article.author.orEmpty(),
+                            style = ArticleItemStyle.ROW_WITH_EXCERPT,
                             onSelect = { onSelectArticle(article) },
                             onToggleBookmark = { onToggleBookmark(article) },
                             onToggleRead = { onToggleRead(article) },
                             onDelete = { onDeleteArticle(article) },
                             onShare = { onShareArticle(article) },
                             onOpenOriginal = { onOpenUrl(article.url) }
-                        ) { cardModifier ->
-                            ScandinavianArticleCard(
-                                article = article,
-                                sourceName = feedTitlesById[article.feedId] ?: article.author.orEmpty(),
-                                showExcerpt = true,
-                                modifier = cardModifier
-                            )
-                        }
+                        )
                     }
                 }
             }
@@ -1175,12 +1226,8 @@ fun ArticleDetailScreen(
     val persistedOrigin = remember(article.summaryOrigin) {
         dev.cpsaul.noticias.ai.StoredSummary.originTarget(article.summaryOrigin)
     }
-    val originLabel = when (aiState.summaryOrigin ?: persistedOrigin) {
-        ExecutionTarget.LOCAL_ONNX_GEMMA -> stringResource(R.string.ai_origin_on_device)
-        ExecutionTarget.CLOUD_GATEWAY -> stringResource(R.string.ai_origin_cloud)
-        ExecutionTarget.CHATGPT_OAUTH -> stringResource(R.string.ai_origin_chatgpt)
-        ExecutionTarget.DETERMINISTIC_FALLBACK, null -> stringResource(R.string.summary_lead_fallback)
-    }
+    val originLabel = aiOriginLabel(aiState.summaryOrigin ?: persistedOrigin)
+        ?: stringResource(R.string.summary_lead_fallback)
 
     LaunchedEffect(article.id) {
         if (!factCheckState.checkedOnce && !factCheckState.isChecking) {
@@ -1209,48 +1256,23 @@ fun ArticleDetailScreen(
                     onBack = onBack,
                     scrollBehavior = scrollBehavior,
                     actions = {
-                        // Escuchar el artículo (o su traducción) está siempre disponible, no solo en el modo aprender.
-                        val isPlayingHere = playbackState.isPlaying && playbackState.articleId == article.id
-                        IconButton(onClick = { if (isPlayingHere) onPauseAudio() else onPlayAudio() }) {
-                            Icon(
-                                imageVector = if (isPlayingHere) Icons.Default.Pause else Icons.AutoMirrored.Filled.VolumeUp,
-                                contentDescription = stringResource(
-                                    if (isPlayingHere) R.string.audio_pause else R.string.audio_listen
-                                )
-                            )
-                        }
-                        IconButton(onClick = {
-                            showAiMenu = false
-                            onVerifyClaims(localeLang)
-                            showFactCheckSheet = true
-                        }) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.FactCheck,
-                                contentDescription = stringResource(R.string.article_verify)
-                            )
-                        }
-                        IconButton(onClick = onToggleBookmark) {
-                            Icon(
-                                imageVector = if (article.isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
-                                contentDescription = stringResource(
-                                    if (article.isBookmarked) R.string.article_bookmarked else R.string.article_bookmark
-                                )
-                            )
-                        }
-                        IconButton(onClick = { onShareArticle(article) }) {
-                            Icon(
-                                imageVector = Icons.Default.Share,
-                                contentDescription = stringResource(R.string.article_share)
-                            )
-                        }
-                        if (article.url.startsWith("http")) {
-                            IconButton(onClick = { onOpenUrl(article.url) }) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                                    contentDescription = stringResource(R.string.article_open_original)
-                                )
-                            }
-                        }
+                        ReaderTopActions(
+                            isPlaying = playbackState.isPlaying && playbackState.articleId == article.id,
+                            isBookmarked = article.isBookmarked,
+                            canOpenOriginal = article.url.startsWith("http"),
+                            onToggleAudio = {
+                                val isPlayingHere = playbackState.isPlaying && playbackState.articleId == article.id
+                                if (isPlayingHere) onPauseAudio() else onPlayAudio()
+                            },
+                            onVerify = {
+                                showAiMenu = false
+                                onVerifyClaims(localeLang)
+                                showFactCheckSheet = true
+                            },
+                            onToggleBookmark = onToggleBookmark,
+                            onShare = { onShareArticle(article) },
+                            onOpenOriginal = { onOpenUrl(article.url) }
+                        )
                     }
                 )
             }
@@ -1305,7 +1327,7 @@ fun ArticleDetailScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .widthIn(max = 680.dp),
-                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 108.dp),
+                contentPadding = PaddingValues(start = Fiordo.gutter, end = Fiordo.gutter, top = 6.dp, bottom = 108.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 // Titular editorial serif (§6.3)
@@ -1318,7 +1340,7 @@ fun ArticleDetailScreen(
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
                         text = aiState.translatedTitle?.takeIf { aiState.showTranslation && it.isNotBlank() } ?: article.title,
-                        style = MaterialTheme.typography.headlineMedium.copy(fontFamily = EditorialSerifFamily),
+                        style = FiordoText.articleTitle,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -1326,105 +1348,26 @@ fun ArticleDetailScreen(
                 // Resumen IA solo si el usuario ya lo ha generado (sin duplicar el primer párrafo por defecto)
                 if (hasAiSummary) {
                     item {
-                        val summaryContent = aiState.summaryText ?: storedSummary.orEmpty()
-                        Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.summary_title),
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = MaterialTheme.colorScheme.primary
-                                    ) {
-                                        Text(
-                                            text = originLabel,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onPrimary,
-                                            maxLines = 1,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                        )
-                                    }
-                                }
-                                Text(text = summaryContent, style = MaterialTheme.typography.bodyMedium)
-                            }
-                        }
+                        AiResultCard(
+                            title = stringResource(R.string.summary_title),
+                            text = aiState.summaryText ?: storedSummary.orEmpty(),
+                            originLabel = originLabel,
+                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                            contentColor = MaterialTheme.colorScheme.onSurface
+                        )
                     }
                 }
 
                 if (!aiState.quickActionText.isNullOrBlank()) {
                     item {
-                        val actionOriginLabel = when (aiState.quickActionOrigin) {
-                            ExecutionTarget.LOCAL_ONNX_GEMMA -> stringResource(R.string.ai_origin_on_device)
-                            ExecutionTarget.CLOUD_GATEWAY -> stringResource(R.string.ai_origin_cloud)
-                            ExecutionTarget.CHATGPT_OAUTH -> stringResource(R.string.ai_origin_chatgpt)
-                            ExecutionTarget.DETERMINISTIC_FALLBACK, null -> originLabel
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.AutoAwesome,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Text(
-                                            text = stringResource(R.string.ai_sheet_title),
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSecondaryContainer
-                                        )
-                                    }
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = MaterialTheme.colorScheme.primary
-                                    ) {
-                                        Text(
-                                            text = actionOriginLabel,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onPrimary,
-                                            maxLines = 1,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                        )
-                                    }
-                                }
-                                Text(
-                                    text = aiState.quickActionText,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                                )
-                            }
-                        }
+                        AiResultCard(
+                            title = stringResource(R.string.ai_sheet_title),
+                            text = aiState.quickActionText,
+                            icon = Icons.Default.AutoAwesome,
+                            originLabel = aiOriginLabel(aiState.quickActionOrigin) ?: originLabel,
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
                     }
                 }
 
@@ -1439,20 +1382,7 @@ fun ArticleDetailScreen(
                 }
 
                 if (!aiState.statusMessage.isNullOrBlank()) {
-                    item {
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = aiState.statusMessage,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
-                            )
-                        }
-                    }
+                    item { ReaderNote(text = aiState.statusMessage) }
                 }
 
                 // Error de «Aprender», visible en el lector (mientras genera, solo gira el botón de IA)
@@ -1461,34 +1391,7 @@ fun ArticleDetailScreen(
                     learningState.activeLookup == null && learningState.activeSentenceAnalysis == null
                 ) {
                     item {
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                if (learningState.isVariantLoading) {
-                                    LoadingIndicator(modifier = Modifier.size(20.dp))
-                                }
-                                Text(
-                                    text = if (learningState.isVariantLoading) {
-                                        stringResource(R.string.learning_variant_loading)
-                                    } else {
-                                        learningState.errorMessage.orEmpty()
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if (learningState.isVariantLoading) {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    } else {
-                                        MaterialTheme.colorScheme.error
-                                    }
-                                )
-                            }
-                        }
+                        ReaderNote(text = learningState.errorMessage.orEmpty(), isError = true)
                     }
                 }
 
@@ -1498,12 +1401,7 @@ fun ArticleDetailScreen(
                 // Mientras traduce no hay cabecera: el trabajo de la IA se ve solo en el botón que gira.
                 if (hasTranslation) {
                     item {
-                        val translationOriginLabel = when (aiState.translationOrigin) {
-                            ExecutionTarget.LOCAL_ONNX_GEMMA -> stringResource(R.string.ai_origin_on_device)
-                            ExecutionTarget.CLOUD_GATEWAY -> stringResource(R.string.ai_origin_cloud)
-                            ExecutionTarget.CHATGPT_OAUTH -> stringResource(R.string.ai_origin_chatgpt)
-                            ExecutionTarget.DETERMINISTIC_FALLBACK, null -> null
-                        }
+                        val translationOriginLabel = aiOriginLabel(aiState.translationOrigin)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1540,7 +1438,7 @@ fun ArticleDetailScreen(
                                         stringResource(
                                             if (aiState.showTranslation) R.string.translation_show_original
                                             else R.string.translation_show_translated
-                                        )
+                                        ), maxLines = 1, overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
@@ -1594,7 +1492,7 @@ fun ArticleDetailScreen(
                                     onSelectVersion(dev.cpsaul.noticias.learning.model.ArticleVersionType.ORIGINAL, null)
                                 }
                             ) {
-                                Text(stringResource(R.string.learning_version_original))
+                                Text(stringResource(R.string.learning_version_original), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
@@ -1711,34 +1609,11 @@ fun ArticleDetailScreen(
                 // Reconstrucción de cronología dinámica (§2 3.A)
                 if (timelineArticles.size > 1) {
                     item {
-                        Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.timeline_title),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                timelineArticles.forEach { step ->
-                                    TextButton(
-                                        onClick = { onSelectRelatedArticle(step) },
-                                        enabled = step.id != article.id
-                                    ) {
-                                        Text(
-                                            text = "• ${step.title}",
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                        TimelineCard(
+                            articles = timelineArticles,
+                            currentId = article.id,
+                            onSelect = onSelectRelatedArticle
+                        )
                     }
                 }
             }
@@ -1768,7 +1643,7 @@ fun ArticleDetailScreen(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .navigationBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                    .padding(horizontal = Fiordo.gutter, vertical = 14.dp)
             ) {
                 FloatingAiActionHub(
                     aiState = aiState,
@@ -1899,7 +1774,7 @@ fun ArticleDetailScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
+                    .padding(horizontal = Fiordo.gutter)
                     .padding(bottom = 28.dp)
             ) {
                 FactCheckSectionCard(
@@ -1911,6 +1786,194 @@ fun ArticleDetailScreen(
     }
 }
 
+/**
+ * Acciones de la barra del lector. A la vista, lo que se usa a diario (escuchar, guardar y compartir);
+ * verificar y abrir la web original van en «Más opciones», para no llenar la barra de iconos.
+ */
+@Composable
+private fun ReaderTopActions(
+    isPlaying: Boolean,
+    isBookmarked: Boolean,
+    canOpenOriginal: Boolean,
+    onToggleAudio: () -> Unit,
+    onVerify: () -> Unit,
+    onToggleBookmark: () -> Unit,
+    onShare: () -> Unit,
+    onOpenOriginal: () -> Unit
+) {
+    // Escuchar el artículo (o su traducción) está siempre disponible, no solo en el modo aprender.
+    IconButton(onClick = onToggleAudio) {
+        Icon(
+            imageVector = if (isPlaying) Icons.Default.Pause else Icons.AutoMirrored.Filled.VolumeUp,
+            contentDescription = stringResource(if (isPlaying) R.string.audio_pause else R.string.audio_listen)
+        )
+    }
+    IconButton(onClick = onToggleBookmark) {
+        Icon(
+            imageVector = if (isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+            contentDescription = stringResource(if (isBookmarked) R.string.article_bookmarked else R.string.article_bookmark)
+        )
+    }
+    IconButton(onClick = onShare) {
+        Icon(imageVector = Icons.Default.Share, contentDescription = stringResource(R.string.article_share))
+    }
+    var menuOpen by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { menuOpen = true }) {
+            Icon(
+                imageVector = Icons.Default.MoreVert,
+                contentDescription = stringResource(R.string.article_more_options)
+            )
+        }
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.article_verify), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                leadingIcon = { Icon(Icons.AutoMirrored.Filled.FactCheck, contentDescription = null) },
+                onClick = {
+                    menuOpen = false
+                    onVerify()
+                }
+            )
+            if (canOpenOriginal) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.article_open_original), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null) },
+                    onClick = {
+                        menuOpen = false
+                        onOpenOriginal()
+                    }
+                )
+            }
+        }
+    }
+}
+
+/** Cronología: otras noticias de la misma historia, como filas finas que se pueden tocar. */
+@Composable
+private fun TimelineCard(
+    articles: List<ArticleEntity>,
+    currentId: String,
+    onSelect: (ArticleEntity) -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = stringResource(R.string.timeline_title).uppercase(),
+            style = FiordoText.eyebrow,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = Fiordo.gapSmall)
+        )
+        articles.forEach { step ->
+            val isCurrent = step.id == currentId
+            androidx.compose.material3.HorizontalDivider(
+                thickness = 0.5.dp,
+                color = MaterialTheme.colorScheme.outlineVariant
+            )
+            Text(
+                text = step.title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (isCurrent) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = Fiordo.minTouch)
+                    .clickable(enabled = !isCurrent, role = Role.Button) { onSelect(step) }
+                    .padding(vertical = Fiordo.gap)
+            )
+        }
+    }
+}
+
+/** Nombre de dónde salió un resultado de IA, o null si no salió de ninguna IA. */
+@Composable
+private fun aiOriginLabel(target: ExecutionTarget?): String? = when (target) {
+    ExecutionTarget.LOCAL_ONNX_GEMMA -> stringResource(R.string.ai_origin_on_device)
+    ExecutionTarget.CLOUD_GATEWAY -> stringResource(R.string.ai_origin_cloud)
+    ExecutionTarget.CHATGPT_OAUTH -> stringResource(R.string.ai_origin_chatgpt)
+    ExecutionTarget.DETERMINISTIC_FALLBACK, null -> null
+}
+
+/** Tarjeta de un resultado de IA en el lector: título, chip de origen (§8.3) y texto. */
+@Composable
+private fun AiResultCard(
+    title: String,
+    text: String,
+    containerColor: androidx.compose.ui.graphics.Color,
+    contentColor: androidx.compose.ui.graphics.Color,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    originLabel: String? = null
+) {
+    Surface(
+        shape = Fiordo.cornerCard,
+        color = containerColor,
+        contentColor = contentColor,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(Fiordo.inset),
+            verticalArrangement = Arrangement.spacedBy(Fiordo.gapSmall)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (icon != null) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = contentColor,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = contentColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (originLabel != null) OriginChip(originLabel)
+            }
+            Text(text = text, style = MaterialTheme.typography.bodyMedium, color = contentColor)
+        }
+    }
+}
+
+/** Chip que dice qué IA hizo un texto (en el dispositivo, nube o ChatGPT). */
+@Composable
+private fun OriginChip(label: String) {
+    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onPrimary,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+        )
+    }
+}
+
+/** Aviso corto dentro del lector (estado de la IA o error de Aprender). */
+@Composable
+private fun ReaderNote(text: String, isError: Boolean = false) {
+    Surface(
+        shape = Fiordo.cornerCard,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodySmall,
+            color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = Fiordo.inset, vertical = Fiordo.gap)
+        )
+    }
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun FactCheckSectionCard(
@@ -1918,7 +1981,7 @@ private fun FactCheckSectionCard(
     onOpenSource: (String) -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = Fiordo.cornerCard,
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -1999,7 +2062,7 @@ private fun FactCheckSectionCard(
                                     onClick = { onOpenSource(entry.reviewUrl) },
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                                 ) {
-                                    Text(stringResource(R.string.factcheck_open_source))
+                                    Text(stringResource(R.string.factcheck_open_source), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
@@ -2031,7 +2094,7 @@ fun AddFeedDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = Fiordo.gutter)
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -2062,7 +2125,7 @@ fun AddFeedDialog(
                                 }
                             }
                         ),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = Fiordo.cornerCard,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -2073,7 +2136,7 @@ fun AddFeedDialog(
                         label = { Text(stringResource(R.string.feed_name_label)) },
                         singleLine = true,
                         enabled = !isAdding,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = Fiordo.cornerCard,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -2084,7 +2147,7 @@ fun AddFeedDialog(
                         label = { Text(stringResource(R.string.feed_category_label)) },
                         singleLine = true,
                         enabled = !isAdding,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = Fiordo.cornerCard,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -2115,7 +2178,7 @@ fun AddFeedDialog(
                 items(FeedCatalog.curatedSources, key = { it.url }) { src ->
                     val alreadyAdded = src.url in existingFeedUrls
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = Fiordo.cornerSmall,
                         color = MaterialTheme.colorScheme.surfaceContainer,
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -2142,7 +2205,7 @@ fun AddFeedDialog(
                                     enabled = !isAdding,
                                     onClick = { onConfirm(src.title, src.url, src.category) }
                                 ) {
-                                    Text(stringResource(R.string.action_add))
+                                    Text(stringResource(R.string.action_add), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
@@ -2154,13 +2217,13 @@ fun AddFeedDialog(
                 horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)
             ) {
                 TextButton(onClick = onDismiss, enabled = !isAdding) {
-                    Text(stringResource(R.string.action_cancel))
+                    Text(stringResource(R.string.action_cancel), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Button(
                     onClick = { onConfirm(name, url, category) },
                     enabled = url.trim().length >= 4 && !isAdding
                 ) {
-                    Text(stringResource(R.string.action_save))
+                    Text(stringResource(R.string.action_save), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -2197,7 +2260,7 @@ fun FloatingAiActionHub(
             exit = fadeOut() + androidx.compose.animation.shrinkVertically(shrinkTowards = Alignment.Bottom)
         ) {
             Surface(
-                shape = RoundedCornerShape(24.dp),
+                shape = Fiordo.cornerSheet,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 tonalElevation = 6.dp,
                 shadowElevation = 12.dp,
@@ -2316,7 +2379,7 @@ private fun AiActionGridTile(
     // Todas las acciones con la misma forma, tamaño y color: ninguna parece «seleccionada».
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
+        shape = Fiordo.cornerCard,
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
         contentColor = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.size(width = 92.dp, height = 84.dp)

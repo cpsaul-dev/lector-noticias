@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -36,8 +35,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.material3.minimumInteractiveComponentSize
 import dev.cpsaul.noticias.R
+import dev.cpsaul.noticias.ui.theme.Fiordo
 import dev.cpsaul.noticias.ai.ExecutionTarget
 import dev.cpsaul.noticias.data.local.ArticleEntity
 import dev.cpsaul.noticias.domain.engine.BriefingStory
@@ -71,9 +73,11 @@ fun StorySourcesStrip(
     Surface(
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        // Zona táctil de 48 dp aunque la píldora se vea más baja (accesibilidad).
         modifier = modifier
+            .minimumInteractiveComponentSize()
             .clip(CircleShape)
-            .clickable(onClick = onClick)
+            .clickable(role = Role.Button, onClick = onClick)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -154,7 +158,7 @@ fun StoryGroupSheet(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable {
+                            .clickable(role = Role.Button) {
                                 onDismiss()
                                 onSelectArticle(article)
                             }
@@ -188,7 +192,7 @@ private fun CombinedSummaryCard(summary: StorySummaryState?, onRetry: () -> Unit
         else -> stringResource(R.string.ai_origin_on_device)
     }
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = Fiordo.cornerCard,
         color = MaterialTheme.colorScheme.secondaryContainer,
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -245,7 +249,7 @@ private fun CombinedSummaryCard(summary: StorySummaryState?, onRetry: () -> Unit
                         color = MaterialTheme.colorScheme.onSecondaryContainer
                     )
                     TextButton(onClick = onRetry) {
-                        Text(stringResource(R.string.story_summary_retry))
+                        Text(stringResource(R.string.story_summary_retry), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }

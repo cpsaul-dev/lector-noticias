@@ -19,12 +19,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -55,6 +55,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.cpsaul.noticias.R
 import dev.cpsaul.noticias.data.local.UserProfile
+import dev.cpsaul.noticias.ui.theme.Fiordo
+import dev.cpsaul.noticias.ui.theme.FiordoText
 import java.io.File
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -66,8 +68,9 @@ data class NavDestination(
 )
 
 /**
- * §1 y §2 Cabecera principal: fila de 64 dp bajo barra de estado, título a 16 dp,
- * fecha localizada pegada debajo y avatar redondo de 40 dp a 12 dp del borde derecho.
+ * §1 y §2 Cabecera principal: fila de 72 dp bajo barra de estado y avatar redondo de 40 dp a 12 dp del borde derecho.
+ * Con [showBrand] (Portada y Artículos) es la mancheta del periódico: logo y «Pulse» a la izquierda y la fecha
+ * debajo. Sin él (Aprender), el título de la sección con la fecha encima.
  */
 @Composable
 fun MainHeader(
@@ -75,6 +78,7 @@ fun MainHeader(
     profile: UserProfile,
     onProfileClick: () -> Unit,
     applyStatusBarsPadding: Boolean = true,
+    showBrand: Boolean = false,
     actions: @Composable () -> Unit = {}
 ) {
     val configuration = LocalConfiguration.current
@@ -101,26 +105,42 @@ fun MainHeader(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                // Fiordo: fecha discreta encima y titular en negrita
-                if (formattedDate.isNotBlank()) {
+                val dateText: @Composable () -> Unit = {
+                    if (formattedDate.isNotBlank()) {
+                        Text(
+                            text = formattedDate,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag(HEADER_DATE_TAG)
+                        )
+                    }
+                }
+                val titleText: @Composable () -> Unit = {
                     Text(
-                        text = formattedDate,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = title,
+                        style = FiordoText.masthead,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.headlineSmall.copy(
-                        fontSize = 28.sp,
-                        letterSpacing = (-0.5).sp
-                    ),
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                if (showBrand) {
+                    // Mancheta: logo a la izquierda del nombre y la fecha debajo
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.testTag(HEADER_BRAND_TAG)
+                    ) {
+                        PulseMark()
+                        titleText()
+                    }
+                    dateText()
+                } else {
+                    // Fiordo: fecha discreta encima y titular en negrita
+                    dateText()
+                    titleText()
+                }
             }
             actions()
             Spacer(modifier = Modifier.width(4.dp))
@@ -299,7 +319,7 @@ fun MarkdownArticleBody(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(210.dp)
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(Fiordo.cornerCard)
                 )
             }
         }
@@ -326,7 +346,7 @@ fun MarkdownArticleBody(
                     }.trim()
                     Surface(
                         color = codeBg,
-                        shape = RoundedCornerShape(10.dp),
+                        shape = Fiordo.cornerSmall,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
@@ -340,24 +360,15 @@ fun MarkdownArticleBody(
                 }
                 block.startsWith("### ") -> Text(
                     text = parseInlineMarkdown(block.removePrefix("### "), linkColor, codeBg),
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontFamily = dev.cpsaul.noticias.ui.theme.EditorialSerifFamily
-                    ),
-                    fontWeight = FontWeight.SemiBold
+                    style = FiordoText.bodyHeading3
                 )
                 block.startsWith("## ") -> Text(
                     text = parseInlineMarkdown(block.removePrefix("## "), linkColor, codeBg),
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontFamily = dev.cpsaul.noticias.ui.theme.EditorialSerifFamily
-                    ),
-                    fontWeight = FontWeight.SemiBold
+                    style = FiordoText.bodyHeading2
                 )
                 block.startsWith("# ") -> Text(
                     text = parseInlineMarkdown(block.removePrefix("# "), linkColor, codeBg),
-                    style = MaterialTheme.typography.headlineSmall.copy(
-                        fontFamily = dev.cpsaul.noticias.ui.theme.EditorialSerifFamily
-                    ),
-                    fontWeight = FontWeight.Bold
+                    style = FiordoText.bodyHeading1
                 )
                 block.startsWith("> ") -> Row(
                     modifier = Modifier
@@ -481,5 +492,25 @@ private fun parseInlineMarkdown(
         if (cursor < text.length) {
             append(text.substring(cursor))
         }
+    }
+}
+
+const val HEADER_BRAND_TAG = "header_brand"
+const val HEADER_DATE_TAG = "header_date"
+
+/** Logo de Pulse (el periódico del icono): cuerpo del color del texto, para que se vea en claro y oscuro, y el acento terracota. */
+@Composable
+private fun PulseMark() {
+    Box(modifier = Modifier.size(width = 26.dp, height = 25.dp)) {
+        androidx.compose.material3.Icon(
+            painter = androidx.compose.ui.res.painterResource(R.drawable.ic_pulse_mark_body),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurface
+        )
+        androidx.compose.material3.Icon(
+            painter = androidx.compose.ui.res.painterResource(R.drawable.ic_pulse_mark_accent),
+            contentDescription = null,
+            tint = androidx.compose.ui.graphics.Color(0xFFB86B4B)
+        )
     }
 }

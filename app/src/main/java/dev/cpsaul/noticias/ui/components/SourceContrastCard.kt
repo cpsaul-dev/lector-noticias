@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -36,7 +35,7 @@ fun SourceContrastCard(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = dev.cpsaul.noticias.ui.theme.Fiordo.cornerCard,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = modifier.fillMaxWidth()
     ) {
@@ -137,7 +136,11 @@ private fun EntryBlock(entry: ContrastEntry, isCurrent: Boolean, onOpenArticle: 
                 onClick = { onOpenArticle(entry.article) },
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)
             ) {
-                Text(text = stringResource(R.string.contrast_read_in, entry.sourceName))
+                Text(
+                    text = stringResource(R.string.contrast_read_in, entry.sourceName),
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                )
             }
         }
     }
