@@ -237,11 +237,21 @@ private fun CombinedSummaryCard(summary: StorySummaryState?, onRetry: () -> Unit
                         color = MaterialTheme.colorScheme.onSecondaryContainer
                     )
                 }
-                !summary?.text.isNullOrBlank() -> Text(
-                    text = summary?.text.orEmpty(),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                )
+                !summary?.text.isNullOrBlank() -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = summary?.text.orEmpty(),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                    // P0: aviso de las líneas quitadas por traer datos que no estaban en los textos.
+                    summary?.statusMessage?.takeIf { it.isNotBlank() }?.let { note ->
+                        Text(
+                            text = note,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    }
+                }
                 else -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                         text = summary?.statusMessage ?: stringResource(R.string.story_summary_unavailable),

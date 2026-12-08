@@ -559,4 +559,14 @@
     </plurals>
     <string name="learn_added_none">You already have the useful words from this text</string>
     <string name="learning_remove_from_review">Remove from review</string>
+    <!-- P0 (1.8.0): the AI does not invent. Anything not in the source text is removed and flagged. -->
+    <string name="ai_grounding_rejected">The AI gave details that are not in the text, so nothing is shown. Try again.</string>
+    <plurals name="ai_grounding_removed">
+        <item quantity="one">Removed %d line with details that are not in the text.</item>
+        <item quantity="other">Removed %d lines with details that are not in the text.</item>
+    </plurals>
+    <plurals name="translation_grounding_kept_original">
+        <item quantity="one">%d paragraph left in the original: the translation changed figures.</item>
+        <item quantity="other">%d paragraphs left in the original: the translation changed figures.</item>
+    </plurals>
 </resources>

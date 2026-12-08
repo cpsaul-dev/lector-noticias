@@ -754,12 +754,17 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         launchCancellableAiTask(article.id) {
             when (val res = repository.summarizeArticle(article)) {
                 is AIResult.Success -> updateArticleAi(article.id) {
-                    it.copy(
-                        isLoading = false,
-                        summaryText = res.data,
-                        summaryOrigin = res.executedOn,
-                        statusMessage = null
-                    )
+                    val grounded = res.data
+                    if (grounded.rejected) {
+                        it.copy(isLoading = false, statusMessage = appContext.getString(R.string.ai_grounding_rejected))
+                    } else {
+                        it.copy(
+                            isLoading = false,
+                            summaryText = grounded.text,
+                            summaryOrigin = res.executedOn,
+                            statusMessage = groundingRemovedNote(grounded.removedLines)
+                        )
+                    }
                 }
                 is AIResult.Error -> updateArticleAi(article.id) {
                     it.copy(isLoading = false, statusMessage = formatAiError(res.exception))
@@ -816,6 +821,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         }
         launchCancellableAiTask(article.id) {
             val translated = mutableMapOf<Int, String>()
+            var keptOriginal = 0
             var origin: ExecutionTarget? = null
             try {
                 // El titular primero, para que el artículo no quede a medias en dos idiomas.
@@ -823,7 +829,10 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                     when (val res = repository.translateBlock(article.id, article.title)) {
                         is AIResult.Success -> {
                             val title = dev.cpsaul.noticias.ai.ArticleTranslationBlocks.cleanTitle(res.data)
-                            if (res.executedOn != ExecutionTarget.DETERMINISTIC_FALLBACK && title.isNotBlank()) {
+                            // P0: un titular traducido que cambia cifras no se enseña (se queda el original).
+                            if (res.executedOn != ExecutionTarget.DETERMINISTIC_FALLBACK && title.isNotBlank() &&
+                                dev.cpsaul.noticias.ai.GroundingChecker.sameNumbers(article.title, title)
+                            ) {
                                 origin = res.executedOn
                                 updateArticleAi(article.id) { it.copy(translatedTitle = title, translationOrigin = origin) }
                             }
@@ -845,7 +854,14 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                     when (val res = repository.translateBlock(article.id, block.text)) {
                         is AIResult.Success -> {
                             if (res.executedOn != ExecutionTarget.DETERMINISTIC_FALLBACK) {
-                                translated[index] = dev.cpsaul.noticias.ai.ArticleTranslationBlocks.clean(res.data)
+                                val clean = dev.cpsaul.noticias.ai.ArticleTranslationBlocks.clean(res.data)
+                                // P0: si la traducción añade, quita o cambia una cifra, ese párrafo se deja en el original.
+                                translated[index] = if (dev.cpsaul.noticias.ai.GroundingChecker.sameNumbers(block.text, clean)) {
+                                    clean
+                                } else {
+                                    keptOriginal++
+                                    block.text
+                                }
                                 if (origin == null || res.executedOn != ExecutionTarget.LOCAL_ONNX_GEMMA) origin = res.executedOn
                                 updateArticleAi(article.id) {
                                     it.copy(
@@ -873,7 +889,13 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                         isLoading = false,
                         isTranslating = false,
                         translationComplete = translated.isNotEmpty(),
-                        statusMessage = if (translated.isEmpty()) appContext.getString(R.string.ai_err_no_engine) else null
+                        statusMessage = when {
+                            translated.isEmpty() -> appContext.getString(R.string.ai_err_no_engine)
+                            keptOriginal > 0 -> appContext.resources.getQuantityString(
+                                R.plurals.translation_grounding_kept_original, keptOriginal, keptOriginal
+                            )
+                            else -> null
+                        }
                     )
                 }
             } finally {
@@ -1117,7 +1139,15 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 when (res) {
                     is AIResult.Success -> updateStorySummary(key) {
-                        StorySummaryState(text = res.data, origin = res.executedOn)
+                        if (res.data.rejected) {
+                            StorySummaryState(statusMessage = appContext.getString(R.string.ai_grounding_rejected))
+                        } else {
+                            StorySummaryState(
+                                text = res.data.text,
+                                origin = res.executedOn,
+                                statusMessage = groundingRemovedNote(res.data.removedLines)
+                            )
+                        }
                     }
                     is AIResult.Error -> updateStorySummary(key) {
                         it.copy(isLoading = false, statusMessage = formatAiError(res.exception))
@@ -1171,6 +1201,10 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             aiReady = _uiState.value.isAiReady,
             cloudGranted = _uiState.value.cloudAllowedInAiHub
         )
+
+    /** «Se quitaron N líneas con datos que no están en el texto» (P0), o null si no se quitó nada. */
+    private fun groundingRemovedNote(removed: Int): String? =
+        if (removed > 0) appContext.resources.getQuantityString(R.plurals.ai_grounding_removed, removed, removed) else null
 
     private fun formatAiError(exception: AIException, action: String = "Tarea de IA"): String {
         // Se guarda en Documentos › Errores › Pulso para poder diagnosticar fallos de IA sin cuelgue.

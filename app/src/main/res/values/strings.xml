@@ -560,4 +560,14 @@
     </plurals>
     <string name="learn_added_none">Ya tienes las palabras útiles de este texto</string>
     <string name="learning_remove_from_review">Quitar del repaso</string>
+    <!-- P0 (1.8.0): la IA no inventa. Lo que no está en el texto de origen se quita y se avisa. -->
+    <string name="ai_grounding_rejected">La IA dio datos que no están en el texto, así que no se muestra. Inténtalo de nuevo.</string>
+    <plurals name="ai_grounding_removed">
+        <item quantity="one">Se quitó %d línea con datos que no están en el texto.</item>
+        <item quantity="other">Se quitaron %d líneas con datos que no están en el texto.</item>
+    </plurals>
+    <plurals name="translation_grounding_kept_original">
+        <item quantity="one">%d párrafo se deja en el original: la traducción cambiaba cifras.</item>
+        <item quantity="other">%d párrafos se dejan en el original: la traducción cambiaba cifras.</item>
+    </plurals>
 </resources>
