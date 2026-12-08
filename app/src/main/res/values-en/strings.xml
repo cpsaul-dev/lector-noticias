@@ -628,7 +628,7 @@
     <string name="notes_none">There are no debatable points in this text, so no notes are added.</string>
     <string name="notes_unusable">The AI did not flag sentences that are in the text, so no notes are added.</string>
     <string name="notes_unknown_type">The AI flagged sentences with a type Pulse does not know, so no notes are added.</string>
-    <string name="notes_opinion_piece">This is an opinion piece: what it says is its author's view, so no single sentences are flagged.</string>
+    <string name="notes_opinion_piece">This is an opinion piece: what it says is its author\'s view, so no single sentences are flagged.</string>
     <string name="notes_satire">This is a humor piece from a satirical outlet: it is not news and is not checked.</string>
     <string name="context_satire">This is a humor piece from a satirical outlet: there is no real background to explain.</string>
     <string name="ai_injection_removed">A sentence giving orders to the AI was removed from the text.</string>
