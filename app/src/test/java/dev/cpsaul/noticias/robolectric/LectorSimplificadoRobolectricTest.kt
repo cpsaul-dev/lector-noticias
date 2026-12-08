@@ -14,6 +14,23 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import org.junit.Assert.assertFalse
 import dev.cpsaul.noticias.ai.ActionKind
 import dev.cpsaul.noticias.data.local.ThemeMode
 import dev.cpsaul.noticias.learning.audio.PlaybackUiState
@@ -35,7 +52,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 /**
- * Lector más simple (1.7.0): el menú de IA con tres acciones, el cierre de la lectura sin rojo y las
+ * Lector más simple (1.7.0): el menú de IA (Resumen, Traducir, Verificar y, con el modo aprender, Aprender), el cierre de la lectura sin rojo y las
  * herramientas de escucha en el reproductor. Captura cada estado en `build/capturas-interfaz/`.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -49,13 +66,52 @@ class LectorSimplificadoRobolectricTest {
     // ---------- Menú de IA (1e) ----------
 
     @Test
-    fun menuIa_tresAccionesDeIa_sinAprender() {
+    fun menuIa_sinModoAprender_tresAcciones() {
         showHub()
         capture("70-menu-ia")
         listOf("Resumen", "Traducir", "Verificar").forEach { compose.onNodeWithText(it).assertExists() }
-        // Aprender ya no es una acción de IA; ni etiquetas largas ni «omite» (G13)
+        // Sin el modo aprender idiomas no sale «Aprender»; ni etiquetas largas ni «omite» (G13)
         listOf("Aprender", "Contexto", "Contraste", "Fuentes y qué omite", "Matriz de cobertura", "Resumen ejecutivo")
             .forEach { compose.onAllNodesWithText(it).assertCountEquals(0) }
+    }
+
+    @Test
+    fun menuIa_conModoAprender_cuatroAcciones_yAprenderAbreLaHoja() {
+        var opened = 0
+        showHub(onOpenLearning = { opened++ })
+        capture("70b-menu-ia-aprender")
+        listOf("Resumen", "Traducir", "Verificar", "Aprender").forEach { compose.onNodeWithText(it).assertExists() }
+        compose.onNodeWithText("Aprender").performClick()
+        assertEquals(1, opened)
+    }
+
+    @Test
+    fun menuIa_etiquetasEnUnaLinea_textoIzquierdaIconoDerecha() {
+        // Móvil estrecho y letra grande (130 %): ninguna etiqueta se parte ni se corta
+        setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 1.3f)) {
+                Box(Modifier.width(300.dp)) {
+                    hub(onOpenLearning = {})
+                }
+            }
+        }
+        for (label in listOf("Resumen", "Traducir", "Verificar", "Aprender")) {
+            val textNode = compose.onNodeWithText(label, useUnmergedTree = true).fetchSemanticsNode()
+            val results = mutableListOf<TextLayoutResult>()
+            textNode.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+            val layout = results.first()
+            assertEquals("«$label» debe ir en una línea", 1, layout.lineCount)
+            assertFalse("«$label» no debe cortarse", layout.isLineEllipsized(0))
+            // Sin salto de línea, didOverflowWidth da falsos positivos por redondeo: se mira que el texto
+            // entero quepa en su pastilla
+            assertTrue("«$label» se mide entero", textNodeWidth(textNode) + 0.5f >= layout.size.width)
+            // La pastilla (nodo con clic) contiene el texto; el texto va en su mitad izquierda
+            val pill = compose.onNode(hasClickAction() and hasText(label)).fetchSemanticsNode().boundsInRoot
+            val text = textNode.boundsInRoot
+            assertTrue("«$label» cabe en su pastilla", text.right <= pill.right + 0.5f)
+            assertTrue("El texto de «$label» va a la izquierda del icono", text.center.x < pill.center.x)
+        }
     }
 
     @Test
@@ -108,8 +164,58 @@ class LectorSimplificadoRobolectricTest {
         compose.onNodeWithText("Has terminado").assertExists()
         compose.onNodeWithText("Comprueba tu lectura").assertExists()
         compose.onNodeWithText("Generar 2 preguntas").assertExists()
-        compose.onNodeWithText("Repasa las 3 palabras que buscaste").performClick()
+        compose.onNodeWithText("Repasa las 3 palabras de este texto").performClick()
         assertEquals(1, review)
+    }
+
+    @Test
+    fun cierre_anadirPalabras_pideYLuegoDiceCuantas() {
+        var asked = 0
+        var added by mutableStateOf<Int?>(null)
+        setContent {
+            ComprehensionSectionCard(
+                questions = emptyList(),
+                isLoading = false,
+                onGenerate = {},
+                onAddWords = { asked++ },
+                addedWordsCount = added
+            )
+        }
+        capture("74-cierre-anadir-palabras")
+        compose.onNodeWithText("Añadir 5 palabras al repaso").performClick()
+        assertEquals(1, asked)
+        added = 4
+        compose.waitForIdle()
+        compose.onNodeWithText("Añadidas 4 palabras a tu repaso").assertExists()
+        compose.onAllNodesWithText("Añadir 5 palabras al repaso").assertCountEquals(0)
+        added = 0
+        compose.waitForIdle()
+        compose.onNodeWithText("Ya tienes las palabras útiles de este texto").assertExists()
+    }
+
+    @Test
+    fun cierre_anadiendo_soloElGiro_yEtiquetaEnUnaLinea() {
+        setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 1.3f)) {
+                Box(Modifier.width(360.dp)) {
+                    ComprehensionSectionCard(
+                        questions = emptyList(),
+                        isLoading = false,
+                        onGenerate = {},
+                        onAddWords = {},
+                        isAddingWords = true
+                    )
+                }
+            }
+        }
+        val node = compose.onNodeWithText("Añadir 5 palabras al repaso", useUnmergedTree = true).fetchSemanticsNode()
+        val results = mutableListOf<TextLayoutResult>()
+        node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+        assertEquals(1, results.first().lineCount)
+        assertFalse(results.first().isLineEllipsized(0))
+        // Mientras la IA trabaja no se puede volver a pedir
+        compose.onNodeWithTag("add_article_words").assertIsNotEnabled()
     }
 
     @Test
@@ -175,11 +281,22 @@ class LectorSimplificadoRobolectricTest {
 
     // ---------- Montaje ----------
 
+    private fun textNodeWidth(node: androidx.compose.ui.semantics.SemanticsNode): Float = node.boundsInRoot.width
+
     private fun showHub(
         onQuickAction: (ActionKind) -> Unit = {},
         onAnalyzeContrast: () -> Unit = {},
-        onCheckFactCheckers: () -> Unit = {}
-    ) = setContent {
+        onCheckFactCheckers: () -> Unit = {},
+        onOpenLearning: (() -> Unit)? = null
+    ) = setContent { hub(onQuickAction, onAnalyzeContrast, onCheckFactCheckers, onOpenLearning) }
+
+    @Composable
+    private fun hub(
+        onQuickAction: (ActionKind) -> Unit = {},
+        onAnalyzeContrast: () -> Unit = {},
+        onCheckFactCheckers: () -> Unit = {},
+        onOpenLearning: (() -> Unit)? = null
+    ) {
         FloatingAiActionHub(
             aiState = ArticleAiState(),
             isWorking = false,
@@ -191,7 +308,8 @@ class LectorSimplificadoRobolectricTest {
             onQuickAction = onQuickAction,
             onAnalyzeContrast = onAnalyzeContrast,
             onCheckFactCheckers = onCheckFactCheckers,
-            onStopAi = {}
+            onStopAi = {},
+            onOpenLearning = onOpenLearning
         )
     }
 

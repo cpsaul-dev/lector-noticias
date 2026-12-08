@@ -1,5 +1,6 @@
 package dev.cpsaul.noticias.ui.viewmodel
 
+import dev.cpsaul.noticias.learning.engine.StudyWordPicks
 import dev.cpsaul.noticias.domain.engine.FeedCategories
 import android.app.Application
 import android.graphics.Bitmap
@@ -198,6 +199,10 @@ data class ArticleLearningState(
     val isQuestionsLoading: Boolean = false,
     /** Palabras guardadas que buscaste en este artículo: se ofrecen para repasar al terminarlo. */
     val lookedUpCount: Int = 0,
+    /** «Añadir 5 palabras de este texto»: la IA trabajando (giro en la fila). */
+    val isAddingWords: Boolean = false,
+    /** Cuántas palabras se añadieron al repaso (null = aún no se ha pedido). */
+    val addedWordsCount: Int? = null,
     val comprehensionQuestions: List<ComprehensionQuestion> = emptyList(),
     val errorMessage: String? = null,
     /** Error de la ficha de palabra o del análisis de frase: se ve en su hoja, que sigue abierta. */
@@ -1902,13 +1907,19 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                     explanationLang = learnPrefs.explanationLanguage,
                     cefrLevel = level
                 )
-                val savedEntity = learningRepository.recordLookup(
+                val recorded = learningRepository.recordLookup(
                     lookup = res,
                     sentence = sentence,
                     articleId = article.id,
                     targetLang = sourceLang,
                     explanationLang = learnPrefs.explanationLanguage
                 )
+                // Buscar una palabra crea su tarjeta (1.7.1): si la buscas, no la sabes. «Quitar del
+                // repaso» o «Ya la conozco» la sacan; las que ya marcaste como conocidas no vuelven.
+                val savedEntity = if (!recorded.isSaved && !recorded.declaredKnown) {
+                    learningRepository.toggleSaveVocabulary(recorded.id, true)
+                    recorded.copy(isSaved = true)
+                } else recorded
                 updateArticleLearning(article.id) {
                     it.copy(
                         isLookupLoading = false,
@@ -2056,6 +2067,70 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             val stats = learningRepository.articleWordStats(article.contentMarkdown, lang)
             val lookedUp = runCatching { learningRepository.articleReviewItems(article.id).size }.getOrDefault(0)
             updateArticleLearning(article.id) { it.copy(wordStats = stats, lookedUpCount = lookedUp) }
+        }
+    }
+
+    private var addWordsJob: Job? = null
+
+    /**
+     * «Añadir 5 palabras de este texto» (1.7.1): la IA propone palabras útiles a tu nivel con su frase;
+     * se quitan las que ya tienes (tus datos) y cada una se busca y se guarda como si la hubieras tocado.
+     */
+    fun addArticleWords(article: ArticleEntity) {
+        if (addWordsJob?.isActive == true) return
+        val learnPrefs = preferences.state.value.learning
+        val level = runCatching { CefrLevel.valueOf(learnPrefs.cefrLevel) }.getOrDefault(CefrLevel.B1)
+        val sourceLang = shownTextLanguage(article, learnPrefs.targetLanguage)
+        val state = _uiState.value.articleLearningStates[article.id]
+        val variant = state?.variant
+        val text = if (state != null && state.activeVersion != ArticleVersionType.ORIGINAL && variant != null) {
+            variant.sentences.joinToString(" ") { it.text }
+        } else {
+            article.contentMarkdown
+        }
+        updateArticleLearning(article.id) { it.copy(isAddingWords = true, errorMessage = null) }
+        addWordsJob = viewModelScope.launch {
+            try {
+                val have = learningRepository.vocabularyForms(sourceLang)
+                val picks = linguisticService.pickStudyWords(
+                    text = StudyWordPicks.normalize(text),
+                    sourceLang = sourceLang,
+                    cefrLevel = level,
+                    alreadyHave = have
+                )
+                var added = 0
+                for (pick in picks) {
+                    val res = runCatching {
+                        linguisticService.lookupWord(
+                            selectedText = pick.word,
+                            spanStart = pick.start,
+                            spanEnd = pick.end,
+                            sentence = pick.sentence,
+                            sourceLang = sourceLang,
+                            explanationLang = learnPrefs.explanationLanguage,
+                            cefrLevel = level
+                        )
+                    }.getOrElse { e -> if (e is CancellationException) throw e else null } ?: continue
+                    val vocab = learningRepository.recordLookup(
+                        lookup = res,
+                        sentence = pick.sentence,
+                        articleId = article.id,
+                        targetLang = sourceLang,
+                        explanationLang = learnPrefs.explanationLanguage
+                    )
+                    if (!vocab.isSaved && !vocab.declaredKnown) {
+                        learningRepository.toggleSaveVocabulary(vocab.id, true)
+                        added++
+                    }
+                }
+                updateArticleLearning(article.id) { it.copy(isAddingWords = false, addedWordsCount = added) }
+                estimateCoverageForArticle(article)
+                refreshLearningStats()
+            } catch (_: CancellationException) {
+                updateArticleLearning(article.id) { it.copy(isAddingWords = false) }
+            } catch (e: Exception) {
+                updateArticleLearning(article.id) { it.copy(isAddingWords = false, errorMessage = learningErrorText(e)) }
+            }
         }
     }
 

@@ -549,7 +549,14 @@
     <string name="learning_spoken_translation_sub">When listening, each sentence is followed by its translation.</string>
     <string name="learn_article_done_title">You’re done</string>
     <plurals name="learn_review_looked_up">
-        <item quantity="one">Review the word you looked up</item>
-        <item quantity="other">Review the %d words you looked up</item>
+        <item quantity="one">Review the word from this text</item>
+        <item quantity="other">Review the %d words from this text</item>
     </plurals>
+    <string name="learn_add_article_words">Add 5 words to review</string>
+    <plurals name="learn_added_article_words">
+        <item quantity="one">Added 1 word to your review</item>
+        <item quantity="other">Added %d words to your review</item>
+    </plurals>
+    <string name="learn_added_none">You already have the useful words from this text</string>
+    <string name="learning_remove_from_review">Remove from review</string>
 </resources>

@@ -550,7 +550,14 @@
     <string name="learning_spoken_translation_sub">Al escuchar, tras cada frase suena su traducción.</string>
     <string name="learn_article_done_title">Has terminado</string>
     <plurals name="learn_review_looked_up">
-        <item quantity="one">Repasa la palabra que buscaste</item>
-        <item quantity="other">Repasa las %d palabras que buscaste</item>
+        <item quantity="one">Repasa la palabra de este texto</item>
+        <item quantity="other">Repasa las %d palabras de este texto</item>
     </plurals>
+    <string name="learn_add_article_words">Añadir 5 palabras al repaso</string>
+    <plurals name="learn_added_article_words">
+        <item quantity="one">Añadida 1 palabra a tu repaso</item>
+        <item quantity="other">Añadidas %d palabras a tu repaso</item>
+    </plurals>
+    <string name="learn_added_none">Ya tienes las palabras útiles de este texto</string>
+    <string name="learning_remove_from_review">Quitar del repaso</string>
 </resources>

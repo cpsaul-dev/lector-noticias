@@ -59,7 +59,7 @@ class AiTemplatesPromptsTest {
         listOf(
             NewsAiRules.TASK_LEARN_WORD, NewsAiRules.TASK_LEARN_SENTENCE, NewsAiRules.TASK_LEARN_TRANSLATE,
             NewsAiRules.TASK_LEARN_ADAPT, NewsAiRules.TASK_LEARN_QUESTIONS,
-            NewsAiRules.TASK_LEARN_GRAMMAR, NewsAiRules.TASK_LEARN_WRITING
+            NewsAiRules.TASK_LEARN_GRAMMAR, NewsAiRules.TASK_LEARN_WRITING, NewsAiRules.TASK_LEARN_PICK_WORDS
         ).forEach { taskId ->
             val system = templates.getJSONObject(taskId).getString("system")
             val pieces = system.split(placeholder).flatMap { it.split(". ", ": ") }
@@ -75,7 +75,8 @@ class AiTemplatesPromptsTest {
             NewsAiRules.TASK_LEARN_SENTENCE to 448,
             NewsAiRules.TASK_LEARN_QUESTIONS to 640,
             NewsAiRules.TASK_LEARN_GRAMMAR to 384,
-            NewsAiRules.TASK_LEARN_WRITING to 640
+            NewsAiRules.TASK_LEARN_WRITING to 640,
+            NewsAiRules.TASK_LEARN_PICK_WORDS to 1024
         ).forEach { (taskId, tokens) ->
             assertEquals("$taskId: max_output_tokens", tokens, templates.getJSONObject(taskId).getInt("max_output_tokens"))
             assertTrue("$taskId: LinguisticService ya no usa $tokens tokens", source.contains("maxOutputTokens = $tokens"))
@@ -196,6 +197,14 @@ class AiTemplatesPromptsTest {
         val w = examples.getJSONObject(NewsAiRules.TASK_LEARN_WRITING)
         val feedback = dev.cpsaul.noticias.learning.engine.PracticeParsing.parseWriting(w.getString("output_example"))
         assertTrue("aprender_escribir: el ejemplo no pasa el parser", feedback != null && feedback.corrections.isNotEmpty())
+    }
+
+    @Test
+    fun pickWordsExamplePassesTheFilter() {
+        val p = examples.getJSONObject(NewsAiRules.TASK_LEARN_PICK_WORDS)
+        val text = p.getString("prompt_filled").lines().drop(1).dropLast(1).joinToString("\n")
+        val picks = dev.cpsaul.noticias.learning.engine.StudyWordPicks.parse(p.getString("output_example"), text, emptySet())
+        assertEquals("aprender_elegir_palabras: el ejemplo debe dar 5 palabras", 5, picks.size)
     }
 
     @Test

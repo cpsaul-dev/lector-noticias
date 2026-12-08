@@ -444,6 +444,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                             viewModel.startArticleReview(wideArticle.id)
                                             currentRoute = AppRoute.Review
                                         },
+                                        onAddArticleWords = { viewModel.addArticleWords(wideArticle) },
                                         onEstimateCoverage = { viewModel.estimateCoverageForArticle(wideArticle) },
                                         onLearningSheetShown = { viewModel.consumeLearningSheetRequest(wideArticle.id) },
                                         onSelectKaraoke = viewModel::setKaraokeMode,
@@ -560,6 +561,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                         viewModel.startArticleReview(article.id)
                                         currentRoute = AppRoute.Review
                                     },
+                                    onAddArticleWords = { viewModel.addArticleWords(article) },
                                     onEstimateCoverage = { viewModel.estimateCoverageForArticle(article) },
                                     onShowOriginal = { viewModel.showOriginalText(article.id) },
                                     onShowTranslation = { viewModel.translateArticle(article) },
@@ -599,6 +601,9 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                         viewModel.openFactCheckers(currentArticle, appLocaleLang)
                                     },
                                     onStopAi = { viewModel.cancelActiveAiTask(currentArticle.id, cancelledText) },
+                                    onOpenLearning = if (uiState.settings.learning.enabled) {
+                                        { viewModel.openLearningOptions(currentArticle) }
+                                    } else null,
                                     modifier = Modifier
                                         .align(Alignment.BottomEnd)
                                         .navigationBarsPadding()
