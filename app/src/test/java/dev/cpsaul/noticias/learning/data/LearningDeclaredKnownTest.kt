@@ -89,6 +89,7 @@ private class FakeLearningDaoForKnown : LearningDao {
 
     override suspend fun insertContext(ctx: VocabularyContextEntity) { contexts += ctx }
     override suspend fun getContextsForVocab(vocabId: String) = contexts.filter { it.vocabId == vocabId }
+    override suspend fun getVocabIdsForArticle(articleId: String) = contexts.filter { it.articleId == articleId }.map { it.vocabId }.distinct()
 
     override suspend fun getDueReviewCards(targetLang: String, nowMillis: Long, limit: Int): List<ReviewCardEntity> =
         cards.values.filter { it.targetLang == targetLang && it.nextReviewMillis <= nowMillis }.take(limit)
