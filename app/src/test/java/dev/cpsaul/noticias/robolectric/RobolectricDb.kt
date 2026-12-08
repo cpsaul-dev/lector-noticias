@@ -11,8 +11,12 @@ import dev.cpsaul.noticias.data.local.NewsDatabase
 internal object RobolectricDb {
     fun context(): Context = ApplicationProvider.getApplicationContext()
 
-    /** Sin las fuentes de recetas del primer arranque: añadirlas sincronizaría por la red. */
+    /**
+     * Sin las fuentes de recetas del primer arranque ni la actualización al abrir: las dos
+     * sincronizarían por la red.
+     */
     fun skipRecipeSeed() {
+        dev.cpsaul.noticias.sync.AutoSyncPolicy.enabled = false
         dev.cpsaul.noticias.data.local.AppPreferences(context()).markRecipesSeeded()
     }
 
