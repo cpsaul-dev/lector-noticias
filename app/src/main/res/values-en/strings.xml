@@ -69,7 +69,7 @@
     <string name="contrast_no_answer">The AI said nothing about this outlet.</string>
     <string name="contrast_read_in">Read in %1$s</string>
     <string name="contrast_footer">Agreements and angles are summarised by AI. Quotes are checked word for word against the text of each outlet.</string>
-    <string name="contrast_not_enough_sources">Among your sources, only %1$s covers this story. There is no contrast without at least one more outlet.</string>
+    <string name="contrast_not_enough_sources">Among your sources only %1$s covers this story, and no other outlet turned up on the web. There is no contrast without at least one more outlet.</string>
     <string name="contrast_unusable_answer">The AI did not return a contrast that can be checked against the texts. Try again.</string>
     <string name="source_profile_public_es">Public broadcaster (Spain)</string>
     <string name="source_profile_public_at">Public broadcaster (Austria)</string>
@@ -526,4 +526,11 @@
     <string name="learning_word_delete">Delete word</string>
     <string name="learning_delete_confirm_title">Delete learning data?</string>
     <string name="learning_delete_confirm_body">Your words, cards and progress on this phone are deleted. This cannot be undone.</string>
+    <string name="contrast_not_enough_sources_offline">Among your sources only %1$s covers this story, and the web could not be searched right now (offline?). There is no contrast without at least one more outlet.</string>
+    <string name="contrast_found_on_web">Found on the web</string>
+    <string name="contrast_web_failed">The web could not be searched: the contrast uses only your sources.</string>
+    <plurals name="contrast_web_note">
+        <item quantity="one">Includes %d outlet found on the web (Bing News search with the headline keywords).</item>
+        <item quantity="other">Includes %d outlets found on the web (Bing News search with the headline keywords).</item>
+    </plurals>
 </resources>

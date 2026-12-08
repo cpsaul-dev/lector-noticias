@@ -34,7 +34,11 @@ data class ContrastEntry(
 data class SourceContrast(
     val points: List<ContrastPoint>,
     val entries: List<ContrastEntry>,
-    val missing: String?
+    val missing: String?,
+    /** Medios que se encontraron en internet y entraron en el contraste. */
+    val webCount: Int = 0,
+    /** La búsqueda en internet falló (sin red o el buscador no respondió): solo tus fuentes. */
+    val webFailed: Boolean = false
 )
 
 /**

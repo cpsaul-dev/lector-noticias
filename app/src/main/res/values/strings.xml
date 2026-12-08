@@ -70,7 +70,7 @@
     <string name="contrast_no_answer">La IA no dijo nada de este medio.</string>
     <string name="contrast_read_in">Leer en %1$s</string>
     <string name="contrast_footer">Coincidencias y enfoques los resume la IA. Las citas están comprobadas, palabra por palabra, en el texto de cada medio.</string>
-    <string name="contrast_not_enough_sources">Entre tus fuentes, solo %1$s cuenta esta noticia. No hay contraste posible sin al menos otro medio.</string>
+    <string name="contrast_not_enough_sources">Solo %1$s cuenta esta noticia entre tus fuentes y no apareció otro medio en internet. Sin al menos otro medio no hay contraste.</string>
     <string name="contrast_unusable_answer">La IA no devolvió un contraste que se pueda comprobar con los textos. Inténtalo de nuevo.</string>
     <string name="source_profile_public_es">Medio público (España)</string>
     <string name="source_profile_public_at">Medio público (Austria)</string>
@@ -527,4 +527,11 @@
     <string name="learning_word_delete">Borrar palabra</string>
     <string name="learning_delete_confirm_title">¿Borrar los datos de aprendizaje?</string>
     <string name="learning_delete_confirm_body">Se borran tus palabras, tarjetas y progreso de este móvil. No se puede deshacer.</string>
+    <string name="contrast_not_enough_sources_offline">Solo %1$s cuenta esta noticia entre tus fuentes, y ahora no se pudo buscar en internet (¿sin red?). Sin al menos otro medio no hay contraste.</string>
+    <string name="contrast_found_on_web">Encontrado en internet</string>
+    <string name="contrast_web_failed">No se pudo buscar en internet: el contraste usa solo tus fuentes.</string>
+    <plurals name="contrast_web_note">
+        <item quantity="one">Incluye %d medio encontrado en internet (búsqueda en Bing News con las palabras del titular).</item>
+        <item quantity="other">Incluye %d medios encontrados en internet (búsqueda en Bing News con las palabras del titular).</item>
+    </plurals>
 </resources>

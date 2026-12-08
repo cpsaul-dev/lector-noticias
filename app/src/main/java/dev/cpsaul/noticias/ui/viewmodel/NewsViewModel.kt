@@ -848,33 +848,51 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Contraste de puntos de vista. Solo con artículos reales del mismo suceso de al menos dos
-     * medios; si no los hay, lo dice y no llama a la IA. Las citas se comprueban en cada texto.
+     * Contraste de fuentes: tus fuentes guardadas del mismo suceso y, además, otros medios que se
+     * buscan en internet en ese momento (Bing News; pedido por Saúl el 8 de diciembre). Cada medio
+     * es un artículo real con su enlace, y cada cita se comprueba en su texto.
      */
     fun analyzeContrast(article: ArticleEntity) {
         val feedTitles = _uiState.value.feeds.associate { it.id to it.title }
         val sourceNameOf: (ArticleEntity) -> String = { feedTitles[it.feedId] ?: it.author ?: it.feedId }
         val cluster = _uiState.value.clusters.firstOrNull { c -> c.articles.any { it.id == article.id } }
-        val candidates = dev.cpsaul.noticias.ai.SourceContrastBuilder.selectSources(
-            current = article,
-            group = cluster?.articles.orEmpty(),
-            sourceNameOf = sourceNameOf
-        )
-        if (!dev.cpsaul.noticias.ai.SourceContrastBuilder.hasEnoughSources(candidates)) {
-            updateArticleAi(article.id) {
-                it.copy(
-                    isLoading = false,
-                    contrast = null,
-                    statusMessage = appContext.getString(R.string.contrast_not_enough_sources, sourceNameOf(article))
-                )
-            }
-            return
-        }
+        val local = cluster?.articles.orEmpty()
         launchCancellableAiTask(article.id) {
+            val saved = dev.cpsaul.noticias.ai.SourceContrastBuilder.selectSources(article, local, sourceNameOf)
+            val excluded = saved.map { dev.cpsaul.noticias.ai.SourceContrastBuilder.outletKey(it.article, it.sourceName) }.toSet()
+            val web = try {
+                Result.success(repository.findWebOutlets(article, excluded))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+            val webArticles = web.getOrDefault(emptyList())
+            val candidates = dev.cpsaul.noticias.ai.SourceContrastBuilder.selectSources(
+                current = article,
+                group = local + webArticles,
+                sourceNameOf = sourceNameOf
+            )
+            if (!dev.cpsaul.noticias.ai.SourceContrastBuilder.hasEnoughSources(candidates)) {
+                updateArticleAi(article.id) {
+                    it.copy(
+                        isLoading = false,
+                        contrast = null,
+                        statusMessage = appContext.getString(
+                            if (web.isFailure) R.string.contrast_not_enough_sources_offline else R.string.contrast_not_enough_sources,
+                            sourceNameOf(article)
+                        )
+                    )
+                }
+                return@launchCancellableAiTask
+            }
             val items = dev.cpsaul.noticias.ai.SourceContrastBuilder.toPromptItems(candidates)
             when (val res = repository.contrastSources(cluster?.clusterId ?: article.id, items)) {
                 is AIResult.Success -> {
-                    val contrast = dev.cpsaul.noticias.ai.SourceContrastBuilder.parse(res.data, candidates)
+                    val contrast = dev.cpsaul.noticias.ai.SourceContrastBuilder.parse(res.data, candidates)?.copy(
+                        webCount = candidates.count { dev.cpsaul.noticias.data.remote.WebNewsSearch.isWebArticle(it.article) },
+                        webFailed = web.isFailure
+                    )
                     updateArticleAi(article.id) {
                         it.copy(
                             isLoading = false,

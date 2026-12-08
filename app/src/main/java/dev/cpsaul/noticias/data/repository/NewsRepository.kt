@@ -58,7 +58,9 @@ class NewsRepository(
     val factCheckRepository: FactCheckRepository,
     val aiConnector: AIHubConnector,
     /** Idioma en el que responde la IA: el del sistema del móvil. */
-    private val outputLanguage: () -> String = { java.util.Locale.getDefault().language.ifBlank { "es" } }
+    private val outputLanguage: () -> String = { java.util.Locale.getDefault().language.ifBlank { "es" } },
+    /** Búsqueda de otros medios en internet para el contraste (Bing News, sin clave). */
+    private val webNewsSearch: dev.cpsaul.noticias.data.remote.WebNewsSearch = dev.cpsaul.noticias.data.remote.WebNewsSearch()
 ) {
     /** Idioma de salida de la IA para las tareas del lector (código ISO 639-1). */
     fun aiOutputLanguage(): String = outputLanguage().lowercase().take(2)
@@ -400,6 +402,13 @@ class NewsRepository(
             )
         }
         return result
+    }
+
+    /** Otros medios en internet sobre la misma noticia (no se guardan). Lanza si no hay red. */
+    suspend fun findWebOutlets(article: ArticleEntity, excludedDomains: Set<String>): List<ArticleEntity> {
+        val detected = dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer.detectLanguage(article.contentMarkdown)
+        val lang = if (detected == "unknown") aiOutputLanguage() else detected
+        return webNewsSearch.findOtherOutlets(article.title, lang, excludedDomains, article.publishedAt)
     }
 
     /** Contraste de puntos de vista con extractos reales de cada medio ([SourceContrastBuilder]). */

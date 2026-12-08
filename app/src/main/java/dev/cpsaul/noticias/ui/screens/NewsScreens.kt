@@ -1385,7 +1385,8 @@ fun ArticleDetailScreen(
                         dev.cpsaul.noticias.ui.components.SourceContrastCard(
                             contrast = contrast,
                             currentArticleId = article.id,
-                            onOpenArticle = onSelectRelatedArticle
+                            onOpenArticle = onSelectRelatedArticle,
+                            onOpenUrl = onOpenUrl
                         )
                     }
                 }

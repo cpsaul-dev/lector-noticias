@@ -32,7 +32,9 @@ fun SourceContrastCard(
     contrast: SourceContrast,
     currentArticleId: String,
     onOpenArticle: (ArticleEntity) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Los medios encontrados en internet no están en la app: se abren en el navegador. */
+    onOpenUrl: (String) -> Unit = {}
 ) {
     Surface(
         shape = dev.cpsaul.noticias.ui.theme.Fiordo.cornerCard,
@@ -62,7 +64,7 @@ fun SourceContrastCard(
 
             contrast.entries.forEach { entry ->
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                EntryBlock(entry, isCurrent = entry.article.id == currentArticleId, onOpenArticle = onOpenArticle)
+                EntryBlock(entry, isCurrent = entry.article.id == currentArticleId, onOpenArticle = onOpenArticle, onOpenUrl = onOpenUrl)
             }
 
             contrast.missing?.let { missing ->
@@ -71,6 +73,19 @@ fun SourceContrastCard(
                 Text(text = missing, style = MaterialTheme.typography.bodyMedium)
             }
 
+            if (contrast.webCount > 0) {
+                Text(
+                    text = androidx.compose.ui.res.pluralStringResource(R.plurals.contrast_web_note, contrast.webCount, contrast.webCount),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else if (contrast.webFailed) {
+                Text(
+                    text = stringResource(R.string.contrast_web_failed),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             Text(
                 text = stringResource(R.string.contrast_footer),
                 style = MaterialTheme.typography.labelSmall,
@@ -91,7 +106,13 @@ private fun SectionLabel(text: String) {
 }
 
 @Composable
-private fun EntryBlock(entry: ContrastEntry, isCurrent: Boolean, onOpenArticle: (ArticleEntity) -> Unit) {
+private fun EntryBlock(
+    entry: ContrastEntry,
+    isCurrent: Boolean,
+    onOpenArticle: (ArticleEntity) -> Unit,
+    onOpenUrl: (String) -> Unit
+) {
+    val fromWeb = dev.cpsaul.noticias.data.remote.WebNewsSearch.isWebArticle(entry.article)
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
             text = entry.sourceName,
@@ -99,6 +120,13 @@ private fun EntryBlock(entry: ContrastEntry, isCurrent: Boolean, onOpenArticle: 
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.semantics { heading() }
         )
+        if (fromWeb) {
+            Text(
+                text = stringResource(R.string.contrast_found_on_web),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.tertiary
+            )
+        }
         SourceProfiles.forUrl(entry.article.url)?.let { profile ->
             Text(
                 text = stringResource(profile.label),
@@ -133,7 +161,7 @@ private fun EntryBlock(entry: ContrastEntry, isCurrent: Boolean, onOpenArticle: 
         }
         if (!isCurrent) {
             TextButton(
-                onClick = { onOpenArticle(entry.article) },
+                onClick = { if (fromWeb) onOpenUrl(entry.article.url) else onOpenArticle(entry.article) },
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)
             ) {
                 Text(
