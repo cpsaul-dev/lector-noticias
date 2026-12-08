@@ -1,0 +1,160 @@
+# Cómo verifica Pulse
+
+Hoja pública y auditable de Pulse, un lector de noticias para Android. Está pensada para periodistas, verificadores, documentalistas e investigadores que quieran revisar cómo trabaja la app y ayudar a mejorarla. No hace falta saber programar.
+
+- Versión de la app que describe: **1.8.0**. Última revisión de esta hoja: **8 de diciembre de 2026**.
+- Licencia de esta hoja y de la tabla de medios (`app/src/main/assets/medios/perfiles.json`): **CC BY 4.0** (ver [LICENSE-DOCS.md](LICENSE-DOCS.md)). Puedes reutilizarlas citando la fuente.
+- English version: [METHODOLOGY.md](METHODOLOGY.md).
+
+---
+
+## 1. Qué es Pulse y qué no es
+
+Pulse es un lector de noticias que ayuda a ver una misma noticia desde varios puntos de vista. **No es un verificador** y **no da veredictos propios**. Cuando enseña un veredicto, es el de un verificador con nombre, con enlace y fecha.
+
+Punto de partida: **nadie es neutral**. Ningún medio, ningún método de medición, ningún verificador y tampoco la IA de Pulse están libres de sesgos. Pulse no promete «noticias sin sesgo»: intenta que quien lee vea distintos enfoques, sepa desde dónde habla cada uno y conozca los límites de lo que se sabe.
+
+## 2. Principios
+
+**P0 · No negociables**
+- **La IA nunca decide la orientación de un medio.** Solo sale de fuentes externas, citables y con fecha. Sin dato, la app dice «Sin dato».
+- **La IA no inventa contenido.** Todo lo que escribe sobre una noticia (cifras, fechas, nombres, citas) tiene que estar en el texto de origen, y la app lo comprueba sola antes de enseñarlo (ver sección 4).
+
+| | Principio | En la práctica |
+|---|---|---|
+| P1 | Evidencia antes que veredicto | Enlace, fecha y frase exacta. Veredicto solo si lo publica un verificador. |
+| P2 | Incertidumbre explícita | «Ningún verificador ha publicado sobre esto» no significa «verdadero». |
+| P3 | Distinguir tipos de afirmación | Cifra, cita, previsión, opinión, testimonio, hecho asentado… no se tratan igual. |
+| P4 | Pluralidad de perspectivas, también internacional | Medios de otras líneas, países e idiomas, con su país e idioma a la vista. |
+| P5 | Método a la vista | Cada función dice en una frase cómo llegó a su resultado. |
+| P6 | No decir qué pensar | Nada de «fiable / no fiable», semáforos ni etiquetas políticas de la IA. |
+| P7 | Ningún actor es neutral, tampoco la IA | Los modelos de IA tienen sesgos propios; por eso la IA resume y organiza, pero no decide. |
+| P8 | Orientación como dato con fuente | Una medición con método, autor y año, o nada. |
+| P9 | Fallar con honestidad | Sin red, sin IA o con un solo medio, la app lo dice y no rellena. |
+
+## 3. Qué hace la IA y qué comprueba Pulse después
+
+Pulse usa la fuente de IA que elige la persona (AiHub en el propio móvil, o ChatGPT con su cuenta). Todas las peticiones llevan la regla «usa solo el texto; no añadas cifras, fechas, nombres, cargos, lugares ni hechos; no etiquetes política ni ideológicamente a medios ni personas». Los prompts exactos están en [`app/src/main/assets/ai-templates/templates_empty.json`](app/src/main/assets/ai-templates/templates_empty.json).
+
+| Función | Qué le pide Pulse a la IA | Qué comprueba Pulse sin IA | Si no pasa |
+|---|---|---|---|
+| Resumen | Tres puntos y, si las hay, las cifras y plazos tal como están | Cada cifra, nombre propio y etiqueta del resumen está en el artículo | Se quita la línea y se avisa; si cae más de un tercio, no se enseña |
+| Contexto | Qué hace falta saber para entender el texto, **según el propio texto**, cada punto con una cita literal | La cita está palabra por palabra en el artículo; la frase no trae datos nuevos | Se quita el punto y se avisa |
+| Puntos discutibles | Hasta 5 frases que merecen comprobarse, con su tipo (cifra, previsión, fuente anónima…) | La frase está literal en el artículo; el tipo es uno de la lista; la explicación no trae datos nuevos | Se quita el punto |
+| Contraste de fuentes | Qué cuentan todos, qué enfoque tiene cada medio (con una cita suya) y qué solo cuentan algunos | Cada cita está literal en el texto de su medio; cada hecho tiene sus cifras y nombres en los medios que lo cuentan | Se quita lo que no cuadra; con menos de 2 medios no hay contraste |
+| Resumen de varios medios | Lo común y lo que destaca cada medio | Cifras y nombres contra los titulares y entradillas enviados | Se quita la línea y se avisa |
+| Traducción | Traducir sin tocar cifras, fechas ni nombres | Las cifras del original y de la traducción son las mismas | Ese párrafo se deja en el original y se avisa |
+
+Límites de la comprobación automática: compara cifras (con formatos normalizados, 1.250 = 1,250), nombres propios y etiquetas políticas. No puede juzgar si una frase bien construida tergiversa el sentido. Entre idiomas distintos no compara nombres («Viena» no está escrito en un texto que dice «Wien»), solo cifras.
+
+### Casos trampa
+
+En cada versión se prueban seis casos que invitan a inventar: artículo cortado a mitad de frase, artículo sin cifras, noticia posterior a lo que sabe el modelo, persona nombrada sin cargo, titular que exagera el cuerpo y texto con una instrucción escondida. Están en [`app/src/test/resources/casos-trampa/casos.json`](app/src/test/resources/casos-trampa/casos.json) y un test automático comprueba que la salida honrada pasa y la que inventa se caza.
+
+## 4. Puntos discutibles en el artículo
+
+Con el botón **Verificar › Puntos discutibles**, Pulse pide a la IA las frases del artículo que merecen comprobarse y pone una **nota discreta debajo del párrafo** donde están. **Si un párrafo no tiene nada discutible, no se añade nada.** Como mucho 5 notas por artículo.
+
+Tipos de nota y qué significan:
+
+| Nota | Significa |
+|---|---|
+| Verificador: veredicto | Un verificador publicó un veredicto estructurado (ClaimReview) sobre esa afirmación |
+| Verificación relacionada | Un verificador publicó algo relacionado, sin veredicto estructurado |
+| Cifra sin fuente | Una cifra importante sin atribución en el texto |
+| Previsión | Habla del futuro: no se puede comprobar todavía |
+| Sin fuente pública | Atribuida a fuentes anónimas o no accesibles |
+| Causa discutible | Afirma una relación causa-efecto; los datos se pueden comprobar, la causa suele estar en debate |
+| Debate abierto | Cuestión sin consenso |
+| Término en disputa | Palabra cuyo uso depende de la definición |
+| Valoración | Opinión sin atribuir dentro de una pieza informativa |
+| Testimonio | Experiencia personal: no se puede generalizar |
+
+Lo que **no** lleva nota: hechos asentados, citas bien atribuidas, opiniones en piezas de opinión. Las notas de verificadores aparecen solas, sin IA; las demás, solo cuando se pulsa el botón.
+
+## 5. Verificadores que se consultan
+
+| Verificador | País | Idioma | Veredicto estructurado (ClaimReview) |
+|---|---|---|---|
+| Maldita.es | España | español | No publica ClaimReview en sus páginas: Pulse enseña «Verificación relacionada», sin veredicto |
+| Newtral | España | español | Cuando la página lo trae |
+| Chequeado | Argentina | español | Cuando la página lo trae |
+| Full Fact | Reino Unido | inglés | Cuando la página lo trae |
+| Google Fact Check Tools | — | varios | Solo con la clave de API de la propia persona |
+
+El emparejamiento entre el artículo y una verificación es **por palabras, sin IA**, y Pulse enseña la frase del artículo con la que se emparejó. «Ningún verificador ha publicado sobre esto» significa exactamente eso, con la lista de verificadores consultados y la hora.
+
+**Límite conocido:** no hay todavía verificadores en alemán. Para noticias austriacas la app avisa de que los verificadores consultados no cubren ese idioma.
+
+## 6. Cómo se mide la orientación de un medio (y qué usa Pulse)
+
+En ciencias políticas no hay una medida única. Las familias de métodos son:
+
+- **Posición de la audiencia** (encuesta: dónde se sitúan quienes lo leen). Ejemplos: Pew Research Center 2017 en Europa Occidental; Reuters Institute Digital News Report 2017. Mide quién lee, no lo que se publica.
+- **Percepción pública** (dónde lo sitúa quien lo conoce). Suele ser más extrema que la audiencia real.
+- **Encuesta a expertos** (European Media Systems Survey, 2010–2013).
+- **Análisis de contenido por jueces** (paneles equilibrados que puntúan artículos: Ad Fontes, AllSides). Casi solo EE. UU. y de pago.
+- **Contenido por crowdsourcing y aprendizaje automático** (Budak, Goel y Rao, 2016): las diferencias entre medios generalistas son pequeñas; el sesgo está sobre todo en qué se elige contar y a quién se critica.
+- **Medidas automáticas de lenguaje o fuentes citadas** (Groseclose y Milyo, 2005; Gentzkow y Shapiro, 2010). Ancladas en EE. UU. y discutidas.
+- **Clasificaciones editoriales** (Media Bias/Fact Check). Pulse **no** la usa: la lleva una persona, su propio aviso dice que no es un método científico probado y hay estudios que piden dejar de usarla en investigación.
+- **Autodeclaración legal**: en Austria, el § 25 (4) de la Mediengesetz obliga a cada medio a publicar su «grundlegende Richtung» (línea editorial).
+
+Qué enseña Pulse en la **ficha del medio** (tocando el nombre del medio en el lector), de lo más sólido a lo menos:
+
+1. **Hechos comprobables**: propiedad, editor, si es público o de un partido. Con enlace y fecha.
+2. **Lo que dice de sí mismo**: la línea editorial publicada por el medio, literal y entre comillas.
+3. **Mediciones publicadas**: con autor, año y método («mide quién lo lee, no lo que publica»). Un dato de más de 5 años lleva el año a la vista. Si dos fuentes no coinciden, se enseñan juntas.
+4. **Sin dato**: «No hay una medición pública y reciente de la orientación de este medio». Nunca un hueco relleno por la IA.
+
+Nada de colores, semáforos, puntuación única de sesgo ni filtrar u ordenar por orientación.
+
+## 7. Medios: estado de la ficha
+
+Revisado el 8 de diciembre de 2026. «Sin dato» quiere decir que Pulse todavía no tiene un dato comprobado con fuente; es una invitación a aportarlo.
+
+| Medio | País | Idioma | Hechos | Línea declarada | Medición |
+|---|---|---|---|---|---|
+| ORF | Austria | alemán | Radiotelevisión pública ([aviso legal](https://orf.at/stories/orfonimpressum)) | «Erfüllung des Auftrages gemäß § 3 Abs. 5 Z 2 iVm § 18 ORF-Gesetz.» | Sin dato |
+| Der Standard | Austria | alemán | STANDARD Verlagsgesellschaft m.b.H.; editor Oscar Bronner ([aviso legal](https://about.derstandard.at/impressum)) | Sin dato | Sin dato |
+| Kontrast | Austria | alemán | Propiedad al 100 % del grupo parlamentario del SPÖ ([aviso legal](https://kontrast.at/impressum/)) | Sin dato | Sin dato |
+| RTVE | España | español | Radiotelevisión pública | Sin dato | Audiencia de TVE: 3,2 en una escala 0–6; percibida: 4,4 (Pew Research Center, 2017) |
+| Die Presse, Kurier, Falter, MeinBezirk | Austria | alemán | Sin dato | Sin dato | Sin dato |
+| El País, elDiario.es, BBC News Mundo, Agencia SINC, Xataka, Genbeta | España / R. Unido | español | Sin dato | Sin dato | Sin dato |
+| Ars Technica, The Verge, Hacker News | EE. UU. | inglés | Sin dato | Sin dato | Sin dato |
+
+## 8. Cómo se eligen los medios del contraste
+
+1. Los medios que la persona ya sigue y que cuentan la misma noticia.
+2. Además, medios encontrados en internet en ese momento con **Google News** (sin clave; solo se envían las palabras del titular). Se busca en **tres ámbitos**: el país del artículo, otro país del mismo idioma y uno internacional en inglés. Como mucho 2 medios por ámbito y uno por dominio, publicados cerca de la fecha de la noticia, que compartan palabras clave con ella.
+3. Cada medio lleva su país e idioma. Si todos son de un mismo país, la app lo dice.
+
+Límites: la selección y el orden los decide Google News, no Pulse; «internacional» no quiere decir neutral, solo otro punto de vista.
+
+## 9. Límites conocidos
+
+- No hay verificadores en alemán.
+- Las mediciones de orientación publicadas son pocas y antiguas (2017); muchos medios salen «Sin dato».
+- Imágenes y vídeos quedan fuera: Pulse no los comprueba.
+- La comprobación automática no detecta una tergiversación bien redactada (ver sección 3).
+- Los modelos de IA tienen sesgos propios; las salidas pueden variar entre AiHub y ChatGPT.
+
+## 10. Cómo contribuir
+
+Usa los formularios del repositorio ([nuevo issue](https://github.com/cpsaul-dev/lector-noticias/issues/new/choose)); se rellenan como un formulario web:
+
+- **Corregir un dato de un medio** (propiedad, línea declarada, medición).
+- **Proponer un verificador o un medio.**
+- **Una nota o un resumen de Pulse está mal.**
+- **Revisión de la metodología.**
+
+Cada propuesta se contesta en el propio formulario. Un dato nuevo entra en la tabla con su fuente y fecha, y en el registro de cambios de abajo. Si quien propone trabaja en el medio afectado, se dice en el cambio (transparencia, como pide el código de principios de la IFCN).
+
+## 11. Registro de cambios de la metodología
+
+| Fecha | Cambio | Por qué |
+|---|---|---|
+| 2026-12-08 | Primera versión de la hoja (Pulse 1.8.0): principios P0–P9, comprobación sin IA, puntos discutibles, ficha del medio, contraste en tres ámbitos | Petición del propietario: que la verificación ayude a entender la realidad con varios puntos de vista y que la IA no invente |
+
+## Fuentes citadas
+
+Pew Research Center (2018), [News media and political attitudes in Spain](https://www.pewresearch.org/global/fact-sheet/news-media-and-political-attitudes-in-spain/) y [Western Europe](https://www.pewresearch.org/journalism/2018/05/14/news-outlets-are-less-politically-polarized-than-western-europeans-perceive/) · Reuters Institute, [DNR 2017](https://reutersinstitute.politics.ox.ac.uk/digital-news-report/archive/2017/page/7/index.html) · [AllSides, métodos](https://www.allsides.com/media-bias/media-bias-rating-methods) · [Ad Fontes, metodología](https://adfontesmedia.com/methodology/) · Budak, Goel y Rao (2016), [Fair and Balanced?](https://www.5harad.com/papers/mediabias.pdf) · Ruiz Iglesias et al. (2026), [Stop using Media Bias/Fact Check in research](https://arxiv.org/pdf/2607.12108) · [§ 25 MedienG](https://www.jusline.at/25_Offenlegung_MedienG.html) · Hassan et al. (2017), [ClaimBuster](https://ranger.uta.edu/~cli/pubs/2017/claimbuster-kdd17-hassan.pdf) · Konstantinovskiy et al., [Toward Automated Factchecking](https://arxiv.org/pdf/1809.08193) · [IFCN, compromisos](https://ifcncodeofprinciples.poynter.org/the-commitments) · Rozado (2024), [The political preferences of LLMs](https://pmc.ncbi.nlm.nih.gov/articles/PMC11290627).

@@ -1,0 +1,49 @@
+name: Corregir un dato de un medio
+description: Propiedad, línea editorial declarada o una medición de orientación de un medio.
+title: "[Medio] "
+labels: ["verificación", "dato de medio"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Gracias por ayudar. Pulse solo publica datos con **fuente, fecha y enlace** (ver [METODOLOGIA.md](https://github.com/cpsaul-dev/lector-noticias/blob/main/METODOLOGIA.md)). No hace falta saber programar.
+  - type: input
+    id: medio
+    attributes:
+      label: Medio
+      placeholder: "Ej.: Der Standard (derstandard.at)"
+    validations:
+      required: true
+  - type: dropdown
+    id: tipo
+    attributes:
+      label: Qué dato
+      options:
+        - Propiedad o editor
+        - Línea editorial declarada por el medio
+        - Medición de orientación publicada (estudio, encuesta)
+        - Otro
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Qué dice Pulse hoy
+  - type: textarea
+    id: propuesta
+    attributes:
+      label: Qué debería decir
+    validations:
+      required: true
+  - type: input
+    id: fuente
+    attributes:
+      label: Fuente (enlace) y año
+      placeholder: "https://… (2025)"
+    validations:
+      required: true
+  - type: textarea
+    id: conflicto
+    attributes:
+      label: ¿Conflicto de interés que deba saberse?
+      description: Por ejemplo, si trabajas en el medio afectado. Se indicará en el cambio.

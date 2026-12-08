@@ -587,4 +587,6 @@
     <string name="outlet_measurements_differ">Las fuentes no coinciden porque miden cosas distintas.</string>
     <string name="outlet_source_link">Ver fuente (consultada el %1$s)</string>
     <string name="outlet_footer">Cada dato tiene su fuente y su año. Ningún medio, método ni IA es neutral: esto ayuda a saber desde dónde cuenta cada uno, no a juzgarlo.</string>
+    <string name="about_methodology">Cómo verifica Pulse</string>
+    <string name="about_methodology_sub">Principios, métodos y fuentes (para periodistas)</string>
 </resources>

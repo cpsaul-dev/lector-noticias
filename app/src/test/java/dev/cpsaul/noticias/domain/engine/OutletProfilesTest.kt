@@ -59,6 +59,16 @@ class OutletProfilesTest {
         }
     }
 
+    /** La hoja para periodistas no se queda vieja: cada medio con ficha sale en ella, en los dos idiomas. */
+    @Test
+    fun methodologySheetListsEveryProfiledOutlet() {
+        listOf("../METODOLOGIA.md", "../METHODOLOGY.md").forEach { path ->
+            val sheet = File(path).readText()
+            profiles.forEach { p -> assertTrue("$path no menciona ${p.name}", sheet.contains(p.name)) }
+            assertTrue("$path sin licencia", sheet.contains("CC BY 4.0"))
+        }
+    }
+
     @Test
     fun measurementWithoutSourceIsIgnored() {
         val json = """{"medios": [{"dominios": ["x.es"], "nombre": "X", "mediciones": [

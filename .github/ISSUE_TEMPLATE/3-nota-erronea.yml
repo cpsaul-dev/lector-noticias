@@ -1,0 +1,40 @@
+name: Una nota o un resumen de Pulse está mal
+description: Un resumen, contexto, punto discutible, contraste o traducción que no cuadra con el texto.
+title: "[Error] "
+labels: ["verificación", "error"]
+body:
+  - type: input
+    id: articulo
+    attributes:
+      label: Enlace al artículo original
+    validations:
+      required: true
+  - type: dropdown
+    id: funcion
+    attributes:
+      label: Qué función
+      options:
+        - Resumen
+        - Contexto
+        - Puntos discutibles
+        - Contraste de fuentes
+        - Verificadores
+        - Traducción
+        - Ficha del medio
+    validations:
+      required: true
+  - type: dropdown
+    id: ia
+    attributes:
+      label: Fuente de IA usada (si lo sabes)
+      options:
+        - AiHub
+        - ChatGPT
+        - No lo sé
+  - type: textarea
+    id: que_pasa
+    attributes:
+      label: Qué dice Pulse y por qué está mal
+      description: Si puedes, adjunta una captura.
+    validations:
+      required: true

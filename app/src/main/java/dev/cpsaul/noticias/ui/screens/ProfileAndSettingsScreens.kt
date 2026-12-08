@@ -1518,6 +1518,9 @@ fun FeedsManageScreen(
     }
 }
 
+/** Hoja de la verificación para periodistas y lectores (METODOLOGIA.md en el repositorio público). */
+private const val METHODOLOGY_URL = "https://github.com/cpsaul-dev/lector-noticias/blob/main/METODOLOGIA.md"
+
 /**
  * §3.6 Subpantalla Acerca de (cabecera, descripción, ACERCA DE, REFERENCIAS y COMPONENTES DE TERCEROS).
  */
@@ -1606,6 +1609,18 @@ fun AboutScreen(onBack: () -> Unit) {
             item {
                 SettingsSectionLabel(stringResource(R.string.about_section_references))
                 SettingsGroup {
+                    // Hoja pública y auditable de la verificación (1.8.0), pensada para periodistas.
+                    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+                    SettingsRow(
+                        icon = Icons.AutoMirrored.Filled.FactCheck,
+                        iconContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        iconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        title = stringResource(R.string.about_methodology),
+                        subtitle = stringResource(R.string.about_methodology_sub),
+                        showChevron = true,
+                        onClick = { runCatching { uriHandler.openUri(METHODOLOGY_URL) } }
+                    )
+                    SettingsDivider()
                     SettingsRow(
                         icon = Icons.AutoMirrored.Filled.FactCheck,
                         iconContainerColor = MaterialTheme.colorScheme.surfaceVariant,

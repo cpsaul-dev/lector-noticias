@@ -586,4 +586,6 @@
     <string name="outlet_measurements_differ">The sources disagree because they measure different things.</string>
     <string name="outlet_source_link">See source (checked on %1$s)</string>
     <string name="outlet_footer">Every item has its source and year. No outlet, method or AI is neutral: this helps you see where each one speaks from, not judge it.</string>
+    <string name="about_methodology">How Pulse checks the news</string>
+    <string name="about_methodology_sub">Principles, methods and sources (for journalists)</string>
 </resources>

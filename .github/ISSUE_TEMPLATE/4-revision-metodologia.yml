@@ -1,0 +1,53 @@
+name: Revisión de la metodología
+description: Para periodistas, verificadores e investigadores que revisan cómo verifica Pulse.
+title: "[Revisión] "
+labels: ["verificación", "metodología"]
+body:
+  - type: input
+    id: quien
+    attributes:
+      label: Quién revisa (opcional)
+      description: Nombre o anónimo, medio u organización.
+  - type: checkboxes
+    id: parte
+    attributes:
+      label: Qué parte revisas
+      options:
+        - label: Principios
+        - label: Verificadores
+        - label: Orientación de medios
+        - label: Un medio concreto
+        - label: Una función de la app
+  - type: input
+    id: ejemplo
+    attributes:
+      label: Artículo o pantalla de ejemplo (enlace o captura)
+  - type: textarea
+    id: hoy
+    attributes:
+      label: Qué hace Pulse hoy
+    validations:
+      required: true
+  - type: textarea
+    id: deberia
+    attributes:
+      label: Qué debería hacer, en tu opinión
+    validations:
+      required: true
+  - type: input
+    id: fuente
+    attributes:
+      label: Fuente que lo respalda (enlace, documento, año)
+  - type: dropdown
+    id: neutralidad
+    attributes:
+      label: ¿Afecta a la neutralidad entre medios o actores?
+      options:
+        - "Sí"
+        - "No"
+        - No lo sé
+  - type: textarea
+    id: conflicto
+    attributes:
+      label: ¿Conflicto de interés que deba saberse?
+      description: Por ejemplo, si trabajas en el medio afectado.
