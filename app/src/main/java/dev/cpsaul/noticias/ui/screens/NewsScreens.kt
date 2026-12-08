@@ -1142,6 +1142,8 @@ fun ArticleDetailScreen(
     onVerifyClaims: (String) -> Unit,
     /** «Recontrastar con verificadores»: consulta ahora a los verificadores (Más opciones). */
     onRecheckFactCheckers: (String) -> Unit = {},
+    /** «Ya la conozco» desde la ficha de palabra. */
+    onMarkWordKnown: ((String) -> Unit)? = null,
     onOpenUrl: (String) -> Unit,
     onShareArticle: (ArticleEntity) -> Unit,
     onSelectRelatedArticle: (ArticleEntity) -> Unit,
@@ -1198,6 +1200,10 @@ fun ArticleDetailScreen(
         dev.cpsaul.noticias.learning.engine.KaraokeMode.OFF
     }
     val clozeActive = karaokeMode == dev.cpsaul.noticias.learning.engine.KaraokeMode.CLOZE
+    // Bucle elegido aunque el artículo aún no suene: tocar una frase la carga y la repite
+    // (antes abría la ficha de palabra hasta pulsar Escuchar).
+    val loopSelected = learningPrefs.enabled &&
+        playbackState.karaokeMode == dev.cpsaul.noticias.learning.engine.KaraokeMode.LOOP
     val learningLocale = remember(learningPrefs.targetLanguage) {
         dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer.localeForLanguage(learningPrefs.targetLanguage)
     }
@@ -1520,7 +1526,7 @@ fun ArticleDetailScreen(
                             },
                             clozeActive = clozeActive,
                             clozeRevealed = clozeRevealed,
-                            onTapSentence = if (karaokeMode == dev.cpsaul.noticias.learning.engine.KaraokeMode.LOOP) {
+                            onTapSentence = if (loopSelected) {
                                 onPlaySentence
                             } else null
                         )
@@ -1565,7 +1571,7 @@ fun ArticleDetailScreen(
                             },
                             clozeActive = clozeActive,
                             clozeRevealed = clozeRevealed,
-                            onTapSentence = if (karaokeMode == dev.cpsaul.noticias.learning.engine.KaraokeMode.LOOP) {
+                            onTapSentence = if (loopSelected) {
                                 onPlaySentence
                             } else null
                         )
@@ -1718,28 +1724,38 @@ fun ArticleDetailScreen(
         }
     }
 
-    if (learningPrefs.enabled && (learningState.isLookupLoading || learningState.activeLookup != null)) {
+    if (learningPrefs.enabled &&
+        (learningState.isLookupLoading || learningState.activeLookup != null || learningState.lookupError != null)
+    ) {
+        // La palabra suena en el idioma del texto que se lee (Traducido o Adaptado pueden ser otro).
+        val lookupLang = learningState.variant
+            ?.takeIf { learningState.activeVersion != dev.cpsaul.noticias.learning.model.ArticleVersionType.ORIGINAL }
+            ?.targetLanguage?.takeIf { it.isNotBlank() }
+            ?: learningPrefs.targetLanguage
         WordLookupBottomSheet(
             wordLabel = tappedWordPreview,
             isLoading = learningState.isLookupLoading,
             result = learningState.activeLookup,
             isSaved = learningState.activeLookupSaved,
             vocabId = learningState.activeLookupVocabId,
-            errorMessage = learningState.errorMessage,
-            onSpeakWord = { w -> onSpeakWord(w, learningPrefs.targetLanguage) },
+            errorMessage = learningState.lookupError,
+            onSpeakWord = { w -> onSpeakWord(w, lookupLang) },
             onToggleSave = onToggleSaveWord,
             onExplainSentence = if (tappedSentenceContext.isNotBlank()) {
                 { onLongPressSentence(tappedSentenceContext, article.contentMarkdown.take(600)) }
             } else null,
-            onDismiss = onDismissLookup
+            onDismiss = onDismissLookup,
+            onMarkKnown = onMarkWordKnown?.let { mark -> { id: String -> mark(id); onDismissLookup() } }
         )
     }
 
-    if (learningPrefs.enabled && (learningState.isSentenceLoading || learningState.activeSentenceAnalysis != null)) {
+    if (learningPrefs.enabled &&
+        (learningState.isSentenceLoading || learningState.activeSentenceAnalysis != null || learningState.sentenceError != null)
+    ) {
         SentenceAnalysisBottomSheet(
             isLoading = learningState.isSentenceLoading,
             result = learningState.activeSentenceAnalysis,
-            errorMessage = learningState.errorMessage,
+            errorMessage = learningState.sentenceError,
             onDismiss = onDismissLookup
         )
     }

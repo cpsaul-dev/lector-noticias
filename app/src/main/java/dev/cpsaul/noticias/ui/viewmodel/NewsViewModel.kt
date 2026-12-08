@@ -194,6 +194,9 @@ data class ArticleLearningState(
     val isQuestionsLoading: Boolean = false,
     val comprehensionQuestions: List<ComprehensionQuestion> = emptyList(),
     val errorMessage: String? = null,
+    /** Error de la ficha de palabra o del análisis de frase: se ve en su hoja, que sigue abierta. */
+    val lookupError: String? = null,
+    val sentenceError: String? = null,
     /** Pide al lector que abra la hoja «Aprender» (el botón de IA puede estar fuera del lector). */
     val optionsSheetRequested: Boolean = false
 )
@@ -337,6 +340,8 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     private var activeAiArticleId: String? = null
     private val oldImagesRunning = java.util.concurrent.atomic.AtomicBoolean(false)
     private var activeLearningJob: Job? = null
+    /** Adaptado o Traducido en curso: aparte, para que tocar una palabra no lo cancele. */
+    private var variantJob: Job? = null
 
     init {
         ErrorLog.isEnabled = preferences.state.value.saveErrorReports
@@ -1234,6 +1239,10 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         preferences.updateLearningPreferences(transform)
         val newLang = preferences.state.value.learning.targetLanguage
         if (prevLang != newLang) {
+            // Lo que quedó a medias era del idioma anterior: no se ofrece seguir con él.
+            pausedDictation = null
+            pausedGrammar = null
+            publishResume()
             viewModelScope.launch {
                 val vocab = learningRepository.getDueReviewItems(newLang)
                 _uiState.update { it.copy(dueReviewItems = vocab) }
@@ -1669,9 +1678,9 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         stopAudioIfLoaded(article.id)
         val learnPrefs = preferences.state.value.learning
         val level = cefrOverride ?: runCatching { CefrLevel.valueOf(learnPrefs.cefrLevel) }.getOrDefault(CefrLevel.B1)
-        activeLearningJob?.cancel()
+        variantJob?.cancel()
         updateArticleLearning(article.id) { it.copy(isVariantLoading = true, errorMessage = null) }
-        activeLearningJob = viewModelScope.launch {
+        variantJob = viewModelScope.launch {
             try {
                 val variant = linguisticService.generateVariant(
                     article = article,
@@ -1718,11 +1727,10 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         sentence: String
     ) {
         val learnPrefs = preferences.state.value.learning
-        val detected = UnicodeTextTokenizer.detectLanguage(article.contentMarkdown)
-        val sourceLang = if (detected != "unknown") detected else learnPrefs.targetLanguage
+        val sourceLang = shownTextLanguage(article, learnPrefs.targetLanguage)
         activeLearningJob?.cancel()
         updateArticleLearning(article.id) {
-            it.copy(isLookupLoading = true, activeLookup = null, errorMessage = null)
+            it.copy(isLookupLoading = true, activeLookup = null, errorMessage = null, lookupError = null)
         }
         activeLearningJob = viewModelScope.launch {
             try {
@@ -1767,7 +1775,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                 updateArticleLearning(article.id) { it.copy(isLookupLoading = false) }
             } catch (e: Exception) {
                 updateArticleLearning(article.id) {
-                    it.copy(isLookupLoading = false, errorMessage = learningErrorText(e))
+                    it.copy(isLookupLoading = false, lookupError = learningErrorText(e))
                 }
             }
         }
@@ -1775,11 +1783,10 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
 
     fun analyzeSentenceInArticle(article: ArticleEntity, sentence: String, surroundingContext: String) {
         val learnPrefs = preferences.state.value.learning
-        val detected = UnicodeTextTokenizer.detectLanguage(article.contentMarkdown)
-        val sourceLang = if (detected != "unknown") detected else learnPrefs.targetLanguage
+        val sourceLang = shownTextLanguage(article, learnPrefs.targetLanguage)
         activeLearningJob?.cancel()
         updateArticleLearning(article.id) {
-            it.copy(isSentenceLoading = true, activeSentenceAnalysis = null, errorMessage = null)
+            it.copy(isSentenceLoading = true, activeSentenceAnalysis = null, errorMessage = null, sentenceError = null)
         }
         activeLearningJob = viewModelScope.launch {
             try {
@@ -1798,17 +1805,40 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                 updateArticleLearning(article.id) { it.copy(isSentenceLoading = false) }
             } catch (e: Exception) {
                 updateArticleLearning(article.id) {
-                    it.copy(isSentenceLoading = false, errorMessage = learningErrorText(e))
+                    it.copy(isSentenceLoading = false, sentenceError = learningErrorText(e))
                 }
             }
         }
     }
 
     fun dismissLookupAndSentence(articleId: String) {
+        // Cerrar la ficha cancela la consulta: si no, al terminar se volvía a abrir sola.
+        activeLearningJob?.cancel()
+        activeLearningJob = null
         updateArticleLearning(articleId) {
-            it.copy(activeLookup = null, activeSentenceAnalysis = null, isLookupLoading = false, isSentenceLoading = false)
+            it.copy(
+                activeLookup = null, activeSentenceAnalysis = null, isLookupLoading = false, isSentenceLoading = false,
+                lookupError = null, sentenceError = null
+            )
         }
     }
+
+    /**
+     * Idioma del texto que se está leyendo: el de la versión Adaptada o Traducida si está a la vista
+     * (antes se guardaban sus palabras con el idioma del original y no salían en el repaso).
+     */
+    private fun shownTextLanguage(article: ArticleEntity, fallback: String): String {
+        val state = _uiState.value.articleLearningStates[article.id]
+        val variant = state?.variant
+        if (state != null && state.activeVersion != ArticleVersionType.ORIGINAL && variant != null &&
+            variant.targetLanguage.isNotBlank()
+        ) {
+            return variant.targetLanguage
+        }
+        val detected = UnicodeTextTokenizer.detectLanguage(article.contentMarkdown)
+        return if (detected != "unknown") detected else fallback
+    }
+
 
     fun onLearningParagraphRead(
         article: ArticleEntity,
@@ -1915,12 +1945,17 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             if (learnPrefs.enabled && translated == null) karaokeMode else dev.cpsaul.noticias.learning.engine.KaraokeMode.OFF
         )
         val variant = st?.variant?.takeIf { learnPrefs.enabled && st?.activeVersion != ArticleVersionType.ORIGINAL }
+        // La traducción al escuchar cambia lo que se carga: va en la clave para que elegir «Escrita» o
+        // «Hablada» con el audio ya cargado vuelva a cargarlo con la traducción (antes no hacía nada).
+        val bimodalKey = runCatching { BimodalMode.valueOf(learnPrefs.bimodalMode) }.getOrDefault(BimodalMode.OFF)
+            .let { if (learnPrefs.enabled && it != BimodalMode.OFF && it != BimodalMode.M2_CAPTIONED) ":l1" else "" }
         val sourceKey = when {
             translated != null -> "translation"
-            variant != null -> "variant:${variant.targetLanguage}:${variant.versionType}:${variant.estimatedCefr}"
-            learnPrefs.enabled -> "original:learning"
+            variant != null -> "variant:${variant.targetLanguage}:${variant.versionType}:${variant.estimatedCefr}$bimodalKey"
+            learnPrefs.enabled -> "original:learning$bimodalKey"
             else -> "original"
         }
+        lastAudioArticle = article
         val current = audioController.state.value
         if (current.articleId == article.id && current.sourceKey == sourceKey && current.totalItems > 0) {
             if (!current.isPlaying) audioController.play()
@@ -2028,7 +2063,17 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     fun setBimodalMode(mode: BimodalMode) {
         updateLearningPreferences { it.copy(bimodalMode = mode.name) }
         audioController.setBimodalMode(mode)
+        // Con el audio cargado, se vuelve a cargar para traer (o quitar) la traducción.
+        val article = lastAudioArticle
+        val current = audioController.state.value
+        // En pausa no hace falta: la clave ya no coincide y el próximo «Escuchar» lo carga con la traducción.
+        if (article != null && current.articleId == article.id && current.totalItems > 0 && current.isPlaying) {
+            playArticleAudio(article)
+        }
     }
+
+    /** Último artículo que se cargó en el reproductor (para recargarlo al cambiar la traducción al escuchar). */
+    private var lastAudioArticle: ArticleEntity? = null
     fun setAudioSpeed(rate: Float) = audioController.setSpeechRate(rate)
     fun speakWord(word: String, lang: String) = audioController.speakSingleWord(word, lang)
 

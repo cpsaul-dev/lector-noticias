@@ -525,4 +525,6 @@
     <string name="profile_saved_see_all_count">Ver todos (%1$d)</string>
     <string name="learning_word_known">Ya la conozco</string>
     <string name="learning_word_delete">Borrar palabra</string>
+    <string name="learning_delete_confirm_title">¿Borrar los datos de aprendizaje?</string>
+    <string name="learning_delete_confirm_body">Se borran tus palabras, tarjetas y progreso de este móvil. No se puede deshacer.</string>
 </resources>

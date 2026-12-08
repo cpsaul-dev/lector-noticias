@@ -524,4 +524,6 @@
     <string name="profile_saved_see_all_count">See all (%1$d)</string>
     <string name="learning_word_known">I already know it</string>
     <string name="learning_word_delete">Delete word</string>
+    <string name="learning_delete_confirm_title">Delete learning data?</string>
+    <string name="learning_delete_confirm_body">Your words, cards and progress on this phone are deleted. This cannot be undone.</string>
 </resources>

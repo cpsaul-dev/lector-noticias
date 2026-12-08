@@ -398,6 +398,7 @@ fun SettingsScreen(
     var showLearningPrivacyDialog by remember { mutableStateOf(false) }
     // Aviso de una sola vez antes de usar ChatGPT: lo que se manda a OpenAI.
     var showChatGptConsentDialog by remember { mutableStateOf(false) }
+    var showDeleteLearningDialog by remember { mutableStateOf(false) }
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
 
     val currentLocaleTag = AppCompatDelegate.getApplicationLocales().toLanguageTags()
@@ -756,7 +757,8 @@ fun SettingsScreen(
                             iconContainerColor = MaterialTheme.colorScheme.errorContainer,
                             iconContentColor = MaterialTheme.colorScheme.onErrorContainer,
                             title = stringResource(R.string.learning_delete_data),
-                            onClick = onDeleteLearningData
+                            // Borra palabras, tarjetas y progreso: se pregunta antes (antes era un solo toque).
+                            onClick = { showDeleteLearningDialog = true }
                         )
                     }
                 }
@@ -960,6 +962,27 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    if (showDeleteLearningDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeleteLearningDialog = false },
+            title = { Text(stringResource(R.string.learning_delete_confirm_title)) },
+            text = { Text(stringResource(R.string.learning_delete_confirm_body)) },
+            confirmButton = {
+                Button(onClick = {
+                    showDeleteLearningDialog = false
+                    onDeleteLearningData()
+                }) {
+                    Text(stringResource(R.string.action_delete), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteLearningDialog = false }) {
+                    Text(stringResource(R.string.action_cancel), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        )
     }
 
     if (showChatGptConsentDialog) {

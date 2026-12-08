@@ -240,7 +240,9 @@ fun WordLookupBottomSheet(
     onSpeakWord: (String) -> Unit,
     onToggleSave: (String, Boolean) -> Unit,
     onExplainSentence: (() -> Unit)? = null,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    /** «Ya la conozco»: no entra en el repaso y cuenta como conocida. */
+    onMarkKnown: ((String) -> Unit)? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var showMore by remember { mutableStateOf(false) }
@@ -311,6 +313,16 @@ fun WordLookupBottomSheet(
                         Icon(Icons.Default.BookmarkBorder, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(saveLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                if (onMarkKnown != null) {
+                    TextButton(
+                        onClick = { onMarkKnown(vocabId) },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    ) {
+                        Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(R.string.learning_word_known), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
