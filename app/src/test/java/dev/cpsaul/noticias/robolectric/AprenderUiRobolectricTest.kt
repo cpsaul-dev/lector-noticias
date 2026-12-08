@@ -13,6 +13,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -494,6 +495,8 @@ class AprenderUiRobolectricTest {
         showGrammar(finished = true, onAnotherRound = { another++ })
         capture("33-gramatica-final")
         compose.onNodeWithText("3 preguntas respondidas ✓").assertIsDisplayed()
+        // El mismo cierre que el dictado: también dice cómo va el objetivo del día
+        compose.onNodeWithText("4 de 10 prácticas hoy").assertIsDisplayed()
         compose.onNodeWithText("Otra ronda").performClick()
         assertEquals(1, another)
     }
@@ -537,6 +540,23 @@ class AprenderUiRobolectricTest {
         compose.onNodeWithText("Terminar").performClick()
         compose.onNodeWithText("Escribir otra vez").performClick()
         assertEquals(listOf(1, 1), listOf(close, again))
+    }
+
+    @Test
+    fun escribir_cadaPalabraConSuFraseYSuAudio() {
+        val spoken = mutableListOf<String>()
+        showWriting(text = "", onSpeak = { text, _ -> spoken += text })
+        capture("43-escribir-palabras")
+        compose.onNodeWithText("Die Regierung hat am Montag ein neues Gesetz vorgelegt.").assertIsDisplayed()
+        compose.onAllNodesWithContentDescription("Pronunciar").assertCountEquals(3)
+        compose.onAllNodesWithContentDescription("Pronunciar")[0].performClick()
+        assertEquals(listOf("Regierung"), spoken)
+    }
+
+    @Test
+    fun escribir_correccion_diceElObjetivo() {
+        showWriting(text = "Die Regierung hat das Gesetz beschliesst.", feedback = true)
+        compose.onNodeWithText("4 de 10 prácticas hoy").assertIsDisplayed()
     }
 
     // ---------- Montaje ----------
@@ -698,7 +718,9 @@ class AprenderUiRobolectricTest {
                 onNext = {},
                 onRetry = onRetry,
                 onClose = {},
-                onAnotherRound = onAnotherRound
+                onAnotherRound = onAnotherRound,
+                goal = 10,
+                reviewsToday = 4
             )
         }
     }
@@ -708,7 +730,8 @@ class AprenderUiRobolectricTest {
         checking: Boolean = false,
         feedback: Boolean = false,
         onClose: () -> Unit = {},
-        onRetry: () -> Unit = {}
+        onRetry: () -> Unit = {},
+        onSpeak: (String, String) -> Unit = { _, _ -> }
     ) {
         val ui = WritingPracticeUi(
             isLoading = false,
@@ -721,9 +744,21 @@ class AprenderUiRobolectricTest {
                     WritingCorrection("hat beschliesst", "hat beschlossen", "El perfecto usa el participio: beschlossen.")
                 ),
                 praise = "Buen uso del perfecto con «haben»."
-            )
+            ),
+            sentences = mapOf("v1" to "Die Regierung hat am Montag ein neues Gesetz vorgelegt.")
         )
-        setContent { WritingPracticeScreen(ui = ui, onTextChange = {}, onSubmit = {}, onRetry = onRetry, onClose = onClose) }
+        setContent {
+            WritingPracticeScreen(
+                ui = ui,
+                onTextChange = {},
+                onSubmit = {},
+                onRetry = onRetry,
+                onClose = onClose,
+                onSpeak = onSpeak,
+                goal = 10,
+                reviewsToday = 4
+            )
+        }
     }
 
     private fun setContent(content: @Composable () -> Unit) {

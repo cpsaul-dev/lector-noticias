@@ -792,7 +792,9 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                             viewModel.endGrammarPractice()
                             currentRoute = AppRoute.Home
                         },
-                        onAnotherRound = viewModel::startGrammarPractice
+                        onAnotherRound = viewModel::startGrammarPractice,
+                        goal = uiState.settings.learning.dailyReviewGoal.coerceAtLeast(1),
+                        reviewsToday = uiState.learningActivity.reviewsToday
                     )
                 }
 
@@ -808,7 +810,10 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                         onClose = {
                             viewModel.endWritingPractice()
                             currentRoute = AppRoute.Home
-                        }
+                        },
+                        onSpeak = viewModel::speakWord,
+                        goal = uiState.settings.learning.dailyReviewGoal.coerceAtLeast(1),
+                        reviewsToday = uiState.learningActivity.reviewsToday
                     )
                 }
 

@@ -316,6 +316,11 @@ class LearningRepository internal constructor(
         reviewCardItem(vocab, card)
     }
 
+    /** La frase de tus lecturas de cada palabra (la misma que enseña su tarjeta hoy), para «Escribir». */
+    suspend fun contextSentences(words: List<VocabularyKnowledgeEntity>): Map<String, String> = withContext(Dispatchers.IO) {
+        words.associate { it.id to contextSentenceFor(it) }.filterValues { it.isNotBlank() }
+    }
+
     /**
      * Una frase real de tus lecturas que contiene la palabra; si hay varias (se guardan hasta 5), cambia
      * cada día para que se aprenda la palabra y no una frase de memoria. Si no hay ninguna, la de ejemplo.
@@ -422,9 +427,22 @@ class LearningRepository internal constructor(
         val vocab = dao.getVocabulary(targetLang)
         val pool = vocab.map { DistractorCandidate(it.surfaceForm, it.partOfSpeech) } +
             loadFrequencySet(targetLang).filter { it.length >= 3 }.map { DistractorCandidate(it) }
-        val ordered = vocab
-            .shuffled(random)
-            .sortedBy { if (it.state == VocabState.CONSOLIDATED.name || it.declaredKnown) 1 else 0 }
+        // Primero las que tocan hoy y las que más fallas; las consolidadas, al final
+        val cards = dao.getAllReviewCards(targetLang).associateBy { it.vocabId }
+        val byId = vocab.associateBy { it.id }
+        val ordered = dev.cpsaul.noticias.learning.engine.PracticePriority.order(
+            vocab.map { entry ->
+                val card = cards[entry.id]
+                dev.cpsaul.noticias.learning.engine.PracticePriority.Item(
+                    id = entry.id,
+                    known = entry.state == VocabState.CONSOLIDATED.name || entry.declaredKnown,
+                    started = card != null && card.reps > 0,
+                    due = card != null && card.nextReviewMillis <= System.currentTimeMillis(),
+                    lapses = card?.lapses ?: 0
+                )
+            },
+            random
+        ).mapNotNull { byId[it] }
         val exercises = mutableListOf<DictationExercise>()
         for (entry in ordered) {
             if (exercises.size >= count) break

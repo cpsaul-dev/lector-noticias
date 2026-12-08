@@ -175,7 +175,9 @@ data class WritingPracticeUi(
     val text: String = "",
     val isChecking: Boolean = false,
     val feedback: dev.cpsaul.noticias.learning.engine.WritingFeedback? = null,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    /** La frase de tus lecturas de cada palabra (por id), para ver cómo se usa. */
+    val sentences: Map<String, String> = emptyMap()
 )
 
 data class ArticleLearningState(
@@ -285,6 +287,15 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     private val appContext = application.applicationContext
     private val preferences = AppPreferences(appContext)
     private val database = NewsDatabase.getInstance(appContext)
+
+    /** Dictado o gramática a medias de hoy (declarado arriba: `init` ya lo puede leer). */
+    private var pausedDictation: Pair<Long, DictationUi>? = null
+    private var pausedGrammar: Pair<Long, GrammarPracticeUi>? = null
+
+    /** Lo mismo en disco (semilla y posición), por si el sistema cierra la app entre medias. */
+    private val resumeStore by lazy { dev.cpsaul.noticias.learning.data.PracticeResumeStore(appContext) }
+    private var dictationSeed = 0L
+    private var grammarSeed = 0L
     private val imageCache = ImageDiskCache(File(appContext.filesDir, "article_images"))
     private val chatGptStore = AndroidKeystoreChatGptSessionStore(appContext)
     val chatGptOAuthManager = ChatGptOAuthManager(chatGptStore)
@@ -1260,6 +1271,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             // Lo que quedó a medias era del idioma anterior: no se ofrece seguir con él.
             pausedDictation = null
             pausedGrammar = null
+            runCatching { resumeStore.clearAll() }
             publishResume()
             viewModelScope.launch {
                 val vocab = learningRepository.getDueReviewItems(newLang)
@@ -1270,6 +1282,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun refreshLearningStats() {
+        publishResume()
         viewModelScope.launch {
             val lang = preferences.state.value.learning.targetLanguage
             val summary = learningRepository.getProgressSummary(lang)
@@ -1420,23 +1433,46 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
 
     // --- Sección Aprender: dictado con opciones ---
 
-    /** Dictado o gramática a medias de hoy: al volver se sigue donde lo dejaste, sin decidir nada. */
-    private var pausedDictation: Pair<Long, DictationUi>? = null
-    private var pausedGrammar: Pair<Long, GrammarPracticeUi>? = null
 
     private fun today(): Long = java.time.LocalDate.now().toEpochDay()
 
+    private fun storedPause(kind: String): dev.cpsaul.noticias.learning.data.PausedPractice? =
+        runCatching { resumeStore.load(kind, today(), preferences.state.value.learning.targetLanguage) }.getOrNull()
+
     private fun publishResume() {
         val day = today()
-        val dictLeft = pausedDictation?.takeIf { it.first == day }?.second?.let { it.exercises.size - it.index } ?: 0
-        val gramLeft = pausedGrammar?.takeIf { it.first == day }?.second?.let { it.sentences.size - it.index } ?: 0
+        val dictLeft = pausedDictation?.takeIf { it.first == day }?.second?.let { it.exercises.size - it.index }
+            ?: storedPause(dev.cpsaul.noticias.learning.data.PracticeResumeStore.DICTATION)?.left ?: 0
+        val gramLeft = pausedGrammar?.takeIf { it.first == day }?.second?.let { it.sentences.size - it.index }
+            ?: storedPause(dev.cpsaul.noticias.learning.data.PracticeResumeStore.GRAMMAR)?.left ?: 0
         _uiState.update { it.copy(learningResume = LearningResume(dictLeft.coerceAtLeast(0), gramLeft.coerceAtLeast(0))) }
+    }
+
+    private fun savePause(kind: String, seed: Long, index: Int, size: Int) {
+        runCatching {
+            resumeStore.save(
+                kind,
+                dev.cpsaul.noticias.learning.data.PausedPractice(
+                    day = today(),
+                    lang = preferences.state.value.learning.targetLanguage,
+                    seed = seed,
+                    index = index,
+                    size = size
+                )
+            )
+        }
+    }
+
+    private fun clearPause(kind: String) {
+        runCatching { resumeStore.clear(kind) }
     }
 
     fun startDictation() {
         val lang = preferences.state.value.learning.targetLanguage
         val paused = pausedDictation?.takeIf { it.first == today() }?.second
+        val stored = if (paused == null) storedPause(dev.cpsaul.noticias.learning.data.PracticeResumeStore.DICTATION) else null
         pausedDictation = null
+        clearPause(dev.cpsaul.noticias.learning.data.PracticeResumeStore.DICTATION)
         publishResume()
         if (paused != null && !paused.isFinished) {
             _uiState.update { it.copy(dictation = paused.copy(selectedIndex = null)) }
@@ -1445,9 +1481,13 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         }
         _uiState.update { it.copy(dictation = DictationUi(isLoading = true)) }
         viewModelScope.launch {
-            val exercises = learningRepository.buildDictationExercises(lang)
-            _uiState.update { it.copy(dictation = DictationUi(isLoading = false, exercises = exercises)) }
-            exercises.firstOrNull()?.let { speakDictationSentence(it.fullSentence) }
+            // Con la semilla guardada se vuelve a montar el mismo dictado y se sigue por donde ibas
+            val seed = stored?.seed ?: System.currentTimeMillis()
+            dictationSeed = seed
+            val exercises = learningRepository.buildDictationExercises(lang, seed = seed)
+            val start = stored?.index?.takeIf { it < exercises.size } ?: 0
+            _uiState.update { it.copy(dictation = DictationUi(isLoading = false, exercises = exercises, index = start)) }
+            exercises.getOrNull(start)?.let { speakDictationSentence(it.fullSentence) }
         }
     }
 
@@ -1508,6 +1548,8 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         // Si respondiste la pregunta actual, se sigue por la siguiente
         val resumeAt = ui?.let { if (it.selectedIndex != null) it.copy(index = it.index + 1, selectedIndex = null) else it }
         pausedDictation = resumeAt?.takeIf { !it.isLoading && !it.isFinished && it.index > 0 }?.let { today() to it }
+        val kind = dev.cpsaul.noticias.learning.data.PracticeResumeStore.DICTATION
+        pausedDictation?.second?.let { savePause(kind, dictationSeed, it.index, it.exercises.size) } ?: clearPause(kind)
         _uiState.update { it.copy(dictation = null) }
         publishResume()
     }
@@ -1520,7 +1562,9 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         val lang = preferences.state.value.learning.targetLanguage
         practiceJob?.cancel()
         val paused = pausedGrammar?.takeIf { it.first == today() }?.second
+        val stored = if (paused == null) storedPause(dev.cpsaul.noticias.learning.data.PracticeResumeStore.GRAMMAR) else null
         pausedGrammar = null
+        clearPause(dev.cpsaul.noticias.learning.data.PracticeResumeStore.GRAMMAR)
         publishResume()
         if (paused != null && !paused.isFinished) {
             _uiState.update { it.copy(grammarPractice = paused.copy(isLoading = false, selectedIndex = null, exercise = null, errorMessage = null)) }
@@ -1529,8 +1573,11 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         }
         _uiState.update { it.copy(grammarPractice = GrammarPracticeUi(isLoading = true)) }
         practiceJob = viewModelScope.launch {
-            val sentences = learningRepository.grammarPracticeSentences(lang)
-            _uiState.update { it.copy(grammarPractice = GrammarPracticeUi(isLoading = false, sentences = sentences)) }
+            val seed = stored?.seed ?: System.currentTimeMillis()
+            grammarSeed = seed
+            val sentences = learningRepository.grammarPracticeSentences(lang, seed = seed)
+            val start = stored?.index?.takeIf { it < sentences.size } ?: 0
+            _uiState.update { it.copy(grammarPractice = GrammarPracticeUi(isLoading = false, sentences = sentences, index = start)) }
             if (sentences.isNotEmpty()) loadGrammarExercise()
         }
     }
@@ -1552,11 +1599,39 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                     cefrLevel = level
                 )
                 _uiState.update { s -> s.copy(grammarPractice = s.grammarPractice?.copy(isLoading = false, exercise = exercise)) }
+                prefetchNextGrammar()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 val message = learningErrorText(e)
                 _uiState.update { s -> s.copy(grammarPractice = s.grammarPractice?.copy(isLoading = false, errorMessage = message)) }
+            }
+        }
+    }
+
+    private var grammarPrefetchJob: Job? = null
+
+    /**
+     * Mientras respondes y lees la explicación, se pide ya la pregunta siguiente: queda guardada y al
+     * tocar «Siguiente» sale sin esperar. Si la IA falla aquí no se dice nada; ya se verá al llegar.
+     */
+    private fun prefetchNextGrammar() {
+        val ui = _uiState.value.grammarPractice ?: return
+        val next = ui.sentences.getOrNull(ui.index + 1)?.second ?: return
+        val prefs = preferences.state.value.learning
+        if (grammarPrefetchJob?.isActive == true) return
+        grammarPrefetchJob = viewModelScope.launch {
+            try {
+                linguisticService.grammarExercise(
+                    sentence = next,
+                    sourceLang = prefs.targetLanguage,
+                    explanationLang = prefs.explanationLanguage,
+                    cefrLevel = runCatching { CefrLevel.valueOf(prefs.cefrLevel) }.getOrDefault(CefrLevel.B1)
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Sin aviso: la pregunta se volverá a pedir al llegar a ella
             }
         }
     }
@@ -1603,6 +1678,8 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         pausedGrammar = resumeAt
             ?.takeIf { it.sentences.isNotEmpty() && !it.isFinished && it.index > 0 && it.index < it.sentences.size }
             ?.let { today() to it.copy(isLoading = false) }
+        val kind = dev.cpsaul.noticias.learning.data.PracticeResumeStore.GRAMMAR
+        pausedGrammar?.second?.let { savePause(kind, grammarSeed, it.index, it.sentences.size) } ?: clearPause(kind)
         _uiState.update { it.copy(grammarPractice = null) }
         publishResume()
     }
@@ -1615,7 +1692,8 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(writingPractice = WritingPracticeUi(isLoading = true)) }
         practiceJob = viewModelScope.launch {
             val words = learningRepository.writingTargets(lang)
-            _uiState.update { it.copy(writingPractice = WritingPracticeUi(isLoading = false, words = words)) }
+            val sentences = learningRepository.contextSentences(words)
+            _uiState.update { it.copy(writingPractice = WritingPracticeUi(isLoading = false, words = words, sentences = sentences)) }
         }
     }
 
@@ -2105,6 +2183,10 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteAllLearningData() {
         viewModelScope.launch {
             learningRepository.deleteAllData()
+            pausedDictation = null
+            pausedGrammar = null
+            runCatching { resumeStore.clearAll() }
+            publishResume()
             refreshLearningStats()
             _uiState.update { it.copy(snackbarMessage = appContext.getString(R.string.learning_data_deleted)) }
         }

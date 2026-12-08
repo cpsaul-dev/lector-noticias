@@ -36,6 +36,20 @@ object PracticeParsing {
     const val GRAMMAR_OPTION_COUNT = 4
     const val MAX_CORRECTIONS = 5
 
+    /** Largo máximo de una opción de gramática: cabe en una línea del botón a 360 dp. */
+    const val MAX_GRAMMAR_OPTION_CHARS = 32
+
+    /**
+     * Dónde resaltar el foco en la frase: solo si aparece una vez. Si «die» sale dos veces, no se
+     * resalta ninguna, porque marcar la que no es confundiría más que no marcar.
+     */
+    fun uniqueFocusRange(sentence: String, focus: String?): IntRange? {
+        if (focus.isNullOrBlank()) return null
+        val start = sentence.indexOf(focus)
+        if (start < 0 || sentence.indexOf(focus, start + 1) >= 0) return null
+        return start until start + focus.length
+    }
+
     /**
      * Valida la respuesta de la IA: el foco tiene que estar en la frase, 4 opciones distintas y
      * una correcta. Si algo no cuadra, null (la app lo trata como respuesta no válida).
@@ -63,6 +77,8 @@ object PracticeParsing {
         } else {
             options to correct
         }
+        // Una opción que no cabe en una línea del botón escondería justo la diferencia entre dos respuestas
+        if (closed.first.any { it.length > MAX_GRAMMAR_OPTION_CHARS }) return null
         return GrammarExercise(
             sentence = sentence,
             focus = focus,
