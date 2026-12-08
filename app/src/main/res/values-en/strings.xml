@@ -573,4 +573,17 @@
     <string name="context_footer">Based only on this text: each point comes with the sentence from the article that supports it.</string>
     <string name="context_none_in_text">The text gives no background, so there is no context to draw from it.</string>
     <string name="context_unusable_answer">The AI did not give a context that can be checked against the text, so nothing is shown.</string>
+    <!-- Outlet profile (1.8.0): only data with a source and year; never from the AI. -->
+    <string name="outlet_open_profile">Open the profile of %1$s</string>
+    <string name="outlet_facts">Who is behind it</string>
+    <string name="outlet_declared_line">What it says about itself</string>
+    <string name="outlet_declared_line_note">Its editorial line as published by the outlet itself. Not a measurement.</string>
+    <string name="outlet_measurements">Measured leaning</string>
+    <string name="outlet_no_measurement">There is no recent public measurement of this outlet\'s leaning.</string>
+    <string name="outlet_no_data">No data: Pulse has no checked data about this outlet.</string>
+    <string name="outlet_measurement_source">%1$s, %2$d. %3$s</string>
+    <string name="outlet_measurement_old">Data from %1$d: it may have changed.</string>
+    <string name="outlet_measurements_differ">The sources disagree because they measure different things.</string>
+    <string name="outlet_source_link">See source (checked on %1$s)</string>
+    <string name="outlet_footer">Every item has its source and year. No outlet, method or AI is neutral: this helps you see where each one speaks from, not judge it.</string>
 </resources>

@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
@@ -681,16 +682,23 @@ private fun ScandinavianArticleCard(
 private fun SourceEyebrowRow(
     sourceName: String,
     readingTime: String,
-    isHero: Boolean
+    isHero: Boolean,
+    /** En el lector, tocar el medio abre su ficha (1.8.0). */
+    onOpenOutlet: (() -> Unit)? = null
 ) {
     // Fiordo: antetítulo en versalitas discretas, sin píldoras de color
     val text = listOf(sourceName.trim(), readingTime).filter { it.isNotBlank() }.joinToString(" · ")
+    val outletLabel = stringResource(R.string.outlet_open_profile, sourceName)
     Text(
         text = text.uppercase(),
         style = FiordoText.eyebrow,
         color = if (isHero) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 1,
-        overflow = TextOverflow.Ellipsis
+        overflow = TextOverflow.Ellipsis,
+        modifier = if (onOpenOutlet == null) Modifier else Modifier
+            .heightIn(min = 48.dp)
+            .wrapContentHeight(Alignment.CenterVertically)
+            .clickable(role = Role.Button, onClickLabel = outletLabel, onClick = onOpenOutlet)
     )
 }
 
@@ -1191,6 +1199,15 @@ fun ArticleDetailScreen(
         if (learningPrefs.enabled) onEstimateCoverage()
     }
     var showFactCheckSheet by remember(article.id) { mutableStateOf(false) }
+    var showOutletSheet by remember(article.id) { mutableStateOf(false) }
+    val appContext = androidx.compose.ui.platform.LocalContext.current
+    // Ficha de medios (1.8.0): datos escritos a mano, con fuente y año; la IA no los toca.
+    val outletProfiles = remember {
+        runCatching {
+            appContext.assets.open(dev.cpsaul.noticias.domain.engine.OutletProfiles.ASSET_PATH).bufferedReader().use { it.readText() }
+                .let(dev.cpsaul.noticias.domain.engine.OutletProfiles::parse)
+        }.getOrDefault(emptyList())
+    }
     // El botón de IA fijo (fuera del lector) pide abrir los verificadores a través del estado.
     LaunchedEffect(factCheckState.sheetRequested) {
         if (factCheckState.sheetRequested) {
@@ -1374,7 +1391,8 @@ fun ArticleDetailScreen(
                     SourceEyebrowRow(
                         sourceName = sourceName,
                         readingTime = stringResource(R.string.reading_time_min, readingMins),
-                        isHero = true
+                        isHero = true,
+                        onOpenOutlet = { showOutletSheet = true }
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
@@ -1865,6 +1883,29 @@ fun ArticleDetailScreen(
             onSelectKaraoke = onSelectKaraoke,
             selectedKaraoke = savedKaraoke
         )
+    }
+
+    if (showOutletSheet) {
+        val outletSheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        androidx.compose.material3.ModalBottomSheet(
+            onDismissRequest = { showOutletSheet = false },
+            sheetState = outletSheetState,
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Fiordo.gutter)
+                    .padding(bottom = 28.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                dev.cpsaul.noticias.ui.components.OutletProfileCard(
+                    sourceName = sourceName,
+                    profile = dev.cpsaul.noticias.domain.engine.OutletProfiles.forUrl(outletProfiles, article.url),
+                    onOpenUrl = onOpenUrl
+                )
+            }
+        }
     }
 
     if (showFactCheckSheet) {

@@ -574,4 +574,17 @@
     <string name="context_footer">Basado solo en este texto: cada punto lleva la frase del artículo que lo respalda.</string>
     <string name="context_none_in_text">El texto no da antecedentes: no hay contexto que sacar de él.</string>
     <string name="context_unusable_answer">La IA no dio un contexto que se pueda comprobar con el texto, así que no se muestra.</string>
+    <!-- Ficha del medio (1.8.0): solo datos con fuente y año; nunca de la IA. -->
+    <string name="outlet_open_profile">Ver la ficha de %1$s</string>
+    <string name="outlet_facts">Quién está detrás</string>
+    <string name="outlet_declared_line">Lo que dice de sí mismo</string>
+    <string name="outlet_declared_line_note">Su línea editorial publicada por el propio medio. No es una medición.</string>
+    <string name="outlet_measurements">Orientación medida</string>
+    <string name="outlet_no_measurement">No hay una medición pública y reciente de la orientación de este medio.</string>
+    <string name="outlet_no_data">Sin dato: Pulse no tiene datos comprobados de este medio.</string>
+    <string name="outlet_measurement_source">%1$s, %2$d. %3$s</string>
+    <string name="outlet_measurement_old">Dato de %1$d: puede haber cambiado.</string>
+    <string name="outlet_measurements_differ">Las fuentes no coinciden porque miden cosas distintas.</string>
+    <string name="outlet_source_link">Ver fuente (consultada el %1$s)</string>
+    <string name="outlet_footer">Cada dato tiene su fuente y su año. Ningún medio, método ni IA es neutral: esto ayuda a saber desde dónde cuenta cada uno, no a juzgarlo.</string>
 </resources>
