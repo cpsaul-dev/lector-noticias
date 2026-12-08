@@ -73,6 +73,9 @@ class NewsRepository(
 
     suspend fun hasAnyArticles(): Boolean = dao.getExistingArticleIds().isNotEmpty()
 
+    /** Última vez que alguna fuente se sincronizó (0 si nunca). */
+    suspend fun lastSyncAt(): Long = dao.getAllFeeds().maxOfOrNull { it.lastSyncedAt } ?: 0L
+
     /**
      * Inicializa el catálogo semilla de ClaimReview offline y, si es el primer arranque sin fuentes,
      * registra las fuentes RSS reales por defecto (sin insertar artículos ficticios).
