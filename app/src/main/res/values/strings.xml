@@ -567,8 +567,8 @@
         <item quantity="other">Se quitaron %d líneas con datos que no están en el texto.</item>
     </plurals>
     <plurals name="translation_grounding_kept_original">
-        <item quantity="one">%d párrafo se deja en el original: la traducción cambiaba cifras.</item>
-        <item quantity="other">%d párrafos se dejan en el original: la traducción cambiaba cifras.</item>
+        <item quantity="one">%d párrafo se deja en el original: la traducción cambiaba cifras o añadía nombres o etiquetas.</item>
+        <item quantity="other">%d párrafos se dejan en el original: la traducción cambiaba cifras o añadía nombres o etiquetas.</item>
     </plurals>
     <!-- Contexto rápido (1.8.0): solo con lo que dice el propio texto, cada punto con su cita. -->
     <string name="context_footer">Basado solo en este texto: cada punto lleva la frase del artículo que lo respalda.</string>
@@ -604,6 +604,7 @@
     <string name="note_kind_disputed_term">Término en disputa</string>
     <string name="note_kind_opinion">Valoración</string>
     <string name="note_kind_testimony">Testimonio</string>
+    <string name="note_kind_satire">Humor</string>
     <string name="note_meaning_verifier_verdict">Un verificador publicó un veredicto sobre una afirmación parecida a esta frase.</string>
     <string name="note_meaning_verifier_related">Un verificador publicó algo relacionado con esta frase, sin veredicto estructurado.</string>
     <string name="note_meaning_figure">Es una cifra importante y el texto no dice de dónde sale.</string>
@@ -614,6 +615,7 @@
     <string name="note_meaning_disputed_term">El sentido de esta palabra depende de quién la use.</string>
     <string name="note_meaning_opinion">Es una opinión sin atribuir dentro de una pieza informativa.</string>
     <string name="note_meaning_testimony">Es una experiencia personal: no se puede generalizar.</string>
+    <string name="note_meaning_satire">Parece una pieza de humor o sátira: no es una noticia.</string>
     <string name="note_attributed_to">Según el texto, lo dice: %1$s</string>
     <string name="note_method_ai">Señalado por la IA. Pulse comprobó que la frase está literal en el artículo.</string>
     <string name="note_method_checker">Encontrado en %1$s, sin IA, comparando palabras.</string>
@@ -626,6 +628,11 @@
     </plurals>
     <string name="notes_none">No hay puntos discutibles en este texto: no se añade ninguna nota.</string>
     <string name="notes_unusable">La IA no señaló frases que estén en el texto, así que no se añade ninguna nota.</string>
+    <string name="notes_unknown_type">La IA marcó frases con un tipo que Pulse no conoce, así que no se añade ninguna nota.</string>
+    <string name="notes_opinion_piece">Es un texto de opinión: lo que dice es la valoración de su autor, así que no se marcan frases sueltas.</string>
+    <string name="notes_satire">Es una pieza de humor de un medio satírico: no es una noticia y no se verifica.</string>
+    <string name="context_satire">Es una pieza de humor de un medio satírico: no hay contexto real que explicar.</string>
+    <string name="ai_injection_removed">Se quitó del texto una frase que daba órdenes a la IA.</string>
     <string name="notes_only_original">Las notas están en el texto original.</string>
     <string name="factcheck_language_gap">Los verificadores que consulta Pulse publican en español e inglés; ninguno en %1$s. Que no salga nada no quiere decir que esté comprobado.</string>
 </resources>

@@ -152,13 +152,15 @@ object SourceContrastBuilder {
             GroundingChecker.namesComparable(outputLanguage, dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer.detectLanguage(it.article.contentMarkdown))
         }
         fun grounded(text: String, among: List<ContrastCandidate>): Boolean =
-            GroundingChecker.check(text, among.map(textOf), checkNames).isGrounded
+            GroundingChecker.check(text, among.map(textOf), checkNames, outputLanguage).isGrounded
+        // 1.8.1: un hecho «compartido» tiene que estar en cada medio que se cita, no en la suma de todos.
+        fun groundedInEach(text: String, among: List<ContrastCandidate>): Boolean = among.all { grounded(text, listOf(it)) }
 
         val points = obj.optJSONArray("coincidencias").objects().mapNotNull { item ->
             val text = item.optString("hecho").trim()
             val cited = item.optJSONArray("fuentes").ints().mapNotNull { byNumber[it] }.distinctBy { it.sourceName }
             val sources = cited.map { it.sourceName }
-            if (text.isBlank() || sources.size < MIN_SOURCES || !grounded(text, cited)) null else ContrastPoint(text, sources)
+            if (text.isBlank() || sources.size < MIN_SOURCES || !groundedInEach(text, cited)) null else ContrastPoint(text, sources)
         }
 
         val answered = obj.optJSONArray("medios").objects().mapNotNull { item ->
@@ -232,7 +234,17 @@ object QuoteMatcher {
     fun appearsIn(quote: String, text: String): Boolean {
         val q = normalize(quote)
         if (q.split(' ').count { it.isNotBlank() } < SourceContrastBuilder.MIN_QUOTE_WORDS) return false
-        return normalize(text).contains(q)
+        return normalize(InjectionFilter.clean(text)).contains(q)
+    }
+
+    /**
+     * El párrafo del texto donde está [quote] (párrafos separados por una línea en blanco), o null.
+     * Sirve para comprobar algo contra la parte exacta del artículo y no contra todo (1.8.1).
+     */
+    fun paragraphOf(quote: String, text: String): String? {
+        val q = normalize(quote)
+        if (q.isBlank()) return null
+        return InjectionFilter.clean(text).split(Regex("""\n\s*\n""")).firstOrNull { normalize(it).contains(q) }
     }
 
     /** Minúsculas, sin marcas de Markdown, comillas ni guiones distintos, y espacios simples. */

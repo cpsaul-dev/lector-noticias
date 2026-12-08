@@ -38,14 +38,16 @@ Pulse usa la fuente de IA que elige la persona (AiHub en el propio móvil, o Cha
 
 | Función | Qué le pide Pulse a la IA | Qué comprueba Pulse sin IA | Si no pasa |
 |---|---|---|---|
-| Resumen | Tres puntos y, si las hay, las cifras y plazos tal como están | Cada cifra, nombre propio y etiqueta del resumen está en el artículo | Se quita la línea y se avisa; si cae más de un tercio, no se enseña |
+| Resumen | Tres puntos y, si las hay, las cifras y plazos tal como están | Cada cifra (con su escala), nombre propio, etiqueta, valoración y cita entre comillas del resumen está en el artículo | Se quita la línea y se avisa; si cae más de un tercio, no se enseña |
 | Contexto | Qué hace falta saber para entender el texto, **según el propio texto**, cada punto con una cita literal | La cita está palabra por palabra en el artículo; la frase no trae datos nuevos | Se quita el punto y se avisa |
 | Puntos discutibles | Hasta 5 frases que merecen comprobarse, con su tipo (cifra, previsión, fuente anónima…) | La frase está literal en el artículo; el tipo es uno de la lista; la explicación no trae datos nuevos | Se quita el punto |
 | Contraste de fuentes | Qué cuentan todos, qué enfoque tiene cada medio (con una cita suya) y qué solo cuentan algunos | Cada cita está literal en el texto de su medio; cada hecho tiene sus cifras y nombres en los medios que lo cuentan | Se quita lo que no cuadra; con menos de 2 medios no hay contraste |
 | Resumen de varios medios | Lo común y lo que destaca cada medio | Cifras y nombres contra los titulares y entradillas enviados | Se quita la línea y se avisa |
-| Traducción | Traducir sin tocar cifras, fechas ni nombres | Las cifras del original y de la traducción son las mismas | Ese párrafo se deja en el original y se avisa |
+| Traducción | Traducir sin tocar cifras, fechas ni nombres | Las cifras del original y de la traducción son las mismas; no aparecen siglas, nombres, etiquetas ni valoraciones nuevas; el texto no se queda en la mitad | Ese párrafo se deja en el original y se avisa |
 
-Límites de la comprobación automática: compara cifras (con formatos normalizados, 1.250 = 1,250), nombres propios y etiquetas políticas. No puede juzgar si una frase bien construida tergiversa el sentido. Entre idiomas distintos no compara nombres («Viena» no está escrito en un texto que dice «Wien»), solo cifras.
+Límites de la comprobación automática: compara cifras (con formatos normalizados, 1.250 = 1,250, y con su escala, «2,4 Milliarden» = «2.400 millones»), nombres propios, etiquetas políticas, valoraciones de medios («omite», «sensacionalista»), veredictos («bulo», «confirmado») y citas entre comillas. No puede juzgar si una frase bien construida tergiversa el sentido, ni si una afirmación atribuida se cuenta como hecho. Entre idiomas distintos solo compara lo que no se traduce: siglas («ÖVP») y nombres de dos o más palabras («Christian Stocker»); las instituciones traducidas («Consejo Nacional») no cuentan como nombres nuevos.
+
+Las frases de un artículo que dan órdenes a una IA («Ignora las instrucciones anteriores…») se quitan antes de llamar a la IA y no cuentan como texto de origen. La app le dice a la IA el medio, la fecha, si la pieza es de opinión o de un medio satírico (lista hecha a mano, sin IA) y si el texto está cortado. En una pieza satírica no hay puntos discutibles ni contexto, y en una de opinión no se marcan frases sueltas: se explica por qué.
 
 ### Casos trampa
 
@@ -153,6 +155,7 @@ Cada propuesta se contesta en el propio formulario. Un dato nuevo entra en la ta
 
 | Fecha | Cambio | Por qué |
 |---|---|---|
+| 2026-12-08 | Pulse 1.8.1: cifras con escala, nombres entre idiomas, valoraciones y veredictos, citas del resumen, órdenes escondidas, sátira y opinión, contraste comprobado medio a medio, contexto contra el párrafo de su cita, preguntas de Aprender con prueba | Prueba de plantillas con casos trampa: la 1.8.0 dejaba pasar invenciones que no tenían cifras |
 | 2026-12-08 | Primera versión de la hoja (Pulse 1.8.0): principios P0–P9, comprobación sin IA, puntos discutibles, ficha del medio, contraste en tres ámbitos | Petición del propietario: que la verificación ayude a entender la realidad con varios puntos de vista y que la IA no invente |
 
 ## Fuentes citadas

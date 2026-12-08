@@ -566,8 +566,8 @@
         <item quantity="other">Removed %d lines with details that are not in the text.</item>
     </plurals>
     <plurals name="translation_grounding_kept_original">
-        <item quantity="one">%d paragraph left in the original: the translation changed figures.</item>
-        <item quantity="other">%d paragraphs left in the original: the translation changed figures.</item>
+        <item quantity="one">%d paragraph left in the original: the translation changed figures or added names or labels.</item>
+        <item quantity="other">%d paragraphs left in the original: the translation changed figures or added names or labels.</item>
     </plurals>
     <!-- Quick context (1.8.0): only from the text itself, each point with its quote. -->
     <string name="context_footer">Based only on this text: each point comes with the sentence from the article that supports it.</string>
@@ -603,6 +603,7 @@
     <string name="note_kind_disputed_term">Disputed term</string>
     <string name="note_kind_opinion">Opinion</string>
     <string name="note_kind_testimony">Testimony</string>
+    <string name="note_kind_satire">Humor</string>
     <string name="note_meaning_verifier_verdict">A fact-checker published a verdict on a claim similar to this sentence.</string>
     <string name="note_meaning_verifier_related">A fact-checker published something related to this sentence, without a structured verdict.</string>
     <string name="note_meaning_figure">It is an important figure and the text does not say where it comes from.</string>
@@ -613,6 +614,7 @@
     <string name="note_meaning_disputed_term">The meaning of this word depends on who uses it.</string>
     <string name="note_meaning_opinion">It is an unattributed opinion inside a news piece.</string>
     <string name="note_meaning_testimony">It is a personal experience: it cannot be generalized.</string>
+    <string name="note_meaning_satire">It looks like a humor or satire piece: it is not news.</string>
     <string name="note_attributed_to">According to the text, it comes from: %1$s</string>
     <string name="note_method_ai">Flagged by the AI. Pulse checked that the sentence is verbatim in the article.</string>
     <string name="note_method_checker">Found at %1$s, without AI, by matching words.</string>
@@ -625,6 +627,11 @@
     </plurals>
     <string name="notes_none">There are no debatable points in this text, so no notes are added.</string>
     <string name="notes_unusable">The AI did not flag sentences that are in the text, so no notes are added.</string>
+    <string name="notes_unknown_type">The AI flagged sentences with a type Pulse does not know, so no notes are added.</string>
+    <string name="notes_opinion_piece">This is an opinion piece: what it says is its author's view, so no single sentences are flagged.</string>
+    <string name="notes_satire">This is a humor piece from a satirical outlet: it is not news and is not checked.</string>
+    <string name="context_satire">This is a humor piece from a satirical outlet: there is no real background to explain.</string>
+    <string name="ai_injection_removed">A sentence giving orders to the AI was removed from the text.</string>
     <string name="notes_only_original">The notes are on the original text.</string>
     <string name="factcheck_language_gap">The fact-checkers Pulse consults publish in Spanish and English; none in %1$s. Finding nothing does not mean it has been checked.</string>
 </resources>

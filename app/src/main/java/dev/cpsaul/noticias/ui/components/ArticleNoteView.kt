@@ -50,6 +50,7 @@ fun noteKindLabel(kind: NoteKind): String = stringResource(
         NoteKind.DISPUTED_TERM -> R.string.note_kind_disputed_term
         NoteKind.OPINION -> R.string.note_kind_opinion
         NoteKind.TESTIMONY -> R.string.note_kind_testimony
+        NoteKind.SATIRE -> R.string.note_kind_satire
     }
 )
 
@@ -67,6 +68,7 @@ private fun noteKindMeaning(kind: NoteKind): String = stringResource(
         NoteKind.DISPUTED_TERM -> R.string.note_meaning_disputed_term
         NoteKind.OPINION -> R.string.note_meaning_opinion
         NoteKind.TESTIMONY -> R.string.note_meaning_testimony
+        NoteKind.SATIRE -> R.string.note_meaning_satire
     }
 )
 

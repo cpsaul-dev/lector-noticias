@@ -30,7 +30,9 @@ sealed class AITaskType {
         val preference: AIExecutionPreference = AIExecutionPreference.PREFER_LOCAL,
         override val outputLanguageCode: String = DEFAULT_OUTPUT_LANGUAGE,
         /** Titular del artículo: el cuerpo de los feeds casi nunca lo trae. */
-        val title: String = ""
+        val title: String = "",
+        /** Medio, fecha, tipo de pieza y si el texto está completo (1.8.1). */
+        val meta: ArticleMeta? = null
     ) : AITaskType()
 
     data class QuickAction(
@@ -38,7 +40,9 @@ sealed class AITaskType {
         val textSegment: String,
         override val outputLanguageCode: String = DEFAULT_OUTPUT_LANGUAGE,
         /** Titular del artículo (no se usa al traducir, que va por bloques del cuerpo). */
-        val title: String = ""
+        val title: String = "",
+        /** Medio, fecha, tipo de pieza y si el texto está completo (1.8.1). */
+        val meta: ArticleMeta? = null
     ) : AITaskType()
 
     /**

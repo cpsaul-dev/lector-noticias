@@ -123,6 +123,21 @@ object VariantValidator {
             return VariantValidationResult.Invalid("Cifras que no están en la fuente: ${added.joinToString()}")
         }
 
+        // 1.8.1: tampoco nombres, siglas, etiquetas ni valoraciones que no están en la fuente
+        // («Bundeskanzler Christian Stocker (ÖVP)» en una adaptación de un texto que no los nombra).
+        val sourceLanguage = UnicodeTextTokenizer.detectLanguage(sourceFull)
+        val grounding = dev.cpsaul.noticias.ai.GroundingChecker.check(
+            output = outputFull,
+            sources = listOf(sourceFull),
+            checkNames = dev.cpsaul.noticias.ai.GroundingChecker.namesComparable(targetLanguage, sourceLanguage),
+            outputLanguage = targetLanguage,
+            checkQuotes = false
+        )
+        val addedNames = grounding.unsupportedNames + grounding.unsupportedLabels
+        if (addedNames.isNotEmpty()) {
+            return VariantValidationResult.Invalid("Nombres o etiquetas que no están en la fuente: ${addedNames.joinToString()}")
+        }
+
         // Límites de proporción de longitud
         val ratio = outputFull.length.toDouble() / sourceFull.length.coerceAtLeast(1).toDouble()
         if (ratio < 0.30 || ratio > 3.2) {
@@ -149,7 +164,18 @@ object VariantValidator {
         )
     }
 
-    fun verifyComprehensionQuestion(question: ComprehensionQuestion, sourceArticleText: String): Boolean {
+    /**
+     * Una pregunta de comprensión vale si su prueba está en el artículo: una cita literal o, para
+     * preguntas en otro idioma, una referencia a un párrafo. 1.8.1: además, las cifras de la respuesta
+     * correcta tienen que estar en esa prueba, y sus siglas y nombres que no se traducen, también
+     * (antes «evidenceSpan: "p1"» dejaba pasar cualquier respuesta).
+     */
+    fun verifyComprehensionQuestion(
+        question: ComprehensionQuestion,
+        sourceArticleText: String,
+        /** Idioma de las opciones: en alemán no se mira la primera palabra (todos los sustantivos van en mayúscula). */
+        answerLanguage: String? = null
+    ): Boolean {
         if (question.options.size < 2 || question.correctIndex !in question.options.indices) {
             return false
         }
@@ -158,21 +184,35 @@ object VariantValidator {
             .map { it.trim() }
             .filter { it.isNotBlank() }
 
-        val ref = question.paragraphRef?.trim().orEmpty()
-        if (ref.isNotEmpty() && isValidParagraphRef(ref, paragraphs.size)) {
-            return true
-        }
-
         val span = question.evidenceSpan.trim()
-        if (isValidParagraphRef(span, paragraphs.size)) {
-            return true
-        }
-        if (span.length < 12) {
-            return false
-        }
         val cleanSource = sourceArticleText.replace(Regex("""\s+"""), " ")
         val cleanSpan = span.replace(Regex("""\s+"""), " ")
-        return cleanSource.contains(cleanSpan, ignoreCase = true)
+        val evidence: String? = when {
+            span.length >= 12 && cleanSource.contains(cleanSpan, ignoreCase = true) -> cleanSpan
+            else -> {
+                val ref = question.paragraphRef?.trim().orEmpty().takeIf { isValidParagraphRef(it, paragraphs.size) }
+                    ?: span.takeIf { isValidParagraphRef(it, paragraphs.size) }
+                ref?.let { paragraphFor(it, paragraphs) }
+            }
+        }
+        if (evidence == null) return false
+        val answer = question.options[question.correctIndex]
+        val answerNumbers = dev.cpsaul.noticias.ai.GroundingChecker.numbersIn(answer.replace(Regex("""\p{L}+"""), " "))
+        val evidenceNumbers = dev.cpsaul.noticias.ai.GroundingChecker.numbersIn(evidence)
+        if (!answerNumbers.all { it in evidenceNumbers }) return false
+        val names = dev.cpsaul.noticias.ai.GroundingChecker.strongNamesIn(
+            answer,
+            dev.cpsaul.noticias.ai.GroundingChecker.fold(sourceArticleText),
+            outputLanguage = answerLanguage
+        )
+        return names.isEmpty()
+    }
+
+    /** El párrafo al que apunta «p_0», «p1», «§2», «párrafo 2»…: como el índice puede contar desde 0 o desde 1, valen los dos. */
+    private fun paragraphFor(ref: String, paragraphs: List<String>): String? {
+        val idx = Regex("""(\d+)""").find(ref)?.groupValues?.get(1)?.toIntOrNull() ?: return null
+        return listOf(idx, idx - 1).filter { it in paragraphs.indices }.distinct()
+            .takeIf { it.isNotEmpty() }?.joinToString("\n") { paragraphs[it] }
     }
 
     private fun isValidParagraphRef(ref: String, paragraphCount: Int): Boolean {
