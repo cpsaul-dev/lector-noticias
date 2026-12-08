@@ -333,7 +333,12 @@ class NewsRepository(
         dao.deleteArticleById(articleId)
     }
 
-    suspend fun summarizeArticle(article: ArticleEntity): AIResult<String> {
+    /**
+     * Resumen ejecutivo. Antes de enseñarlo o guardarlo pasa por [GroundingChecker] (P0): las líneas
+     * con cifras, nombres o etiquetas que no están en el artículo se quitan, y si se pierde más de
+     * un tercio no se enseña nada.
+     */
+    suspend fun summarizeArticle(article: ArticleEntity): AIResult<dev.cpsaul.noticias.ai.GroundedText> {
         val lang = aiOutputLanguage()
         val result = aiConnector.executeTask(
             task = AITaskType.Summarize(
@@ -344,16 +349,24 @@ class NewsRepository(
             ),
             preference = AIExecutionPreference.PREFER_LOCAL
         )
-        if (result is AIResult.Success && result.executedOn != ExecutionTarget.DETERMINISTIC_FALLBACK) {
+        if (result !is AIResult.Success) return result as AIResult.Error
+        val grounded = dev.cpsaul.noticias.ai.GroundedText.fromLines(
+            output = result.data,
+            sources = listOf(article.title, article.contentMarkdown),
+            outputLanguage = lang,
+            sourceLanguage = dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer.detectLanguage(article.contentMarkdown)
+        )
+        if (result.executedOn != ExecutionTarget.DETERMINISTIC_FALLBACK && grounded.text != null) {
             // Con el idioma, para volver a pedirlo si cambia el del móvil (StoredSummary).
-            dao.updateArticleSummary(article.id, result.data, StoredSummary.encodeOrigin(result.executedOn, lang))
+            dao.updateArticleSummary(article.id, grounded.text, StoredSummary.encodeOrigin(result.executedOn, lang))
         }
-        return result
+        return AIResult.Success(grounded, result.executedOn)
     }
 
     suspend fun runQuickAction(article: ArticleEntity, action: ActionKind): AIResult<String> {
         val lang = aiOutputLanguage()
-        val inputHash = sha256("$lang|${article.title}|" + article.contentMarkdown.take(4_000)).take(16)
+        // «v2»: los prompts cambiaron en la 1.8.0 (P0) y las respuestas guardadas de antes no valen.
+        val inputHash = sha256("$lang|v2|${article.title}|" + article.contentMarkdown.take(4_000)).take(16)
         val cached = dao.getQuickActionCache(article.id, action.name, inputHash)
         if (cached != null) {
             return AIResult.Success(cached.outputResult, ExecutionTarget.LOCAL_ONNX_GEMMA)
@@ -428,7 +441,7 @@ class NewsRepository(
     suspend fun summarizeStory(
         story: BriefingStory,
         sourceNameOf: (ArticleEntity) -> String
-    ): AIResult<String> {
+    ): AIResult<dev.cpsaul.noticias.ai.GroundedText> {
         val items = story.articles.map { article ->
             StorySourceItem(
                 sourceName = sourceNameOf(article),
@@ -438,9 +451,18 @@ class NewsRepository(
         }
         val lang = aiOutputLanguage()
         val inputHash = sha256("$lang|" + items.joinToString("\n") { "${it.sourceName}|${it.title}|${it.lead}" }).take(16)
+        // P0: el resumen combinado solo puede traer cifras y nombres de los titulares y entradillas enviados.
+        val sources = items.flatMap { listOf(it.sourceName, it.title, it.lead) }
+        val sourceLanguages = items.map { dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer.detectLanguage("${it.title} ${it.lead}") }.distinct()
+        fun ground(text: String) = dev.cpsaul.noticias.ai.GroundedText.fromLines(
+            output = text,
+            sources = sources,
+            outputLanguage = lang,
+            sourceLanguage = sourceLanguages.singleOrNull() ?: "mixed"
+        )
         val cached = dao.getQuickActionCache(story.lead.id, STORY_SUMMARY_ACTION, inputHash)
         if (cached != null) {
-            return AIResult.Success(cached.outputResult, ExecutionTarget.LOCAL_ONNX_GEMMA)
+            return AIResult.Success(ground(cached.outputResult), ExecutionTarget.LOCAL_ONNX_GEMMA)
         }
         val result = aiConnector.executeTask(
             task = AITaskType.SummarizeStory(story.lead.id, items, outputLanguageCode = lang),
@@ -458,7 +480,10 @@ class NewsRepository(
                 )
             )
         }
-        return result
+        return when (result) {
+            is AIResult.Success -> AIResult.Success(ground(result.data), result.executedOn)
+            is AIResult.Error -> result
+        }
     }
 
     suspend fun verifyArticle(

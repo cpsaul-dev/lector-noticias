@@ -1,0 +1,36 @@
+name: Proponer un verificador o un medio
+description: Un verificador (fact-checker) o un medio que Pulse debería consultar.
+title: "[Propuesta] "
+labels: ["verificación", "propuesta"]
+body:
+  - type: input
+    id: nombre
+    attributes:
+      label: Nombre y web
+    validations:
+      required: true
+  - type: dropdown
+    id: tipo
+    attributes:
+      label: Tipo
+      options:
+        - Verificador
+        - Medio
+    validations:
+      required: true
+  - type: input
+    id: pais
+    attributes:
+      label: País e idioma
+  - type: textarea
+    id: por_que
+    attributes:
+      label: Por qué aportaría (otra perspectiva, otro país o idioma, cobertura que falta)
+  - type: input
+    id: feed
+    attributes:
+      label: Feed RSS o página con verificaciones estructuradas (ClaimReview), si la conoces
+  - type: textarea
+    id: conflicto
+    attributes:
+      label: ¿Conflicto de interés que deba saberse?

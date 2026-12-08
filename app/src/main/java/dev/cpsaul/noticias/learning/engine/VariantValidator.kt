@@ -115,6 +115,13 @@ object VariantValidator {
         if (!sourceNumbers.all { it in outputNumbers }) {
             return VariantValidationResult.Invalid("Faltan cifras numéricas de la fuente")
         }
+        // P0 (1.8.0): y al revés, la versión adaptada no puede traer cifras que no estaban en la fuente.
+        val sourceAll = dev.cpsaul.noticias.ai.GroundingChecker.numbersIn(sourceFull)
+        val added = dev.cpsaul.noticias.ai.GroundingChecker.numbersIn(outputFull.replace(Regex("""\p{L}+"""), " "))
+            .filterNot { it in sourceAll }
+        if (added.isNotEmpty()) {
+            return VariantValidationResult.Invalid("Cifras que no están en la fuente: ${added.joinToString()}")
+        }
 
         // Límites de proporción de longitud
         val ratio = outputFull.length.toDouble() / sourceFull.length.coerceAtLeast(1).toDouble()

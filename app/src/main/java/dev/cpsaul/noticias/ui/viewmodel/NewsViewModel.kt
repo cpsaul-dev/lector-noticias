@@ -86,6 +86,8 @@ data class ArticleAiState(
     val quickActionOrigin: ExecutionTarget? = null,
     /** Contraste de puntos de vista con artículos reales de otros medios (citas comprobadas). */
     val contrast: dev.cpsaul.noticias.ai.SourceContrast? = null,
+    /** «Puntos discutibles»: frases comprobadas que el lector pone como nota bajo su párrafo. */
+    val debatablePoints: dev.cpsaul.noticias.ai.DebatablePoints? = null,
     val statusMessage: String? = null,
     /** Traducción del cuerpo, por bloques, que sustituye al texto original en el lector. */
     val translatedBody: String? = null,
@@ -754,12 +756,17 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         launchCancellableAiTask(article.id) {
             when (val res = repository.summarizeArticle(article)) {
                 is AIResult.Success -> updateArticleAi(article.id) {
-                    it.copy(
-                        isLoading = false,
-                        summaryText = res.data,
-                        summaryOrigin = res.executedOn,
-                        statusMessage = null
-                    )
+                    val grounded = res.data
+                    if (grounded.rejected) {
+                        it.copy(isLoading = false, statusMessage = appContext.getString(R.string.ai_grounding_rejected))
+                    } else {
+                        it.copy(
+                            isLoading = false,
+                            summaryText = grounded.text,
+                            summaryOrigin = res.executedOn,
+                            statusMessage = groundingRemovedNote(grounded.removedLines)
+                        )
+                    }
                 }
                 is AIResult.Error -> updateArticleAi(article.id) {
                     it.copy(isLoading = false, statusMessage = formatAiError(res.exception))
@@ -775,7 +782,11 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         }
         launchCancellableAiTask(article.id) {
             when (val res = repository.runQuickAction(article, action)) {
-                is AIResult.Success -> updateArticleAi(article.id) {
+                is AIResult.Success -> if (action == ActionKind.BACKGROUND_CONTEXT) {
+                    showQuickContext(article, res.data, res.executedOn)
+                } else if (action == ActionKind.SOURCE_AUDIT) {
+                    showDebatablePoints(article, res.data)
+                } else updateArticleAi(article.id) {
                     it.copy(
                         isLoading = false,
                         quickActionText = dev.cpsaul.noticias.ai.AiOpinionLabeler.labelQuickAction(action, res.data),
@@ -786,6 +797,61 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                 is AIResult.Error -> updateArticleAi(article.id) {
                     it.copy(isLoading = false, statusMessage = formatAiError(res.exception))
                 }
+            }
+        }
+    }
+
+    /**
+     * Puntos discutibles (1.8.0): solo las frases que están literales en el artículo, con un tipo de
+     * la lista. El lector las pone como nota bajo su párrafo; si no hay ninguna, se dice.
+     */
+    private fun showDebatablePoints(article: ArticleEntity, raw: String) {
+        val points = dev.cpsaul.noticias.ai.DebatablePointsParser.parse(
+            rawResponse = raw,
+            articleText = "${article.title}\n${article.contentMarkdown}",
+            outputLanguage = repository.aiOutputLanguage(),
+            sourceLanguage = dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer.detectLanguage(article.contentMarkdown)
+        )
+        updateArticleAi(article.id) {
+            when {
+                points == null -> it.copy(isLoading = false, statusMessage = appContext.getString(R.string.notes_unusable))
+                points.points.isEmpty() && points.dropped == 0 ->
+                    it.copy(isLoading = false, debatablePoints = points, statusMessage = appContext.getString(R.string.notes_none))
+                points.points.isEmpty() -> it.copy(isLoading = false, statusMessage = appContext.getString(R.string.notes_unusable))
+                else -> it.copy(
+                    isLoading = false,
+                    debatablePoints = points,
+                    statusMessage = groundingRemovedNote(points.dropped)
+                )
+            }
+        }
+    }
+
+    /**
+     * Contexto rápido (1.8.0, P0): solo los puntos con su cita literal en el artículo y sin datos
+     * nuevos. Si no queda ninguno, se dice por qué en lugar de enseñar algo sin comprobar.
+     */
+    private fun showQuickContext(article: ArticleEntity, raw: String, origin: ExecutionTarget) {
+        val articleText = "${article.title}\n${article.contentMarkdown}"
+        val context = dev.cpsaul.noticias.ai.QuickContextBuilder.parse(
+            rawResponse = raw,
+            articleText = articleText,
+            outputLanguage = repository.aiOutputLanguage(),
+            sourceLanguage = dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer.detectLanguage(article.contentMarkdown)
+        )
+        updateArticleAi(article.id) {
+            when {
+                context == null -> it.copy(isLoading = false, statusMessage = appContext.getString(R.string.context_unusable_answer))
+                context.points.isEmpty() && context.dropped == 0 ->
+                    it.copy(isLoading = false, statusMessage = appContext.getString(R.string.context_none_in_text))
+                context.points.isEmpty() -> it.copy(isLoading = false, statusMessage = appContext.getString(R.string.context_unusable_answer))
+                else -> it.copy(
+                    isLoading = false,
+                    quickActionText = dev.cpsaul.noticias.ai.QuickContextBuilder.format(context) + "\n\n" +
+                        appContext.getString(R.string.context_footer),
+                    quickActionOrigin = origin,
+                    statusMessage = groundingRemovedNote(context.dropped)
+                )
             }
         }
     }
@@ -816,6 +882,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         }
         launchCancellableAiTask(article.id) {
             val translated = mutableMapOf<Int, String>()
+            var keptOriginal = 0
             var origin: ExecutionTarget? = null
             try {
                 // El titular primero, para que el artículo no quede a medias en dos idiomas.
@@ -823,7 +890,10 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                     when (val res = repository.translateBlock(article.id, article.title)) {
                         is AIResult.Success -> {
                             val title = dev.cpsaul.noticias.ai.ArticleTranslationBlocks.cleanTitle(res.data)
-                            if (res.executedOn != ExecutionTarget.DETERMINISTIC_FALLBACK && title.isNotBlank()) {
+                            // P0: un titular traducido que cambia cifras no se enseña (se queda el original).
+                            if (res.executedOn != ExecutionTarget.DETERMINISTIC_FALLBACK && title.isNotBlank() &&
+                                dev.cpsaul.noticias.ai.GroundingChecker.sameNumbers(article.title, title)
+                            ) {
                                 origin = res.executedOn
                                 updateArticleAi(article.id) { it.copy(translatedTitle = title, translationOrigin = origin) }
                             }
@@ -845,7 +915,14 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                     when (val res = repository.translateBlock(article.id, block.text)) {
                         is AIResult.Success -> {
                             if (res.executedOn != ExecutionTarget.DETERMINISTIC_FALLBACK) {
-                                translated[index] = dev.cpsaul.noticias.ai.ArticleTranslationBlocks.clean(res.data)
+                                val clean = dev.cpsaul.noticias.ai.ArticleTranslationBlocks.clean(res.data)
+                                // P0: si la traducción añade, quita o cambia una cifra, ese párrafo se deja en el original.
+                                translated[index] = if (dev.cpsaul.noticias.ai.GroundingChecker.sameNumbers(block.text, clean)) {
+                                    clean
+                                } else {
+                                    keptOriginal++
+                                    block.text
+                                }
                                 if (origin == null || res.executedOn != ExecutionTarget.LOCAL_ONNX_GEMMA) origin = res.executedOn
                                 updateArticleAi(article.id) {
                                     it.copy(
@@ -873,7 +950,13 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                         isLoading = false,
                         isTranslating = false,
                         translationComplete = translated.isNotEmpty(),
-                        statusMessage = if (translated.isEmpty()) appContext.getString(R.string.ai_err_no_engine) else null
+                        statusMessage = when {
+                            translated.isEmpty() -> appContext.getString(R.string.ai_err_no_engine)
+                            keptOriginal > 0 -> appContext.resources.getQuantityString(
+                                R.plurals.translation_grounding_kept_original, keptOriginal, keptOriginal
+                            )
+                            else -> null
+                        }
                     )
                 }
             } finally {
@@ -930,9 +1013,13 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             val items = dev.cpsaul.noticias.ai.SourceContrastBuilder.toPromptItems(candidates)
             when (val res = repository.contrastSources(cluster?.clusterId ?: article.id, items)) {
                 is AIResult.Success -> {
-                    val contrast = dev.cpsaul.noticias.ai.SourceContrastBuilder.parse(res.data, candidates)?.copy(
+                    val contrast = dev.cpsaul.noticias.ai.SourceContrastBuilder.parse(res.data, candidates, repository.aiOutputLanguage())?.copy(
                         webCount = candidates.count { dev.cpsaul.noticias.data.remote.WebNewsSearch.isWebArticle(it.article) },
-                        webFailed = web.isFailure
+                        webFailed = web.isFailure,
+                        webCountries = candidates.mapNotNull { dev.cpsaul.noticias.data.remote.WebNewsSearch.scopeOf(it.article)?.first }.distinct(),
+                        homeCountry = dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer.detectLanguage(article.contentMarkdown)
+                            .let { lang -> if (lang == "unknown") repository.aiOutputLanguage() else lang }
+                            .let { lang -> dev.cpsaul.noticias.data.remote.WebNewsSearch.scopesFor(lang).first().gl }
                     )
                     updateArticleAi(article.id) {
                         it.copy(
@@ -1117,7 +1204,15 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 when (res) {
                     is AIResult.Success -> updateStorySummary(key) {
-                        StorySummaryState(text = res.data, origin = res.executedOn)
+                        if (res.data.rejected) {
+                            StorySummaryState(statusMessage = appContext.getString(R.string.ai_grounding_rejected))
+                        } else {
+                            StorySummaryState(
+                                text = res.data.text,
+                                origin = res.executedOn,
+                                statusMessage = groundingRemovedNote(res.data.removedLines)
+                            )
+                        }
                     }
                     is AIResult.Error -> updateStorySummary(key) {
                         it.copy(isLoading = false, statusMessage = formatAiError(res.exception))
@@ -1171,6 +1266,10 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             aiReady = _uiState.value.isAiReady,
             cloudGranted = _uiState.value.cloudAllowedInAiHub
         )
+
+    /** «Se quitaron N líneas con datos que no están en el texto» (P0), o null si no se quitó nada. */
+    private fun groundingRemovedNote(removed: Int): String? =
+        if (removed > 0) appContext.resources.getQuantityString(R.plurals.ai_grounding_removed, removed, removed) else null
 
     private fun formatAiError(exception: AIException, action: String = "Tarea de IA"): String {
         // Se guarda en Documentos › Errores › Pulso para poder diagnosticar fallos de IA sin cuelgue.

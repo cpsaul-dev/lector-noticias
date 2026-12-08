@@ -14,8 +14,8 @@ Cada tarea declarada por el Lector de Noticias a **Núcleo IA** mediante `setRul
 |---|---|---|---|---|
 | `resumen_ejecutivo` (`Summarize`, incluye «Cifras y plazos» si el artículo los trae) | `LOCAL` | `ALLOW_CLOUD` (solo si el permiso de Núcleo lo autoriza; por defecto ejecuta en local) | `45_000` | Fallback determinista al primer párrafo extraído (*lead*) sin bloquear la UI. |
 | `accion_rapida_traducir` (`QuickAction: TRANSLATE`) | `LOCAL` | `LOCAL_ONLY` | `25_000` | Glosario/diccionario local determinista offline. |
-| `accion_rapida_fuentes` (`QuickAction: SOURCE_AUDIT`) | `LOCAL` | `LOCAL_ONLY` | `30_000` | Se informa del estado de disponibilidad de IA sin bloquear el lector. |
-| `accion_rapida_contexto` (`QuickAction: BACKGROUND_CONTEXT`) | `LOCAL` | `LOCAL_ONLY` | `30_000` | Se informa del estado de disponibilidad de IA sin bloquear el lector. |
+| `accion_rapida_fuentes` (`QuickAction: SOURCE_AUDIT`) | `LOCAL` | `LOCAL_ONLY` | `30_000` | 1.8.0: «Puntos discutibles». JSON `{"puntos": [{"cita", "tipo", "atribuido_a", "por_que"}]}`, máximo 5; `DebatablePointsParser` comprueba la cita literal y el tipo, y el lector pone una nota bajo su párrafo. |
+| `accion_rapida_contexto` (`QuickAction: BACKGROUND_CONTEXT`) | `LOCAL` | `LOCAL_ONLY` | `30_000` | 1.8.0 (P0): solo con lo que dice el propio texto, JSON `{"puntos": [{"texto", "cita"}]}`; `QuickContextBuilder` comprueba cada cita en el artículo y que la frase no traiga cifras, nombres ni etiquetas que no estén. Lo que no pasa se quita y se avisa. |
 | `matriz_cobertura` (`ContrastSources`, «Contraste de fuentes») | `COMPLEX` | `ALLOW_CLOUD` | `60_000` | Medios: los del mismo grupo en tus fuentes y hasta 3 más buscados en internet en ese momento (`WebNewsSearch`: Google News RSS, sin clave, solo se envía el titular; la página de cada resultado se baja y se usa su texto; un medio por dominio, ±4 días). Hacen falta 2 o más medios; si no, la app lo dice sin llamar a la IA. Cada cita se comprueba en el texto de su medio (`SourceContrastBuilder`) y se descarta si no aparece. El nombre de la tarea se conserva para no pedir permisos nuevos en AiHub. |
 | `resumen_combinado_fuentes` (`SummarizeStory`) | `COMPLEX` | `ALLOW_CLOUD` (la app la pide como `PREFER_LOCAL`: solo titulares y entradillas) | `60_000` | La vista de historia de la Edición muestra la comparación determinista de `ClusterComparator` (términos comunes y propios de cada medio) y la lista de fuentes. |
 | `aprender_palabra` / `aprender_frase` | `LOCAL` | `ALLOW_CLOUD` | `30_000` | Búsqueda en diccionario/vocabulario FSRS local; error tipado si requiere IA. |
@@ -31,6 +31,11 @@ Cada tarea declarada por el Lector de Noticias a **Núcleo IA** mediante `setRul
 - Todo contenido externo (titulares, cuerpos HTML/Markdown, fragmentos) se encapsula con `PromptData.wrapUntrusted` (delimitadores `<<<DATO-{nonce}>>> ... <<<FIN-{nonce}>>>` y truncado consciente de límites de párrafo/oración).
 - Además de **AiHub (Núcleo IA)**, la aplicación admite autenticación oficial **Sign in with ChatGPT** para proyectos de código abierto (`ChatGptOAuthManager` + `ChatGptResponsesConnector`), utilizando `client_id=dynamic_agent_client` en el primer registro, PKCE S256, loopback local en `127.0.0.1` y almacenamiento cifrado en Android Keystore.
 - Las inferencias se ejecutan sobre `https://api.openai.com/v1/responses` con `store: false` y `stream: true`, redactando PII (`PayloadRedactor`) y soportando cancelación inmediata mediante el botón **Detener / Stop** (§7).
+
+### Regla P0: la IA no inventa (1.8.0)
+- Todas las tareas que escriben sobre una noticia llevan `AiPromptBuilder.GROUNDING_GUARD` (solo lo que está en el texto, sin cifras, nombres ni hechos nuevos, sin etiquetar política o ideológicamente a medios ni personas). La traducción lleva «no añadas, quites ni cambies cifras, fechas ni nombres».
+- La app lo comprueba sin IA con `GroundingChecker`: resumen, resumen combinado, contraste, contexto y adaptación de Aprender pierden las líneas o puntos con datos que no están en su texto de origen (se avisa al usuario); la traducción deja en el original los párrafos que cambian cifras.
+- Ningún prompt pide la orientación de un medio (lo vigila `P0PromptsTest`). Casos trampa: `app/src/test/resources/casos-trampa/casos.json`.
 
 ### Catálogo de Plantillas de Prompts (Issue #1)
 - Plantillas vacías con placeholders: `app/src/main/assets/ai-templates/templates_empty.json`

@@ -213,7 +213,7 @@
     <string name="summary_generate_short">Resumir IA</string>
     <string name="ai_sheet_title">Asistente de lectura</string>
     <string name="ai_summary_3_keys">Resumen en 3 claves</string>
-    <string name="quick_action_source_audit">Fuentes de este texto</string>
+    <string name="quick_action_source_audit">Puntos discutibles</string>
     <string name="quick_action_context">Contexto rápido</string>
     <string name="action_swipe_save">Guardar</string>
     <string name="action_swipe_unsave">Quitar</string>
@@ -538,7 +538,7 @@
     <string name="karaoke_listen_repeat_short">Repite</string>
     <string name="ai_tile_verify">Verificar</string>
     <string name="ai_verify_back">Atrás</string>
-    <string name="ai_verify_sources">Fuentes de este texto</string>
+    <string name="ai_verify_sources">Puntos discutibles</string>
     <string name="ai_verify_contrast">Contraste de fuentes</string>
     <string name="ai_verify_checkers">Verificadores</string>
     <string name="audio_tools">Opciones de escucha</string>
@@ -560,4 +560,72 @@
     </plurals>
     <string name="learn_added_none">Ya tienes las palabras útiles de este texto</string>
     <string name="learning_remove_from_review">Quitar del repaso</string>
+    <!-- P0 (1.8.0): la IA no inventa. Lo que no está en el texto de origen se quita y se avisa. -->
+    <string name="ai_grounding_rejected">La IA dio datos que no están en el texto, así que no se muestra. Inténtalo de nuevo.</string>
+    <plurals name="ai_grounding_removed">
+        <item quantity="one">Se quitó %d línea con datos que no están en el texto.</item>
+        <item quantity="other">Se quitaron %d líneas con datos que no están en el texto.</item>
+    </plurals>
+    <plurals name="translation_grounding_kept_original">
+        <item quantity="one">%d párrafo se deja en el original: la traducción cambiaba cifras.</item>
+        <item quantity="other">%d párrafos se dejan en el original: la traducción cambiaba cifras.</item>
+    </plurals>
+    <!-- Contexto rápido (1.8.0): solo con lo que dice el propio texto, cada punto con su cita. -->
+    <string name="context_footer">Basado solo en este texto: cada punto lleva la frase del artículo que lo respalda.</string>
+    <string name="context_none_in_text">El texto no da antecedentes: no hay contexto que sacar de él.</string>
+    <string name="context_unusable_answer">La IA no dio un contexto que se pueda comprobar con el texto, así que no se muestra.</string>
+    <!-- Ficha del medio (1.8.0): solo datos con fuente y año; nunca de la IA. -->
+    <string name="outlet_open_profile">Ver la ficha de %1$s</string>
+    <string name="outlet_facts">Quién está detrás</string>
+    <string name="outlet_declared_line">Lo que dice de sí mismo</string>
+    <string name="outlet_declared_line_note">Su línea editorial publicada por el propio medio. No es una medición.</string>
+    <string name="outlet_measurements">Orientación medida</string>
+    <string name="outlet_no_measurement">No hay una medición pública y reciente de la orientación de este medio.</string>
+    <string name="outlet_no_data">Sin dato: Pulse no tiene datos comprobados de este medio.</string>
+    <string name="outlet_measurement_source">%1$s, %2$d. %3$s</string>
+    <string name="outlet_measurement_old">Dato de %1$d: puede haber cambiado.</string>
+    <string name="outlet_measurements_differ">Las fuentes no coinciden porque miden cosas distintas.</string>
+    <string name="outlet_source_link">Ver fuente (consultada el %1$s)</string>
+    <string name="outlet_footer">Cada dato tiene su fuente y su año. Ningún medio, método ni IA es neutral: esto ayuda a saber desde dónde cuenta cada uno, no a juzgarlo.</string>
+    <string name="about_methodology">Cómo verifica Pulse</string>
+    <string name="about_methodology_sub">Principios, métodos y fuentes (para periodistas)</string>
+    <!-- Contraste internacional (1.8.0, P4) -->
+    <string name="contrast_web_chosen_by_google">Los medios de internet los eligió y ordenó Google News, no Pulse. Internacional no quiere decir neutral: es otro punto de vista.</string>
+    <string name="contrast_no_foreign_outlets">No se encontraron medios de otros países sobre esta noticia.</string>
+    <string name="contrast_all_web_one_country">Todos los medios encontrados en internet son de %1$s.</string>
+    <!-- 1.8.0: Puntos discutibles, notas bajo el párrafo -->
+    <string name="note_kind_verifier_verdict">Verificador</string>
+    <string name="note_kind_verifier_related">Verificación relacionada</string>
+    <string name="note_kind_figure">Cifra sin fuente</string>
+    <string name="note_kind_no_public_source">Sin fuente pública</string>
+    <string name="note_kind_forecast">Previsión</string>
+    <string name="note_kind_cause">Causa discutible</string>
+    <string name="note_kind_open_debate">Debate abierto</string>
+    <string name="note_kind_disputed_term">Término en disputa</string>
+    <string name="note_kind_opinion">Valoración</string>
+    <string name="note_kind_testimony">Testimonio</string>
+    <string name="note_meaning_verifier_verdict">Un verificador publicó un veredicto sobre una afirmación parecida a esta frase.</string>
+    <string name="note_meaning_verifier_related">Un verificador publicó algo relacionado con esta frase, sin veredicto estructurado.</string>
+    <string name="note_meaning_figure">Es una cifra importante y el texto no dice de dónde sale.</string>
+    <string name="note_meaning_no_public_source">Se atribuye a fuentes que no se nombran o no se pueden consultar.</string>
+    <string name="note_meaning_forecast">Habla del futuro: no se puede comprobar todavía.</string>
+    <string name="note_meaning_cause">Afirma una causa. Los datos se pueden comprobar; la causa suele estar en debate.</string>
+    <string name="note_meaning_open_debate">Es una cuestión sin consenso.</string>
+    <string name="note_meaning_disputed_term">El sentido de esta palabra depende de quién la use.</string>
+    <string name="note_meaning_opinion">Es una opinión sin atribuir dentro de una pieza informativa.</string>
+    <string name="note_meaning_testimony">Es una experiencia personal: no se puede generalizar.</string>
+    <string name="note_attributed_to">Según el texto, lo dice: %1$s</string>
+    <string name="note_method_ai">Señalado por la IA. Pulse comprobó que la frase está literal en el artículo.</string>
+    <string name="note_method_checker">Encontrado en %1$s, sin IA, comparando palabras.</string>
+    <string name="note_open_check">Ver verificación</string>
+    <string name="note_state_open">Abierta</string>
+    <string name="note_state_closed">Cerrada</string>
+    <plurals name="notes_header">
+        <item quantity="one">%d nota bajo su párrafo. Tócala para ver por qué.</item>
+        <item quantity="other">%d notas bajo sus párrafos. Tócalas para ver por qué.</item>
+    </plurals>
+    <string name="notes_none">No hay puntos discutibles en este texto: no se añade ninguna nota.</string>
+    <string name="notes_unusable">La IA no señaló frases que estén en el texto, así que no se añade ninguna nota.</string>
+    <string name="notes_only_original">Las notas están en el texto original.</string>
+    <string name="factcheck_language_gap">Los verificadores que consulta Pulse publican en español e inglés; ninguno en %1$s. Que no salga nada no quiere decir que esté comprobado.</string>
 </resources>

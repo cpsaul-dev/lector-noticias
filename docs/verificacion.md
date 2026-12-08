@@ -48,14 +48,16 @@ Pulso separa estrictamente las **verificaciones periodísticas reales** (`Schema
 
 ---
 
-## 4. Funciones de análisis con IA (no verificadas con datos)
+## 4. Funciones con IA, comprobadas por la app (1.8.0)
 
-Incluye **«Auditar fuentes»** (`SOURCE_AUDIT`), **«Titular sin clickbait»** (`REWRITE_HEADLINE`) y la **Matriz de cobertura** (`matriz_cobertura`).
+La IA nunca decide sola lo que ve el lector: propone y la app comprueba sin IA (regla P0, ver `METODOLOGIA.md` §3). Lo que no pasa se quita y se avisa.
 
-- **Qué hacen:** Generan un análisis lingüístico o estructural del texto del artículo (o de los titulares agrupados en un clúster) mediante `AIHubConnector` (`dev.cpsaul.conectoria:client:1.9.0`).
-- **Qué necesitan para funcionar:**
-  - Tener instalado **Núcleo IA** con un modelo local activo (o proveedor configurado en Núcleo / sesión explícita de ChatGPT OAuth).
-- **Límites:**
-  - **Son análisis de IA, no verificados con datos:** no consultan bases de hechos ni comprueban la veracidad factual de las afirmaciones.
-  - Si Núcleo IA no está disponible o no tiene un modelo cargado, la función no bloquea la lectura y muestra un aviso informativo.
-  - Conforme a `AGENTS.md`, Pulso no muestra semáforos de sesgo invasivos ni etiquetas partidistas automáticas.
+- **Puntos discutibles** (`SOURCE_AUDIT`, tarea `accion_rapida_fuentes`, Verificar › Puntos discutibles): la IA devuelve hasta 5 frases con su tipo (`cifra`, `prevision`, `sin_fuente_publica`, `causa`, `debate_abierto`, `termino_disputado`, `valoracion`, `testimonio`). `DebatablePointsParser` exige que la frase esté literal en el artículo y el tipo sea de la lista; la explicación sin datos nuevos (si no, se usa la del tipo). `ArticleNotesBuilder` pone cada nota bajo su párrafo; un párrafo sin nada discutible no lleva nada.
+- **Notas de verificadores:** salen solas, sin IA, de las coincidencias de `ClaimReviewMatcher`, ancladas a la frase emparejada, y van antes que las de la IA.
+- **Contexto rápido** (`BACKGROUND_CONTEXT`): solo con el propio texto y una cita literal por punto (`QuickContextBuilder`).
+- **Contraste** (`matriz_cobertura`): artículos reales de otros medios, de tres ámbitos (país, mismo idioma, internacional), con citas comprobadas.
+- **Resumen, resumen combinado, traducción y adaptación:** `GroundingChecker` quita las líneas con cifras, nombres o etiquetas que no estén en el original.
+- **Ficha del medio:** datos de `assets/medios/perfiles.json`, cada uno con fuente y año, o «Sin dato». La IA no interviene.
+- **Idioma:** los verificadores consultados publican en español e inglés. Con un artículo en otro idioma (p. ej. alemán), la hoja de verificadores lo avisa (`VerifierCoverage`).
+
+Sigue siendo análisis, no verificación: estas funciones no consultan bases de hechos. Pulse no muestra semáforos de sesgo ni etiquetas partidistas, y la orientación de un medio nunca la pone la IA.

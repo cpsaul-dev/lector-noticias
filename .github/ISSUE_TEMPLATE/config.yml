@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Cómo verifica Pulse (metodología)
+    url: https://github.com/cpsaul-dev/lector-noticias/blob/main/METODOLOGIA.md
+    about: Lee la hoja de verificación antes de proponer un cambio.
