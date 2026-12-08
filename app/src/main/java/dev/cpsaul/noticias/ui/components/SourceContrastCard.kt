@@ -79,7 +79,26 @@ fun SourceContrastCard(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-            } else if (contrast.webFailed) {
+                Text(
+                    text = stringResource(R.string.contrast_web_chosen_by_google),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (contrast.noForeignOutlets) {
+                Text(
+                    text = stringResource(R.string.contrast_no_foreign_outlets),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else if (contrast.webCountries.size == 1 && contrast.webCount > 1) {
+                Text(
+                    text = stringResource(R.string.contrast_all_web_one_country, countryName(contrast.webCountries.first())),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (contrast.webCount == 0 && contrast.webFailed) {
                 Text(
                     text = stringResource(R.string.contrast_web_failed),
                     style = MaterialTheme.typography.labelSmall,
@@ -121,8 +140,14 @@ private fun EntryBlock(
             modifier = Modifier.semantics { heading() }
         )
         if (fromWeb) {
+            // P4 (1.8.0): país e idioma de cada medio encontrado en internet.
+            val scope = dev.cpsaul.noticias.data.remote.WebNewsSearch.scopeOf(entry.article)
             Text(
-                text = stringResource(R.string.contrast_found_on_web),
+                text = listOfNotNull(
+                    stringResource(R.string.contrast_found_on_web),
+                    scope?.let { countryName(it.first) },
+                    scope?.let { languageName(it.second) }
+                ).joinToString(" · "),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.tertiary
             )
@@ -172,4 +197,18 @@ private fun EntryBlock(
             }
         }
     }
+}
+
+/** Nombre del país en el idioma del móvil («AT» → «Austria»). */
+@Composable
+private fun countryName(code: String): String {
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+    return java.util.Locale.Builder().setRegion(code).build().getDisplayCountry(locale).ifBlank { code }
+}
+
+/** Nombre del idioma en el idioma del móvil («de» → «alemán»). */
+@Composable
+private fun languageName(code: String): String {
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+    return java.util.Locale.Builder().setLanguage(code).build().getDisplayLanguage(locale).ifBlank { code }
 }

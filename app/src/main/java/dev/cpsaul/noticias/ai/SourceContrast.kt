@@ -38,8 +38,16 @@ data class SourceContrast(
     /** Medios que se encontraron en internet y entraron en el contraste. */
     val webCount: Int = 0,
     /** La búsqueda en internet falló (sin red o el buscador no respondió): solo tus fuentes. */
-    val webFailed: Boolean = false
-)
+    val webFailed: Boolean = false,
+    /** Países (ISO) de los medios encontrados en internet, en orden de aparición. */
+    val webCountries: List<String> = emptyList(),
+    /** País del artículo abierto según su idioma (el primer ámbito de búsqueda). */
+    val homeCountry: String? = null
+) {
+    /** true si se buscó en internet y no apareció ningún medio de otro país (P4: se dice). */
+    val noForeignOutlets: Boolean
+        get() = homeCountry != null && !webFailed && webCountries.none { it != homeCountry }
+}
 
 /**
  * Contraste de puntos de vista con artículos reales del mismo suceso.
@@ -51,7 +59,7 @@ data class SourceContrast(
 object SourceContrastBuilder {
 
     const val MIN_SOURCES = 2
-    const val MAX_SOURCES = 5
+    const val MAX_SOURCES = 6
     const val MIN_QUOTE_WORDS = 5
     private const val TOTAL_EXCERPT_BUDGET = 7_000
 
@@ -70,7 +78,17 @@ object SourceContrastBuilder {
             compareByDescending<Map.Entry<String, List<ArticleEntity>>> { it.key == currentKey }
                 .thenByDescending { entry -> entry.value.maxOf { it.publishedAt } }
         )
-        return ordered.take(MAX_SOURCES).mapIndexed { index, (key, articles) ->
+        // P4 (1.8.0): tras el medio abierto, se alternan tus fuentes y cada país de internet,
+        // para que ningún grupo llene el contraste.
+        val first = ordered.filter { it.key == currentKey }
+        val buckets = ordered.filter { it.key != currentKey }
+            .groupBy { entry -> entry.value.firstNotNullOfOrNull { dev.cpsaul.noticias.data.remote.WebNewsSearch.scopeOf(it)?.first } ?: "" }
+            .values.map { it.toMutableList() }
+        val interleaved = mutableListOf<Map.Entry<String, List<ArticleEntity>>>()
+        while (buckets.any { it.isNotEmpty() }) {
+            buckets.forEach { bucket -> if (bucket.isNotEmpty()) interleaved += bucket.removeAt(0) }
+        }
+        return (first + interleaved).take(MAX_SOURCES).mapIndexed { index, (key, articles) ->
             val chosen = if (key == currentKey) current
             else articles.maxBy { it.contentMarkdown.length }
             ContrastCandidate(number = index + 1, sourceName = sourceNameOf(chosen).trim(), article = chosen)

@@ -589,4 +589,8 @@
     <string name="outlet_footer">Cada dato tiene su fuente y su año. Ningún medio, método ni IA es neutral: esto ayuda a saber desde dónde cuenta cada uno, no a juzgarlo.</string>
     <string name="about_methodology">Cómo verifica Pulse</string>
     <string name="about_methodology_sub">Principios, métodos y fuentes (para periodistas)</string>
+    <!-- Contraste internacional (1.8.0, P4) -->
+    <string name="contrast_web_chosen_by_google">Los medios de internet los eligió y ordenó Google News, no Pulse. Internacional no quiere decir neutral: es otro punto de vista.</string>
+    <string name="contrast_no_foreign_outlets">No se encontraron medios de otros países sobre esta noticia.</string>
+    <string name="contrast_all_web_one_country">Todos los medios encontrados en internet son de %1$s.</string>
 </resources>

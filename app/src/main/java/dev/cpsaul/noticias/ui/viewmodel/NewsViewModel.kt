@@ -985,7 +985,11 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                 is AIResult.Success -> {
                     val contrast = dev.cpsaul.noticias.ai.SourceContrastBuilder.parse(res.data, candidates, repository.aiOutputLanguage())?.copy(
                         webCount = candidates.count { dev.cpsaul.noticias.data.remote.WebNewsSearch.isWebArticle(it.article) },
-                        webFailed = web.isFailure
+                        webFailed = web.isFailure,
+                        webCountries = candidates.mapNotNull { dev.cpsaul.noticias.data.remote.WebNewsSearch.scopeOf(it.article)?.first }.distinct(),
+                        homeCountry = dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer.detectLanguage(article.contentMarkdown)
+                            .let { lang -> if (lang == "unknown") repository.aiOutputLanguage() else lang }
+                            .let { lang -> dev.cpsaul.noticias.data.remote.WebNewsSearch.scopesFor(lang).first().gl }
                     )
                     updateArticleAi(article.id) {
                         it.copy(

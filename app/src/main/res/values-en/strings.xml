@@ -588,4 +588,8 @@
     <string name="outlet_footer">Every item has its source and year. No outlet, method or AI is neutral: this helps you see where each one speaks from, not judge it.</string>
     <string name="about_methodology">How Pulse checks the news</string>
     <string name="about_methodology_sub">Principles, methods and sources (for journalists)</string>
+    <!-- International contrast (1.8.0, P4) -->
+    <string name="contrast_web_chosen_by_google">Google News, not Pulse, chose and ordered the outlets found online. International does not mean neutral: it is another point of view.</string>
+    <string name="contrast_no_foreign_outlets">No outlets from other countries were found for this story.</string>
+    <string name="contrast_all_web_one_country">All outlets found online are from %1$s.</string>
 </resources>

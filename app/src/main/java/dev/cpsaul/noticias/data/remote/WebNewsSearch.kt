@@ -28,6 +28,9 @@ import java.util.concurrent.TimeUnit
  * No hay alternativa europea sin clave que sirva: Qwant no tiene API pública de noticias y la de
  * Mojeek es de pago.
  */
+/** Un ámbito de búsqueda: edición de Google News ([hl], [gl]) e idioma de sus artículos. */
+data class Scope(val hl: String, val gl: String, val language: String, val foreign: Boolean)
+
 class WebNewsSearch(
     private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS)
@@ -40,9 +43,16 @@ class WebNewsSearch(
     data class Hit(val title: String, val link: String, val domain: String, val publishedAt: Long)
 
     /** Resultados de la búsqueda (sin bajar las páginas). Lanza si no hay red o Google falla. */
-    suspend fun search(query: String, language: String): List<Hit> = withContext(Dispatchers.IO) {
-        val base = endpoint.toHttpUrlOrNull() ?: return@withContext emptyList()
+    suspend fun search(query: String, language: String): List<Hit> {
         val (hl, gl) = regionFor(language)
+        return search(query, Scope(hl, gl, language.lowercase().take(2), foreign = false))
+    }
+
+    /** Búsqueda en la edición de Google News de un ámbito (país e idioma). */
+    suspend fun search(query: String, scope: Scope): List<Hit> = withContext(Dispatchers.IO) {
+        val base = endpoint.toHttpUrlOrNull() ?: return@withContext emptyList()
+        val hl = scope.hl
+        val gl = scope.gl
         val url = base.newBuilder()
             .addQueryParameter("q", "$query when:7d")
             .addQueryParameter("hl", hl)
@@ -66,24 +76,38 @@ class WebNewsSearch(
         language: String,
         excludedDomains: Set<String>,
         aroundMillis: Long,
-        max: Int = MAX_RESULTS
+        perScope: Int = PER_SCOPE
     ): List<ArticleEntity> = coroutineScope {
-        val query = keywordQuery(title)
-        if (query.isBlank()) return@coroutineScope emptyList()
-        val hits = search(query, language)
-            .filter { it.domain !in excludedDomains }
-            .filter { aroundMillis <= 0L || it.publishedAt <= 0L || kotlin.math.abs(it.publishedAt - aroundMillis) <= MAX_DISTANCE_MS }
-            .distinctBy { it.domain }
-            .take(max * 2)
-        val pages = hits.map { hit ->
-            async(Dispatchers.IO) {
-                withTimeoutOrNull(PAGE_TIMEOUT_MS) {
-                    runCatching { resolve(hit.link)?.let { real -> downloadArticle(hit, real) } }.getOrNull()
+        val keywords = keywords(title)
+        val names = names(title)
+        // P4 (1.8.0): tres ámbitos, el del artículo, otro país del mismo idioma y uno internacional.
+        val scopes = scopesFor(language)
+        val results = scopes.map { scope ->
+            async {
+                val query = if (scope.foreign) names.takeIf { it.size >= 2 }?.take(5)?.joinToString(" ").orEmpty() else keywordQuery(title)
+                if (query.isBlank()) return@async null
+                runCatching {
+                    val hits = search(query, scope)
+                        .filter { it.domain !in excludedDomains }
+                        .filter { aroundMillis <= 0L || it.publishedAt <= 0L || kotlin.math.abs(it.publishedAt - aroundMillis) <= MAX_DISTANCE_MS }
+                        .distinctBy { it.domain }
+                        .take(perScope * 2)
+                    hits.map { hit ->
+                        async(Dispatchers.IO) {
+                            withTimeoutOrNull(PAGE_TIMEOUT_MS) {
+                                runCatching { resolve(hit.link)?.let { real -> downloadArticle(hit, real, scope) } }.getOrNull()
+                            }
+                        }
+                    }.awaitAll().filterNotNull()
+                        .filter { if (scope.foreign) sharesNames(names, it) else sharesTopic(keywords, it) }
+                        .take(perScope)
                 }
             }
         }.awaitAll().filterNotNull()
-        val keywords = keywords(title)
-        pages.filter { sharesTopic(keywords, it) }.take(max)
+        if (results.isEmpty()) return@coroutineScope emptyList()
+        // Sin red no responde ningún ámbito: se avisa como antes.
+        if (results.all { it.isFailure }) throw results.first().exceptionOrNull() ?: java.io.IOException("Google News")
+        results.flatMap { it.getOrDefault(emptyList()) }.distinctBy { domainOf(it.url) }
     }
 
     /**
@@ -108,7 +132,7 @@ class WebNewsSearch(
             if (res.isSuccessful) res.body.string() else null
         }
 
-    private fun downloadArticle(hit: Hit, realUrl: String): ArticleEntity? {
+    private fun downloadArticle(hit: Hit, realUrl: String, scope: Scope): ArticleEntity? {
         val html = client.newCall(Request.Builder().url(realUrl).header("User-Agent", USER_AGENT).build()).execute().use { res ->
             if (!res.isSuccessful) return null
             res.body.source().let { src ->
@@ -119,7 +143,8 @@ class WebNewsSearch(
         val markdown = ReadabilityMarkdownExtractor.htmlToMarkdown(html).trim()
         if (markdown.length < MIN_TEXT_CHARS) return null
         return ArticleEntity(
-            id = WEB_ID_PREFIX + sha(realUrl),
+            // País e idioma del ámbito en el id, para enseñarlos en el contraste: «web:AT:de:…».
+            id = "$WEB_ID_PREFIX${scope.gl}:${scope.language}:" + sha(realUrl),
             feedId = WEB_FEED_ID,
             title = hit.title,
             author = hit.domain,
@@ -132,7 +157,8 @@ class WebNewsSearch(
     companion object {
         const val WEB_ID_PREFIX = "web:"
         const val WEB_FEED_ID = "pulse-web"
-        const val MAX_RESULTS = 3
+        /** Medios como mucho por ámbito (país e idioma), para que ninguno llene el contraste. */
+        const val PER_SCOPE = 2
         private const val GOOGLE_NEWS_RSS = "https://news.google.com/rss/search"
         private const val GOOGLE_CONSENT = "SOCS=CAESEwgDEgk0ODE3Nzk3MjQaAmVuIAEaBgiA_LyaBg; CONSENT=PENDING+987"
         private const val BATCH_ENDPOINT = "https://news.google.com/_/DotsSplashUi/data/batchexecute"
@@ -143,6 +169,44 @@ class WebNewsSearch(
         private const val MAX_DISTANCE_MS = 4L * 24 * 60 * 60_000L
 
         fun isWebArticle(article: ArticleEntity): Boolean = article.id.startsWith(WEB_ID_PREFIX)
+
+        /** País (código ISO, «AT») e idioma («de») de un artículo encontrado en internet, o null. */
+        fun scopeOf(article: ArticleEntity): Pair<String, String>? {
+            if (!isWebArticle(article)) return null
+            val parts = article.id.removePrefix(WEB_ID_PREFIX).split(':')
+            return if (parts.size >= 3) parts[0] to parts[1] else null
+        }
+
+        /**
+         * Ámbitos de búsqueda para un artículo en [language]: su país, otro país con el mismo idioma
+         * y uno internacional en otro idioma. En el internacional se busca por nombres propios.
+         */
+        fun scopesFor(language: String): List<Scope> = when (language.lowercase().take(2)) {
+            "de" -> listOf(Scope("de", "AT", "de", false), Scope("de", "DE", "de", false), Scope("en-GB", "GB", "en", true))
+            "en" -> listOf(Scope("en-GB", "GB", "en", false), Scope("en-US", "US", "en", false), Scope("es", "ES", "es", true))
+            else -> listOf(Scope("es", "ES", "es", false), Scope("es-419", "MX", "es", false), Scope("en-GB", "GB", "en", true))
+        }
+
+        /** Nombres propios del titular (palabras en mayúscula que no abren el titular), sin tildes y en minúsculas. */
+        fun names(title: String): List<String> =
+            Regex("""[\p{L}][\p{L}\p{N}\-]+""").findAll(title).drop(1)
+                .map { it.value }
+                .filter { it.first().isUpperCase() && it.length >= 3 }
+                .map { strip(it.lowercase()) }
+                .filter { it !in stopWords }
+                .distinct()
+                .toList()
+
+        /**
+         * En otro idioma, el artículo habla de lo mismo si nombra al menos dos de los nombres del
+         * titular. Con menos de dos nombres no se puede saber y no se busca fuera.
+         */
+        fun sharesNames(names: List<String>, article: ArticleEntity): Boolean {
+            if (names.size < 2) return false
+            val text = strip("${article.title}\n${article.contentMarkdown}".lowercase())
+            val found = names.count { Regex("""\b${Regex.escape(it)}""").containsMatchIn(text) }
+            return found >= 2
+        }
 
         /** Enlace http(s) que no es de Google News. */
         fun realUrl(link: String): String? {
