@@ -13,6 +13,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -192,32 +193,54 @@ class AprenderUiRobolectricTest {
     }
 
     @Test
-    fun hojaDelArticulo_escucharArribaYOpcionesAgrupadas() {
-        val picked = mutableListOf<BimodalMode>()
+    fun hojaDelArticulo_dosFilasYUnBoton() {
+        val picked = mutableListOf<dev.cpsaul.noticias.learning.engine.KaraokeMode>()
         setContent {
             LearningOptionsBottomSheet(
                 learningState = ArticleLearningState(),
                 cefrLevel = CefrLevel.B1,
-                bimodalMode = BimodalMode.M4_BOTH,
                 playbackState = PlaybackUiState(),
                 wordStats = null,
                 onSelectVersion = { _, _ -> },
-                onSelectBimodal = { picked += it },
+                onPlayAudio = {},
+                onPauseAudio = {},
+                onDismiss = {},
+                onSelectKaraoke = { picked += it },
+                selectedKaraoke = dev.cpsaul.noticias.learning.engine.KaraokeMode.LISTEN_REPEAT
+            )
+        }
+        // La hoja vive en su propia ventana: la captura es de la última raíz y, si Robolectric no puede, se omite
+        runCatching { capture("08-hoja-articulo", root = -1) }
+        // Una decisión: Texto y Modo de escucha, cada uno en una fila, y Escuchar (G1)
+        listOf("Texto", "Modo de escucha").forEach { compose.onNodeWithText(it).assertExists() }
+        listOf("Original", "Adaptado", "Traducido", "Normal", "Repite", "Huecos").forEach { compose.onNodeWithText(it).assertExists() }
+        compose.onNodeWithText("Escuchar artículo").assertExists()
+        // Lo del reproductor y lo raro ya no está aquí (G3, G5)
+        listOf("Bucle", "Sin voz", "Más opciones", "Escrita", "Hablada", "Traducción al escuchar").forEach {
+            compose.onAllNodesWithText(it).assertCountEquals(0)
+        }
+        // Se recuerda el último modo: su pista está a la vista
+        compose.onNodeWithText("Tras cada frase hay una pausa", substring = true).assertExists()
+        compose.onNodeWithText("Huecos").performClick()
+        assertEquals(listOf(dev.cpsaul.noticias.learning.engine.KaraokeMode.CLOZE), picked)
+    }
+
+    @Test
+    fun hojaDelArticulo_conTextoTraducido_noHayHuecos() {
+        setContent {
+            LearningOptionsBottomSheet(
+                learningState = ArticleLearningState(activeVersion = dev.cpsaul.noticias.learning.model.ArticleVersionType.TRANSLATED),
+                cefrLevel = CefrLevel.B1,
+                playbackState = PlaybackUiState(),
+                wordStats = null,
+                onSelectVersion = { _, _ -> },
                 onPlayAudio = {},
                 onPauseAudio = {},
                 onDismiss = {}
             )
         }
-        // La hoja vive en su propia ventana: la captura es de la última raíz y, si Robolectric no puede, se omite
-        runCatching { capture("08-hoja-articulo", root = -1) }
-        listOf("Off", "M1 · Sub", "M5 · Alt").forEach { compose.onAllNodesWithText(it).assertCountEquals(0) }
-        // Con traducción escrita elegida, «Más opciones» sale abierto y se puede pasar a hablada.
-        compose.onNodeWithText("Escrita").assertExists()
-        compose.onNodeWithText("Hablada").performClick()
-        assertEquals(listOf(BimodalMode.M5_ALTERNATING), picked)
-        // El modo de escucha: las tres de uso diario y, con «Más opciones», Bucle y Sin voz.
-        listOf("Normal", "Escucha y repite", "Huecos", "Bucle", "Sin voz").forEach { compose.onNodeWithText(it).assertExists() }
-        compose.onNodeWithText("Escuchar artículo").assertExists()
+        compose.onAllNodesWithText("Huecos").assertCountEquals(0)
+        compose.onNodeWithText("Repite").assertExists()
     }
 
     // ---------- Repaso con tarjetas ----------
@@ -494,6 +517,8 @@ class AprenderUiRobolectricTest {
         showGrammar(finished = true, onAnotherRound = { another++ })
         capture("33-gramatica-final")
         compose.onNodeWithText("3 preguntas respondidas ✓").assertIsDisplayed()
+        // El mismo cierre que el dictado: también dice cómo va el objetivo del día
+        compose.onNodeWithText("4 de 10 prácticas hoy").assertIsDisplayed()
         compose.onNodeWithText("Otra ronda").performClick()
         assertEquals(1, another)
     }
@@ -537,6 +562,23 @@ class AprenderUiRobolectricTest {
         compose.onNodeWithText("Terminar").performClick()
         compose.onNodeWithText("Escribir otra vez").performClick()
         assertEquals(listOf(1, 1), listOf(close, again))
+    }
+
+    @Test
+    fun escribir_cadaPalabraConSuFraseYSuAudio() {
+        val spoken = mutableListOf<String>()
+        showWriting(text = "", onSpeak = { text, _ -> spoken += text })
+        capture("43-escribir-palabras")
+        compose.onNodeWithText("Die Regierung hat am Montag ein neues Gesetz vorgelegt.").assertIsDisplayed()
+        compose.onAllNodesWithContentDescription("Pronunciar").assertCountEquals(3)
+        compose.onAllNodesWithContentDescription("Pronunciar")[0].performClick()
+        assertEquals(listOf("Regierung"), spoken)
+    }
+
+    @Test
+    fun escribir_correccion_diceElObjetivo() {
+        showWriting(text = "Die Regierung hat das Gesetz beschliesst.", feedback = true)
+        compose.onNodeWithText("4 de 10 prácticas hoy").assertIsDisplayed()
     }
 
     // ---------- Montaje ----------
@@ -698,7 +740,9 @@ class AprenderUiRobolectricTest {
                 onNext = {},
                 onRetry = onRetry,
                 onClose = {},
-                onAnotherRound = onAnotherRound
+                onAnotherRound = onAnotherRound,
+                goal = 10,
+                reviewsToday = 4
             )
         }
     }
@@ -708,7 +752,8 @@ class AprenderUiRobolectricTest {
         checking: Boolean = false,
         feedback: Boolean = false,
         onClose: () -> Unit = {},
-        onRetry: () -> Unit = {}
+        onRetry: () -> Unit = {},
+        onSpeak: (String, String) -> Unit = { _, _ -> }
     ) {
         val ui = WritingPracticeUi(
             isLoading = false,
@@ -721,9 +766,21 @@ class AprenderUiRobolectricTest {
                     WritingCorrection("hat beschliesst", "hat beschlossen", "El perfecto usa el participio: beschlossen.")
                 ),
                 praise = "Buen uso del perfecto con «haben»."
-            )
+            ),
+            sentences = mapOf("v1" to "Die Regierung hat am Montag ein neues Gesetz vorgelegt.")
         )
-        setContent { WritingPracticeScreen(ui = ui, onTextChange = {}, onSubmit = {}, onRetry = onRetry, onClose = onClose) }
+        setContent {
+            WritingPracticeScreen(
+                ui = ui,
+                onTextChange = {},
+                onSubmit = {},
+                onRetry = onRetry,
+                onClose = onClose,
+                onSpeak = onSpeak,
+                goal = 10,
+                reviewsToday = 4
+            )
+        }
     }
 
     private fun setContent(content: @Composable () -> Unit) {

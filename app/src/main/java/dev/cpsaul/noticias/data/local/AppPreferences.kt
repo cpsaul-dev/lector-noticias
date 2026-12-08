@@ -58,7 +58,9 @@ data class LearningPreferences(
     /** Objetivo diario de tarjetas repasadas en la sección Aprender. */
     val dailyReviewGoal: Int = 10,
     /** Repaso con cuatro notas (Otra vez, Difícil, Bien, Fácil); por defecto solo Otra vez y Bien. */
-    val fourGrades: Boolean = false
+    val fourGrades: Boolean = false,
+    /** Último modo de escucha elegido en la hoja Aprender (Normal, Escucha y repite, Huecos…): se recuerda. */
+    val karaokeMode: String = "OFF"
 )
 
 data class AppSettingsState(
@@ -164,6 +166,7 @@ class AppPreferences(context: Context) {
             .putFloat(KEY_LEARN_RETENTION, updated.desiredRetention.toFloat())
             .putInt(KEY_LEARN_DAILY_GOAL, updated.dailyReviewGoal)
             .putBoolean(KEY_LEARN_FOUR_GRADES, updated.fourGrades)
+            .putString(KEY_LEARN_KARAOKE, updated.karaokeMode)
             .apply()
         _state.value = _state.value.copy(learning = updated)
     }
@@ -246,7 +249,8 @@ class AppPreferences(context: Context) {
                 learningAwareRecommendations = prefs.getBoolean(KEY_LEARN_RECS, false),
                 desiredRetention = prefs.getFloat(KEY_LEARN_RETENTION, 0.90f).toDouble().coerceIn(0.75, 0.97),
                 dailyReviewGoal = prefs.getInt(KEY_LEARN_DAILY_GOAL, 10).coerceIn(1, 200),
-                fourGrades = prefs.getBoolean(KEY_LEARN_FOUR_GRADES, false)
+                fourGrades = prefs.getBoolean(KEY_LEARN_FOUR_GRADES, false),
+                karaokeMode = prefs.getString(KEY_LEARN_KARAOKE, "OFF").orEmpty().ifBlank { "OFF" }
             )
         )
     }
@@ -296,6 +300,7 @@ class AppPreferences(context: Context) {
         private const val KEY_LEARN_RETENTION = "learn_desired_retention"
         private const val KEY_LEARN_DAILY_GOAL = "learn_daily_review_goal"
         private const val KEY_LEARN_FOUR_GRADES = "learn_four_grades"
+        private const val KEY_LEARN_KARAOKE = "learn_karaoke_mode"
     }
 }
 

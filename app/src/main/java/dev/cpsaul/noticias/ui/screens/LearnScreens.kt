@@ -1233,7 +1233,9 @@ fun GrammarPracticeScreen(
     onNext: () -> Unit,
     onRetry: () -> Unit,
     onClose: () -> Unit,
-    onAnotherRound: () -> Unit = {}
+    onAnotherRound: () -> Unit = {},
+    goal: Int = 0,
+    reviewsToday: Int = 0
 ) {
     Scaffold(
         topBar = {
@@ -1270,7 +1272,7 @@ fun GrammarPracticeScreen(
                 )
                 ui.isFinished -> PracticeFinished(
                     title = pluralStringResource(R.plurals.learn_grammar_done, ui.sentences.size, ui.sentences.size),
-                    goalLine = null,
+                    goalLine = if (goal > 0) stringResource(R.string.learn_goal_progress, reviewsToday, goal) else null,
                     onAnotherRound = onAnotherRound,
                     onClose = onClose
                 )
@@ -1286,10 +1288,9 @@ fun GrammarPracticeScreen(
                     val annotated = remember(sentence, exercise?.focus, highlight) {
                         buildAnnotatedString {
                             append(sentence)
-                            val focus = exercise?.focus
-                            val start = if (focus.isNullOrBlank()) -1 else sentence.indexOf(focus)
-                            if (focus != null && start >= 0) {
-                                addStyle(SpanStyle(fontWeight = FontWeight.Bold, color = highlight), start, start + focus.length)
+                            // Solo si el foco aparece una vez: marcar el «die» que no es confundiría
+                            dev.cpsaul.noticias.learning.engine.PracticeParsing.uniqueFocusRange(sentence, exercise?.focus)?.let { range ->
+                                addStyle(SpanStyle(fontWeight = FontWeight.Bold, color = highlight), range.first, range.last + 1)
                             }
                         }
                     }
@@ -1382,7 +1383,11 @@ fun WritingPracticeScreen(
     onTextChange: (String) -> Unit,
     onSubmit: () -> Unit,
     onRetry: () -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    /** Escuchar cada palabra (texto, idioma). */
+    onSpeak: (String, String) -> Unit = { _, _ -> },
+    goal: Int = 0,
+    reviewsToday: Int = 0
 ) {
     Scaffold(
         topBar = {
@@ -1414,11 +1419,31 @@ fun WritingPracticeScreen(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold
                     )
+                    // Cada palabra con su audio y la frase de tus lecturas: así se ve cómo se usa
                     ui.words.forEach { word ->
-                        Text(
-                            text = "${word.lemma.ifBlank { word.surfaceForm }} · ${word.contextualMeaning}",
-                            style = MaterialTheme.typography.bodyLarge
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = "${word.lemma.ifBlank { word.surfaceForm }} · ${word.contextualMeaning}",
+                                    style = MaterialTheme.typography.bodyLarge
+                                )
+                                ui.sentences[word.id]?.let { sentence ->
+                                    Text(
+                                        text = sentence,
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            fontFamily = dev.cpsaul.noticias.ui.theme.EditorialSerifFamily
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            IconButton(onClick = { onSpeak(word.lemma.ifBlank { word.surfaceForm }, word.targetLang) }) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.VolumeUp,
+                                    contentDescription = stringResource(R.string.learning_listen_word)
+                                )
+                            }
+                        }
                     }
                     val feedback = ui.feedback
                     if (feedback == null) {
@@ -1510,6 +1535,14 @@ fun WritingPracticeScreen(
                                     )
                                 }
                             }
+                        }
+                        // El mismo cierre que las otras prácticas: el objetivo y dos salidas
+                        if (goal > 0) {
+                            Text(
+                                text = stringResource(R.string.learn_goal_progress, reviewsToday, goal),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                         Button(
                             onClick = onClose,

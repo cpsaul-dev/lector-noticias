@@ -614,10 +614,10 @@ fun SettingsScreen(
                 }
             }
 
-            // 6b. APRENDER IDIOMAS (§2, §19)
+            // 6b. APRENDER IDIOMAS (§2, §19): sección propia desde 1.7.0, antes iba dentro de «Lectura»
             item {
                 val lp = uiState.settings.learning
-                Spacer(modifier = Modifier.height(10.dp))
+                SettingsSectionLabel(stringResource(R.string.learn_settings_section))
                 SettingsGroup {
                     SettingsRow(
                         icon = Icons.Default.School,
@@ -715,6 +715,25 @@ fun SettingsScreen(
                                 Switch(
                                     checked = lp.fourGrades,
                                     onCheckedChange = { four -> onUpdateLearning { it.copy(fourGrades = four) } }
+                                )
+                            }
+                        )
+                        SettingsDivider()
+                        // La traducción hablada al escuchar (uso raro) vive aquí; los subtítulos, en el reproductor
+                        val spoken = lp.bimodalMode == dev.cpsaul.noticias.learning.model.BimodalMode.M5_ALTERNATING.name
+                        SettingsRow(
+                            icon = Icons.Default.School,
+                            iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                            iconContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                            title = stringResource(R.string.learning_spoken_translation_title),
+                            subtitle = stringResource(R.string.learning_spoken_translation_sub),
+                            trailing = {
+                                Switch(
+                                    checked = spoken,
+                                    onCheckedChange = { on ->
+                                        val mode = if (on) dev.cpsaul.noticias.learning.model.BimodalMode.M5_ALTERNATING else dev.cpsaul.noticias.learning.model.BimodalMode.OFF
+                                        onUpdateLearning { it.copy(bimodalMode = mode.name) }
+                                    }
                                 )
                             }
                         )

@@ -36,6 +36,21 @@ class PracticeParsingTest {
     }
 
     @Test
+    fun grammar_rejectsOptionsThatDoNotFitOnOneLine() {
+        val raw = """{"focus":"hat","question":"¿Por qué?","options":["Porque el verbo auxiliar del perfecto va en segunda posición","b","c","d"],"correctIndex":1,"explanation":"Porque sí."}"""
+        assertNull(PracticeParsing.parseGrammar(raw, sentence))
+    }
+
+    @Test
+    fun grammar_focusIsHighlightedOnlyWhenItAppearsOnce() {
+        val s = "Die Regierung und die Opposition und die Medien streiten."
+        assertNull(PracticeParsing.uniqueFocusRange(s, "die"))
+        assertEquals(4 until 13, PracticeParsing.uniqueFocusRange(s, "Regierung"))
+        assertNull(PracticeParsing.uniqueFocusRange(s, "gestern"))
+        assertNull(PracticeParsing.uniqueFocusRange(s, null))
+    }
+
+    @Test
     fun writing_keepsRealCorrectionsOnly() {
         val raw = """{"corrected":"Ich habe eine Entscheidung getroffen.","corrections":[
             {"original":"gemacht","corrected":"getroffen","explanation":"Entscheidung treffen."},

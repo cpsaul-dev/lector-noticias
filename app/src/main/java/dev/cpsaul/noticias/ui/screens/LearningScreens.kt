@@ -1,5 +1,12 @@
 package dev.cpsaul.noticias.ui.screens
 
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,6 +39,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -82,6 +90,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
@@ -481,37 +491,32 @@ fun SentenceAnalysisBottomSheet(
 }
 
 /**
- * Hoja «Aprender idiomas» del lector (1.6.0, comité UX + profesores): antes eran 11 chips en tres
- * filas sueltas. Ahora, de arriba abajo: Escuchar (la acción principal), el texto (Original,
- * Adaptado o Traducido) y el modo de escucha con las tres opciones de uso diario. Bucle, Sin voz y
- * la traducción al escuchar van en «Más opciones», plegado. Lo que no tiene sentido junto, desactivado.
+ * Hoja «Aprender idiomas» del lector (1.7.0): una sola decisión, cómo leer este artículo, en dos filas
+ * y un botón. Texto (Original, Adaptado o Traducido) y Escucha (Normal, Repite o Huecos), cada una en
+ * un segmentado de una fila; debajo, la pista del modo elegido y «Escuchar». Lo que se usa mientras
+ * suena (bucle, sin voz y subtítulos) va en el reproductor; la traducción hablada, en Ajustes. Lo que no
+ * tiene sentido junto no se muestra (con «Traducido» no hay Huecos). La elección se recuerda.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun LearningOptionsBottomSheet(
     learningState: ArticleLearningState,
     cefrLevel: CefrLevel,
-    bimodalMode: BimodalMode,
     playbackState: PlaybackUiState,
     wordStats: dev.cpsaul.noticias.learning.engine.ArticleWordStats?,
     onSelectVersion: (ArticleVersionType, CefrLevel?) -> Unit,
-    onSelectBimodal: (BimodalMode) -> Unit,
     onPlayAudio: () -> Unit,
     onPauseAudio: () -> Unit,
     onDismiss: () -> Unit,
-    onSelectKaraoke: (KaraokeMode) -> Unit = {}
+    onSelectKaraoke: (KaraokeMode) -> Unit = {},
+    /** El modo de escucha guardado (el último que elegiste). */
+    selectedKaraoke: KaraokeMode = KaraokeMode.OFF
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val selectedTranslation = when (bimodalMode) {
-        BimodalMode.OFF, BimodalMode.M2_CAPTIONED -> BimodalMode.OFF
-        BimodalMode.M1_SUBTITLED, BimodalMode.M4_BOTH -> BimodalMode.M1_SUBTITLED
-        BimodalMode.M3_REVERSED, BimodalMode.M5_ALTERNATING -> BimodalMode.M5_ALTERNATING
-    }
-    val karaoke = playbackState.karaokeMode
-    var showMore by remember {
-        mutableStateOf(karaoke in ADVANCED_KARAOKE || selectedTranslation != BimodalMode.OFF)
-    }
     val isTranslatedText = learningState.activeVersion == ArticleVersionType.TRANSLATED
+    val modes = if (isTranslatedText) SHEET_KARAOKE - KaraokeMode.CLOZE else SHEET_KARAOKE
+    // Bucle y Sin voz se ponen desde el reproductor: aquí cuenta como «Normal»
+    val karaoke = selectedKaraoke.takeIf { it in modes } ?: KaraokeMode.OFF
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -536,22 +541,6 @@ fun LearningOptionsBottomSheet(
                     text = articleWordStatsText(wordStats),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary
-                )
-            }
-
-            Button(
-                onClick = { if (playbackState.isPlaying) onPauseAudio() else onPlayAudio() },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(top = 8.dp)
-            ) {
-                Icon(
-                    imageVector = if (playbackState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                    contentDescription = null
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    stringResource(
-                        if (playbackState.isPlaying) R.string.learning_pause_audio else R.string.learning_listen_article
-                    ), maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
             }
 
@@ -591,69 +580,108 @@ fun LearningOptionsBottomSheet(
             }
 
             SheetGroupTitle(stringResource(R.string.karaoke_title), topPadding = 16.dp)
-            Column(Modifier.selectableGroup()) {
-                (BASIC_KARAOKE + if (showMore) ADVANCED_KARAOKE else emptyList()).forEach { mode ->
-                    // «Huecos» necesita el texto en el idioma que aprendes.
-                    val enabled = !(mode == KaraokeMode.CLOZE && isTranslatedText)
-                    ListeningModeRow(
-                        label = stringResource(karaokeLabel(mode)),
-                        hint = stringResource(karaokeHint(mode)),
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                modes.forEachIndexed { index, mode ->
+                    SegmentedButton(
                         selected = karaoke == mode,
-                        enabled = enabled,
-                        onClick = { onSelectKaraoke(mode) }
-                    )
-                }
-            }
-            if (karaoke in ADVANCED_KARAOKE && !showMore) {
-                SheetHint(stringResource(karaokeHint(karaoke)))
-            }
-
-            TextButton(
-                onClick = { showMore = !showMore },
-                modifier = Modifier.heightIn(min = 48.dp),
-                contentPadding = PaddingValues(horizontal = 0.dp)
-            ) {
-                Text(
-                    stringResource(if (showMore) R.string.learning_fewer_options else R.string.learning_more_options),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            if (showMore) {
-                SheetGroupTitle(stringResource(R.string.learning_bimodal_mode))
-                val translations = listOf(
-                    BimodalMode.OFF to R.string.learning_translation_off,
-                    BimodalMode.M1_SUBTITLED to R.string.learning_translation_written,
-                    BimodalMode.M5_ALTERNATING to R.string.learning_translation_spoken
-                )
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    translations.forEachIndexed { index, (mode, label) ->
-                        // Con el texto ya traducido no hace falta; con «Sin voz» no se oye la traducción hablada.
-                        val enabled = !isTranslatedText &&
-                            !(mode == BimodalMode.M5_ALTERNATING && karaoke == KaraokeMode.SILENT_NARRATOR)
-                        SegmentedButton(
-                            selected = selectedTranslation == mode,
-                            onClick = { onSelectBimodal(mode) },
-                            enabled = enabled || mode == BimodalMode.OFF,
-                            shape = SegmentedButtonDefaults.itemShape(index, translations.size),
-                            icon = {}
-                        ) {
-                            Text(stringResource(label), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
+                        onClick = { onSelectKaraoke(mode) },
+                        shape = SegmentedButtonDefaults.itemShape(index, modes.size),
+                        icon = {}
+                    ) {
+                        Text(stringResource(karaokeShortLabel(mode)), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                if (isTranslatedText) {
-                    SheetHint(stringResource(R.string.learning_translation_not_needed))
+            }
+            SheetHint(stringResource(karaokeHint(karaoke)))
+
+            // La acción principal, abajo y al alcance del pulgar
+            Button(
+                onClick = {
+                    if (playbackState.isPlaying) {
+                        onPauseAudio()
+                    } else {
+                        onPlayAudio()
+                        onDismiss()
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(top = 12.dp)
+            ) {
+                Icon(
+                    imageVector = if (playbackState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                    contentDescription = null
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    stringResource(
+                        if (playbackState.isPlaying) R.string.learning_pause_audio else R.string.learning_listen_article
+                    ), maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Lo que se usa mientras suena, en un menú del reproductor (1.7.0): repetir la frase (bucle), sin voz
+ * (lees tú al ritmo del resaltado) y subtítulos traducidos. Cada opción se marca o se quita con un toque.
+ */
+@Composable
+private fun PlayerLearningTools(
+    karaokeMode: KaraokeMode,
+    subtitlesOn: Boolean,
+    canSubtitle: Boolean,
+    onToggleLoop: () -> Unit,
+    onToggleSilent: () -> Unit,
+    onToggleSubtitles: () -> Unit
+) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) {
+            Icon(Icons.Default.Tune, contentDescription = stringResource(R.string.audio_tools))
+        }
+        androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            PlayerToolItem(R.string.audio_tool_loop, karaokeMode == KaraokeMode.LOOP) {
+                open = false
+                onToggleLoop()
+            }
+            PlayerToolItem(R.string.audio_tool_silent, karaokeMode == KaraokeMode.SILENT_NARRATOR) {
+                open = false
+                onToggleSilent()
+            }
+            if (canSubtitle) {
+                PlayerToolItem(R.string.audio_tool_subtitles, subtitlesOn) {
+                    open = false
+                    onToggleSubtitles()
                 }
             }
         }
     }
 }
 
-/** Uso diario a la vista; Bucle y Sin voz (práctica de pronunciación puntual) en «Más opciones». */
-private val BASIC_KARAOKE = listOf(KaraokeMode.OFF, KaraokeMode.LISTEN_REPEAT, KaraokeMode.CLOZE)
-private val ADVANCED_KARAOKE = listOf(KaraokeMode.LOOP, KaraokeMode.SILENT_NARRATOR)
+@Composable
+private fun PlayerToolItem(label: Int, checked: Boolean, onClick: () -> Unit) {
+    val text = stringResource(label)
+    androidx.compose.material3.DropdownMenuItem(
+        text = { Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        trailingIcon = {
+            androidx.compose.material3.Checkbox(checked = checked, onCheckedChange = null)
+        },
+        onClick = onClick,
+        modifier = Modifier.semantics {
+            role = Role.Checkbox
+            toggleableState = androidx.compose.ui.state.ToggleableState(checked)
+        }
+    )
+}
+
+/** Los modos de la hoja: los tres de cada día. Bucle y Sin voz se ponen desde el reproductor. */
+private val SHEET_KARAOKE = listOf(KaraokeMode.OFF, KaraokeMode.LISTEN_REPEAT, KaraokeMode.CLOZE)
+
+/** Etiqueta corta del segmentado (cabe en un tercio de 360 dp con la letra grande). */
+internal fun karaokeShortLabel(mode: KaraokeMode): Int = when (mode) {
+    KaraokeMode.LISTEN_REPEAT -> R.string.karaoke_listen_repeat_short
+    else -> karaokeLabel(mode)
+}
 
 @Composable
 private fun SheetGroupTitle(text: String, topPadding: androidx.compose.ui.unit.Dp = 12.dp) {
@@ -674,39 +702,6 @@ private fun SheetHint(text: String) {
     )
 }
 
-/** Una opción de escucha: fila de 48 dp con radio; la pista, solo bajo la elegida. */
-@Composable
-private fun ListeningModeRow(label: String, hint: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            RadioButton(selected = selected, onClick = null, enabled = enabled)
-            Spacer(modifier = Modifier.width(12.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodyLarge,
-                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        if (selected) {
-            Text(
-                text = hint,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 36.dp, bottom = 8.dp)
-            )
-        }
-    }
-}
-
 /**
  * Tira compacta de subtítulo L1 + minireproductor encima de la pastilla inferior durante reproducción bimodal (§13b).
  * Oculta para TalkBack (`clearAndSetSemantics`) para evitar doble locución.
@@ -721,7 +716,16 @@ fun BimodalMiniPlayerStrip(
     modifier: Modifier = Modifier,
     onCycleSpeed: () -> Unit = {},
     /** Estado del karaoke y, en «Huecos», las opciones; se pinta encima del reproductor. */
-    karaokeContent: (@Composable () -> Unit)? = null
+    karaokeContent: (@Composable () -> Unit)? = null,
+    /** Modo aprender: el reproductor ofrece repetir la frase, sin voz y subtítulos traducidos. */
+    learningTools: Boolean = false,
+    karaokeMode: KaraokeMode = KaraokeMode.OFF,
+    subtitlesOn: Boolean = false,
+    /** Con el texto ya traducido no hay subtítulos que añadir. */
+    canSubtitle: Boolean = true,
+    onToggleLoop: () -> Unit = {},
+    onToggleSilent: () -> Unit = {},
+    onToggleSubtitles: () -> Unit = {}
 ) {
     var hideSubtitle by remember(playback.currentSentenceId) { mutableStateOf(false) }
     Column(
@@ -810,6 +814,16 @@ fun BimodalMiniPlayerStrip(
                     modifier = Modifier.semantics { contentDescription = speedDescription }
                 ) {
                     Text(speedLabel, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (learningTools) {
+                    PlayerLearningTools(
+                        karaokeMode = karaokeMode,
+                        subtitlesOn = subtitlesOn,
+                        canSubtitle = canSubtitle,
+                        onToggleLoop = onToggleLoop,
+                        onToggleSilent = onToggleSilent,
+                        onToggleSubtitles = onToggleSubtitles
+                    )
                 }
                 IconButton(onClick = onClose) {
                     Icon(Icons.Default.Close, contentDescription = stringResource(R.string.audio_stop))
@@ -963,11 +977,20 @@ internal fun rememberReadAlongText(
     }
 }
 
+/**
+ * Cierre de la lectura en el modo aprender (1.7.0): «Has terminado» con dos filas, como Practicar.
+ * «Comprueba tu lectura» pide 2 preguntas (el giro va en su botón) y cada respuesta queda fijada, con
+ * la frase del artículo que la justifica y sin rojo. «Repasa las palabras que buscaste» abre una ronda
+ * solo con ellas.
+ */
 @Composable
 fun ComprehensionSectionCard(
     questions: List<ComprehensionQuestion>,
     isLoading: Boolean,
-    onGenerate: () -> Unit
+    onGenerate: () -> Unit,
+    /** Palabras guardadas que buscaste en este artículo (0 = no se ofrece repasarlas). */
+    lookedUpCount: Int = 0,
+    onReviewLookedUp: () -> Unit = {}
 ) {
     Surface(
         shape = dev.cpsaul.noticias.ui.theme.Fiordo.cornerCard,
@@ -978,8 +1001,14 @@ fun ComprehensionSectionCard(
             modifier = Modifier.padding(dev.cpsaul.noticias.ui.theme.Fiordo.inset),
             verticalArrangement = Arrangement.spacedBy(dev.cpsaul.noticias.ui.theme.Fiordo.gap)
         ) {
-            // Título arriba y acción debajo a todo el ancho: ni el título ni el botón se parten
-            // en dos líneas en móviles estrechos o con letra grande (Saúl, 8 de diciembre).
+            Text(
+                text = stringResource(R.string.learn_article_done_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.semantics { heading() }
+            )
+            // Fila 1: comprobar la lectura. Título arriba y acción debajo a todo el ancho: ni el título
+            // ni el botón se parten en dos líneas en móviles estrechos o con letra grande.
             Text(
                 text = stringResource(R.string.learning_comprehension_title),
                 style = MaterialTheme.typography.titleSmall,
@@ -996,52 +1025,94 @@ fun ComprehensionSectionCard(
                         .heightIn(min = dev.cpsaul.noticias.ui.theme.Fiordo.minTouch)
                         .testTag("comprehension_generate")
                 ) {
+                    // La IA trabajando: solo el giro dentro del botón
                     if (isLoading) {
-                        androidx.compose.material3.CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp
-                        )
-                        androidx.compose.foundation.layout.Spacer(Modifier.width(dev.cpsaul.noticias.ui.theme.Fiordo.gapSmall))
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    } else {
+                        Text(stringResource(R.string.learning_comprehension_generate), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
+                }
+            }
+            questions.forEach { q -> ComprehensionQuestionBlock(q) }
+            // Fila 2: repasar las palabras que buscaste
+            if (lookedUpCount > 0) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clickable(role = Role.Button, onClick = onReviewLookedUp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Text(
-                        text = stringResource(
-                            if (isLoading) R.string.learning_comprehension_loading else R.string.learning_comprehension_generate
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        text = pluralStringResource(R.plurals.learn_review_looked_up, lookedUpCount, lookedUpCount),
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Icon(
+                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
-            questions.forEach { q ->
-                var selectedIdx by remember(q.question) { mutableIntStateOf(-1) }
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(q.question, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                    q.options.forEachIndexed { idx, opt ->
-                        val chosen = selectedIdx == idx
-                        OutlinedButton(
-                            onClick = { selectedIdx = idx },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = opt,
-                                color = when {
-                                    selectedIdx < 0 -> MaterialTheme.colorScheme.onSurface
-                                    idx == q.correctIndex -> MaterialTheme.colorScheme.primary
-                                    chosen -> MaterialTheme.colorScheme.error
-                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                }
-                            )
-                        }
-                    }
-                    if (selectedIdx >= 0) {
-                        Text(
-                            text = "«${q.evidenceSpan}»",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
+        }
+    }
+}
+
+/** Una pregunta: al elegir, se fija la respuesta, se marca la correcta (sin rojo) y se ve la frase. */
+@Composable
+private fun ComprehensionQuestionBlock(q: ComprehensionQuestion) {
+    var selectedIdx by remember(q.question) { mutableIntStateOf(-1) }
+    val answered = selectedIdx >= 0
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(q.question, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+        q.options.forEachIndexed { idx, opt ->
+            val isCorrect = idx == q.correctIndex
+            val chosen = selectedIdx == idx
+            val colors = when {
+                !answered -> ButtonDefaults.outlinedButtonColors()
+                isCorrect -> ButtonDefaults.outlinedButtonColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    disabledContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                    disabledContentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+                // La elegida por error, en gris: el rojo es solo el femenino
+                chosen -> ButtonDefaults.outlinedButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                else -> ButtonDefaults.outlinedButtonColors()
             }
+            val state = when {
+                !answered -> null
+                isCorrect -> stringResource(R.string.learn_option_correct)
+                chosen -> stringResource(R.string.learn_option_chosen)
+                else -> null
+            }
+            OutlinedButton(
+                // Una vez respondida, la respuesta no se cambia
+                onClick = { if (!answered) selectedIdx = idx },
+                enabled = !answered || isCorrect || chosen,
+                colors = colors,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .semantics { if (state != null) stateDescription = state }
+            ) {
+                Text(text = opt, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+            }
+        }
+        if (answered) {
+            Text(
+                text = "«${q.evidenceSpan}»",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }
+            )
         }
     }
 }
@@ -1197,35 +1268,6 @@ fun VocabularyAndProgressScreen(
     }
 }
 
-/** Selector de karaoke en las opciones de aprender: cinco modos y una línea que explica el elegido. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun KaraokeModePicker(selected: KaraokeMode, onSelect: (KaraokeMode) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(
-            text = stringResource(R.string.karaoke_title),
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold
-        )
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            KaraokeMode.entries.forEach { mode ->
-                FilterChip(
-                    selected = selected == mode,
-                    onClick = { onSelect(mode) },
-                    label = { Text(stringResource(karaokeLabel(mode)), maxLines = 1) }
-                )
-            }
-        }
-        Text(
-            text = stringResource(karaokeHint(selected)),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-}
 
 internal fun karaokeLabel(mode: KaraokeMode): Int = when (mode) {
     KaraokeMode.OFF -> R.string.karaoke_off

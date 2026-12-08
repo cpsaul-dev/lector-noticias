@@ -535,4 +535,22 @@
         <item quantity="one">Incluye %d medio encontrado en internet (búsqueda en Google News con las palabras del titular).</item>
         <item quantity="other">Incluye %d medios encontrados en internet (búsqueda en Google News con las palabras del titular).</item>
     </plurals>
+    <string name="karaoke_listen_repeat_short">Repite</string>
+    <string name="ai_tile_verify">Verificar</string>
+    <string name="ai_verify_back">Atrás</string>
+    <string name="ai_verify_sources">Fuentes de este texto</string>
+    <string name="ai_verify_contrast">Contraste de fuentes</string>
+    <string name="ai_verify_checkers">Verificadores</string>
+    <string name="audio_tools">Opciones de escucha</string>
+    <string name="audio_tool_loop">Repetir la frase</string>
+    <string name="audio_tool_silent">Sin voz (lees tú)</string>
+    <string name="audio_tool_subtitles">Subtítulos traducidos</string>
+    <string name="learn_settings_section">Aprender</string>
+    <string name="learning_spoken_translation_title">Traducción hablada</string>
+    <string name="learning_spoken_translation_sub">Al escuchar, tras cada frase suena su traducción.</string>
+    <string name="learn_article_done_title">Has terminado</string>
+    <plurals name="learn_review_looked_up">
+        <item quantity="one">Repasa la palabra que buscaste</item>
+        <item quantity="other">Repasa las %d palabras que buscaste</item>
+    </plurals>
 </resources>
