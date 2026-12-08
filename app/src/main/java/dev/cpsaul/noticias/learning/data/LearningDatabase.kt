@@ -188,6 +188,10 @@ interface LearningDao {
     @Query("SELECT * FROM vocabulary_context WHERE vocab_id = :vocabId ORDER BY created_at DESC LIMIT 5")
     suspend fun getContextsForVocab(vocabId: String): List<VocabularyContextEntity>
 
+    /** Palabras que buscaste en un artículo (las que tienen una frase guardada de él). */
+    @Query("SELECT DISTINCT vocab_id FROM vocabulary_context WHERE article_id = :articleId")
+    suspend fun getVocabIdsForArticle(articleId: String): List<String>
+
     /** Tarjetas que tocan ahora, sin las palabras marcadas «Ya la conozco». */
     @Query(
         "SELECT * FROM review_cards WHERE target_lang = :targetLang AND next_review_millis <= :nowMillis " +

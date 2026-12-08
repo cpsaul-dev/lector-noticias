@@ -18,6 +18,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -432,6 +434,10 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                         onPrevSentence = viewModel::previousAudioSentence,
                                         onSelectBimodal = viewModel::setBimodalMode,
                                         onGenerateComprehension = { viewModel.loadComprehensionQuestions(wideArticle) },
+                                        onReviewArticleWords = {
+                                            viewModel.startArticleReview(wideArticle.id)
+                                            currentRoute = AppRoute.Review
+                                        },
                                         onEstimateCoverage = { viewModel.estimateCoverageForArticle(wideArticle) },
                                         onLearningSheetShown = { viewModel.consumeLearningSheetRequest(wideArticle.id) },
                                         onSelectKaraoke = viewModel::setKaraokeMode,
@@ -491,6 +497,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                         val currentArticle = pagerArticles.getOrNull(articlePagerState.currentPage)
                         var showFixedAiMenu by remember { mutableStateOf(false) }
                         val cancelledText = stringResource(R.string.ai_operation_cancelled)
+                        val appLocaleLang = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language.ifBlank { "es" }
 
                         LaunchedEffect(articlePagerState.currentPage, pagerArticles) {
                             pagerArticles.getOrNull(articlePagerState.currentPage)?.let { current ->
@@ -511,6 +518,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                     timelineArticles = uiState.timelineFor(article),
                                     aiState = uiState.articleAiStates[article.id] ?: ArticleAiState(),
                                     factCheckState = uiState.articleFactCheckStates[article.id] ?: ArticleFactCheckState(),
+                                    onFactCheckSheetShown = { viewModel.consumeFactCheckSheetRequest(article.id) },
                                     cloudAllowed = uiState.cloudAllowedInAiHub || uiState.chatGptSession?.hasPlanUsagePermission == true,
                                     showBackButton = true,
                                     onBack = { currentRoute = detailReturnRoute },
@@ -542,6 +550,10 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                     onPrevSentence = viewModel::previousAudioSentence,
                                     onSelectBimodal = viewModel::setBimodalMode,
                                     onGenerateComprehension = { viewModel.loadComprehensionQuestions(article) },
+                                    onReviewArticleWords = {
+                                        viewModel.startArticleReview(article.id)
+                                        currentRoute = AppRoute.Review
+                                    },
                                     onEstimateCoverage = { viewModel.estimateCoverageForArticle(article) },
                                     onShowOriginal = { viewModel.showOriginalText(article.id) },
                                     onShowTranslation = { viewModel.translateArticle(article) },
@@ -552,12 +564,24 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                     showFloatingAiButton = false
                                 )
                             }
+                            // Con el menú de IA abierto, el artículo se oscurece y tocar fuera lo cierra (G12)
+                            if (showFixedAiMenu) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(androidx.compose.material3.MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f))
+                                        .clickable(
+                                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                                            indication = null,
+                                            onClick = { showFixedAiMenu = false }
+                                        )
+                                )
+                            }
                             if (currentArticle != null) {
                                 dev.cpsaul.noticias.ui.screens.FloatingAiActionHub(
                                     aiState = uiState.articleAiStates[currentArticle.id] ?: ArticleAiState(),
                                     isWorking = uiState.articleAiStates[currentArticle.id]?.isLoading == true ||
                                         uiState.articleLearningStates[currentArticle.id]?.isVariantLoading == true,
-                                    learningEnabled = uiState.settings.learning.enabled,
                                     cancelledText = cancelledText,
                                     expanded = showFixedAiMenu,
                                     onToggleExpanded = { showFixedAiMenu = !showFixedAiMenu },
@@ -565,9 +589,8 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                     onSummarize = { viewModel.summarizeArticle(currentArticle) },
                                     onQuickAction = { viewModel.runQuickAction(currentArticle, it) },
                                     onAnalyzeContrast = { viewModel.analyzeContrast(currentArticle) },
-                                    onOpenLearning = {
-                                        // Abre la hoja «Aprender» del lector (versión, nivel y audio), igual que en tableta.
-                                        viewModel.openLearningOptions(currentArticle)
+                                    onCheckFactCheckers = {
+                                        viewModel.openFactCheckers(currentArticle, appLocaleLang)
                                     },
                                     onStopAi = { viewModel.cancelActiveAiTask(currentArticle.id, cancelledText) },
                                     modifier = Modifier

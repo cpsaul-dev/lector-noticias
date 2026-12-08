@@ -193,32 +193,54 @@ class AprenderUiRobolectricTest {
     }
 
     @Test
-    fun hojaDelArticulo_escucharArribaYOpcionesAgrupadas() {
-        val picked = mutableListOf<BimodalMode>()
+    fun hojaDelArticulo_dosFilasYUnBoton() {
+        val picked = mutableListOf<dev.cpsaul.noticias.learning.engine.KaraokeMode>()
         setContent {
             LearningOptionsBottomSheet(
                 learningState = ArticleLearningState(),
                 cefrLevel = CefrLevel.B1,
-                bimodalMode = BimodalMode.M4_BOTH,
                 playbackState = PlaybackUiState(),
                 wordStats = null,
                 onSelectVersion = { _, _ -> },
-                onSelectBimodal = { picked += it },
+                onPlayAudio = {},
+                onPauseAudio = {},
+                onDismiss = {},
+                onSelectKaraoke = { picked += it },
+                selectedKaraoke = dev.cpsaul.noticias.learning.engine.KaraokeMode.LISTEN_REPEAT
+            )
+        }
+        // La hoja vive en su propia ventana: la captura es de la última raíz y, si Robolectric no puede, se omite
+        runCatching { capture("08-hoja-articulo", root = -1) }
+        // Una decisión: Texto y Modo de escucha, cada uno en una fila, y Escuchar (G1)
+        listOf("Texto", "Modo de escucha").forEach { compose.onNodeWithText(it).assertExists() }
+        listOf("Original", "Adaptado", "Traducido", "Normal", "Repite", "Huecos").forEach { compose.onNodeWithText(it).assertExists() }
+        compose.onNodeWithText("Escuchar artículo").assertExists()
+        // Lo del reproductor y lo raro ya no está aquí (G3, G5)
+        listOf("Bucle", "Sin voz", "Más opciones", "Escrita", "Hablada", "Traducción al escuchar").forEach {
+            compose.onAllNodesWithText(it).assertCountEquals(0)
+        }
+        // Se recuerda el último modo: su pista está a la vista
+        compose.onNodeWithText("Tras cada frase hay una pausa", substring = true).assertExists()
+        compose.onNodeWithText("Huecos").performClick()
+        assertEquals(listOf(dev.cpsaul.noticias.learning.engine.KaraokeMode.CLOZE), picked)
+    }
+
+    @Test
+    fun hojaDelArticulo_conTextoTraducido_noHayHuecos() {
+        setContent {
+            LearningOptionsBottomSheet(
+                learningState = ArticleLearningState(activeVersion = dev.cpsaul.noticias.learning.model.ArticleVersionType.TRANSLATED),
+                cefrLevel = CefrLevel.B1,
+                playbackState = PlaybackUiState(),
+                wordStats = null,
+                onSelectVersion = { _, _ -> },
                 onPlayAudio = {},
                 onPauseAudio = {},
                 onDismiss = {}
             )
         }
-        // La hoja vive en su propia ventana: la captura es de la última raíz y, si Robolectric no puede, se omite
-        runCatching { capture("08-hoja-articulo", root = -1) }
-        listOf("Off", "M1 · Sub", "M5 · Alt").forEach { compose.onAllNodesWithText(it).assertCountEquals(0) }
-        // Con traducción escrita elegida, «Más opciones» sale abierto y se puede pasar a hablada.
-        compose.onNodeWithText("Escrita").assertExists()
-        compose.onNodeWithText("Hablada").performClick()
-        assertEquals(listOf(BimodalMode.M5_ALTERNATING), picked)
-        // El modo de escucha: las tres de uso diario y, con «Más opciones», Bucle y Sin voz.
-        listOf("Normal", "Escucha y repite", "Huecos", "Bucle", "Sin voz").forEach { compose.onNodeWithText(it).assertExists() }
-        compose.onNodeWithText("Escuchar artículo").assertExists()
+        compose.onAllNodesWithText("Huecos").assertCountEquals(0)
+        compose.onNodeWithText("Repite").assertExists()
     }
 
     // ---------- Repaso con tarjetas ----------

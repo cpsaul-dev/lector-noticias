@@ -316,6 +316,22 @@ class LearningRepository internal constructor(
         reviewCardItem(vocab, card)
     }
 
+    /**
+     * Tarjetas de las palabras que buscaste y guardaste en un artículo (sin las que ya conoces), para
+     * repasarlas al terminar de leerlo. Como mucho una ronda.
+     */
+    suspend fun articleReviewItems(
+        articleId: String,
+        limit: Int = ReviewSessionPlanner.SESSION_SIZE
+    ): List<ReviewCardItem> = withContext(Dispatchers.IO) {
+        dao.getVocabIdsForArticle(articleId).mapNotNull { id ->
+            val vocab = dao.getVocabularyById(id) ?: return@mapNotNull null
+            if (!vocab.isSaved || vocab.declaredKnown) return@mapNotNull null
+            val card = dao.getReviewCard(id) ?: return@mapNotNull null
+            reviewCardItem(vocab, card)
+        }.take(limit)
+    }
+
     /** La frase de tus lecturas de cada palabra (la misma que enseña su tarjeta hoy), para «Escribir». */
     suspend fun contextSentences(words: List<VocabularyKnowledgeEntity>): Map<String, String> = withContext(Dispatchers.IO) {
         words.associate { it.id to contextSentenceFor(it) }.filterValues { it.isNotBlank() }

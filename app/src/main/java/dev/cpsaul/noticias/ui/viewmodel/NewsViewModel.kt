@@ -110,7 +110,9 @@ data class ArticleFactCheckState(
     val checkedOnce: Boolean = false,
     /** «Recontrastar con verificadores»: en curso y su último resultado. */
     val isRechecking: Boolean = false,
-    val recheck: dev.cpsaul.noticias.data.factcheck.FactCheckRecheck? = null
+    val recheck: dev.cpsaul.noticias.data.factcheck.FactCheckRecheck? = null,
+    /** El botón de IA fijo pidió abrir la hoja de verificadores; el lector la abre y lo consume. */
+    val sheetRequested: Boolean = false
 )
 
 /** Sesión de repaso con tarjetas que se giran (sección Aprender). */
@@ -194,6 +196,8 @@ data class ArticleLearningState(
     /** Palabras del artículo que conoces o estás aprendiendo, según tus datos. */
     val wordStats: dev.cpsaul.noticias.learning.engine.ArticleWordStats? = null,
     val isQuestionsLoading: Boolean = false,
+    /** Palabras guardadas que buscaste en este artículo: se ofrecen para repasar al terminarlo. */
+    val lookedUpCount: Int = 0,
     val comprehensionQuestions: List<ComprehensionQuestion> = emptyList(),
     val errorMessage: String? = null,
     /** Error de la ficha de palabra o del análisis de frase: se ve en su hoja, que sigue abierta. */
@@ -942,6 +946,16 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** Recontrasta la noticia con los verificadores ahora mismo; un segundo toque mientras busca no hace nada. */
+    /** «Verificar › Verificadores» desde el botón de IA fijo: consulta y pide al lector abrir la hoja. */
+    fun openFactCheckers(article: ArticleEntity, languageCode: String) {
+        updateArticleFactCheck(article.id) { it.copy(sheetRequested = true) }
+        recheckWithFactCheckers(article, languageCode)
+    }
+
+    fun consumeFactCheckSheetRequest(articleId: String) {
+        updateArticleFactCheck(articleId) { it.copy(sheetRequested = false) }
+    }
+
     fun recheckWithFactCheckers(article: ArticleEntity, languageCode: String) {
         if (_uiState.value.articleFactCheckStates[article.id]?.isRechecking == true) return
         updateArticleFactCheck(article.id) { it.copy(isRechecking = true) }
@@ -1265,8 +1279,14 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
 
     fun updateLearningPreferences(transform: (dev.cpsaul.noticias.data.local.LearningPreferences) -> dev.cpsaul.noticias.data.local.LearningPreferences) {
         val prevLang = preferences.state.value.learning.targetLanguage
+        val prevBimodal = preferences.state.value.learning.bimodalMode
         preferences.updateLearningPreferences(transform)
         val newLang = preferences.state.value.learning.targetLanguage
+        // La traducción al escuchar también se cambia desde Ajustes: el reproductor la aplica en el próximo «Escuchar»
+        val newBimodal = preferences.state.value.learning.bimodalMode
+        if (newBimodal != prevBimodal) {
+            runCatching { BimodalMode.valueOf(newBimodal) }.getOrNull()?.let { audioController.setBimodalMode(it) }
+        }
         if (prevLang != newLang) {
             // Lo que quedó a medias era del idioma anterior: no se ofrece seguir con él.
             pausedDictation = null
@@ -1319,6 +1339,27 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                         cards = cards,
                         previews = previewsFor(session.current?.let(cards::get)),
                         outlook = outlook
+                    )
+                )
+            }
+        }
+    }
+
+    /** «Repasa las palabras que buscaste» al terminar un artículo: una ronda solo con ellas. */
+    fun startArticleReview(articleId: String) {
+        _uiState.update { it.copy(reviewSession = ReviewSessionUi(isLoading = true)) }
+        viewModelScope.launch {
+            val items = learningRepository.articleReviewItems(articleId)
+            val session = dev.cpsaul.noticias.learning.engine.ReviewSessionState.start(items.map { it.vocab.id })
+            val cards = items.associateBy { it.vocab.id }
+            _uiState.update {
+                it.copy(
+                    reviewSession = ReviewSessionUi(
+                        isLoading = false,
+                        session = session,
+                        cards = cards,
+                        previews = previewsFor(session.current?.let(cards::get)),
+                        outlook = null
                     )
                 )
             }
@@ -1992,7 +2033,8 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         val lang = preferences.state.value.learning.targetLanguage
         viewModelScope.launch {
             val stats = learningRepository.articleWordStats(article.contentMarkdown, lang)
-            updateArticleLearning(article.id) { it.copy(wordStats = stats) }
+            val lookedUp = runCatching { learningRepository.articleReviewItems(article.id).size }.getOrDefault(0)
+            updateArticleLearning(article.id) { it.copy(wordStats = stats, lookedUpCount = lookedUp) }
         }
     }
 
@@ -2015,10 +2057,24 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
      * aprender si hay una activa o, si no, el original. Si ya estaba cargado y en pausa, reanuda.
      */
     /** Modo karaoke elegido en el modo aprender; solo se aplica al leer el artículo en el idioma que se aprende. */
-    private var karaokeMode: dev.cpsaul.noticias.learning.engine.KaraokeMode = dev.cpsaul.noticias.learning.engine.KaraokeMode.OFF
+    private var karaokeOverride: dev.cpsaul.noticias.learning.engine.KaraokeMode? = null
+
+    /** El modo guardado (Normal, Repite o Huecos) o, mientras está puesto, Bucle o Sin voz. */
+    private val karaokeMode: dev.cpsaul.noticias.learning.engine.KaraokeMode
+        get() = karaokeOverride ?: runCatching {
+            dev.cpsaul.noticias.learning.engine.KaraokeMode.valueOf(preferences.state.value.learning.karaokeMode)
+        }.getOrDefault(dev.cpsaul.noticias.learning.engine.KaraokeMode.OFF)
 
     fun setKaraokeMode(mode: dev.cpsaul.noticias.learning.engine.KaraokeMode) {
-        karaokeMode = mode
+        // Normal, Repite y Huecos se recuerdan; Bucle y Sin voz son de este rato (desde el reproductor)
+        if (mode == dev.cpsaul.noticias.learning.engine.KaraokeMode.LOOP ||
+            mode == dev.cpsaul.noticias.learning.engine.KaraokeMode.SILENT_NARRATOR
+        ) {
+            karaokeOverride = mode
+        } else {
+            karaokeOverride = null
+            updateLearningPreferences { it.copy(karaokeMode = mode.name) }
+        }
         audioController.setKaraokeMode(mode)
     }
 

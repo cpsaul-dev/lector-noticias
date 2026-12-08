@@ -49,9 +49,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FactCheck
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -1133,6 +1133,8 @@ fun ArticleDetailScreen(
     timelineArticles: List<ArticleEntity>,
     aiState: ArticleAiState,
     factCheckState: ArticleFactCheckState,
+    /** La hoja de verificadores pedida desde el botón de IA fijo ya se abrió. */
+    onFactCheckSheetShown: () -> Unit = {},
     cloudAllowed: Boolean,
     showBackButton: Boolean,
     onBack: () -> Unit,
@@ -1167,6 +1169,8 @@ fun ArticleDetailScreen(
     onCycleAudioSpeed: () -> Unit = {},
     onSelectBimodal: (dev.cpsaul.noticias.learning.model.BimodalMode) -> Unit = {},
     onGenerateComprehension: () -> Unit = {},
+    /** «Repasa las palabras que buscaste» al terminar el artículo. */
+    onReviewArticleWords: () -> Unit = {},
     onEstimateCoverage: () -> Unit = {},
     showFloatingAiButton: Boolean = true,
     onShowOriginal: () -> Unit = {},
@@ -1185,7 +1189,17 @@ fun ArticleDetailScreen(
         if (learningPrefs.enabled) onEstimateCoverage()
     }
     var showFactCheckSheet by remember(article.id) { mutableStateOf(false) }
+    // El botón de IA fijo (fuera del lector) pide abrir los verificadores a través del estado.
+    LaunchedEffect(factCheckState.sheetRequested) {
+        if (factCheckState.sheetRequested) {
+            showFactCheckSheet = true
+            onFactCheckSheetShown()
+        }
+    }
     var showLearningSheet by remember(article.id) { mutableStateOf(false) }
+    // El modo de escucha que elegiste la última vez (Normal, Repite o Huecos)
+    val savedKaraoke = runCatching { dev.cpsaul.noticias.learning.engine.KaraokeMode.valueOf(learningPrefs.karaokeMode) }
+        .getOrDefault(dev.cpsaul.noticias.learning.engine.KaraokeMode.OFF)
     // El botón de IA fijo (fuera del lector) pide abrir «Aprender» a través del estado.
     LaunchedEffect(learningState.optionsSheetRequested) {
         if (learningState.optionsSheetRequested) {
@@ -1273,12 +1287,16 @@ fun ArticleDetailScreen(
                             canOpenOriginal = article.url.startsWith("http"),
                             onToggleAudio = {
                                 val isPlayingHere = playbackState.isPlaying && playbackState.articleId == article.id
-                                if (isPlayingHere) onPauseAudio() else onPlayAudio()
-                            },
-                            onVerify = {
-                                showAiMenu = false
-                                onRecheckFactCheckers(localeLang)
-                                showFactCheckSheet = true
+                                when {
+                                    isPlayingHere -> onPauseAudio()
+                                    // Con el modo aprender, el altavoz abre la hoja Aprender: cómo escuchar y Escuchar
+                                    learningPrefs.enabled -> {
+                                        showAiMenu = false
+                                        onEstimateCoverage()
+                                        showLearningSheet = true
+                                    }
+                                    else -> onPlayAudio()
+                                }
                             },
                             onToggleBookmark = onToggleBookmark,
                             onShare = { onShareArticle(article) },
@@ -1611,7 +1629,9 @@ fun ArticleDetailScreen(
                         ComprehensionSectionCard(
                             questions = learningState.comprehensionQuestions,
                             isLoading = learningState.isQuestionsLoading,
-                            onGenerate = onGenerateComprehension
+                            onGenerate = onGenerateComprehension,
+                            lookedUpCount = learningState.lookedUpCount,
+                            onReviewLookedUp = onReviewArticleWords
                         )
                     }
                 }
@@ -1655,7 +1675,28 @@ fun ArticleDetailScreen(
                 )
             }
 
-            // §6.2 Botón único de IA en pastilla (60 dp) que despliega opciones horizontalmente hacia la izquierda
+            // Con el menú de IA abierto, el artículo se oscurece entero: nada queda tapado a medias
+            // y tocar fuera lo cierra (G12).
+            AnimatedVisibility(
+                visible = showAiMenu && !isZenMode,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier.matchParentSize()
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f))
+                        .clickable(
+                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                            indication = null,
+                            onClick = { showAiMenu = false }
+                        )
+                        .clearAndSetSemantics {}
+                )
+            }
+
+            // Botón único de IA: Resumen, Traducir y Verificar (1.7.0). Aprender ya no va aquí: lo abre el altavoz.
             AnimatedVisibility(
                 visible = showFloatingAiButton && !isZenMode,
                 enter = fadeIn(),
@@ -1668,7 +1709,6 @@ fun ArticleDetailScreen(
                 FloatingAiActionHub(
                     aiState = aiState,
                     isWorking = aiState.isLoading || learningState.isVariantLoading,
-                    learningEnabled = learningPrefs.enabled,
                     cancelledText = cancelledText,
                     expanded = showAiMenu,
                     onToggleExpanded = { showAiMenu = !showAiMenu },
@@ -1676,9 +1716,9 @@ fun ArticleDetailScreen(
                     onSummarize = onSummarize,
                     onQuickAction = onQuickAction,
                     onAnalyzeContrast = onAnalyzeContrast,
-                    onOpenLearning = {
-                        onEstimateCoverage()
-                        showLearningSheet = true
+                    onCheckFactCheckers = {
+                        onRecheckFactCheckers(localeLang)
+                        showFactCheckSheet = true
                     },
                     onStopAi = { onStopAi(cancelledText) }
                 )
@@ -1726,6 +1766,31 @@ fun ArticleDetailScreen(
                             )
                         }
                     } else null,
+                    learningTools = learningPrefs.enabled,
+                    karaokeMode = playbackState.karaokeMode,
+                    subtitlesOn = learningPrefs.bimodalMode == dev.cpsaul.noticias.learning.model.BimodalMode.M1_SUBTITLED.name,
+                    canSubtitle = learningState.activeVersion != dev.cpsaul.noticias.learning.model.ArticleVersionType.TRANSLATED,
+                    onToggleLoop = {
+                        onSelectKaraoke(
+                            if (playbackState.karaokeMode == dev.cpsaul.noticias.learning.engine.KaraokeMode.LOOP) savedKaraoke
+                            else dev.cpsaul.noticias.learning.engine.KaraokeMode.LOOP
+                        )
+                    },
+                    onToggleSilent = {
+                        onSelectKaraoke(
+                            if (playbackState.karaokeMode == dev.cpsaul.noticias.learning.engine.KaraokeMode.SILENT_NARRATOR) savedKaraoke
+                            else dev.cpsaul.noticias.learning.engine.KaraokeMode.SILENT_NARRATOR
+                        )
+                    },
+                    onToggleSubtitles = {
+                        onSelectBimodal(
+                            if (learningPrefs.bimodalMode == dev.cpsaul.noticias.learning.model.BimodalMode.M1_SUBTITLED.name) {
+                                dev.cpsaul.noticias.learning.model.BimodalMode.OFF
+                            } else {
+                                dev.cpsaul.noticias.learning.model.BimodalMode.M1_SUBTITLED
+                            }
+                        )
+                    },
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
@@ -1774,23 +1839,20 @@ fun ArticleDetailScreen(
     if (learningPrefs.enabled && showLearningSheet) {
         val level = runCatching { dev.cpsaul.noticias.learning.model.CefrLevel.valueOf(learningPrefs.cefrLevel) }
             .getOrDefault(dev.cpsaul.noticias.learning.model.CefrLevel.B1)
-        val bimodal = runCatching { dev.cpsaul.noticias.learning.model.BimodalMode.valueOf(learningPrefs.bimodalMode) }
-            .getOrDefault(dev.cpsaul.noticias.learning.model.BimodalMode.OFF)
         LearningOptionsBottomSheet(
             learningState = learningState,
             cefrLevel = level,
-            bimodalMode = bimodal,
             playbackState = playbackState,
             wordStats = learningState.wordStats,
             onSelectVersion = { v, c ->
                 showLearningSheet = false
                 onSelectVersion(v, c)
             },
-            onSelectBimodal = onSelectBimodal,
             onPlayAudio = onPlayAudio,
             onPauseAudio = onPauseAudio,
             onDismiss = { showLearningSheet = false },
-            onSelectKaraoke = onSelectKaraoke
+            onSelectKaraoke = onSelectKaraoke,
+            selectedKaraoke = savedKaraoke
         )
     }
 
@@ -1818,8 +1880,8 @@ fun ArticleDetailScreen(
 }
 
 /**
- * Acciones de la barra del lector. A la vista, lo que se usa a diario (escuchar, guardar y compartir);
- * verificar y abrir la web original van en «Más opciones», para no llenar la barra de iconos.
+ * Acciones de la barra del lector: escuchar (con el modo aprender, abre la hoja Aprender), guardar,
+ * compartir y, en «Más opciones», abrir la web original. Verificar va en el botón de IA (1.7.0).
  */
 @Composable
 private fun ReaderTopActions(
@@ -1827,7 +1889,6 @@ private fun ReaderTopActions(
     isBookmarked: Boolean,
     canOpenOriginal: Boolean,
     onToggleAudio: () -> Unit,
-    onVerify: () -> Unit,
     onToggleBookmark: () -> Unit,
     onShare: () -> Unit,
     onOpenOriginal: () -> Unit
@@ -1848,33 +1909,13 @@ private fun ReaderTopActions(
     IconButton(onClick = onShare) {
         Icon(imageVector = Icons.Default.Share, contentDescription = stringResource(R.string.article_share))
     }
-    var menuOpen by remember { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { menuOpen = true }) {
+    // Lo único que queda fuera de la barra: abrir la web original, como un icono más (sin menú de una entrada)
+    if (canOpenOriginal) {
+        IconButton(onClick = onOpenOriginal) {
             Icon(
-                imageVector = Icons.Default.MoreVert,
-                contentDescription = stringResource(R.string.article_more_options)
+                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                contentDescription = stringResource(R.string.article_open_original)
             )
-        }
-        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.article_verify), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                leadingIcon = { Icon(Icons.AutoMirrored.Filled.FactCheck, contentDescription = null) },
-                onClick = {
-                    menuOpen = false
-                    onVerify()
-                }
-            )
-            if (canOpenOriginal) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.article_open_original), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null) },
-                    onClick = {
-                        menuOpen = false
-                        onOpenOriginal()
-                    }
-                )
-            }
         }
     }
 }
@@ -2387,13 +2428,18 @@ fun AddFeedDialog(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
+/**
+ * Botón de IA del lector (1.7.0): tres acciones, todas de IA, en pastillas de una línea pegadas al
+ * botón. «Verificar» abre en el mismo sitio sus cuatro opciones (Contexto, Fuentes de este texto,
+ * Contraste de fuentes y Verificadores) con «Atrás» para volver. Mientras la IA trabaja, el botón gira
+ * y tocarlo la detiene.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun FloatingAiActionHub(
     aiState: ArticleAiState,
     /** La IA está trabajando (tarea del lector o versión de «Aprender»): el botón gira. */
     isWorking: Boolean,
-    learningEnabled: Boolean,
     cancelledText: String,
     expanded: Boolean,
     onToggleExpanded: () -> Unit,
@@ -2401,11 +2447,17 @@ fun FloatingAiActionHub(
     onSummarize: () -> Unit,
     onQuickAction: (ActionKind) -> Unit,
     onAnalyzeContrast: () -> Unit,
-    onOpenLearning: () -> Unit,
+    onCheckFactCheckers: () -> Unit,
     onStopAi: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
+    var verifyOpen by remember(expanded) { mutableStateOf(false) }
+    fun act(action: () -> Unit) {
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        onDismiss()
+        action()
+    }
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.End,
@@ -2416,75 +2468,32 @@ fun FloatingAiActionHub(
             enter = fadeIn() + androidx.compose.animation.expandVertically(expandFrom = Alignment.Bottom),
             exit = fadeOut() + androidx.compose.animation.shrinkVertically(shrinkTowards = Alignment.Bottom)
         ) {
-            Surface(
-                shape = Fiordo.cornerSheet,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                tonalElevation = 6.dp,
-                shadowElevation = 12.dp,
-                modifier = Modifier.widthIn(max = 316.dp)
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                FlowRow(
-                    modifier = Modifier.padding(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    maxItemsInEachRow = 3
-                ) {
-                    AiActionGridTile(
-                        icon = Icons.Default.AutoAwesome,
-                        label = stringResource(R.string.ai_tile_summary),
-                        isPrimary = true,
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onDismiss()
-                            onSummarize()
-                        }
-                    )
-                    AiActionGridTile(
-                        icon = Icons.Default.Translate,
-                        label = stringResource(R.string.quick_action_translate),
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onDismiss()
-                            onQuickAction(ActionKind.TRANSLATE)
-                        }
-                    )
-                    AiActionGridTile(
-                        icon = Icons.Default.History,
-                        label = stringResource(R.string.ai_tile_context),
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onDismiss()
-                            onQuickAction(ActionKind.BACKGROUND_CONTEXT)
-                        }
-                    )
-                    AiActionGridTile(
-                        icon = Icons.Default.VerifiedUser,
-                        label = stringResource(R.string.ai_tile_sources),
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onDismiss()
-                            onQuickAction(ActionKind.SOURCE_AUDIT)
-                        }
-                    )
-                    AiActionGridTile(
-                        icon = Icons.Default.Public,
-                        label = stringResource(R.string.ai_tile_contrast),
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onDismiss()
-                            onAnalyzeContrast()
-                        }
-                    )
-                    if (learningEnabled) {
-                        AiActionGridTile(
-                            icon = Icons.Default.School,
-                            label = stringResource(R.string.learning_action_pill),
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onDismiss()
-                                onOpenLearning()
-                            }
-                        )
+                if (!verifyOpen) {
+                    AiMenuPill(Icons.Default.AutoAwesome, stringResource(R.string.ai_tile_summary)) { act(onSummarize) }
+                    AiMenuPill(Icons.Default.Translate, stringResource(R.string.quick_action_translate)) {
+                        act { onQuickAction(ActionKind.TRANSLATE) }
+                    }
+                    AiMenuPill(Icons.Default.VerifiedUser, stringResource(R.string.ai_tile_verify)) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        verifyOpen = true
+                    }
+                } else {
+                    AiMenuPill(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.ai_verify_back), muted = true) {
+                        verifyOpen = false
+                    }
+                    AiMenuPill(Icons.Default.History, stringResource(R.string.ai_tile_context)) {
+                        act { onQuickAction(ActionKind.BACKGROUND_CONTEXT) }
+                    }
+                    AiMenuPill(Icons.Default.VerifiedUser, stringResource(R.string.ai_verify_sources)) {
+                        act { onQuickAction(ActionKind.SOURCE_AUDIT) }
+                    }
+                    AiMenuPill(Icons.Default.Public, stringResource(R.string.ai_verify_contrast)) { act(onAnalyzeContrast) }
+                    AiMenuPill(Icons.AutoMirrored.Filled.FactCheck, stringResource(R.string.ai_verify_checkers)) {
+                        act(onCheckFactCheckers)
                     }
                 }
             }
@@ -2526,40 +2535,35 @@ fun FloatingAiActionHub(
     }
 }
 
+/** Una acción del menú de IA: pastilla de 48 dp con icono y texto en una sola línea, crece con el texto. */
 @Composable
-private fun AiActionGridTile(
+private fun AiMenuPill(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
-    onClick: () -> Unit,
-    @Suppress("UNUSED_PARAMETER") isPrimary: Boolean = false
+    muted: Boolean = false,
+    onClick: () -> Unit
 ) {
-    // Todas las acciones con la misma forma, tamaño y color: ninguna parece «seleccionada».
     Surface(
         onClick = onClick,
-        shape = Fiordo.cornerCard,
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        shape = CircleShape,
+        color = if (muted) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.size(width = 92.dp, height = 84.dp)
+        tonalElevation = 3.dp,
+        shadowElevation = 6.dp,
+        modifier = Modifier.heightIn(min = 48.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 6.dp, vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)
+        Row(
+            modifier = Modifier.padding(start = 16.dp, end = 20.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                modifier = Modifier.size(22.dp)
-            )
+            Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(20.dp))
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelSmall.copy(lineHeight = 14.sp),
+                style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                softWrap = false
             )
         }
     }
