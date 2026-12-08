@@ -115,7 +115,13 @@ object SourceContrastBuilder {
      * Lee el JSON de la IA y comprueba cada cita en el artículo de su medio. Devuelve null si
      * la respuesta no se puede leer o no queda nada útil.
      */
-    fun parse(rawResponse: String, candidates: List<ContrastCandidate>): SourceContrast? {
+    /**
+     * Lee la respuesta de la IA. 1.8.0 (P0): además de las citas, cada hecho, enfoque y «falta» se
+     * comprueba con [GroundingChecker] contra el texto de los medios a los que se atribuye: si trae
+     * cifras, nombres o etiquetas políticas que no están, se quita. [outputLanguage] null = no se
+     * comparan nombres (solo cifras y etiquetas).
+     */
+    fun parse(rawResponse: String, candidates: List<ContrastCandidate>, outputLanguage: String? = null): SourceContrast? {
         val cleaned = stripCodeFences(rawResponse).trim()
         val obj = runCatching {
             val start = cleaned.indexOf('{')
@@ -123,13 +129,18 @@ object SourceContrastBuilder {
             if (start < 0 || end <= start) null else JSONObject(cleaned.substring(start, end + 1))
         }.getOrNull() ?: return null
         val byNumber = candidates.associateBy { it.number }
+        val textOf: (ContrastCandidate) -> String = { "${it.sourceName}\n${it.article.title}\n${it.article.contentMarkdown}" }
+        val checkNames = outputLanguage != null && candidates.all {
+            GroundingChecker.namesComparable(outputLanguage, dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer.detectLanguage(it.article.contentMarkdown))
+        }
+        fun grounded(text: String, among: List<ContrastCandidate>): Boolean =
+            GroundingChecker.check(text, among.map(textOf), checkNames).isGrounded
 
         val points = obj.optJSONArray("coincidencias").objects().mapNotNull { item ->
             val text = item.optString("hecho").trim()
-            val sources = item.optJSONArray("fuentes").ints()
-                .mapNotNull { byNumber[it]?.sourceName }
-                .distinct()
-            if (text.isBlank() || sources.size < MIN_SOURCES) null else ContrastPoint(text, sources)
+            val cited = item.optJSONArray("fuentes").ints().mapNotNull { byNumber[it] }.distinctBy { it.sourceName }
+            val sources = cited.map { it.sourceName }
+            if (text.isBlank() || sources.size < MIN_SOURCES || !grounded(text, cited)) null else ContrastPoint(text, sources)
         }
 
         val answered = obj.optJSONArray("medios").objects().mapNotNull { item ->
@@ -145,13 +156,13 @@ object SourceContrastBuilder {
             ContrastEntry(
                 sourceName = candidate.sourceName,
                 article = candidate.article,
-                focus = focus.takeIf { verified && it.isNotBlank() },
+                focus = focus.takeIf { verified && it.isNotBlank() && grounded(it, listOf(candidate)) },
                 quote = quote.takeIf { verified },
                 quoteRejected = item != null && !verified
             )
         }
 
-        val missing = obj.optString("falta").trim().takeIf { it.isNotBlank() }
+        val missing = obj.optString("falta").trim().takeIf { it.isNotBlank() && grounded(it, candidates) }
         if (points.isEmpty() && entries.none { it.quote != null }) return null
         return SourceContrast(points = points, entries = entries, missing = missing)
     }

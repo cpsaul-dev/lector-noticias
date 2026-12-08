@@ -365,7 +365,8 @@ class NewsRepository(
 
     suspend fun runQuickAction(article: ArticleEntity, action: ActionKind): AIResult<String> {
         val lang = aiOutputLanguage()
-        val inputHash = sha256("$lang|${article.title}|" + article.contentMarkdown.take(4_000)).take(16)
+        // «v2»: los prompts cambiaron en la 1.8.0 (P0) y las respuestas guardadas de antes no valen.
+        val inputHash = sha256("$lang|v2|${article.title}|" + article.contentMarkdown.take(4_000)).take(16)
         val cached = dao.getQuickActionCache(article.id, action.name, inputHash)
         if (cached != null) {
             return AIResult.Success(cached.outputResult, ExecutionTarget.LOCAL_ONNX_GEMMA)

@@ -780,7 +780,9 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         }
         launchCancellableAiTask(article.id) {
             when (val res = repository.runQuickAction(article, action)) {
-                is AIResult.Success -> updateArticleAi(article.id) {
+                is AIResult.Success -> if (action == ActionKind.BACKGROUND_CONTEXT) {
+                    showQuickContext(article, res.data, res.executedOn)
+                } else updateArticleAi(article.id) {
                     it.copy(
                         isLoading = false,
                         quickActionText = dev.cpsaul.noticias.ai.AiOpinionLabeler.labelQuickAction(action, res.data),
@@ -791,6 +793,35 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                 is AIResult.Error -> updateArticleAi(article.id) {
                     it.copy(isLoading = false, statusMessage = formatAiError(res.exception))
                 }
+            }
+        }
+    }
+
+    /**
+     * Contexto rápido (1.8.0, P0): solo los puntos con su cita literal en el artículo y sin datos
+     * nuevos. Si no queda ninguno, se dice por qué en lugar de enseñar algo sin comprobar.
+     */
+    private fun showQuickContext(article: ArticleEntity, raw: String, origin: ExecutionTarget) {
+        val articleText = "${article.title}\n${article.contentMarkdown}"
+        val context = dev.cpsaul.noticias.ai.QuickContextBuilder.parse(
+            rawResponse = raw,
+            articleText = articleText,
+            outputLanguage = repository.aiOutputLanguage(),
+            sourceLanguage = dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer.detectLanguage(article.contentMarkdown)
+        )
+        updateArticleAi(article.id) {
+            when {
+                context == null -> it.copy(isLoading = false, statusMessage = appContext.getString(R.string.context_unusable_answer))
+                context.points.isEmpty() && context.dropped == 0 ->
+                    it.copy(isLoading = false, statusMessage = appContext.getString(R.string.context_none_in_text))
+                context.points.isEmpty() -> it.copy(isLoading = false, statusMessage = appContext.getString(R.string.context_unusable_answer))
+                else -> it.copy(
+                    isLoading = false,
+                    quickActionText = dev.cpsaul.noticias.ai.QuickContextBuilder.format(context) + "\n\n" +
+                        appContext.getString(R.string.context_footer),
+                    quickActionOrigin = origin,
+                    statusMessage = groundingRemovedNote(context.dropped)
+                )
             }
         }
     }
@@ -952,7 +983,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             val items = dev.cpsaul.noticias.ai.SourceContrastBuilder.toPromptItems(candidates)
             when (val res = repository.contrastSources(cluster?.clusterId ?: article.id, items)) {
                 is AIResult.Success -> {
-                    val contrast = dev.cpsaul.noticias.ai.SourceContrastBuilder.parse(res.data, candidates)?.copy(
+                    val contrast = dev.cpsaul.noticias.ai.SourceContrastBuilder.parse(res.data, candidates, repository.aiOutputLanguage())?.copy(
                         webCount = candidates.count { dev.cpsaul.noticias.data.remote.WebNewsSearch.isWebArticle(it.article) },
                         webFailed = web.isFailure
                     )
