@@ -444,6 +444,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                             viewModel.startArticleReview(wideArticle.id)
                                             currentRoute = AppRoute.Review
                                         },
+                                        onAddArticleWords = { viewModel.addArticleWords(wideArticle) },
                                         onEstimateCoverage = { viewModel.estimateCoverageForArticle(wideArticle) },
                                         onLearningSheetShown = { viewModel.consumeLearningSheetRequest(wideArticle.id) },
                                         onSelectKaraoke = viewModel::setKaraokeMode,
@@ -560,6 +561,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                         viewModel.startArticleReview(article.id)
                                         currentRoute = AppRoute.Review
                                     },
+                                    onAddArticleWords = { viewModel.addArticleWords(article) },
                                     onEstimateCoverage = { viewModel.estimateCoverageForArticle(article) },
                                     onShowOriginal = { viewModel.showOriginalText(article.id) },
                                     onShowTranslation = { viewModel.translateArticle(article) },

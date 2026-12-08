@@ -1172,6 +1172,7 @@ fun ArticleDetailScreen(
     onGenerateComprehension: () -> Unit = {},
     /** «Repasa las palabras que buscaste» al terminar el artículo. */
     onReviewArticleWords: () -> Unit = {},
+    onAddArticleWords: () -> Unit = {},
     onEstimateCoverage: () -> Unit = {},
     showFloatingAiButton: Boolean = true,
     onShowOriginal: () -> Unit = {},
@@ -1632,7 +1633,10 @@ fun ArticleDetailScreen(
                             isLoading = learningState.isQuestionsLoading,
                             onGenerate = onGenerateComprehension,
                             lookedUpCount = learningState.lookedUpCount,
-                            onReviewLookedUp = onReviewArticleWords
+                            onReviewLookedUp = onReviewArticleWords,
+                            onAddWords = onAddArticleWords,
+                            isAddingWords = learningState.isAddingWords,
+                            addedWordsCount = learningState.addedWordsCount
                         )
                     }
                 }

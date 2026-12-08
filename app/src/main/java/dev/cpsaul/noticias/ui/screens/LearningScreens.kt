@@ -29,6 +29,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Check
@@ -302,10 +304,10 @@ fun WordLookupBottomSheet(
                 }
             }
 
-            // Guardar con un toque y con texto visible, en cuanto la palabra existe (no hace falta esperar a la IA)
+            // Buscar ya guarda la palabra (1.7.1): si está guardada, el botón la quita del repaso
             if (vocabId != null) {
                 val saveLabel = stringResource(
-                    if (isSaved) R.string.learning_saved_for_review else R.string.learning_save_for_review
+                    if (isSaved) R.string.learning_remove_from_review else R.string.learning_save_for_review
                 )
                 if (isSaved) {
                     OutlinedButton(
@@ -990,7 +992,12 @@ fun ComprehensionSectionCard(
     onGenerate: () -> Unit,
     /** Palabras guardadas que buscaste en este artículo (0 = no se ofrece repasarlas). */
     lookedUpCount: Int = 0,
-    onReviewLookedUp: () -> Unit = {}
+    onReviewLookedUp: () -> Unit = {},
+    /** «Añadir 5 palabras de este texto»: nulo = no se ofrece. */
+    onAddWords: (() -> Unit)? = null,
+    isAddingWords: Boolean = false,
+    /** Cuántas se añadieron (null = aún no se ha pedido). */
+    addedWordsCount: Int? = null
 ) {
     Surface(
         shape = dev.cpsaul.noticias.ui.theme.Fiordo.cornerCard,
@@ -1034,7 +1041,50 @@ fun ComprehensionSectionCard(
                 }
             }
             questions.forEach { q -> ComprehensionQuestionBlock(q) }
-            // Fila 2: repasar las palabras que buscaste
+            // Fila 2: añadir palabras de este texto al repaso (la IA las elige; las que tienes no se repiten)
+            if (onAddWords != null) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                if (addedWordsCount == null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("add_article_words")
+                            .clickable(role = Role.Button, enabled = !isAddingWords, onClick = onAddWords),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.learn_add_article_words),
+                            style = MaterialTheme.typography.bodyLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        // La IA trabajando: solo el giro en lugar del icono
+                        if (isAddingWords) {
+                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                        } else {
+                            Icon(Icons.Default.Add, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                } else {
+                    Text(
+                        text = if (addedWordsCount > 0) {
+                            pluralStringResource(R.plurals.learn_added_article_words, addedWordsCount, addedWordsCount)
+                        } else {
+                            stringResource(R.string.learn_added_none)
+                        },
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .wrapContentHeight(Alignment.CenterVertically)
+                            .semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }
+                    )
+                }
+            }
+            // Fila 3: repasar las palabras de este texto
             if (lookedUpCount > 0) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Row(

@@ -187,6 +187,14 @@ class LearningRepository internal constructor(
         updated
     }
 
+    /** Lemas y formas de todo tu vocabulario en ese idioma (en minúsculas): lo que ya tienes, por tus datos. */
+    suspend fun vocabularyForms(targetLang: String): Set<String> = withContext(Dispatchers.IO) {
+        dao.getVocabulary(targetLang).flatMap { listOf(it.lemma, it.surfaceForm) }
+            .filter { it.isNotBlank() }
+            .map { it.lowercase(java.util.Locale.ROOT) }
+            .toSet()
+    }
+
     suspend fun toggleSaveVocabulary(vocabId: String, save: Boolean, nowMillis: Long = System.currentTimeMillis()) =
         withContext(Dispatchers.IO) {
             dao.setVocabularySaved(vocabId, save, nowMillis)

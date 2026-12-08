@@ -21,6 +21,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
@@ -157,8 +162,58 @@ class LectorSimplificadoRobolectricTest {
         compose.onNodeWithText("Has terminado").assertExists()
         compose.onNodeWithText("Comprueba tu lectura").assertExists()
         compose.onNodeWithText("Generar 2 preguntas").assertExists()
-        compose.onNodeWithText("Repasa las 3 palabras que buscaste").performClick()
+        compose.onNodeWithText("Repasa las 3 palabras de este texto").performClick()
         assertEquals(1, review)
+    }
+
+    @Test
+    fun cierre_anadirPalabras_pideYLuegoDiceCuantas() {
+        var asked = 0
+        var added by mutableStateOf<Int?>(null)
+        setContent {
+            ComprehensionSectionCard(
+                questions = emptyList(),
+                isLoading = false,
+                onGenerate = {},
+                onAddWords = { asked++ },
+                addedWordsCount = added
+            )
+        }
+        capture("74-cierre-anadir-palabras")
+        compose.onNodeWithText("Añadir 5 palabras al repaso").performClick()
+        assertEquals(1, asked)
+        added = 4
+        compose.waitForIdle()
+        compose.onNodeWithText("Añadidas 4 palabras a tu repaso").assertExists()
+        compose.onAllNodesWithText("Añadir 5 palabras al repaso").assertCountEquals(0)
+        added = 0
+        compose.waitForIdle()
+        compose.onNodeWithText("Ya tienes las palabras útiles de este texto").assertExists()
+    }
+
+    @Test
+    fun cierre_anadiendo_soloElGiro_yEtiquetaEnUnaLinea() {
+        setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 1.3f)) {
+                Box(Modifier.width(360.dp)) {
+                    ComprehensionSectionCard(
+                        questions = emptyList(),
+                        isLoading = false,
+                        onGenerate = {},
+                        onAddWords = {},
+                        isAddingWords = true
+                    )
+                }
+            }
+        }
+        val node = compose.onNodeWithText("Añadir 5 palabras al repaso", useUnmergedTree = true).fetchSemanticsNode()
+        val results = mutableListOf<TextLayoutResult>()
+        node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+        assertEquals(1, results.first().lineCount)
+        assertFalse(results.first().isLineEllipsized(0))
+        // Mientras la IA trabaja no se puede volver a pedir
+        compose.onNodeWithTag("add_article_words").assertIsNotEnabled()
     }
 
     @Test

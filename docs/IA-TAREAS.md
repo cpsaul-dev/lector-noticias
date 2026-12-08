@@ -23,6 +23,7 @@ Cada tarea declarada por el Lector de Noticias a **Núcleo IA** mediante `setRul
 | `aprender_preguntas` | `LOCAL` | `ALLOW_CLOUD` | `60_000` | Repaso FSRS determinista offline con tarjetas guardadas. |
 | `aprender_gramatica` | `LOCAL` | `ALLOW_CLOUD` | `30_000` | Gramática en contexto: una pregunta sobre una frase de tus lecturas; sin IA, se ofrece repaso y dictado. |
 | `aprender_escribir` | `LOCAL` | `ALLOW_CLOUD` | `45_000` | Escribir 2 o 3 frases con tus palabras y recibir la corrección; sin IA, error claro con la fuente. |
+| `aprender_elegir_palabras` | `LOCAL` | `ALLOW_CLOUD` | `45_000` | «Añadir 5 palabras de este texto» al terminar un artículo: la IA propone palabras con su frase literal; lo que ya tienes se filtra en el móvil. |
 
 ---
 
