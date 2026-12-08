@@ -530,7 +530,7 @@
     <string name="contrast_found_on_web">Found on the web</string>
     <string name="contrast_web_failed">The web could not be searched: the contrast uses only your sources.</string>
     <plurals name="contrast_web_note">
-        <item quantity="one">Includes %d outlet found on the web (Bing News search with the headline keywords).</item>
-        <item quantity="other">Includes %d outlets found on the web (Bing News search with the headline keywords).</item>
+        <item quantity="one">Includes %d outlet found on the web (Google News search with the headline keywords).</item>
+        <item quantity="other">Includes %d outlets found on the web (Google News search with the headline keywords).</item>
     </plurals>
 </resources>

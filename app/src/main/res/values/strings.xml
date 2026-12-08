@@ -531,7 +531,7 @@
     <string name="contrast_found_on_web">Encontrado en internet</string>
     <string name="contrast_web_failed">No se pudo buscar en internet: el contraste usa solo tus fuentes.</string>
     <plurals name="contrast_web_note">
-        <item quantity="one">Incluye %d medio encontrado en internet (búsqueda en Bing News con las palabras del titular).</item>
-        <item quantity="other">Incluye %d medios encontrados en internet (búsqueda en Bing News con las palabras del titular).</item>
+        <item quantity="one">Incluye %d medio encontrado en internet (búsqueda en Google News con las palabras del titular).</item>
+        <item quantity="other">Incluye %d medios encontrados en internet (búsqueda en Google News con las palabras del titular).</item>
     </plurals>
 </resources>

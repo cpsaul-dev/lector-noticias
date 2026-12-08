@@ -849,7 +849,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
 
     /**
      * Contraste de fuentes: tus fuentes guardadas del mismo suceso y, además, otros medios que se
-     * buscan en internet en ese momento (Bing News; pedido por Saúl el 8 de diciembre). Cada medio
+     * buscan en internet en ese momento (Google News; pedido por Saúl el 8 de diciembre). Cada medio
      * es un artículo real con su enlace, y cada cita se comprueba en su texto.
      */
     fun analyzeContrast(article: ArticleEntity) {

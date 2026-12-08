@@ -59,7 +59,7 @@ class NewsRepository(
     val aiConnector: AIHubConnector,
     /** Idioma en el que responde la IA: el del sistema del móvil. */
     private val outputLanguage: () -> String = { java.util.Locale.getDefault().language.ifBlank { "es" } },
-    /** Búsqueda de otros medios en internet para el contraste (Bing News, sin clave). */
+    /** Búsqueda de otros medios en internet para el contraste (Google News, sin clave). */
     private val webNewsSearch: dev.cpsaul.noticias.data.remote.WebNewsSearch = dev.cpsaul.noticias.data.remote.WebNewsSearch()
 ) {
     /** Idioma de salida de la IA para las tareas del lector (código ISO 639-1). */
