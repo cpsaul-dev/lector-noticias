@@ -599,6 +599,9 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                         viewModel.openFactCheckers(currentArticle, appLocaleLang)
                                     },
                                     onStopAi = { viewModel.cancelActiveAiTask(currentArticle.id, cancelledText) },
+                                    onOpenLearning = if (uiState.settings.learning.enabled) {
+                                        { viewModel.openLearningOptions(currentArticle) }
+                                    } else null,
                                     modifier = Modifier
                                         .align(Alignment.BottomEnd)
                                         .navigationBarsPadding()

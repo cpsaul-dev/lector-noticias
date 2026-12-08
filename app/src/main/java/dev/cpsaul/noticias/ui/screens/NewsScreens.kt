@@ -55,6 +55,7 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Close
@@ -1720,7 +1721,13 @@ fun ArticleDetailScreen(
                         onRecheckFactCheckers(localeLang)
                         showFactCheckSheet = true
                     },
-                    onStopAi = { onStopAi(cancelledText) }
+                    onStopAi = { onStopAi(cancelledText) },
+                    onOpenLearning = if (learningPrefs.enabled) {
+                        {
+                            onEstimateCoverage()
+                            showLearningSheet = true
+                        }
+                    } else null
                 )
             }
 
@@ -2429,7 +2436,8 @@ fun AddFeedDialog(
 }
 
 /**
- * Botón de IA del lector (1.7.0): tres acciones, todas de IA, en pastillas de una línea pegadas al
+ * Botón de IA del lector (1.7.1): Resumen, Traducir, Verificar y, con el modo aprender idiomas,
+ * Aprender (abre la misma hoja que el altavoz). Antes (1.7.0) eran tres acciones, todas de IA, en pastillas de una línea pegadas al
  * botón. «Verificar» abre en el mismo sitio sus cuatro opciones (Contexto, Fuentes de este texto,
  * Contraste de fuentes y Verificadores) con «Atrás» para volver. Mientras la IA trabaja, el botón gira
  * y tocarlo la detiene.
@@ -2449,7 +2457,9 @@ fun FloatingAiActionHub(
     onAnalyzeContrast: () -> Unit,
     onCheckFactCheckers: () -> Unit,
     onStopAi: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Abre la hoja «Aprender» del artículo. Nulo si el modo aprender idiomas está apagado: no sale. */
+    onOpenLearning: (() -> Unit)? = null
 ) {
     val haptic = LocalHapticFeedback.current
     var verifyOpen by remember(expanded) { mutableStateOf(false) }
@@ -2480,6 +2490,9 @@ fun FloatingAiActionHub(
                     AiMenuPill(Icons.Default.VerifiedUser, stringResource(R.string.ai_tile_verify)) {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         verifyOpen = true
+                    }
+                    if (onOpenLearning != null) {
+                        AiMenuPill(Icons.Default.School, stringResource(R.string.learning_action_pill)) { act(onOpenLearning) }
                     }
                 } else {
                     AiMenuPill(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.ai_verify_back), muted = true) {
@@ -2535,7 +2548,7 @@ fun FloatingAiActionHub(
     }
 }
 
-/** Una acción del menú de IA: pastilla de 48 dp con icono y texto en una sola línea, crece con el texto. */
+/** Una acción del menú de IA: pastilla de 48 dp con el texto a la izquierda y el icono a la derecha, en una línea. */
 @Composable
 private fun AiMenuPill(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
@@ -2553,11 +2566,11 @@ private fun AiMenuPill(
         modifier = Modifier.heightIn(min = 48.dp)
     ) {
         Row(
-            modifier = Modifier.padding(start = 16.dp, end = 20.dp, top = 12.dp, bottom = 12.dp),
+            modifier = Modifier.padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(20.dp))
+            // Texto a la izquierda e icono a la derecha, hacia el botón de IA (petición de Saúl, 1.7.1)
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge,
@@ -2565,6 +2578,7 @@ private fun AiMenuPill(
                 maxLines = 1,
                 softWrap = false
             )
+            Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(20.dp))
         }
     }
 }
