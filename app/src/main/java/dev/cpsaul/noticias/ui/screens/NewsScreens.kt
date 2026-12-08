@@ -117,6 +117,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -1365,6 +1366,30 @@ fun ArticleDetailScreen(
             val readProgress by remember(articleListState) {
                 derivedStateOf { readingProgressOf(articleListState) }
             }
+            // Notas bajo el párrafo (1.8.0): las de verificadores salen solas, sin IA; las demás, con
+            // «Puntos discutibles». Solo en el texto original, que es donde están las frases.
+            val readerBody = remember(article.id, article.contentMarkdown, article.title) {
+                stripRepeatedTitle(article.contentMarkdown, article.title)
+            }
+            val articleNotes = remember(readerBody, aiState.debatablePoints, factCheckState.matches) {
+                val hits = factCheckState.matches.map { entry ->
+                    dev.cpsaul.noticias.ai.VerifierHit(
+                        publisher = entry.publisherName,
+                        url = entry.reviewUrl,
+                        verdict = entry.ratingLabel.trim().takeIf {
+                            it.isNotBlank() && it !in dev.cpsaul.noticias.data.factcheck.FactCheckMatch.NO_VERDICT_LABELS
+                        },
+                        articleSentence = dev.cpsaul.noticias.domain.engine.ClaimReviewMatcher
+                            .bestMatchingSentence(entry.claimText, readerBody)
+                    )
+                }
+                dev.cpsaul.noticias.ai.ArticleNotesBuilder.build(
+                    blocks = dev.cpsaul.noticias.ai.ArticleNotesBuilder.blocks(readerBody),
+                    points = aiState.debatablePoints?.points.orEmpty(),
+                    verifiers = hits
+                )
+            }
+            val notesByBlock = remember(articleNotes) { articleNotes.groupBy { it.blockIndex } }
             val baseDensity = LocalDensity.current
             val readerDensity = remember(baseDensity, textScale) {
                 androidx.compose.ui.unit.Density(baseDensity.density, baseDensity.fontScale * textScale)
@@ -1521,6 +1546,11 @@ fun ArticleDetailScreen(
                         onActiveSentenceTop = { id, top -> readAlongTop = id to top }
                     )
                 } else if (hasTranslation && aiState.showTranslation) {
+                    if (articleNotes.isNotEmpty()) {
+                        item(key = "notes_only_original") {
+                            ReaderNote(text = stringResource(R.string.notes_only_original))
+                        }
+                    }
                     item {
                         MarkdownArticleBody(
                             markdown = translatedBody.orEmpty(),
@@ -1633,13 +1663,23 @@ fun ArticleDetailScreen(
                         onActiveSentenceTop = { id, top -> readAlongTop = id to top }
                     )
                 } else {
+                    if (articleNotes.isNotEmpty()) {
+                        item(key = "notes_header") {
+                            ReaderNote(
+                                text = pluralStringResource(R.plurals.notes_header, articleNotes.size, articleNotes.size)
+                            )
+                        }
+                    }
                     // Cuerpo Markdown offline completo como protagonista absoluto (§2 10.A)
                     item {
                         MarkdownArticleBody(
-                            markdown = remember(article.id, article.contentMarkdown, article.title) {
-                                stripRepeatedTitle(article.contentMarkdown, article.title)
-                            },
-                            imageLocalPath = article.imageLocalPath
+                            markdown = readerBody,
+                            imageLocalPath = article.imageLocalPath,
+                            afterBlock = if (notesByBlock.isEmpty()) null else { index ->
+                                notesByBlock[index]?.forEach { note ->
+                                    dev.cpsaul.noticias.ui.components.ArticleNoteView(note = note, onOpenUrl = onOpenUrl)
+                                }
+                            }
                         )
                     }
                 }
@@ -1924,7 +1964,10 @@ fun ArticleDetailScreen(
                 FactCheckRecheckCard(
                     state = factCheckState,
                     onRecheck = { onRecheckFactCheckers(localeLang) },
-                    onOpenSource = onOpenUrl
+                    onOpenSource = onOpenUrl,
+                    articleLanguage = remember(article.id) {
+                        dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer.detectLanguage(article.contentMarkdown)
+                    }
                 )
             }
         }
@@ -2108,7 +2151,8 @@ private fun ReaderNote(text: String, isError: Boolean = false) {
 private fun FactCheckRecheckCard(
     state: ArticleFactCheckState,
     onRecheck: () -> Unit,
-    onOpenSource: (String) -> Unit
+    onOpenSource: (String) -> Unit,
+    articleLanguage: String = "es"
 ) {
     val recheck = state.recheck
     Column(
@@ -2121,6 +2165,12 @@ private fun FactCheckRecheckCard(
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.semantics { heading() }
         )
+        if (dev.cpsaul.noticias.data.factcheck.VerifierCoverage.hasGap(articleLanguage)) {
+            val languageName = remember(articleLanguage) {
+                java.util.Locale.forLanguageTag(articleLanguage).getDisplayLanguage(java.util.Locale.getDefault())
+            }
+            ReaderNote(text = stringResource(R.string.factcheck_language_gap, languageName))
+        }
         when {
             state.isRechecking -> Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -2483,7 +2533,7 @@ fun AddFeedDialog(
 /**
  * Botón de IA del lector (1.7.1): Resumen, Traducir, Verificar y, con el modo aprender idiomas,
  * Aprender (abre la misma hoja que el altavoz). Antes (1.7.0) eran tres acciones, todas de IA, en pastillas de una línea pegadas al
- * botón. «Verificar» abre en el mismo sitio sus cuatro opciones (Contexto, Fuentes de este texto,
+ * botón. «Verificar» abre en el mismo sitio sus cuatro opciones (Contexto, Puntos discutibles,
  * Contraste de fuentes y Verificadores) con «Atrás» para volver. Mientras la IA trabaja, el botón gira
  * y tocarlo la detiene.
  */

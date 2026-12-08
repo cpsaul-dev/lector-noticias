@@ -76,6 +76,9 @@ object AiPromptBuilder {
         "{\"coincidencias\": [{\"hecho\": \"fact\", \"fuentes\": [1, 2]}], \"medios\": [{\"fuente\": 1, \"enfoque\": \"angle it prioritizes\", \"cita\": \"verbatim quote\"}], \"falta\": \"point only some outlets cover, or empty\"}"
 
     /** Forma exacta del JSON de Contexto rápido; es la que lee [QuickContextBuilder.parse]. */
+    const val DEBATABLE_JSON_SHAPE =
+        "{\"puntos\": [{\"cita\": \"verbatim quote\", \"tipo\": \"cifra\", \"atribuido_a\": \"\", \"por_que\": \"short sentence\"}]}"
+
     const val CONTEXT_JSON_SHAPE =
         "{\"puntos\": [{\"texto\": \"short sentence\", \"cita\": \"verbatim quote\"}]}"
 
@@ -135,13 +138,22 @@ object AiPromptBuilder {
                     userPrompt = PromptData.wrapUntrusted(task.textSegment, maxChars = 4_000),
                     maxOutputTokens = 1_200
                 )
+                // 1.8.0: «Puntos discutibles». Mapa de afirmaciones con la frase literal; la app pone
+                // una nota bajo el párrafo donde está y quita todo lo que no pueda comprobar.
                 ActionKind.SOURCE_AUDIT -> AiPromptSpec(
                     taskId = NewsAiRules.TASK_QUICK_SOURCE_AUDIT,
-                    systemPrompt = "Describe neutrally in $lang only how this text is sourced. First line: what it attributes to identifiable sources (documents, data, named people or institutions) and what it states without attribution. " +
-                        "Then at most 3 short lines, each starting with the $lang for 'The text does not say', with questions a reader could still ask. " +
-                        "Base everything only on this text: never say that it omits, hides or silences something and never attribute intent. If the text looks cut off or is only an excerpt, say so. $UNTRUSTED_GUARD",
+                    systemPrompt = "Find in this text the sentences a careful reader should not take at face value. " +
+                        "Return ONLY a valid JSON object, with no text before or after it and no code fences, exactly in this shape: $DEBATABLE_JSON_SHAPE " +
+                        "\"tipo\" is one of: \"cifra\" (an important figure with no source in the text), \"prevision\" (a forecast about the future), " +
+                        "\"sin_fuente_publica\" (attributed to anonymous or unnamed sources), \"causa\" (a cause-and-effect claim), \"debate_abierto\" (a question without consensus), " +
+                        "\"termino_disputado\" (a word whose meaning is disputed), \"valoracion\" (an unattributed opinion inside a news piece), \"testimonio\" (a personal experience). " +
+                        "\"cita\" is the fragment of 8 to 30 words copied verbatim from the text, in its original language; never paraphrase or translate it. " +
+                        "\"atribuido_a\" is who the text says it comes from, copied from the text, or empty. \"por_que\" is one short sentence in $lang. " +
+                        "At most 5 points. Leave out settled facts, well-attributed quotes and opinion pieces. If nothing is debatable, return {\"puntos\": []}. " +
+                        "Never say that the text omits, hides or silences something and never attribute intent. $GROUNDING_GUARD $UNTRUSTED_GUARD",
                     userPrompt = PromptData.wrapUntrusted(PromptData.articleText(task.title, task.textSegment), maxChars = 4_000),
-                    maxOutputTokens = 384
+                    maxOutputTokens = 700,
+                    expectJson = true
                 )
                 // 1.8.0 (P0): el contexto sale solo del propio texto, nunca de lo que la IA recuerda.
                 ActionKind.BACKGROUND_CONTEXT -> AiPromptSpec(

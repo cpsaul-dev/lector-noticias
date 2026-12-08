@@ -124,7 +124,7 @@ class LectorSimplificadoRobolectricTest {
         )
         compose.onNodeWithText("Verificar").performClick()
         capture("71-menu-ia-verificar")
-        listOf("Atrás", "Contexto", "Fuentes de este texto", "Contraste de fuentes", "Verificadores")
+        listOf("Atrás", "Contexto", "Puntos discutibles", "Contraste de fuentes", "Verificadores")
             .forEach { compose.onNodeWithText(it).assertExists() }
         compose.onNodeWithText("Verificadores").performClick()
         assertEquals(listOf("verificadores"), actions)

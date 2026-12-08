@@ -86,6 +86,8 @@ data class ArticleAiState(
     val quickActionOrigin: ExecutionTarget? = null,
     /** Contraste de puntos de vista con artículos reales de otros medios (citas comprobadas). */
     val contrast: dev.cpsaul.noticias.ai.SourceContrast? = null,
+    /** «Puntos discutibles»: frases comprobadas que el lector pone como nota bajo su párrafo. */
+    val debatablePoints: dev.cpsaul.noticias.ai.DebatablePoints? = null,
     val statusMessage: String? = null,
     /** Traducción del cuerpo, por bloques, que sustituye al texto original en el lector. */
     val translatedBody: String? = null,
@@ -782,6 +784,8 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             when (val res = repository.runQuickAction(article, action)) {
                 is AIResult.Success -> if (action == ActionKind.BACKGROUND_CONTEXT) {
                     showQuickContext(article, res.data, res.executedOn)
+                } else if (action == ActionKind.SOURCE_AUDIT) {
+                    showDebatablePoints(article, res.data)
                 } else updateArticleAi(article.id) {
                     it.copy(
                         isLoading = false,
@@ -793,6 +797,32 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                 is AIResult.Error -> updateArticleAi(article.id) {
                     it.copy(isLoading = false, statusMessage = formatAiError(res.exception))
                 }
+            }
+        }
+    }
+
+    /**
+     * Puntos discutibles (1.8.0): solo las frases que están literales en el artículo, con un tipo de
+     * la lista. El lector las pone como nota bajo su párrafo; si no hay ninguna, se dice.
+     */
+    private fun showDebatablePoints(article: ArticleEntity, raw: String) {
+        val points = dev.cpsaul.noticias.ai.DebatablePointsParser.parse(
+            rawResponse = raw,
+            articleText = "${article.title}\n${article.contentMarkdown}",
+            outputLanguage = repository.aiOutputLanguage(),
+            sourceLanguage = dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer.detectLanguage(article.contentMarkdown)
+        )
+        updateArticleAi(article.id) {
+            when {
+                points == null -> it.copy(isLoading = false, statusMessage = appContext.getString(R.string.notes_unusable))
+                points.points.isEmpty() && points.dropped == 0 ->
+                    it.copy(isLoading = false, debatablePoints = points, statusMessage = appContext.getString(R.string.notes_none))
+                points.points.isEmpty() -> it.copy(isLoading = false, statusMessage = appContext.getString(R.string.notes_unusable))
+                else -> it.copy(
+                    isLoading = false,
+                    debatablePoints = points,
+                    statusMessage = groundingRemovedNote(points.dropped)
+                )
             }
         }
     }

@@ -303,7 +303,9 @@ fun MarkdownArticleBody(
     markdown: String,
     imageLocalPath: String?,
     modifier: Modifier = Modifier,
-    imageContentDescription: String? = null
+    imageContentDescription: String? = null,
+    /** Lo que va debajo de cada bloque (p. ej. las notas de «Puntos discutibles»), por su índice. */
+    afterBlock: (@Composable (Int) -> Unit)? = null
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -324,14 +326,12 @@ fun MarkdownArticleBody(
             }
         }
 
-        val blocks = remember(markdown) {
-            markdown.split(Regex("""\n\s*\n""")).map { it.trim() }.filter { it.isNotEmpty() }
-        }
+        val blocks = remember(markdown) { dev.cpsaul.noticias.ai.ArticleNotesBuilder.blocks(markdown) }
         val bodyStyle = MaterialTheme.typography.bodyLarge.copy(lineHeight = androidx.compose.ui.unit.TextUnit(26f, androidx.compose.ui.unit.TextUnitType.Sp))
         val linkColor = MaterialTheme.colorScheme.primary
         val codeBg = MaterialTheme.colorScheme.surfaceContainerHighest
         val orderedListRegex = Regex("""^\d+\.\s+""")
-        blocks.forEach { block ->
+        blocks.forEachIndexed { blockIndex, block ->
             when {
                 block == "---" || block == "***" -> androidx.compose.material3.HorizontalDivider(
                     modifier = Modifier.padding(vertical = 4.dp),
@@ -428,6 +428,7 @@ fun MarkdownArticleBody(
                     style = bodyStyle
                 )
             }
+            afterBlock?.invoke(blockIndex)
         }
     }
 }

@@ -212,7 +212,7 @@
     <string name="summary_generate_short">AI Summary</string>
     <string name="ai_sheet_title">Reading assistant</string>
     <string name="ai_summary_3_keys">3-point summary</string>
-    <string name="quick_action_source_audit">Sources in this text</string>
+    <string name="quick_action_source_audit">Debatable points</string>
     <string name="quick_action_context">Quick context</string>
     <string name="action_swipe_save">Save</string>
     <string name="action_swipe_unsave">Remove</string>
@@ -537,7 +537,7 @@
     <string name="karaoke_listen_repeat_short">Repeat</string>
     <string name="ai_tile_verify">Verify</string>
     <string name="ai_verify_back">Back</string>
-    <string name="ai_verify_sources">Sources in this text</string>
+    <string name="ai_verify_sources">Debatable points</string>
     <string name="ai_verify_contrast">Compare sources</string>
     <string name="ai_verify_checkers">Fact-checkers</string>
     <string name="audio_tools">Listening options</string>
@@ -592,4 +592,39 @@
     <string name="contrast_web_chosen_by_google">Google News, not Pulse, chose and ordered the outlets found online. International does not mean neutral: it is another point of view.</string>
     <string name="contrast_no_foreign_outlets">No outlets from other countries were found for this story.</string>
     <string name="contrast_all_web_one_country">All outlets found online are from %1$s.</string>
+    <!-- 1.8.0: Debatable points, notes under the paragraph -->
+    <string name="note_kind_verifier_verdict">Fact-checker</string>
+    <string name="note_kind_verifier_related">Related fact-check</string>
+    <string name="note_kind_figure">Figure without source</string>
+    <string name="note_kind_no_public_source">No public source</string>
+    <string name="note_kind_forecast">Forecast</string>
+    <string name="note_kind_cause">Debatable cause</string>
+    <string name="note_kind_open_debate">Open debate</string>
+    <string name="note_kind_disputed_term">Disputed term</string>
+    <string name="note_kind_opinion">Opinion</string>
+    <string name="note_kind_testimony">Testimony</string>
+    <string name="note_meaning_verifier_verdict">A fact-checker published a verdict on a claim similar to this sentence.</string>
+    <string name="note_meaning_verifier_related">A fact-checker published something related to this sentence, without a structured verdict.</string>
+    <string name="note_meaning_figure">It is an important figure and the text does not say where it comes from.</string>
+    <string name="note_meaning_no_public_source">It is attributed to sources that are not named or cannot be checked.</string>
+    <string name="note_meaning_forecast">It is about the future: it cannot be checked yet.</string>
+    <string name="note_meaning_cause">It claims a cause. The data can be checked; the cause is often debated.</string>
+    <string name="note_meaning_open_debate">It is a question without consensus.</string>
+    <string name="note_meaning_disputed_term">The meaning of this word depends on who uses it.</string>
+    <string name="note_meaning_opinion">It is an unattributed opinion inside a news piece.</string>
+    <string name="note_meaning_testimony">It is a personal experience: it cannot be generalized.</string>
+    <string name="note_attributed_to">According to the text, it comes from: %1$s</string>
+    <string name="note_method_ai">Flagged by the AI. Pulse checked that the sentence is verbatim in the article.</string>
+    <string name="note_method_checker">Found at %1$s, without AI, by matching words.</string>
+    <string name="note_open_check">See fact-check</string>
+    <string name="note_state_open">Open</string>
+    <string name="note_state_closed">Closed</string>
+    <plurals name="notes_header">
+        <item quantity="one">%d note under its paragraph. Tap it to see why.</item>
+        <item quantity="other">%d notes under their paragraphs. Tap them to see why.</item>
+    </plurals>
+    <string name="notes_none">There are no debatable points in this text, so no notes are added.</string>
+    <string name="notes_unusable">The AI did not flag sentences that are in the text, so no notes are added.</string>
+    <string name="notes_only_original">The notes are on the original text.</string>
+    <string name="factcheck_language_gap">The fact-checkers Pulse consults publish in Spanish and English; none in %1$s. Finding nothing does not mean it has been checked.</string>
 </resources>
