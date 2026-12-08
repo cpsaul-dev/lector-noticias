@@ -10,8 +10,8 @@ data class QuickContext(val points: List<ContextPoint>, val dropped: Int)
 
 /**
  * Contexto rápido (1.8.0, P0): la IA solo puede explicar lo que el propio texto dice. Cada punto
- * trae una cita literal del artículo; si la cita no está, o la frase trae cifras, nombres o
- * etiquetas que no están en el texto, el punto se quita.
+ * trae una cita literal del artículo; si la cita no está, o la frase trae cifras, nombres,
+ * etiquetas o citas que no están en el párrafo de esa cita, el punto se quita.
  */
 object QuickContextBuilder {
 
@@ -32,9 +32,11 @@ object QuickContextBuilder {
             val item = array.optJSONObject(index) ?: return@mapNotNull null
             val text = item.optString("texto").trim()
             val quote = item.optString("cita").trim().trim('"', '«', '»', '“', '”').trim()
-            val ok = text.isNotBlank() &&
-                QuoteMatcher.appearsIn(quote, articleText) &&
-                GroundingChecker.check(text, listOf(articleText), checkNames).isGrounded
+            // 1.8.1: la frase se comprueba contra el párrafo de su cita, no contra todo el artículo,
+            // para que una cita real no sirva de percha a lo que la IA recuerda.
+            val paragraph = if (QuoteMatcher.appearsIn(quote, articleText)) QuoteMatcher.paragraphOf(quote, articleText) else null
+            val ok = text.isNotBlank() && paragraph != null &&
+                GroundingChecker.check(text, listOf(paragraph), checkNames, outputLanguage).isGrounded
             if (ok) ContextPoint(text, quote) else {
                 dropped++
                 null

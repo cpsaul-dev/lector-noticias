@@ -764,7 +764,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                             isLoading = false,
                             summaryText = grounded.text,
                             summaryOrigin = res.executedOn,
-                            statusMessage = groundingRemovedNote(grounded.removedLines)
+                            statusMessage = joinNotes(groundingRemovedNote(grounded.removedLines), injectionNote(article))
                         )
                     }
                 }
@@ -778,6 +778,19 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     fun runQuickAction(article: ArticleEntity, action: ActionKind) {
         if (action == ActionKind.TRANSLATE) {
             translateArticle(article)
+            return
+        }
+        // 1.8.1: una pieza de un medio satírico no se verifica ni se explica como si fuera real, y en un texto
+        // de opinión no se marcan frases sueltas: se dice por qué, sin llamar a la IA.
+        val kind = dev.cpsaul.noticias.ai.PieceKindDetector.detect(article)
+        val skipReason = when {
+            kind == dev.cpsaul.noticias.ai.PieceKind.SATIRE && action == ActionKind.SOURCE_AUDIT -> R.string.notes_satire
+            kind == dev.cpsaul.noticias.ai.PieceKind.SATIRE && action == ActionKind.BACKGROUND_CONTEXT -> R.string.context_satire
+            kind == dev.cpsaul.noticias.ai.PieceKind.OPINION && action == ActionKind.SOURCE_AUDIT -> R.string.notes_opinion_piece
+            else -> null
+        }
+        if (skipReason != null) {
+            updateArticleAi(article.id) { it.copy(isLoading = false, statusMessage = appContext.getString(skipReason)) }
             return
         }
         launchCancellableAiTask(article.id) {
@@ -817,11 +830,13 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                 points == null -> it.copy(isLoading = false, statusMessage = appContext.getString(R.string.notes_unusable))
                 points.points.isEmpty() && points.dropped == 0 ->
                     it.copy(isLoading = false, debatablePoints = points, statusMessage = appContext.getString(R.string.notes_none))
+                points.points.isEmpty() && points.unknownKinds > 0 ->
+                    it.copy(isLoading = false, statusMessage = appContext.getString(R.string.notes_unknown_type))
                 points.points.isEmpty() -> it.copy(isLoading = false, statusMessage = appContext.getString(R.string.notes_unusable))
                 else -> it.copy(
                     isLoading = false,
                     debatablePoints = points,
-                    statusMessage = groundingRemovedNote(points.dropped)
+                    statusMessage = joinNotes(groundingRemovedNote(points.dropped), injectionNote(article))
                 )
             }
         }
@@ -850,7 +865,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                     quickActionText = dev.cpsaul.noticias.ai.QuickContextBuilder.format(context) + "\n\n" +
                         appContext.getString(R.string.context_footer),
                     quickActionOrigin = origin,
-                    statusMessage = groundingRemovedNote(context.dropped)
+                    statusMessage = joinNotes(groundingRemovedNote(context.dropped), injectionNote(article))
                 )
             }
         }
@@ -890,12 +905,16 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                     when (val res = repository.translateBlock(article.id, article.title)) {
                         is AIResult.Success -> {
                             val title = dev.cpsaul.noticias.ai.ArticleTranslationBlocks.cleanTitle(res.data)
-                            // P0: un titular traducido que cambia cifras no se enseña (se queda el original).
+                            // P0: un titular traducido que cambia cifras o añade nombres o etiquetas no se enseña
+                            // (se queda el original).
                             if (res.executedOn != ExecutionTarget.DETERMINISTIC_FALLBACK && title.isNotBlank() &&
-                                dev.cpsaul.noticias.ai.GroundingChecker.sameNumbers(article.title, title)
+                                dev.cpsaul.noticias.ai.GroundingChecker.translationProblems(article.title, title, targetLang).isEmpty()
                             ) {
                                 origin = res.executedOn
                                 updateArticleAi(article.id) { it.copy(translatedTitle = title, translationOrigin = origin) }
+                            } else if (res.executedOn != ExecutionTarget.DETERMINISTIC_FALLBACK && title.isNotBlank()) {
+                                // 1.8.1: el titular que no pasa la comprobación también cuenta en el aviso.
+                                keptOriginal++
                             }
                         }
                         is AIResult.Error -> {
@@ -916,8 +935,9 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                         is AIResult.Success -> {
                             if (res.executedOn != ExecutionTarget.DETERMINISTIC_FALLBACK) {
                                 val clean = dev.cpsaul.noticias.ai.ArticleTranslationBlocks.clean(res.data)
-                                // P0: si la traducción añade, quita o cambia una cifra, ese párrafo se deja en el original.
-                                translated[index] = if (dev.cpsaul.noticias.ai.GroundingChecker.sameNumbers(block.text, clean)) {
+                                // P0: si la traducción añade, quita o cambia una cifra, o añade nombres, siglas o
+                                // etiquetas, o pierde la mitad del texto, ese párrafo se deja en el original.
+                                translated[index] = if (dev.cpsaul.noticias.ai.GroundingChecker.translationProblems(block.text, clean, targetLang).isEmpty()) {
                                     clean
                                 } else {
                                     keptOriginal++
@@ -1268,6 +1288,17 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         )
 
     /** «Se quitaron N líneas con datos que no están en el texto» (P0), o null si no se quitó nada. */
+    /** 1.8.1: aviso si el artículo traía frases que daban órdenes a la IA y se quitaron. */
+    private fun injectionNote(article: ArticleEntity): String? =
+        if (dev.cpsaul.noticias.ai.InjectionFilter.strip(article.contentMarkdown).removed > 0) {
+            appContext.getString(R.string.ai_injection_removed)
+        } else {
+            null
+        }
+
+    private fun joinNotes(vararg notes: String?): String? =
+        notes.filterNotNull().filter { it.isNotBlank() }.joinToString(" ").ifBlank { null }
+
     private fun groundingRemovedNote(removed: Int): String? =
         if (removed > 0) appContext.resources.getQuantityString(R.plurals.ai_grounding_removed, removed, removed) else null
 

@@ -340,19 +340,22 @@ class NewsRepository(
      */
     suspend fun summarizeArticle(article: ArticleEntity): AIResult<dev.cpsaul.noticias.ai.GroundedText> {
         val lang = aiOutputLanguage()
+        // 1.8.1: medio, fecha, opinión o sátira y si el texto está completo van a la IA en una línea aparte.
+        val meta = dev.cpsaul.noticias.ai.ArticleMeta.of(article)
         val result = aiConnector.executeTask(
             task = AITaskType.Summarize(
                 article.id,
                 article.contentMarkdown,
                 outputLanguageCode = lang,
-                title = article.title
+                title = article.title,
+                meta = meta
             ),
             preference = AIExecutionPreference.PREFER_LOCAL
         )
         if (result !is AIResult.Success) return result as AIResult.Error
         val grounded = dev.cpsaul.noticias.ai.GroundedText.fromLines(
             output = result.data,
-            sources = listOf(article.title, article.contentMarkdown),
+            sources = listOf(article.title, article.contentMarkdown, meta.promptLine()),
             outputLanguage = lang,
             sourceLanguage = dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer.detectLanguage(article.contentMarkdown)
         )
@@ -365,14 +368,20 @@ class NewsRepository(
 
     suspend fun runQuickAction(article: ArticleEntity, action: ActionKind): AIResult<String> {
         val lang = aiOutputLanguage()
-        // «v2»: los prompts cambiaron en la 1.8.0 (P0) y las respuestas guardadas de antes no valen.
-        val inputHash = sha256("$lang|v2|${article.title}|" + article.contentMarkdown.take(4_000)).take(16)
+        // «v3»: los prompts cambiaron en la 1.8.0 (P0) y en la 1.8.1 (prueba de plantillas) y las respuestas guardadas de antes no valen.
+        val inputHash = sha256("$lang|v3|${article.title}|" + article.contentMarkdown.take(4_000)).take(16)
         val cached = dao.getQuickActionCache(article.id, action.name, inputHash)
         if (cached != null) {
             return AIResult.Success(cached.outputResult, ExecutionTarget.LOCAL_ONNX_GEMMA)
         }
         val result = aiConnector.executeTask(
-            task = AITaskType.QuickAction(action, article.contentMarkdown, outputLanguageCode = lang, title = article.title),
+            task = AITaskType.QuickAction(
+                action,
+                article.contentMarkdown,
+                outputLanguageCode = lang,
+                title = article.title,
+                meta = dev.cpsaul.noticias.ai.ArticleMeta.of(article)
+            ),
             preference = AIExecutionPreference.PREFER_LOCAL
         )
         if (result is AIResult.Success && result.executedOn != ExecutionTarget.DETERMINISTIC_FALLBACK) {
@@ -450,7 +459,7 @@ class NewsRepository(
             )
         }
         val lang = aiOutputLanguage()
-        val inputHash = sha256("$lang|" + items.joinToString("\n") { "${it.sourceName}|${it.title}|${it.lead}" }).take(16)
+        val inputHash = sha256("$lang|v2|" + items.joinToString("\n") { "${it.sourceName}|${it.title}|${it.lead}" }).take(16)
         // P0: el resumen combinado solo puede traer cifras y nombres de los titulares y entradillas enviados.
         val sources = items.flatMap { listOf(it.sourceName, it.title, it.lead) }
         val sourceLanguages = items.map { dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer.detectLanguage("${it.title} ${it.lead}") }.distinct()

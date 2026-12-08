@@ -16,7 +16,9 @@ enum class NoteKind(val jsonKey: String?) {
     OPEN_DEBATE("debate_abierto"),
     DISPUTED_TERM("termino_disputado"),
     OPINION("valoracion"),
-    TESTIMONY("testimonio");
+    TESTIMONY("testimonio"),
+    /** 1.8.1: la IA puede señalar que la pieza parece de humor aunque la app no conozca el medio. */
+    SATIRE("satira");
 
     val fromVerifier: Boolean get() = jsonKey == null
 
@@ -38,7 +40,12 @@ data class DebatablePoint(
     val why: String?
 )
 
-data class DebatablePoints(val points: List<DebatablePoint>, val dropped: Int)
+data class DebatablePoints(
+    val points: List<DebatablePoint>,
+    val dropped: Int,
+    /** Puntos con un tipo que no está en la lista (no cuentan como frases que no están en el texto). */
+    val unknownKinds: Int = 0
+)
 
 /** Una verificación publicada que coincide con el artículo (sin IA). */
 data class VerifierHit(
@@ -83,22 +90,26 @@ object DebatablePointsParser {
         val checkNames = GroundingChecker.namesComparable(outputLanguage, sourceLanguage)
         val normalizedArticle = QuoteMatcher.normalize(articleText)
         var dropped = 0
+        var unknownKinds = 0
         val seen = mutableSetOf<String>()
         val points = (0 until array.length()).mapNotNull { index ->
             val item = array.optJSONObject(index)
             val kind = item?.optString("tipo")?.let(NoteKind::fromJson)
-            val quote = item?.optString("cita").orEmpty().trim().trim('"', '«', '»', '“', '”').trim()
+            val quote = item?.optString("cita").orEmpty().trim().trim('"', '«', '»', '“', '”', '„').trim()
             if (kind == null || !QuoteMatcher.appearsIn(quote, articleText) || !seen.add(QuoteMatcher.normalize(quote))) {
                 dropped++
+                if (item != null && kind == null) unknownKinds++
                 return@mapNotNull null
             }
+            // 1.8.1: quien lo dice tiene que estar en el mismo párrafo que la frase, no en cualquier parte.
+            val paragraph = QuoteMatcher.paragraphOf(quote, articleText)?.let(QuoteMatcher::normalize) ?: normalizedArticle
             val attributed = item.optString("atribuido_a").trim()
-                .takeIf { it.length >= 2 && normalizedArticle.contains(QuoteMatcher.normalize(it)) }
+                .takeIf { it.length >= 2 && paragraph.contains(QuoteMatcher.normalize(it)) }
             val why = item.optString("por_que").trim()
-                .takeIf { it.isNotBlank() && GroundingChecker.check(it, listOf(articleText), checkNames).isGrounded }
+                .takeIf { it.isNotBlank() && GroundingChecker.check(it, listOf(articleText), checkNames, outputLanguage).isGrounded }
             DebatablePoint(kind, quote, attributed, why)
         }
-        return DebatablePoints(points.take(MAX_POINTS), dropped)
+        return DebatablePoints(points.take(MAX_POINTS), dropped, unknownKinds)
     }
 }
 

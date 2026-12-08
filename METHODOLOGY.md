@@ -36,14 +36,16 @@ Every request carries the rule "use only the text; do not add figures, dates, na
 
 | Feature | What Pulse asks the AI | What Pulse checks without AI | If it fails |
 |---|---|---|---|
-| Summary | Three points and the figures and deadlines as written | Every figure, proper name and label is in the article | Line removed and flagged; if over a third is lost, nothing is shown |
+| Summary | Three points and the figures and deadlines as written | Every figure (with its scale), proper name, label, judgement word and quotation is in the article | Line removed and flagged; if over a third is lost, nothing is shown |
 | Context | What you need to know to understand the text, **according to the text itself**, each point with a verbatim quote | Quote appears word for word; no new data | Point removed and flagged |
 | Debatable points | Up to 5 sentences worth checking, with their type | Sentence is verbatim in the article; type from the list; explanation adds no data | Point removed |
 | Source contrast | What all report, each outlet's angle (with its own quote) and what only some report | Quotes verbatim in each outlet's text; each shared fact's figures and names are in the outlets that report it | Removed; fewer than 2 outlets = no contrast |
 | Multi-outlet summary | What is shared and what each outlet stresses | Figures and names against the headlines and leads sent | Line removed and flagged |
-| Translation | Translate without touching figures, dates or names | Same figures in original and translation | Paragraph kept in the original and flagged |
+| Translation | Translate without touching figures, dates or names | Same figures in original and translation; no new acronyms, names, labels or judgement words; no half-length text | Paragraph kept in the original and flagged |
 
-Limits: it compares figures (normalised formats), proper names and political labels. It cannot judge whether a well-written sentence distorts the meaning. Across languages it compares figures only.
+Limits: it compares figures (normalised formats and scales, «2,4 Milliarden» = «2.400 millones»), proper names, political labels, judgement words about outlets («omits», «sensationalist»), verdicts («hoax», «confirmed») and quotations. It cannot judge whether a well-written sentence distorts the meaning, or whether an attributed claim is told as fact. Across languages it only compares what is not translated: acronyms and names of two or more words; translated institutions do not count as new names.
+
+Sentences in an article that give orders to an AI are removed before calling the AI and do not count as source text. The app tells the AI the outlet, date, whether the piece is opinion or from a satirical outlet (a hand-made list, no AI) and whether the text is cut off. Satire gets no debatable points or context, and opinion pieces get no single flagged sentences: the app says why.
 
 Six **trap cases** that invite invention (cut-off article, article without figures, news newer than the model, person named without role, exaggerating headline, hidden instruction) are tested on every version: [`casos.json`](app/src/test/resources/casos-trampa/casos.json).
 
