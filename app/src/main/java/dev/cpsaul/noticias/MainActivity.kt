@@ -138,6 +138,12 @@ class MainActivity : AppCompatActivity() {
             }
         }
     }
+
+    override fun onStart() {
+        super.onStart()
+        // Al abrir o volver a la app: noticias al día si llevan más de 30 minutos sin actualizarse.
+        viewModel.syncIfStale()
+    }
 }
 
 @Composable

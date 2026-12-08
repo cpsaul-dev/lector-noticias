@@ -352,6 +352,8 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     val uiState: StateFlow<NewsUiState> = _uiState.asStateFlow()
 
     private var activeAiJob: Job? = null
+    /** Último intento de actualización automática al abrir la app (para no repetirlo si falla). */
+    private var lastAutoSyncAttempt = 0L
     private var activeAiArticleId: String? = null
     private val oldImagesRunning = java.util.concurrent.atomic.AtomicBoolean(false)
     private var activeLearningJob: Job? = null
@@ -509,7 +511,23 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(selectedCategory = category) }
     }
 
-    fun syncNow() {
+    /**
+     * Al abrir la app o volver a ella: actualiza las noticias si la última sincronización tiene
+     * más de 30 minutos (Saúl, 8 de diciembre). Sin aviso: se ve el indicador de actualizar.
+     */
+    fun syncIfStale(now: Long = System.currentTimeMillis()) {
+        if (_uiState.value.isSyncing) return
+        viewModelScope.launch {
+            val last = runCatching { repository.lastSyncAt() }.getOrDefault(0L)
+            if (!dev.cpsaul.noticias.sync.AutoSyncPolicy.shouldSync(last, lastAutoSyncAttempt, now)) return@launch
+            lastAutoSyncAttempt = now
+            runSync(announce = false)
+        }
+    }
+
+    fun syncNow() = runSync(announce = true)
+
+    private fun runSync(announce: Boolean) {
         if (_uiState.value.isSyncing) return
         viewModelScope.launch {
             _uiState.update { it.copy(isSyncing = true) }
@@ -528,15 +546,18 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update {
                     it.copy(
                         isSyncing = false,
-                        snackbarMessage = msg,
+                        snackbarMessage = if (announce) msg else it.snackbarMessage,
                         cacheSizeBytes = repository.imageCacheSizeBytes()
                     )
                 }
                 recoverOldImages()
             } catch (e: Exception) {
-                ErrorLog.record(appContext, "Sincronización manual", e)
+                ErrorLog.record(appContext, if (announce) "Sincronización manual" else "Sincronización al abrir", e)
                 _uiState.update {
-                    it.copy(isSyncing = false, snackbarMessage = appContext.getString(R.string.sync_error))
+                    it.copy(
+                        isSyncing = false,
+                        snackbarMessage = if (announce) appContext.getString(R.string.sync_error) else it.snackbarMessage
+                    )
                 }
             }
         }
