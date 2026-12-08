@@ -271,6 +271,7 @@
     <string name="learning_data_deleted">Datos de aprendizaje borrados</string>
     <string name="learning_comprehension_title">Comprueba tu lectura</string>
     <string name="learning_comprehension_generate">Generar 2 preguntas</string>
+    <string name="learning_comprehension_loading">Preparando preguntas…</string>
     <string name="learning_stats_summary">%1$d palabras · %2$d consolidadas · %3$d%% retención</string>
     <string name="learning_state_consolidated">Consolidada</string>
     <string name="learning_state_learning">En estudio</string>

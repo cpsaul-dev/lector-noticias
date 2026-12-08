@@ -31,6 +31,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -1336,7 +1338,15 @@ fun ArticleDetailScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .widthIn(max = 680.dp),
-                contentPadding = PaddingValues(start = Fiordo.gutter, end = Fiordo.gutter, top = 6.dp, bottom = 108.dp),
+                // Abajo: botón de IA (60 dp + 14 dp de margen), un hueco de 34 dp y la barra de gestos del
+                // sistema, que el botón ya respeta; así la última tarjeta nunca queda debajo del botón.
+                contentPadding = PaddingValues(
+                    start = Fiordo.gutter,
+                    end = Fiordo.gutter,
+                    top = 6.dp,
+                    bottom = 108.dp + androidx.compose.foundation.layout.WindowInsets.navigationBars
+                        .asPaddingValues().calculateBottomPadding()
+                ),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 // Titular editorial serif (§6.3)

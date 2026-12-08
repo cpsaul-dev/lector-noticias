@@ -85,6 +85,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.cpsaul.noticias.R
@@ -969,30 +970,46 @@ fun ComprehensionSectionCard(
     onGenerate: () -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = dev.cpsaul.noticias.ui.theme.Fiordo.cornerCard,
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.padding(dev.cpsaul.noticias.ui.theme.Fiordo.inset),
+            verticalArrangement = Arrangement.spacedBy(dev.cpsaul.noticias.ui.theme.Fiordo.gap)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = stringResource(R.string.learning_comprehension_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    // El título cede espacio: el botón se mide antes y nunca se parte en dos líneas
-                    modifier = Modifier.weight(1f)
-                )
-                if (questions.isEmpty() && !isLoading) {
-                    TextButton(onClick = onGenerate) {
-                        Text(stringResource(R.string.learning_comprehension_generate), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // Título arriba y acción debajo a todo el ancho: ni el título ni el botón se parten
+            // en dos líneas en móviles estrechos o con letra grande (Saúl, 8 de diciembre).
+            Text(
+                text = stringResource(R.string.learning_comprehension_title),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (questions.isEmpty()) {
+                androidx.compose.material3.FilledTonalButton(
+                    onClick = onGenerate,
+                    enabled = !isLoading,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = dev.cpsaul.noticias.ui.theme.Fiordo.minTouch)
+                        .testTag("comprehension_generate")
+                ) {
+                    if (isLoading) {
+                        androidx.compose.material3.CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp
+                        )
+                        androidx.compose.foundation.layout.Spacer(Modifier.width(dev.cpsaul.noticias.ui.theme.Fiordo.gapSmall))
                     }
+                    Text(
+                        text = stringResource(
+                            if (isLoading) R.string.learning_comprehension_loading else R.string.learning_comprehension_generate
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
             questions.forEach { q ->

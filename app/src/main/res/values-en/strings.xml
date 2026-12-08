@@ -270,6 +270,7 @@
     <string name="learning_data_deleted">Learning data deleted</string>
     <string name="learning_comprehension_title">Check your reading</string>
     <string name="learning_comprehension_generate">Generate 2 questions</string>
+    <string name="learning_comprehension_loading">Preparing questions…</string>
     <string name="learning_stats_summary">%1$d words · %2$d consolidated · %3$d%% retention</string>
     <string name="learning_state_consolidated">Consolidated</string>
     <string name="learning_state_learning">Learning</string>

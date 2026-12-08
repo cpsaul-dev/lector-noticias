@@ -57,18 +57,32 @@ class InterfacePolishRobolectricTest {
 
     @Test
     fun checkYourReadingButtonFitsOnOneLine() {
-        // La tarjeta de la captura: «Comprueba tu lectura» con «Generar 2 preguntas» partido en dos
+        // La tarjeta de las capturas de Saúl: título partido en dos líneas y la acción apretada a
+        // la derecha. Ahora el título va arriba y el botón debajo, a todo el ancho; se prueba en
+        // un móvil estrecho y con letra grande (130 %).
         compose.setContent {
-            MaterialTheme {
-                Box(Modifier.width(328.dp)) {
-                    ComprehensionSectionCard(questions = emptyList(), isLoading = false, onGenerate = {})
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, fontScale = 1.3f)
+            ) {
+                MaterialTheme {
+                    Box(Modifier.width(300.dp)) {
+                        ComprehensionSectionCard(questions = emptyList(), isLoading = false, onGenerate = {})
+                    }
                 }
             }
         }
         compose.waitForIdle()
-        val layout = layoutOf(text(R.string.learning_comprehension_generate))
-        assertEquals(1, layout.lineCount)
-        assertFalse("El texto del botón no debe cortarse", layout.isLineEllipsized(0))
+        for (label in listOf(text(R.string.learning_comprehension_title), text(R.string.learning_comprehension_generate))) {
+            val layout = layoutOf(label)
+            assertEquals("«$label» debe ir en una línea", 1, layout.lineCount)
+            assertFalse("«$label» no debe cortarse", layout.isLineEllipsized(0))
+        }
+        val title = compose.onNodeWithText(text(R.string.learning_comprehension_title), useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        val button = compose.onNodeWithTag("comprehension_generate").fetchSemanticsNode().boundsInRoot
+        assertTrue("El botón va debajo del título", button.top >= title.bottom - 1f)
+        assertTrue("El botón ocupa casi todo el ancho", button.width > title.width)
     }
 
     @Test
