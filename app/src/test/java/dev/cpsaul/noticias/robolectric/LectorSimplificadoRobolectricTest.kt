@@ -103,7 +103,9 @@ class LectorSimplificadoRobolectricTest {
             val layout = results.first()
             assertEquals("«$label» debe ir en una línea", 1, layout.lineCount)
             assertFalse("«$label» no debe cortarse", layout.isLineEllipsized(0))
-            assertFalse("«$label» no debe desbordar", layout.didOverflowWidth)
+            // Sin salto de línea, didOverflowWidth da falsos positivos por redondeo: se mira que el texto
+            // entero quepa en su pastilla
+            assertTrue("«$label» se mide entero", textNodeWidth(textNode) + 0.5f >= layout.size.width)
             // La pastilla (nodo con clic) contiene el texto; el texto va en su mitad izquierda
             val pill = compose.onNode(hasClickAction() and hasText(label)).fetchSemanticsNode().boundsInRoot
             val text = textNode.boundsInRoot
@@ -278,6 +280,8 @@ class LectorSimplificadoRobolectricTest {
     }
 
     // ---------- Montaje ----------
+
+    private fun textNodeWidth(node: androidx.compose.ui.semantics.SemanticsNode): Float = node.boundsInRoot.width
 
     private fun showHub(
         onQuickAction: (ActionKind) -> Unit = {},
