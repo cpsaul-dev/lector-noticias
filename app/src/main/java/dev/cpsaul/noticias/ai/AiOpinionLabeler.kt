@@ -5,18 +5,11 @@ package dev.cpsaul.noticias.ai
  * y mensajes amables cuando la IA (AiHub o ChatGPT) no está disponible.
  */
 object AiOpinionLabeler {
-    const val LABEL_AI_UNVERIFIED = "Análisis de IA, no verificado con datos"
+    const val LABEL_AI_UNVERIFIED = "Análisis de IA, no verificado con datos. Basado solo en este texto."
 
     fun labelQuickAction(action: ActionKind, text: String): String {
         val trimmed = text.trim()
         if (action != ActionKind.SOURCE_AUDIT || trimmed.isBlank()) return trimmed
-        if (trimmed.startsWith(LABEL_AI_UNVERIFIED)) return trimmed
-        return "$LABEL_AI_UNVERIFIED\n\n$trimmed"
-    }
-
-    fun labelCoverageMatrix(text: String): String {
-        val trimmed = text.trim()
-        if (trimmed.isBlank()) return trimmed
         if (trimmed.startsWith(LABEL_AI_UNVERIFIED)) return trimmed
         return "$LABEL_AI_UNVERIFIED\n\n$trimmed"
     }

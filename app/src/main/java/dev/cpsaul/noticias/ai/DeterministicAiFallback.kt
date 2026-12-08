@@ -18,7 +18,7 @@ object DeterministicAiFallback {
             AIResult.Success(lead, ExecutionTarget.DETERMINISTIC_FALLBACK)
         }
         is AITaskType.QuickAction -> AIResult.Error(AIException.LocalModelOutOfMemory)
-        is AITaskType.FetchCoverageMatrix -> {
+        is AITaskType.ContrastSources -> {
             if (cloudPolicyBlocked) AIResult.Error(AIException.CloudPolicyBlocked)
             else AIResult.Error(AIException.OfflineAndCloudRequired)
         }

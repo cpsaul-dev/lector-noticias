@@ -30,7 +30,7 @@ class AiTemplatesPromptsTest {
             NewsAiRules.TASK_QUICK_TRANSLATE to AITaskType.QuickAction(ActionKind.TRANSLATE, "x", "de"),
             NewsAiRules.TASK_QUICK_SOURCE_AUDIT to AITaskType.QuickAction(ActionKind.SOURCE_AUDIT, "x", "de"),
             NewsAiRules.TASK_QUICK_CONTEXT to AITaskType.QuickAction(ActionKind.BACKGROUND_CONTEXT, "x", "de"),
-            NewsAiRules.TASK_COVERAGE_MATRIX to AITaskType.FetchCoverageMatrix("c", mapOf("A" to "t"), "de"),
+            NewsAiRules.TASK_CONTRAST to AITaskType.ContrastSources("c", sources, "de"),
             NewsAiRules.TASK_STORY_SUMMARY to AITaskType.SummarizeStory("s", sources, "de")
         )
     }
@@ -102,8 +102,8 @@ class AiTemplatesPromptsTest {
         assertTrue(de.contains("into German"))
         val override = AiPromptBuilder.build(AITaskType.QuickAction(ActionKind.TRANSLATE, "x", "de"), outputLanguageCode = "en")
         assertTrue(override.systemPrompt.contains("into English"))
-        val matrix = AiPromptBuilder.build(AITaskType.FetchCoverageMatrix("c", mapOf("A" to "t"))).systemPrompt
-        assertTrue(matrix.contains(AiPromptBuilder.COVERAGE_JSON_SHAPE))
+        val contrast = AiPromptBuilder.build(AITaskType.ContrastSources("c", listOf(StorySourceItem("A", "t", "l")))).systemPrompt
+        assertTrue(contrast.contains(AiPromptBuilder.CONTRAST_JSON_SHAPE))
     }
 
     @Test
@@ -115,17 +115,32 @@ class AiTemplatesPromptsTest {
         }
     }
 
+    /** La respuesta de ejemplo del contraste pasa por el mismo parser y sus citas están en los textos. */
     @Test
-    fun coverageExampleOutputIsFormattedPerOutlet() {
-        val e = examples.getJSONObject(NewsAiRules.TASK_COVERAGE_MATRIX)
+    fun contrastExampleOutputHasCheckedQuotes() {
+        val e = examples.getJSONObject(NewsAiRules.TASK_CONTRAST)
         val raw = e.getString("output_example")
-        val outlets = e.getString("prompt_filled").lines().filter { ": " in it }.map { it.substringBefore(": ") }
+        val blocks = e.getString("prompt_filled").lines().drop(1).dropLast(1).joinToString("\n").split("\n\n")
+        val candidates = blocks.mapIndexed { index, block ->
+            val lines = block.lines()
+            val source = lines[0].substringAfter("Source: ")
+            val title = lines[1].substringAfter("Headline: ")
+            val text = lines[2].substringAfter("Text: ")
+            ContrastCandidate(
+                number = index + 1,
+                sourceName = source,
+                article = dev.cpsaul.noticias.data.local.ArticleEntity(
+                    id = "a$index", feedId = "f$index", title = title, contentMarkdown = text,
+                    url = "https://example.org/$index", publishedAt = 0L
+                )
+            )
+        }
         listOf(raw, "```json\n$raw\n```").forEach { response ->
-            val formatted = CoverageMatrixFormatter.parseAndFormat(response)
-            assertFalse("Se ve JSON crudo:\n$formatted", formatted.contains("{") || formatted.contains("```"))
-            assertTrue(formatted.contains("Ejes temáticos:"))
-            outlets.forEach { assertTrue("Falta $it en:\n$formatted", formatted.contains("• $it")) }
-            assertTrue(formatted.contains("Qué dice:"))
+            val contrast = SourceContrastBuilder.parse(response, candidates)
+            assertTrue("No se pudo leer el ejemplo", contrast != null)
+            assertTrue(contrast!!.points.isNotEmpty())
+            assertEquals(candidates.size, contrast.entries.size)
+            contrast.entries.forEach { assertTrue("Cita no comprobada: ${it.sourceName}", it.quote != null) }
         }
     }
 

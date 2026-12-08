@@ -61,12 +61,24 @@
     <string name="quick_action_translate">Translate</string>
     <string name="action_stop_ai">Stop</string>
     <string name="ai_operation_cancelled">Operation cancelled</string>
-    <string name="coverage_matrix_title">Coverage and plurality matrix (Cloud)</string>
-    <string name="coverage_matrix_analyze">Analyze coverage</string>
+    <string name="contrast_title">Source contrast</string>
+    <string name="contrast_shared">Where they agree</string>
+    <string name="contrast_missing">What only some report</string>
+    <string name="contrast_quote_checked">Quote checked in its text</string>
+    <string name="contrast_quote_rejected">The AI gave no quote that appears in its text, so its angle is not shown.</string>
+    <string name="contrast_no_answer">The AI said nothing about this outlet.</string>
+    <string name="contrast_read_in">Read in %1$s</string>
+    <string name="contrast_footer">Agreements and angles are summarised by AI. Quotes are checked word for word against the text of each outlet.</string>
+    <string name="contrast_not_enough_sources">Among your sources only %1$s covers this story, and no other outlet turned up on the web. There is no contrast without at least one more outlet.</string>
+    <string name="contrast_unusable_answer">The AI did not return a contrast that can be checked against the texts. Try again.</string>
+    <string name="source_profile_public_es">Public broadcaster (Spain)</string>
+    <string name="source_profile_public_at">Public broadcaster (Austria)</string>
+    <string name="source_profile_public_uk">Public broadcaster (UK)</string>
+    <string name="source_profile_party_spo">Published by the SPÖ parliamentary group</string>
     <string name="article_bookmark">Save</string>
     <string name="article_bookmarked">Saved</string>
     <string name="article_open_original">Open original</string>
-    <string name="article_verify">Verify</string>
+    <string name="article_verify">Re-check with fact-checkers</string>
 
     <!-- News fact-checking (ClaimReview / Full Fact / Google Fact Check) -->
     <string name="factcheck_section_title">Related fact-checks</string>
@@ -101,7 +113,7 @@
     <string name="settings_section_ai">ARTIFICIAL INTELLIGENCE</string>
     <string name="settings_ai_source">AI source</string>
     <string name="settings_ai_source_nucleo">AiHub</string>
-    <string name="settings_ai_source_chatgpt">ChatGPT OAuth</string>
+    <string name="settings_ai_source_chatgpt">ChatGPT</string>
     <string name="settings_ai_source_on_device">On this phone</string>
     <string name="settings_ai_source_disabled">Disabled</string>
     <string name="settings_ai_cloud_row">Cloud</string>
@@ -165,7 +177,7 @@
     <string name="feed_search_clear">Clear search</string>
     <string name="feed_search_empty">No articles match your search.</string>
     <string name="feed_delete_confirm_title">Remove source</string>
-    <string name="feed_delete_confirm_body">Remove “%1$s”? Its locally stored articles will also be deleted.</string>
+    <string name="feed_delete_confirm_body">Remove “%1$s”? Its articles are deleted from the phone; the ones you saved stay in Saved.</string>
     <string name="action_delete">Remove</string>
     <string name="article_share">Share article</string>
     <string name="settings_ai_status_ready">Engine active</string>
@@ -200,7 +212,7 @@
     <string name="summary_generate_short">AI Summary</string>
     <string name="ai_sheet_title">Reading assistant</string>
     <string name="ai_summary_3_keys">3-point summary</string>
-    <string name="quick_action_source_audit">Sources &amp; gaps</string>
+    <string name="quick_action_source_audit">Sources in this text</string>
     <string name="quick_action_context">Quick context</string>
     <string name="action_swipe_save">Save</string>
     <string name="action_swipe_unsave">Remove</string>
@@ -258,6 +270,7 @@
     <string name="learning_data_deleted">Learning data deleted</string>
     <string name="learning_comprehension_title">Check your reading</string>
     <string name="learning_comprehension_generate">Generate 2 questions</string>
+    <string name="learning_comprehension_loading">Preparing questions…</string>
     <string name="learning_stats_summary">%1$d words · %2$d consolidated · %3$d%% retention</string>
     <string name="learning_state_consolidated">Consolidated</string>
     <string name="learning_state_learning">Learning</string>
@@ -437,7 +450,7 @@
     <string name="grammar_key_synonym">Synonym</string>
     <string name="grammar_key_antonym">Opposite</string>
     <!-- Learning-mode karaoke (phase 1) -->
-    <string name="karaoke_title">Karaoke</string>
+    <string name="karaoke_title">Listening mode</string>
     <string name="karaoke_off">Normal</string>
     <string name="karaoke_loop">Loop</string>
     <string name="karaoke_listen_repeat">Listen and repeat</string>
@@ -485,4 +498,40 @@
     <string name="recipe_hours">%1$d h</string>
     <string name="recipe_hours_minutes">%1$d h %2$d min</string>
     <string name="recipe_from_article">From the article</string>
+    <string name="factcheck_recheck_title">Re-check with fact-checkers</string>
+    <string name="factcheck_recheck_running">Asking the fact-checkers…</string>
+    <string name="factcheck_recheck_offline">The fact-checkers could not be reached right now (offline?). Showing what was already saved.</string>
+    <string name="factcheck_recheck_none">No fact-checker has published on this (checked: %1$s, at %2$s).</string>
+    <string name="factcheck_recheck_consulted">Checked: %1$s, at %2$s.</string>
+    <string name="factcheck_recheck_footer">A verdict only appears if the fact-checker publishes it in its structured record (ClaimReview). Matching is by words, without AI: compare the article sentence with the fact-check.</string>
+    <string name="factcheck_recheck_again">Check again</string>
+    <string name="factcheck_verdict_by">%1$s: %2$s</string>
+    <string name="factcheck_related_by">Related fact-check · %1$s</string>
+    <string name="factcheck_matched_sentence">In the article: “%1$s”</string>
+    <string name="factcheck_recheck_error">Could not re-check. Try again.</string>
+    <string name="ai_tile_summary">Summary</string>
+    <string name="ai_tile_context">Context</string>
+    <string name="ai_tile_sources">Sources</string>
+    <string name="ai_tile_contrast">Contrast</string>
+    <string name="learning_text_title">Text</string>
+    <string name="learning_version_adapted_short">Adapted</string>
+    <string name="learning_adapted_level">Adapted to your level (%1$s)</string>
+    <string name="learning_more_options">More options</string>
+    <string name="learning_fewer_options">Fewer options</string>
+    <string name="learning_translation_off">Off</string>
+    <string name="learning_translation_written">Written</string>
+    <string name="learning_translation_spoken">Spoken</string>
+    <string name="learning_translation_not_needed">With the translated text there is no need for a translation while listening.</string>
+    <string name="profile_saved_see_all_count">See all (%1$d)</string>
+    <string name="learning_word_known">I already know it</string>
+    <string name="learning_word_delete">Delete word</string>
+    <string name="learning_delete_confirm_title">Delete learning data?</string>
+    <string name="learning_delete_confirm_body">Your words, cards and progress on this phone are deleted. This cannot be undone.</string>
+    <string name="contrast_not_enough_sources_offline">Among your sources only %1$s covers this story, and the web could not be searched right now (offline?). There is no contrast without at least one more outlet.</string>
+    <string name="contrast_found_on_web">Found on the web</string>
+    <string name="contrast_web_failed">The web could not be searched: the contrast uses only your sources.</string>
+    <plurals name="contrast_web_note">
+        <item quantity="one">Includes %d outlet found on the web (Google News search with the headline keywords).</item>
+        <item quantity="other">Includes %d outlets found on the web (Google News search with the headline keywords).</item>
+    </plurals>
 </resources>

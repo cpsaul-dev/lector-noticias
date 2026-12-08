@@ -204,7 +204,7 @@ fun ProfileScreen(
                     )
                     if (savedArticles.isNotEmpty()) {
                         TextButton(onClick = onOpenAllSaved) {
-                            Text(stringResource(R.string.profile_saved_see_all) + " (${savedArticles.size})", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(stringResource(R.string.profile_saved_see_all_count, savedArticles.size), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -398,6 +398,7 @@ fun SettingsScreen(
     var showLearningPrivacyDialog by remember { mutableStateOf(false) }
     // Aviso de una sola vez antes de usar ChatGPT: lo que se manda a OpenAI.
     var showChatGptConsentDialog by remember { mutableStateOf(false) }
+    var showDeleteLearningDialog by remember { mutableStateOf(false) }
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
 
     val currentLocaleTag = AppCompatDelegate.getApplicationLocales().toLanguageTags()
@@ -493,7 +494,7 @@ fun SettingsScreen(
                                     shape = SegmentedButtonDefaults.itemShape(idx, aiOptions.size),
                                     icon = {}
                                 ) {
-                                    Text(stringResource(labelRes), maxLines = 1)
+                                    Text(stringResource(labelRes), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
@@ -756,7 +757,8 @@ fun SettingsScreen(
                             iconContainerColor = MaterialTheme.colorScheme.errorContainer,
                             iconContentColor = MaterialTheme.colorScheme.onErrorContainer,
                             title = stringResource(R.string.learning_delete_data),
-                            onClick = onDeleteLearningData
+                            // Borra palabras, tarjetas y progreso: se pregunta antes (antes era un solo toque).
+                            onClick = { showDeleteLearningDialog = true }
                         )
                     }
                 }
@@ -790,7 +792,7 @@ fun SettingsScreen(
                                     shape = SegmentedButtonDefaults.itemShape(idx, options.size),
                                     icon = {}
                                 ) {
-                                    Text(stringResource(labelRes), maxLines = 1)
+                                    Text(stringResource(labelRes), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
@@ -960,6 +962,27 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    if (showDeleteLearningDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeleteLearningDialog = false },
+            title = { Text(stringResource(R.string.learning_delete_confirm_title)) },
+            text = { Text(stringResource(R.string.learning_delete_confirm_body)) },
+            confirmButton = {
+                Button(onClick = {
+                    showDeleteLearningDialog = false
+                    onDeleteLearningData()
+                }) {
+                    Text(stringResource(R.string.action_delete), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteLearningDialog = false }) {
+                    Text(stringResource(R.string.action_cancel), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        )
     }
 
     if (showChatGptConsentDialog) {
@@ -1169,7 +1192,7 @@ fun FeedsManageScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(cat, style = MaterialTheme.typography.bodyLarge)
+                                Text(cat, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
                                     pluralStringResource(R.plurals.sources_plural, count, count),
                                     style = MaterialTheme.typography.bodySmall,
@@ -1247,7 +1270,7 @@ fun FeedsManageScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(feed.title, style = MaterialTheme.typography.bodyLarge)
+                                        Text(feed.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         Text(
                                             feed.url.removePrefix("https://").removePrefix("http://"),
                                             style = MaterialTheme.typography.bodySmall,

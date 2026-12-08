@@ -229,6 +229,18 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
         }
     }
 
+    /** Exporta el aprendizaje con su nombre y tipo (antes salía como «pulso-feeds.opml»). */
+    fun shareText(text: String, subject: String, mime: String) {
+        runCatching {
+            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                type = mime
+                putExtra(Intent.EXTRA_SUBJECT, subject)
+                putExtra(Intent.EXTRA_TEXT, text)
+            }
+            context.startActivity(Intent.createChooser(sendIntent, null))
+        }
+    }
+
     fun shareOpml(opmlXml: String) {
         runCatching {
             val sendIntent = Intent(Intent.ACTION_SEND).apply {
@@ -392,14 +404,38 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                         onToggleBookmark = { viewModel.toggleBookmark(wideArticle) },
                                         onSummarize = { viewModel.summarizeArticle(wideArticle) },
                                         onQuickAction = { viewModel.runQuickAction(wideArticle, it) },
-                                        onAnalyzeCoverage = { viewModel.analyzeCoverageMatrix(wideArticle) },
+                                        onAnalyzeContrast = { viewModel.analyzeContrast(wideArticle) },
                                         onStopAi = { viewModel.cancelActiveAiTask(wideArticle.id, it) },
                                         onVerifyClaims = { viewModel.verifyArticle(wideArticle, it) },
+                                        onRecheckFactCheckers = { viewModel.recheckWithFactCheckers(wideArticle, it) },
                                         onOpenUrl = ::openUrl,
                                         onShareArticle = ::shareArticle,
                                         onSelectRelatedArticle = { selectedArticleIdForWide = it.id },
                                         onShowOriginal = { viewModel.showOriginalText(wideArticle.id) },
                                         onShowTranslation = { viewModel.translateArticle(wideArticle) },
+                                        // Aprender también en tableta y pantalla ancha (antes no llegaba nada aquí).
+                                        learningPrefs = uiState.settings.learning,
+                                        learningState = uiState.articleLearningStates[wideArticle.id] ?: dev.cpsaul.noticias.ui.viewmodel.ArticleLearningState(),
+                                        playbackState = uiState.playbackState,
+                                        onSelectVersion = { v, c -> viewModel.requestArticleVariant(wideArticle, v, c) },
+                                        onTapWord = { w, s, e, sent -> viewModel.lookupWordInArticle(wideArticle, w, s, e, sent) },
+                                        onLongPressSentence = { sent, ctx -> viewModel.analyzeSentenceInArticle(wideArticle, sent, ctx) },
+                                        onDismissLookup = { viewModel.dismissLookupAndSentence(wideArticle.id) },
+                                        onToggleSaveWord = { vocabId, save -> viewModel.toggleSaveLookupWord(wideArticle.id, vocabId, save) },
+                                        onMarkWordKnown = { vocabId -> viewModel.markVocabularyKnown(vocabId, true) },
+                                        onSpeakWord = viewModel::speakWord,
+                                        onPlayAudio = { viewModel.playArticleAudio(wideArticle) },
+                                        onPauseAudio = viewModel::pauseArticleAudio,
+                                        onNextSentence = viewModel::nextAudioSentence,
+                                        onStopAudio = viewModel::stopArticleAudio,
+                                        onCycleAudioSpeed = viewModel::cycleAudioSpeed,
+                                        onPrevSentence = viewModel::previousAudioSentence,
+                                        onSelectBimodal = viewModel::setBimodalMode,
+                                        onGenerateComprehension = { viewModel.loadComprehensionQuestions(wideArticle) },
+                                        onEstimateCoverage = { viewModel.estimateCoverageForArticle(wideArticle) },
+                                        onLearningSheetShown = { viewModel.consumeLearningSheetRequest(wideArticle.id) },
+                                        onSelectKaraoke = viewModel::setKaraokeMode,
+                                        onPlaySentence = { viewModel.playSentenceInArticle(wideArticle, it) },
                                         learningMarkedWords = uiState.learningMarkedWords
                                     )
                                 }
@@ -481,9 +517,10 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                     onToggleBookmark = { viewModel.toggleBookmark(article) },
                                     onSummarize = { viewModel.summarizeArticle(article) },
                                     onQuickAction = { viewModel.runQuickAction(article, it) },
-                                    onAnalyzeCoverage = { viewModel.analyzeCoverageMatrix(article) },
+                                    onAnalyzeContrast = { viewModel.analyzeContrast(article) },
                                     onStopAi = { viewModel.cancelActiveAiTask(article.id, it) },
                                     onVerifyClaims = { viewModel.verifyArticle(article, it) },
+                                    onRecheckFactCheckers = { viewModel.recheckWithFactCheckers(article, it) },
                                     onOpenUrl = ::openUrl,
                                     onShareArticle = ::shareArticle,
                                     onSelectRelatedArticle = { currentRoute = AppRoute.ArticleDetail(it.id) },
@@ -495,6 +532,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                     onLongPressSentence = { sent, ctx -> viewModel.analyzeSentenceInArticle(article, sent, ctx) },
                                     onDismissLookup = { viewModel.dismissLookupAndSentence(article.id) },
                                     onToggleSaveWord = { vocabId, save -> viewModel.toggleSaveLookupWord(article.id, vocabId, save) },
+                                    onMarkWordKnown = { vocabId -> viewModel.markVocabularyKnown(vocabId, true) },
                                     onSpeakWord = viewModel::speakWord,
                                     onPlayAudio = { viewModel.playArticleAudio(article) },
                                     onPauseAudio = viewModel::pauseArticleAudio,
@@ -526,7 +564,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                     onDismiss = { showFixedAiMenu = false },
                                     onSummarize = { viewModel.summarizeArticle(currentArticle) },
                                     onQuickAction = { viewModel.runQuickAction(currentArticle, it) },
-                                    onAnalyzeCoverage = { viewModel.analyzeCoverageMatrix(currentArticle) },
+                                    onAnalyzeContrast = { viewModel.analyzeContrast(currentArticle) },
                                     onOpenLearning = {
                                         // Abre la hoja «Aprender» del lector (versión, nivel y audio), igual que en tableta.
                                         viewModel.openLearningOptions(currentArticle)
@@ -623,8 +661,8 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     onSyncNow = viewModel::syncNow,
                     onUpdateLearning = viewModel::updateLearningPreferences,
                     onDeleteLearningData = viewModel::deleteAllLearningData,
-                    onExportLearningJson = { viewModel.exportLearningData(asJson = true, onShare = ::shareOpml) },
-                    onExportLearningCsv = { viewModel.exportLearningData(asJson = false, onShare = ::shareOpml) },
+                    onExportLearningJson = { viewModel.exportLearningData(asJson = true) { shareText(it, "pulse-aprender.json", "application/json") } },
+                    onExportLearningCsv = { viewModel.exportLearningData(asJson = false) { shareText(it, "pulse-aprender.csv", "text/csv") } },
                     onSetChatGptEnabled = viewModel::setChatGptEnabled,
                     onSetChatGptConsent = viewModel::setChatGptConsentAccepted,
                     onSelectChatGptModel = viewModel::setChatGptModel,

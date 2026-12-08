@@ -32,6 +32,16 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -75,6 +85,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.cpsaul.noticias.R
@@ -230,7 +241,9 @@ fun WordLookupBottomSheet(
     onSpeakWord: (String) -> Unit,
     onToggleSave: (String, Boolean) -> Unit,
     onExplainSentence: (() -> Unit)? = null,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    /** «Ya la conozco»: no entra en el repaso y cuenta como conocida. */
+    onMarkKnown: ((String) -> Unit)? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var showMore by remember { mutableStateOf(false) }
@@ -301,6 +314,16 @@ fun WordLookupBottomSheet(
                         Icon(Icons.Default.BookmarkBorder, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(saveLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                if (onMarkKnown != null) {
+                    TextButton(
+                        onClick = { onMarkKnown(vocabId) },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    ) {
+                        Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(R.string.learning_word_known), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -457,7 +480,13 @@ fun SentenceAnalysisBottomSheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
+/**
+ * Hoja «Aprender idiomas» del lector (1.6.0, comité UX + profesores): antes eran 11 chips en tres
+ * filas sueltas. Ahora, de arriba abajo: Escuchar (la acción principal), el texto (Original,
+ * Adaptado o Traducido) y el modo de escucha con las tres opciones de uso diario. Bucle, Sin voz y
+ * la traducción al escuchar van en «Más opciones», plegado. Lo que no tiene sentido junto, desactivado.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun LearningOptionsBottomSheet(
     learningState: ArticleLearningState,
@@ -473,6 +502,16 @@ fun LearningOptionsBottomSheet(
     onSelectKaraoke: (KaraokeMode) -> Unit = {}
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val selectedTranslation = when (bimodalMode) {
+        BimodalMode.OFF, BimodalMode.M2_CAPTIONED -> BimodalMode.OFF
+        BimodalMode.M1_SUBTITLED, BimodalMode.M4_BOTH -> BimodalMode.M1_SUBTITLED
+        BimodalMode.M3_REVERSED, BimodalMode.M5_ALTERNATING -> BimodalMode.M5_ALTERNATING
+    }
+    val karaoke = playbackState.karaokeMode
+    var showMore by remember {
+        mutableStateOf(karaoke in ADVANCED_KARAOKE || selectedTranslation != BimodalMode.OFF)
+    }
+    val isTranslatedText = learningState.activeVersion == ArticleVersionType.TRANSLATED
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -481,22 +520,17 @@ fun LearningOptionsBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(Icons.Default.School, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                Text(
-                    text = stringResource(R.string.learning_section_title),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-
+            Text(
+                text = stringResource(R.string.learning_section_title),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.semantics { heading() }
+            )
             if (wordStats != null && !wordStats.isEmpty) {
                 Text(
                     text = articleWordStatsText(wordStats),
@@ -505,73 +539,9 @@ fun LearningOptionsBottomSheet(
                 )
             }
 
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilterChip(
-                    selected = learningState.activeVersion == ArticleVersionType.ORIGINAL,
-                    onClick = { onSelectVersion(ArticleVersionType.ORIGINAL, null) },
-                    label = { Text(stringResource(R.string.learning_version_original)) }
-                )
-                FilterChip(
-                    selected = learningState.activeVersion == ArticleVersionType.TRANSLATED,
-                    onClick = { onSelectVersion(ArticleVersionType.TRANSLATED, null) },
-                    label = { Text(stringResource(R.string.learning_version_translated)) }
-                )
-                FilterChip(
-                    selected = learningState.activeVersion == ArticleVersionType.ADAPTED,
-                    onClick = { onSelectVersion(ArticleVersionType.ADAPTED, cefrLevel) },
-                    label = { Text(stringResource(R.string.learning_version_adapted, cefrLevel.label)) }
-                )
-            }
-
-            if (learningState.isVariantLoading) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    LoadingIndicator(modifier = Modifier.size(22.dp))
-                }
-            }
-
-            Text(
-                text = stringResource(R.string.learning_bimodal_mode),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold
-            )
-            // Tres opciones con nombre en vez de los seis modos técnicos (M1 a M5).
-            // Los modos antiguos guardados siguen funcionando y se marcan en la opción que más se les parece.
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                val options = listOf(
-                    BimodalMode.OFF to R.string.learning_audio_only,
-                    BimodalMode.M1_SUBTITLED to R.string.learning_audio_written_translation,
-                    BimodalMode.M5_ALTERNATING to R.string.learning_audio_spoken_translation
-                )
-                val selectedOption = when (bimodalMode) {
-                    BimodalMode.OFF, BimodalMode.M2_CAPTIONED -> BimodalMode.OFF
-                    BimodalMode.M1_SUBTITLED, BimodalMode.M4_BOTH -> BimodalMode.M1_SUBTITLED
-                    BimodalMode.M3_REVERSED, BimodalMode.M5_ALTERNATING -> BimodalMode.M5_ALTERNATING
-                }
-                options.forEach { (mode, labelRes) ->
-                    FilterChip(
-                        selected = selectedOption == mode,
-                        onClick = { onSelectBimodal(mode) },
-                        label = { Text(stringResource(labelRes)) }
-                    )
-                }
-            }
-
-            KaraokeModePicker(selected = playbackState.karaokeMode, onSelect = onSelectKaraoke)
-
             Button(
-                onClick = {
-                    if (playbackState.isPlaying) onPauseAudio() else onPlayAudio()
-                },
-                modifier = Modifier.fillMaxWidth()
+                onClick = { if (playbackState.isPlaying) onPauseAudio() else onPlayAudio() },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(top = 8.dp)
             ) {
                 Icon(
                     imageVector = if (playbackState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
@@ -584,6 +554,155 @@ fun LearningOptionsBottomSheet(
                     ), maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
             }
+
+            SheetGroupTitle(stringResource(R.string.learning_text_title))
+            val versions = listOf(
+                ArticleVersionType.ORIGINAL to R.string.learning_version_original,
+                ArticleVersionType.ADAPTED to R.string.learning_version_adapted_short,
+                ArticleVersionType.TRANSLATED to R.string.learning_version_translated
+            )
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                versions.forEachIndexed { index, (version, label) ->
+                    SegmentedButton(
+                        selected = learningState.activeVersion == version,
+                        onClick = {
+                            onSelectVersion(version, if (version == ArticleVersionType.ADAPTED) cefrLevel else null)
+                        },
+                        shape = SegmentedButtonDefaults.itemShape(index, versions.size),
+                        icon = {}
+                    ) {
+                        Text(stringResource(label), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+            if (learningState.activeVersion == ArticleVersionType.ADAPTED) {
+                SheetHint(stringResource(R.string.learning_adapted_level, cefrLevel.label))
+            }
+            if (learningState.isVariantLoading) {
+                val loadingLabel = stringResource(R.string.learning_variant_loading)
+                LoadingIndicator(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .semantics {
+                            contentDescription = loadingLabel
+                            liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite
+                        }
+                )
+            }
+
+            SheetGroupTitle(stringResource(R.string.karaoke_title), topPadding = 16.dp)
+            Column(Modifier.selectableGroup()) {
+                (BASIC_KARAOKE + if (showMore) ADVANCED_KARAOKE else emptyList()).forEach { mode ->
+                    // «Huecos» necesita el texto en el idioma que aprendes.
+                    val enabled = !(mode == KaraokeMode.CLOZE && isTranslatedText)
+                    ListeningModeRow(
+                        label = stringResource(karaokeLabel(mode)),
+                        hint = stringResource(karaokeHint(mode)),
+                        selected = karaoke == mode,
+                        enabled = enabled,
+                        onClick = { onSelectKaraoke(mode) }
+                    )
+                }
+            }
+            if (karaoke in ADVANCED_KARAOKE && !showMore) {
+                SheetHint(stringResource(karaokeHint(karaoke)))
+            }
+
+            TextButton(
+                onClick = { showMore = !showMore },
+                modifier = Modifier.heightIn(min = 48.dp),
+                contentPadding = PaddingValues(horizontal = 0.dp)
+            ) {
+                Text(
+                    stringResource(if (showMore) R.string.learning_fewer_options else R.string.learning_more_options),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            if (showMore) {
+                SheetGroupTitle(stringResource(R.string.learning_bimodal_mode))
+                val translations = listOf(
+                    BimodalMode.OFF to R.string.learning_translation_off,
+                    BimodalMode.M1_SUBTITLED to R.string.learning_translation_written,
+                    BimodalMode.M5_ALTERNATING to R.string.learning_translation_spoken
+                )
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    translations.forEachIndexed { index, (mode, label) ->
+                        // Con el texto ya traducido no hace falta; con «Sin voz» no se oye la traducción hablada.
+                        val enabled = !isTranslatedText &&
+                            !(mode == BimodalMode.M5_ALTERNATING && karaoke == KaraokeMode.SILENT_NARRATOR)
+                        SegmentedButton(
+                            selected = selectedTranslation == mode,
+                            onClick = { onSelectBimodal(mode) },
+                            enabled = enabled || mode == BimodalMode.OFF,
+                            shape = SegmentedButtonDefaults.itemShape(index, translations.size),
+                            icon = {}
+                        ) {
+                            Text(stringResource(label), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+                if (isTranslatedText) {
+                    SheetHint(stringResource(R.string.learning_translation_not_needed))
+                }
+            }
+        }
+    }
+}
+
+/** Uso diario a la vista; Bucle y Sin voz (práctica de pronunciación puntual) en «Más opciones». */
+private val BASIC_KARAOKE = listOf(KaraokeMode.OFF, KaraokeMode.LISTEN_REPEAT, KaraokeMode.CLOZE)
+private val ADVANCED_KARAOKE = listOf(KaraokeMode.LOOP, KaraokeMode.SILENT_NARRATOR)
+
+@Composable
+private fun SheetGroupTitle(text: String, topPadding: androidx.compose.ui.unit.Dp = 12.dp) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(top = topPadding).semantics { heading() }
+    )
+}
+
+@Composable
+private fun SheetHint(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+}
+
+/** Una opción de escucha: fila de 48 dp con radio; la pista, solo bajo la elegida. */
+@Composable
+private fun ListeningModeRow(label: String, hint: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            RadioButton(selected = selected, onClick = null, enabled = enabled)
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (selected) {
+            Text(
+                text = hint,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 36.dp, bottom = 8.dp)
+            )
         }
     }
 }
@@ -635,8 +754,8 @@ fun BimodalMiniPlayerStrip(
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f)
                     )
-                    IconButton(onClick = { hideSubtitle = true }, modifier = Modifier.size(28.dp)) {
-                        Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
+                    IconButton(onClick = { hideSubtitle = true }) {
+                        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.action_close), modifier = Modifier.size(16.dp))
                     }
                 }
             }
@@ -851,30 +970,46 @@ fun ComprehensionSectionCard(
     onGenerate: () -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = dev.cpsaul.noticias.ui.theme.Fiordo.cornerCard,
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.padding(dev.cpsaul.noticias.ui.theme.Fiordo.inset),
+            verticalArrangement = Arrangement.spacedBy(dev.cpsaul.noticias.ui.theme.Fiordo.gap)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = stringResource(R.string.learning_comprehension_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    // El título cede espacio: el botón se mide antes y nunca se parte en dos líneas
-                    modifier = Modifier.weight(1f)
-                )
-                if (questions.isEmpty() && !isLoading) {
-                    TextButton(onClick = onGenerate) {
-                        Text(stringResource(R.string.learning_comprehension_generate), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // Título arriba y acción debajo a todo el ancho: ni el título ni el botón se parten
+            // en dos líneas en móviles estrechos o con letra grande (Saúl, 8 de diciembre).
+            Text(
+                text = stringResource(R.string.learning_comprehension_title),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (questions.isEmpty()) {
+                androidx.compose.material3.FilledTonalButton(
+                    onClick = onGenerate,
+                    enabled = !isLoading,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = dev.cpsaul.noticias.ui.theme.Fiordo.minTouch)
+                        .testTag("comprehension_generate")
+                ) {
+                    if (isLoading) {
+                        androidx.compose.material3.CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp
+                        )
+                        androidx.compose.foundation.layout.Spacer(Modifier.width(dev.cpsaul.noticias.ui.theme.Fiordo.gapSmall))
                     }
+                    Text(
+                        text = stringResource(
+                            if (isLoading) R.string.learning_comprehension_loading else R.string.learning_comprehension_generate
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
             questions.forEach { q ->
@@ -1047,12 +1182,12 @@ fun VocabularyAndProgressScreen(
                             IconButton(onClick = { onToggleKnown(item.id, !item.declaredKnown) }) {
                                 Icon(
                                     imageVector = Icons.Default.Check,
-                                    contentDescription = null,
+                                    contentDescription = stringResource(R.string.learning_word_known),
                                     tint = if (item.declaredKnown) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             IconButton(onClick = { onDeleteWord(item.id) }) {
-                                Icon(Icons.Default.Delete, contentDescription = null)
+                                Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.learning_word_delete))
                             }
                         }
                     }
@@ -1080,7 +1215,7 @@ fun KaraokeModePicker(selected: KaraokeMode, onSelect: (KaraokeMode) -> Unit) {
                 FilterChip(
                     selected = selected == mode,
                     onClick = { onSelect(mode) },
-                    label = { Text(stringResource(karaokeLabel(mode))) }
+                    label = { Text(stringResource(karaokeLabel(mode)), maxLines = 1) }
                 )
             }
         }

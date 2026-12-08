@@ -144,12 +144,13 @@ class GoogleFactCheckApiClient(
             .addQueryParameter("query", cleanedQuery)
             .addQueryParameter("languageCode", languageCode)
             .addQueryParameter("pageSize", "5")
-            .addQueryParameter("key", apiKey)
             .build()
 
+        // La clave va en una cabecera, no en la URL: así no queda en registros ni en informes de error.
         val request = Request.Builder()
             .url(finalUrl)
             .header("Accept", "application/json")
+            .header("X-Goog-Api-Key", apiKey)
             .build()
 
         httpClient.newCall(request).execute().use { response ->

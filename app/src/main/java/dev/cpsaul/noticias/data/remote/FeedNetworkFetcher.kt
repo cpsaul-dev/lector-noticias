@@ -81,9 +81,10 @@ class FeedNetworkFetcher(
         existingArticleIds: Set<String>,
         fetchFullHtmlIfShort: Boolean = true,
         maxItemsPerSync: Int = 25,
-        nowMs: Long = System.currentTimeMillis()
+        nowMs: Long = System.currentTimeMillis(),
+        ignoreBackoff: Boolean = false
     ): FeedSyncResult = withContext(Dispatchers.IO) {
-        if (feed.backoffUntil > nowMs) {
+        if (feed.backoffUntil > nowMs && !ignoreBackoff) {
             return@withContext FeedSyncResult(feed, emptyList(), null)
         }
         try {
@@ -128,10 +129,10 @@ class FeedNetworkFetcher(
             }
 
             val skipSport = AustriaFeedPolicy.isAustrian(feed)
-            val freshItems = parsed.items
+            val allFresh = parsed.items
                 .filterNot { it.id in existingArticleIds }
                 .filterNot { skipSport && AustriaFeedPolicy.isSport(it) }
-                .take(maxItemsPerSync)
+            val freshItems = allFresh.take(maxItemsPerSync)
 
             // Recetas: se baja la página de cada una para sacar la ficha (ingredientes y pasos).
             val recipeFeed = RecipeFeeds.isRecipeFeed(feed.category, feed.url, FeedCatalog.recipeSourceUrls)
@@ -140,7 +141,9 @@ class FeedNetworkFetcher(
             // 25 páginas lentas dejaban la sincronización (y la app) cargando minutos (1.3.0).
             val recipeDeadline = System.nanoTime() + RECIPE_PAGE_BUDGET_MS * 1_000_000L
             var recipePages = 0
-            var deferred = false
+            // Más novedades de las que caben: las demás llegan en la próxima (sin guardar el ETag,
+            // el feed no puede contestar «sin cambios» y dejarlas fuera para siempre).
+            var deferred = allFresh.size > freshItems.size
             var imagePageFetches = 0
             val articles = freshItems.mapNotNull { item ->
                 if (onlyRecipes && item.id in notRecipeIds) return@mapNotNull null
