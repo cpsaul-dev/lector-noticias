@@ -43,7 +43,7 @@ class PracticeParsingTest {
 
     @Test
     fun grammar_focusIsHighlightedOnlyWhenItAppearsOnce() {
-        val s = "Die Regierung und die Opposition streiten."
+        val s = "Die Regierung und die Opposition und die Medien streiten."
         assertNull(PracticeParsing.uniqueFocusRange(s, "die"))
         assertEquals(4 until 13, PracticeParsing.uniqueFocusRange(s, "Regierung"))
         assertNull(PracticeParsing.uniqueFocusRange(s, "gestern"))
