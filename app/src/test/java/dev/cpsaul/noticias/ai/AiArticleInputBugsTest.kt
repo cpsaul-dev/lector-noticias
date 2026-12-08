@@ -25,10 +25,13 @@ class AiArticleInputBugsTest {
     fun readerUserTemplatesMatchWhatIsSent() {
         val title = "Regierung beschließt Klimagesetz"
         val body = "Die Bundesregierung hat am Montag ein Klimagesetz beschlossen.\n\nDer Bundestag stimmt im März ab."
+        // 1.8.1: la línea de la app (medio, fecha, tipo, si está completo) va delante del texto delimitado.
+        val meta = ArticleMeta(outlet = "derstandard.at", publishedDate = "2026-12-08", kind = PieceKind.NEWS, truncated = false)
+        val info = "article_info" to meta.promptLine()
         val cases = listOf(
-            AITaskType.Summarize("a", body, title = title) to mapOf("article_title" to title, "article_markdown" to body),
-            AITaskType.QuickAction(ActionKind.SOURCE_AUDIT, body, "es", title = title) to mapOf("article_title" to title, "text_segment" to body),
-            AITaskType.QuickAction(ActionKind.BACKGROUND_CONTEXT, body, "es", title = title) to mapOf("article_title" to title, "text_segment" to body),
+            AITaskType.Summarize("a", body, title = title, meta = meta) to mapOf("article_title" to title, "article_markdown" to body, info),
+            AITaskType.QuickAction(ActionKind.SOURCE_AUDIT, body, "es", title = title, meta = meta) to mapOf("article_title" to title, "text_segment" to body, info),
+            AITaskType.QuickAction(ActionKind.BACKGROUND_CONTEXT, body, "es", title = title, meta = meta) to mapOf("article_title" to title, "text_segment" to body, info),
             AITaskType.QuickAction(ActionKind.TRANSLATE, body, "es") to mapOf("text_segment" to body)
         )
         cases.forEach { (task, values) ->
