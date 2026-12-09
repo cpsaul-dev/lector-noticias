@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -1784,6 +1785,8 @@ fun ArticleDetailScreen(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .navigationBarsPadding()
+                    // Con «Preguntar» abierto el botón sube con el teclado, debajo del cuadro, y se le ve girar.
+                    .then(if (showAskPanel) Modifier.imePadding() else Modifier)
                     .padding(horizontal = Fiordo.gutter, vertical = 14.dp)
             ) {
                 FloatingAiActionHub(
@@ -1817,17 +1820,20 @@ fun ArticleDetailScreen(
                 )
             }
 
-            // «Preguntar» (1.12.4, Saúl): cuadro flotante a la izquierda del botón de IA, con la conversación
-            // en burbujas. Sube con el teclado; el botón de IA sigue a la vista y gira mientras responde.
+            // «Preguntar» (1.12.5, Saúl: «se ve cortado y solapado»): cuadro flotante con la conversación en
+            // burbujas, a todo el ancho y justo encima del botón de IA (en la 1.12.4 iba a su izquierda y en un
+            // móvil de 360 dp se quedaba en 250 dp: textos cortados). Sube con el teclado y nunca pasa de la
+            // barra de estado; si falta alto, se encoge la conversación (con scroll), no el campo de escribir.
             AnimatedVisibility(
                 visible = showAskPanel && !isZenMode && !showAiMenu,
-                enter = fadeIn() + androidx.compose.animation.expandHorizontally(expandFrom = Alignment.End),
-                exit = fadeOut() + androidx.compose.animation.shrinkHorizontally(shrinkTowards = Alignment.End),
+                enter = fadeIn() + androidx.compose.animation.expandVertically(expandFrom = Alignment.Bottom),
+                exit = fadeOut() + androidx.compose.animation.shrinkVertically(shrinkTowards = Alignment.Bottom),
                 modifier = Modifier
-                    .align(Alignment.BottomEnd)
+                    .align(Alignment.BottomCenter)
+                    .statusBarsPadding()
                     .navigationBarsPadding()
                     .imePadding()
-                    .padding(start = 16.dp, end = ASK_PANEL_END_INSET, bottom = 14.dp)
+                    .padding(start = Fiordo.gutter, end = Fiordo.gutter, top = 8.dp, bottom = ASK_PANEL_BOTTOM_INSET)
             ) {
                 AskChatPanel(
                     turns = aiState.askTurns,
@@ -2723,8 +2729,8 @@ fun FloatingAiActionHub(
     }
 }
 
-/** Hueco a la derecha del cuadro «Preguntar»: el botón de IA (60 dp a 20 dp del borde) y 10 dp de aire. */
-private val ASK_PANEL_END_INSET = 90.dp
+/** Hueco debajo del cuadro «Preguntar»: el botón de IA (60 dp a 14 dp del borde) y 10 dp de aire. */
+private val ASK_PANEL_BOTTOM_INSET = 84.dp
 
 /** Etiqueta de prueba del cuadro «Preguntar». */
 const val ASK_PANEL_TAG = "ask_panel"
@@ -2760,7 +2766,7 @@ fun AskChatPanel(
         tonalElevation = 3.dp,
         shadowElevation = 8.dp,
         modifier = modifier
-            .widthIn(max = 380.dp)
+            .widthIn(max = 560.dp)
             .fillMaxWidth()
             .testTag(ASK_PANEL_TAG)
     ) {
@@ -2783,6 +2789,8 @@ fun AskChatPanel(
             }
             Column(
                 modifier = Modifier
+                    // Sin alto suficiente (teclado abierto) se encoge esta parte; el campo de abajo siempre se ve.
+                    .weight(1f, fill = false)
                     .heightIn(max = 340.dp)
                     .verticalScroll(scroll)
                     .padding(end = 12.dp),
