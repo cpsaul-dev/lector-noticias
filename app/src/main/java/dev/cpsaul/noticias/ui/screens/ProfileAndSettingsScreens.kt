@@ -1,5 +1,8 @@
 package dev.cpsaul.noticias.ui.screens
 
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.BorderStroke
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -68,6 +71,7 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
+import androidx.compose.material3.ripple
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -151,11 +155,16 @@ fun ProfileScreen(
         ) {
             item {
                 Spacer(modifier = Modifier.height(16.dp))
+                // El círculo solo recorta la foto: la insignia de cámara va encima y se ve entera.
+                val avatarInteraction = remember { MutableInteractionSource() }
                 Box(
                     modifier = Modifier
                         .size(96.dp)
-                        .clip(CircleShape)
-                        .clickable(role = Role.Button) {
+                        .clickable(
+                            interactionSource = avatarInteraction,
+                            indication = ripple(bounded = false, radius = 52.dp),
+                            role = Role.Button
+                        ) {
                             if (profile.photoBytes != null) {
                                 showPhotoDialog = true
                             } else {
@@ -163,13 +172,17 @@ fun ProfileScreen(
                             }
                         }
                 ) {
-                    Avatar(photo = profile.photoBytes, name = profile.displayName, size = 96.dp)
+                    Box(modifier = Modifier.size(96.dp).clip(CircleShape)) {
+                        Avatar(photo = profile.photoBytes, name = profile.displayName, size = 96.dp)
+                    }
                     Surface(
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.primary,
+                        border = BorderStroke(3.dp, MaterialTheme.colorScheme.surface),
                         modifier = Modifier
-                            .size(30.dp)
+                            .size(34.dp)
                             .align(Alignment.BottomEnd)
+                            .offset(x = 2.dp, y = 2.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
@@ -293,7 +306,8 @@ fun ProfileScreen(
                         iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                         iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                         title = stringResource(R.string.feed_manage_title),
-                        value = pluralStringResource(R.plurals.sources_plural, feedsCount, feedsCount),
+                        // Solo el número: «18 fuentes» empujaba el título a dos líneas.
+                        value = feedsCount.toString(),
                         showChevron = true,
                         onClick = onOpenFeedsManage
                     )

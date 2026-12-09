@@ -51,6 +51,33 @@ class InterfaceRulesTest {
     }
 
     @Test
+    fun navigationRowTitlesStayOnOneLine() {
+        val src = files.first { it.name == "SettingsComponents.kt" }.readText()
+        val row = src.substring(src.indexOf("fun SettingsRow("))
+        assertTrue(
+            "El título de una fila con flecha o valor debe ir en una línea",
+            row.contains("maxLines = if (value != null || showChevron) 1 else 2")
+        )
+        val profile = files.first { it.name == "ProfileAndSettingsScreens.kt" }.readText()
+        assertTrue(
+            "En Perfil, «Fuentes y categorías» lleva solo el número de fuentes",
+            profile.contains("value = feedsCount.toString()")
+        )
+    }
+
+    @Test
+    fun profileCameraBadgeIsNotClippedByTheAvatarCircle() {
+        val src = files.first { it.name == "ProfileAndSettingsScreens.kt" }.readText()
+        val start = src.indexOf("val avatarInteraction")
+        val inner = src.indexOf("Box(modifier = Modifier.size(96.dp).clip(CircleShape))", start)
+        assertTrue("Falta el avatar recortado aparte", start > 0 && inner > start)
+        // El círculo recorta solo la foto; la caja exterior, que lleva la insignia, no lleva clip.
+        assertTrue("La insignia de cámara no puede quedar dentro del recorte circular", !src.substring(start, inner).contains(".clip("))
+        val badge = src.substring(inner, src.indexOf("Icons.Default.PhotoCamera", inner))
+        assertTrue("La insignia va fuera del recorte", badge.indexOf("Surface(") > badge.indexOf("Avatar(photo"))
+    }
+
+    @Test
     fun aiWorkShowsOnlyOnTheAiButton() {
         val strings = listOf(File("src/main/res/values/strings.xml"), File("app/src/main/res/values/strings.xml"))
             .first { it.isFile }
