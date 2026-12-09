@@ -31,6 +31,8 @@ dependencyResolutionManagement {
     }
     google()
     mavenCentral()
+    // sherpa-onnx (voz natural) solo se publica en JitPack.
+    maven("https://jitpack.io") { content { includeGroupByRegex("com\\.github\\.k2-fsa.*") } }
   }
 }
 
