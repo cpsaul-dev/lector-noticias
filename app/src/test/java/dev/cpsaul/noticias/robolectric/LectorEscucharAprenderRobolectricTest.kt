@@ -13,6 +13,10 @@ import dev.cpsaul.noticias.ui.theme.PulsoTheme
 import dev.cpsaul.noticias.ui.viewmodel.ArticleAiState
 import dev.cpsaul.noticias.ui.viewmodel.ArticleFactCheckState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import dev.cpsaul.noticias.ui.screens.READER_LISTEN_TAG
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -71,10 +75,22 @@ class LectorEscucharAprenderRobolectricTest {
         compose.waitForIdle()
     }
 
+    /** «Escuchar» tiene tamaño y está dentro de la pantalla (si no, no se puede tocar). */
+    private fun assertListenOnScreen() {
+        val node = compose.onNodeWithTag(READER_LISTEN_TAG).fetchSemanticsNode()
+        val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        val b = node.boundsInRoot
+        assertTrue(
+            "Escuchar fuera de la pantalla: bounds=$b root=$root",
+            b.width > 0f && b.height > 0f && b.bottom <= root.bottom + 1f && b.left >= root.left - 1f
+        )
+    }
+
     @Test
     fun escuchar_leeComoPodcast_sinAbrirLaHoja() {
         show(learning = true)
-        compose.onNodeWithText("Escuchar").performClick()
+        assertListenOnScreen()
+        compose.onNodeWithTag(READER_LISTEN_TAG).performClick()
         compose.waitForIdle()
         assertEquals(1, listened)
         assertEquals(0, learningAudio)
@@ -93,6 +109,7 @@ class LectorEscucharAprenderRobolectricTest {
     @Test
     fun sinModoAprender_soloEscuchar_yArribaNoHayAltavoz() {
         show(learning = false)
+        assertListenOnScreen()
         compose.onNodeWithText("Escuchar").assertExists()
         compose.onAllNodesWithContentDescription("Aprender idiomas").assertCountEquals(0)
         // La barra de arriba: volver, guardar, compartir y abrir el original; ningún «Escuchar» ni «Pausar».

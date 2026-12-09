@@ -2026,15 +2026,24 @@ const val READER_LISTEN_TAG = "reader_listen"
 /** La píldora «Escuchar» del lector: el artículo completo como pódcast; 56 dp, texto en una línea. */
 @Composable
 internal fun ReaderListenButton(onClick: () -> Unit) {
-    androidx.compose.material3.ExtendedFloatingActionButton(
+    // Una superficie sencilla (no ExtendedFloatingActionButton): su tamaño y su zona táctil son fijos.
+    Surface(
         onClick = onClick,
-        containerColor = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         shape = androidx.compose.foundation.shape.CircleShape,
-        modifier = Modifier.heightIn(min = 56.dp).testTag(READER_LISTEN_TAG),
-        icon = { Icon(imageVector = Icons.Default.Headphones, contentDescription = null) },
-        text = { Text(stringResource(R.string.audio_listen), maxLines = 1) }
-    )
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        shadowElevation = 3.dp,
+        modifier = Modifier.testTag(READER_LISTEN_TAG)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.height(56.dp).padding(start = 18.dp, end = 22.dp)
+        ) {
+            Icon(imageVector = Icons.Default.Headphones, contentDescription = null)
+            Spacer(modifier = Modifier.width(10.dp))
+            Text(stringResource(R.string.audio_listen), style = MaterialTheme.typography.labelLarge, maxLines = 1)
+        }
+    }
 }
 
 /** «Aprender» del lector: botón redondo de 56 dp junto a «Escuchar»; abre la hoja «Aprender idiomas». */
