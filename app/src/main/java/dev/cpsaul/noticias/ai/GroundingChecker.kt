@@ -40,7 +40,7 @@ object GroundingChecker {
     }
 
     /** Una cifra de un texto: su forma canónica y, si lleva escala («millones»), su valor entero. */
-    private data class Mention(val raw: String, val scaled: String?)
+    private data class Mention(val raw: String, val scaled: String?, val alts: Set<String> = emptySet())
 
     private val numberRegex = Regex("""\d(?:[\d.,   ]*\d)?""")
     private val wordRegex = Regex("""[\p{L}][\p{L}\p{M}'’\-]*""")
@@ -80,6 +80,33 @@ object GroundingChecker {
         put("zehntausend", "10000"); put("hunderttausend", "100000")
         put("millon", "1000000"); put("million", "1000000"); put("milliarde", "1000000000")
         put("medio", "0.5"); put("mitad", "0.5"); put("half", "0.5"); put("halb", "0.5"); put("halbe", "0.5")
+        // 1.13.2: decenas («los años noventa» = «1990er»), ordinales («la tercera» = «die 3.») y meses
+        // («9 de diciembre» = «09.12.»): son la misma cifra escrita de otra forma.
+        listOf(
+            listOf("veinte", "twenty", "zwanzig"), listOf("treinta", "thirty", "dreissig"),
+            listOf("cuarenta", "forty", "vierzig"), listOf("cincuenta", "fifty", "funfzig"),
+            listOf("sesenta", "sixty", "sechzig"), listOf("setenta", "seventy", "siebzig"),
+            listOf("ochenta", "eighty", "achtzig"), listOf("noventa", "ninety", "nineties", "neunzig")
+        ).forEachIndexed { i, words -> words.forEach { put(it, ((i + 2) * 10).toString()) } }
+        listOf(
+            listOf("primero", "primera", "primer", "first", "erste", "ersten", "erster"),
+            listOf("segundo", "segunda", "second", "zweite", "zweiten", "zweiter"),
+            listOf("tercero", "tercera", "tercer", "third", "dritte", "dritten", "dritter"),
+            listOf("cuarto", "cuarta", "fourth", "vierte", "vierten", "vierter"),
+            listOf("quinto", "quinta", "fifth", "funfte", "funften"),
+            listOf("sexto", "sexta", "sixth", "sechste", "sechsten"),
+            listOf("septimo", "septima", "seventh", "siebte", "siebten"),
+            listOf("octavo", "octava", "eighth", "achte", "achten"),
+            listOf("noveno", "novena", "ninth", "neunte", "neunten"),
+            listOf("decimo", "decima", "tenth", "zehnte", "zehnten")
+        ).forEachIndexed { i, words -> words.forEach { put(it, (i + 1).toString()) } }
+        listOf(
+            listOf("enero", "january", "januar", "janner"), listOf("febrero", "february", "februar", "feber"),
+            listOf("marzo", "march", "marz"), listOf("abril", "april"), listOf("mayo", "may", "mai"),
+            listOf("junio", "june", "juni"), listOf("julio", "july", "juli"), listOf("agosto", "august"),
+            listOf("septiembre", "setiembre", "september"), listOf("octubre", "october", "oktober"),
+            listOf("noviembre", "november"), listOf("diciembre", "december", "dezember")
+        ).forEachIndexed { i, words -> words.forEach { putIfAbsent(it, (i + 1).toString()) } }
     }
 
     /**
@@ -173,7 +200,7 @@ object GroundingChecker {
     /** Cifras normalizadas de un texto, incluidas las escritas con letra y las de escala («2,4 Milliarden»). */
     fun numbersIn(text: String): Set<String> {
         val mentions = mentionsIn(text)
-        val digits = mentions.map { it.raw }.toSet() + mentions.mapNotNull { it.scaled }
+        val digits = mentions.map { it.raw }.toSet() + mentions.mapNotNull { it.scaled } + mentions.flatMap { it.alts }
         val words = wordRegex.findAll(fold(text)).mapNotNull { numberWords[it.value] }.toSet()
         return digits + words
     }
@@ -195,16 +222,52 @@ object GroundingChecker {
             .replace(hourWithUhr) { hour(it.groupValues[1], "00") }
     }
 
-    private fun mentionsIn(rawText: String): List<Mention> = normalizeTimes(rawText).let { text -> numberRegex.findAll(text).mapNotNull { match ->
+    /**
+     * Fechas con números (1.13.2): «09.12.2026» o «am 9.12.» = día, mes y año sueltos, para que casen con
+     * «9 de diciembre de 2026». Sin año solo cuenta detrás de «am», «vom», «bis»…, para no partir un decimal.
+     */
+    private val dateWithYear = Regex("""(?<![\d.,])(0?[1-9]|[12]\d|3[01])\.(0?[1-9]|1[0-2])\.((?:19|20)?\d{2})(?![\d])""")
+    private val dateNoYear = Regex("""(?i)(?<=\b(?:am|vom|bis|ab|zum|seit|den|dem|bis zum)\s)(0?[1-9]|[12]\d|3[01])\.(0?[1-9]|1[0-2])\.(?![\d])""")
+
+    fun normalizeDates(text: String): String = text
+        .replace(dateWithYear) { "${it.groupValues[1].toInt()}-${it.groupValues[2].toInt()}-${it.groupValues[3]}" }
+        .replace(dateNoYear) { "${it.groupValues[1].toInt()}-${it.groupValues[2].toInt()}-" }
+
+    private val afternoonAfter = Regex("""^\s*(?:h\s+)?(?:de la (?:tarde|noche)|p\.?\s?m\.?(?![\p{L}])|abends|nachmittags|in the (?:afternoon|evening))""", RegexOption.IGNORE_CASE)
+    private val hourAfter = Regex("""^h(?![\p{L}])""")
+    private val decadeAfter = Regex("""^er(?![\p{L}&&[^-]])""")
+    private val shortYearRange = Regex("""(\d{4})/$""")
+
+    private fun mentionsIn(rawText: String): List<Mention> = normalizeTimes(normalizeDates(rawText)).let { text -> numberRegex.findAll(text).mapNotNull { match ->
         val raw = canonicalNumber(match.value) ?: return@mapNotNull null
         val after = text.substring(match.range.last + 1).take(24)
+        val before = text.substring(0, match.range.first).takeLast(6)
         val scale = scaleWords.firstOrNull { (regex, _) -> regex.containsMatchIn(after) }?.second
         val scaled = scale?.let { runCatching { BigDecimal(raw).multiply(it).stripTrailingZeros().toPlainString() }.getOrNull() }
-        Mention(raw, scaled)
+        // 1.13.2: la misma cifra escrita de otra forma no es una cifra nueva.
+        val alts = mutableSetOf<String>()
+        val n = raw.toIntOrNull()
+        if (n != null) {
+            // «20 Uhr» = «las 8 de la tarde»
+            if (n in 13..23 && hourAfter.containsMatchIn(after)) alts += (n - 12).toString()
+            if (n in 1..11 && afternoonAfter.containsMatchIn(after)) alts += (n + 12).toString()
+            // «1990er» = «los noventa» = «los 90»
+            if (raw.length == 4 && decadeAfter.containsMatchIn(after)) alts += raw.takeLast(2)
+            // «2019/20» = «2019/2020»
+            val range = shortYearRange.find(before)
+            if (range != null) {
+                if (raw.length == 2) alts += range.groupValues[1].take(2) + raw
+                if (raw.length == 4) alts += raw.takeLast(2)
+            }
+        }
+        Mention(raw, scaled, alts)
     }.toList() }
 
     /** Una cifra con escala tiene que casar con su valor; una sin escala, con la cifra tal cual. */
     private fun Mention.key(): String = scaled ?: raw
+
+    /** La cifra y sus otras formas (hora de 12 h, decenio, año corto). */
+    private fun Mention.keys(): Set<String> = setOf(key()) + alts
 
 
     /**
@@ -372,7 +435,7 @@ object GroundingChecker {
         // De la salida solo cuentan las cifras escritas con números («un acuerdo» no es un dato);
         // del origen cuentan también las escritas con letra.
         val unsupportedNumbers = mentionsIn(output).filterNot { mention ->
-            mention.key() in sourceNumbers || isEnumeration(mention.raw, output)
+            mention.keys().any { it in sourceNumbers } || isEnumeration(mention.raw, output)
         }.map { it.key() }.toSet()
         val unsupportedNames = if (checkNames) {
             namesIn(output).filterNot { name -> sourceFolded.contains(stem(name)) }.toSet()
@@ -429,6 +492,15 @@ object GroundingChecker {
     }
 
     /**
+     * La traducción conserva todas las cifras del original, escritas como sea («09.12.» = «9 de diciembre»,
+     * «20 Uhr» = «las 8 de la tarde»). Es fidelidad, no verificación: no mira si añade nada.
+     */
+    fun keepsNumbers(original: String, translation: String): Boolean {
+        val translated = numbersIn(translation)
+        return mentionsIn(InjectionFilter.clean(original)).all { m -> m.keys().any { it in translated } }
+    }
+
+    /**
      * Una traducción no puede añadir ni quitar cifras: las del original y las de la traducción tienen que
      * ser las mismas, con su escala («2,4 Milliarden» = «2.400 millones», pero no «2,4 millones»).
      */
@@ -438,7 +510,7 @@ object GroundingChecker {
         // La traducción puede pasar «dos» a «2» o al revés: las cifras con letra del otro lado cuentan.
         val aAll = numbersIn(original)
         val bAll = numbersIn(translation)
-        return a.all { it.key() in bAll } && b.all { it.key() in aAll }
+        return a.all { m -> m.keys().any { it in bAll } } && b.all { m -> m.keys().any { it in aAll } }
     }
 
     /**
