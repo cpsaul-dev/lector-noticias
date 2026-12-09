@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -226,11 +227,12 @@ fun SettingsRow(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.Center
         ) {
+            // Regla de Saúl: una fila con flecha o con valor nunca parte su título en dos líneas.
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
+                maxLines = if (value != null || showChevron) 1 else 2,
                 overflow = TextOverflow.Ellipsis
             )
             if (!subtitle.isNullOrBlank()) {
@@ -250,7 +252,9 @@ fun SettingsRow(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                // El valor nunca se come el título: como mucho un tercio de la fila.
+                modifier = Modifier.widthIn(max = 120.dp)
             )
         }
         if (trailing != null) {
