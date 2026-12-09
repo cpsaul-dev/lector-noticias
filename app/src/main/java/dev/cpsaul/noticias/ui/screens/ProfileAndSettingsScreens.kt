@@ -383,6 +383,7 @@ fun SettingsScreen(
     onSelectReaderTextScale: (Float) -> Unit = {},
     onSetSaveErrorReports: (Boolean) -> Unit,
     onClearErrorReports: () -> Unit,
+    onExportErrorReports: () -> Unit = {},
     onClearCaches: () -> Unit,
     onSyncNow: () -> Unit,
     onUpdateLearning: ((dev.cpsaul.noticias.data.local.LearningPreferences) -> dev.cpsaul.noticias.data.local.LearningPreferences) -> Unit = {},
@@ -997,6 +998,20 @@ fun SettingsScreen(
                         trailing = {
                             TextButton(onClick = onClearErrorReports) {
                                 Text(stringResource(R.string.settings_clear_action), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    )
+                    SettingsDivider()
+                    // 1.13.3: el informe de errores, en un .txt para el menú Compartir (sin claves ni tokens).
+                    SettingsRow(
+                        icon = Icons.Default.Share,
+                        iconContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        iconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        title = stringResource(R.string.settings_export_reports),
+                        subtitle = stringResource(R.string.settings_export_reports_sub),
+                        trailing = {
+                            TextButton(onClick = onExportErrorReports) {
+                                Text(stringResource(R.string.settings_export_reports_action), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     )
