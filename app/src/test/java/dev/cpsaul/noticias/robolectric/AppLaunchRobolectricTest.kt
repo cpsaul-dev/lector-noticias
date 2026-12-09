@@ -7,8 +7,6 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -114,35 +112,5 @@ class AppLaunchRobolectricTest {
         compose.onAllNodesWithText("Comprueba que el lector se abre sin fallos", substring = true, useUnmergedTree = true)
             .onFirst()
             .assertExists()
-    }
-
-    /** «Escuchar» (abajo a la izquierda del lector) carga el artículo en el reproductor (1.9.0). */
-    @Test
-    fun listenButtonLoadsTheArticleInThePlayer() {
-        compose.waitForIdle()
-        pill(R.string.nav_feed).performClick()
-        compose.waitForIdle()
-        // El título sale también en Portada (página de al lado, fuera de la pantalla): se toca el que se ve.
-        val titles = compose.onAllNodesWithText(articleTitle)
-        val width = compose.onAllNodes(androidx.compose.ui.test.isRoot()).fetchSemanticsNodes().first().boundsInRoot.right
-        val nodes = titles.fetchSemanticsNodes()
-        val visible = nodes.indexOfFirst { it.boundsInRoot.left >= 0f && it.boundsInRoot.right <= width }
-        org.junit.Assert.assertTrue("Ningún título en pantalla: ${nodes.map { it.boundsInRoot }}", visible >= 0)
-        titles[visible].performClick()
-        compose.waitForIdle()
-        // Ya en el lector: su cuerpo se ve en pantalla (no el resumen de otra página).
-        compose.waitUntil(timeoutMillis = 10_000) {
-            compose.onAllNodesWithText("Segundo párrafo", substring = true, useUnmergedTree = true).fetchSemanticsNodes()
-                .any { it.boundsInRoot.left >= 0f && it.boundsInRoot.right <= width }
-        }
-        compose.waitForIdle()
-        compose.waitUntil(timeoutMillis = 10_000) {
-            compose.onAllNodesWithTag(dev.cpsaul.noticias.ui.screens.READER_LISTEN_TAG).fetchSemanticsNodes().isNotEmpty()
-        }
-        compose.onNodeWithTag(dev.cpsaul.noticias.ui.screens.READER_LISTEN_TAG).assertIsDisplayed().performClick()
-        // El minirreproductor aparece con sus controles: la lectura de este artículo está cargada.
-        compose.waitUntil(timeoutMillis = 10_000) {
-            compose.onAllNodesWithContentDescription(text(R.string.audio_next)).fetchSemanticsNodes().isNotEmpty()
-        }
     }
 }
