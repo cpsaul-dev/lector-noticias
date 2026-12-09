@@ -2560,9 +2560,6 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         if (audioController.state.value.articleId == articleId) audioController.stop()
     }
 
-    /** Velocidad elegida en el menú del chip «1×» del reproductor. */
-    fun setAudioSpeed(rate: Float) = audioController.setSpeechRate(rate)
-
     fun pauseArticleAudio() = audioController.pause()
     fun nextAudioSentence() = audioController.nextSentence()
     fun previousAudioSentence() = audioController.previousSentence()
