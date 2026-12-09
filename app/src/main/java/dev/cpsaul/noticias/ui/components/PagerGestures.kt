@@ -13,7 +13,7 @@ import androidx.compose.ui.platform.ViewConfiguration
  *
  * Con el mismo umbral en los dos ejes ganaba el primero que lo pasaba: un scroll que arrancaba
  * algo torcido (por debajo de 45°) se lo llevaba el pager y la pantalla se deslizaba de lado
- * (Saúl, 1.11). Con el doble, el pager solo gana si el gesto es claramente horizontal
+ * (Saúl, 1.12). Con el doble, el pager solo gana si el gesto es claramente horizontal
  * (por debajo de unos 26° respecto a la horizontal); un deslizamiento normal sigue funcionando.
  */
 const val PAGER_TOUCH_SLOP_FACTOR = 2f

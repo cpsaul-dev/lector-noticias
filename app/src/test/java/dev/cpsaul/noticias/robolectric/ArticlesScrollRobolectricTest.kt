@@ -33,7 +33,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * Artículos (Saúl, 1.11): un scroll vertical algo torcido no debe deslizar la pantalla de lado
+ * Artículos (Saúl, 1.12): un scroll vertical algo torcido no debe deslizar la pantalla de lado
  * (cambiar de categoría o de pestaña), y al volver de un artículo la lista debe seguir donde estaba,
  * con la misma categoría.
  */

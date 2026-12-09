@@ -337,7 +337,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                 AppRoute.Home -> {
                     // La portada, Artículos y Aprender guardan su estado (posición de cada lista, página y
                     // categoría) mientras se lee un artículo u otra pantalla: sin esto, al volver se recreaban
-                    // desde cero y la lista arrancaba arriba (Saúl, 1.11).
+                    // desde cero y la lista arrancaba arriba (Saúl, 1.12).
                     homeStateHolder.SaveableStateProvider(HOME_STATE_KEY) {
                         val onSelectArticle: (String) -> Unit = { id ->
                             uiState.articles.firstOrNull { it.id == id }?.let { viewModel.markArticleRead(it) }
@@ -422,6 +422,8 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                             onToggleBookmark = { viewModel.toggleBookmark(wideArticle) },
                                             onSummarize = { viewModel.summarizeArticle(wideArticle) },
                                             onQuickAction = { viewModel.runQuickAction(wideArticle, it) },
+                                            onAskQuestion = { viewModel.askArticle(wideArticle, it) },
+                                            onAskSheetShown = { viewModel.consumeAskSheetRequest(wideArticle.id) },
                                             onAnalyzeContrast = { viewModel.analyzeContrast(wideArticle) },
                                             onStopAi = { viewModel.cancelActiveAiTask(wideArticle.id, it) },
                                             onVerifyClaims = { viewModel.verifyArticle(wideArticle, it) },
@@ -546,6 +548,8 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                             onToggleBookmark = { viewModel.toggleBookmark(article) },
                                             onSummarize = { viewModel.summarizeArticle(article) },
                                             onQuickAction = { viewModel.runQuickAction(article, it) },
+                                            onAskQuestion = { viewModel.askArticle(article, it) },
+                                            onAskSheetShown = { viewModel.consumeAskSheetRequest(article.id) },
                                             onAnalyzeContrast = { viewModel.analyzeContrast(article) },
                                             onStopAi = { viewModel.cancelActiveAiTask(article.id, it) },
                                             onVerifyClaims = { viewModel.verifyArticle(article, it) },
@@ -618,6 +622,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                         viewModel.openFactCheckers(currentArticle, appLocaleLang)
                                     },
                                     onStopAi = { viewModel.cancelActiveAiTask(currentArticle.id, cancelledText) },
+                                    onAsk = { viewModel.requestAskSheet(currentArticle.id) },
                                     onOpenLearning = if (uiState.settings.learning.enabled) {
                                         { viewModel.openLearningOptions(currentArticle) }
                                     } else null,
