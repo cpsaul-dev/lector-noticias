@@ -568,10 +568,6 @@
         <item quantity="one">Se quitó %d línea con datos que no están en el texto.</item>
         <item quantity="other">Se quitaron %d líneas con datos que no están en el texto.</item>
     </plurals>
-    <plurals name="translation_grounding_kept_original">
-        <item quantity="one">%d párrafo se deja en el original: la traducción cambiaba cifras o añadía nombres o etiquetas.</item>
-        <item quantity="other">%d párrafos se dejan en el original: la traducción cambiaba cifras o añadía nombres o etiquetas.</item>
-    </plurals>
     <!-- Contexto rápido (1.8.0): solo con lo que dice el propio texto, cada punto con su cita. -->
     <string name="context_footer">Basado solo en este texto: cada punto lleva la frase del artículo que lo respalda.</string>
     <string name="context_none_in_text">El texto no da antecedentes: no hay contexto que sacar de él.</string>

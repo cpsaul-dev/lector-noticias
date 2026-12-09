@@ -182,3 +182,32 @@ object DeepLMarkdown {
         }
     }
 }
+
+/**
+ * Traduce el cuerpo de un artículo bloque a bloque con DeepL y devuelve el texto entero ya traducido.
+ *
+ * 1.13.1: la salida de DeepL se enseña tal cual. Antes pasaba por `GroundingChecker.translationProblems`,
+ * la comprobación pensada para la IA generativa, que tomaba los exónimos de DeepL («Mecklemburgo-Pomerania
+ * Occidental» por «Mecklenburg-Vorpommern») como nombres inventados y dejaba esos párrafos en alemán:
+ * el artículo salía traducido a medias. DeepL no inventa texto, así que esa comprobación no aplica.
+ */
+object DeepLArticleTranslator {
+    suspend fun translate(
+        blocks: List<ArticleTranslationBlocks.Block>,
+        translateBlock: suspend (String) -> DeepLResult<String>,
+        onProgress: (String) -> Unit = {}
+    ): DeepLResult<String> {
+        val translated = mutableMapOf<Int, String>()
+        for ((index, block) in blocks.withIndex()) {
+            if (!block.translatable) continue
+            when (val res = translateBlock(block.text)) {
+                is DeepLResult.Failure -> return res
+                is DeepLResult.Success -> {
+                    translated[index] = res.data.trim().ifBlank { block.text }
+                    onProgress(ArticleTranslationBlocks.join(blocks, translated))
+                }
+            }
+        }
+        return DeepLResult.Success(ArticleTranslationBlocks.join(blocks, translated))
+    }
+}

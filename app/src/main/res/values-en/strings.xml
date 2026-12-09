@@ -567,10 +567,6 @@
         <item quantity="one">Removed %d line with details that are not in the text.</item>
         <item quantity="other">Removed %d lines with details that are not in the text.</item>
     </plurals>
-    <plurals name="translation_grounding_kept_original">
-        <item quantity="one">%d paragraph left in the original: the translation changed figures or added names or labels.</item>
-        <item quantity="other">%d paragraphs left in the original: the translation changed figures or added names or labels.</item>
-    </plurals>
     <!-- Quick context (1.8.0): only from the text itself, each point with its quote. -->
     <string name="context_footer">Based only on this text: each point comes with the sentence from the article that supports it.</string>
     <string name="context_none_in_text">The text gives no background, so there is no context to draw from it.</string>
