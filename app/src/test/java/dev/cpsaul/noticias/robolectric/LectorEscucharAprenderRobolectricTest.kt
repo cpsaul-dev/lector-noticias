@@ -25,9 +25,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * Lector (1.10.1): dos botones separados abajo a la izquierda. «Escuchar» lee el artículo completo
- * como un pódcast y nunca abre la hoja; «Aprender» (solo con el modo aprender) abre la hoja
- * «Aprender idiomas». Arriba ya no hay altavoz.
+ * Lector (1.12.1): «Escuchar» abajo a la izquierda, a la altura del botón de IA, lee el artículo
+ * completo como un pódcast y nunca abre la hoja. «Aprender» solo está en el menú del botón de IA.
+ * Arriba ya no hay altavoz.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -98,12 +98,22 @@ class LectorEscucharAprenderRobolectricTest {
     }
 
     @Test
-    fun aprender_abreLaHoja_conSuPropioEscuchar() {
+    fun conModoAprender_noHayBotonAprenderAparte_estaEnElMenuDeIa() {
         show(learning = true)
-        compose.onNodeWithContentDescription("Aprender idiomas").performClick()
-        compose.waitForIdle()
-        compose.onNodeWithText("CÓMO ESCUCHAR").assertExists()
-        assertEquals(0, listened)
+        // «Aprender» vive en el menú del botón de IA: abajo no se duplica (1.12.1).
+        compose.onAllNodesWithContentDescription("Aprender idiomas").assertCountEquals(0)
+        compose.onAllNodesWithText("Aprender").assertCountEquals(0)
+    }
+
+    @Test
+    fun escuchar_aLaAlturaDelBotonDeIa() {
+        show(learning = false)
+        // 56 dp a 16 dp del borde inferior: mismo centro (44 dp) que el botón de IA de 60 dp a 14 dp.
+        val b = compose.onNodeWithTag(READER_LISTEN_TAG).fetchSemanticsNode().boundsInRoot
+        val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        val density = compose.density.density
+        val centerFromBottomDp = (root.bottom - b.center.y) / density
+        assertTrue("centro a $centerFromBottomDp dp del borde", kotlin.math.abs(centerFromBottomDp - 44f) <= 2f)
     }
 
     @Test
