@@ -3085,7 +3085,9 @@ internal fun readingProgressOf(state: androidx.compose.foundation.lazy.LazyListS
     return ((first.index + insideFirst.coerceIn(0f, 1f)) / total).coerceIn(0f, 1f)
 }
 
-internal fun stripRepeatedTitle(markdown: String, title: String): String {
+internal fun stripRepeatedTitle(rawMarkdown: String, title: String): String {
+    // 1.13.2: sin los menús de la web que quedaron en artículos guardados antes del filtro.
+    val markdown = dev.cpsaul.noticias.domain.engine.PageChromeFilter.clean(rawMarkdown)
     fun norm(text: String) = text.trim().trimStart('#').trim().trim('*', '_').trim().lowercase()
     val target = norm(title)
     if (target.isBlank()) return markdown

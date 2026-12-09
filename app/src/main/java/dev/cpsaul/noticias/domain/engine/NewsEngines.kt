@@ -13,6 +13,8 @@ object ReadabilityMarkdownExtractor {
     fun htmlToMarkdown(html: String): String {
         val doc = Jsoup.parse(html)
         doc.select("script, style, nav, footer, iframe, aside, noscript").remove()
+        // 1.13.2: menús y avisos de la web (escuchar, favoritos, compartir, suscripción…)
+        PageChromeFilter.removeChrome(doc)
         val root = doc.selectFirst("article, main, [role=main]") ?: doc.body()
         val blocks = mutableListOf<String>()
         for (el in root.select("h1, h2, h3, p, blockquote, li")) {
@@ -28,7 +30,7 @@ object ReadabilityMarkdownExtractor {
             }
         }
         return if (blocks.isNotEmpty()) {
-            blocks.distinct().joinToString("\n\n")
+            PageChromeFilter.clean(blocks.distinct().joinToString("\n\n"))
         } else {
             root.text().trim()
         }
