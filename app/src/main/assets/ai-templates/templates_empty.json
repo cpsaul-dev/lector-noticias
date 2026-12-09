@@ -42,7 +42,7 @@
       "max_input_chars": 1500,
       "max_output_tokens": 1200,
       "formato_salida": "Texto plano o Markdown traducido, sin notas ni delimitadores (ArticleTranslationBlocks.clean los quita si aparecen).",
-      "note": "El artículo se traduce por bloques de hasta 1.500 caracteres, cortando entre párrafos (ArticleTranslationBlocks). El constructor admite hasta 4.000."
+      "note": "El artículo se traduce por bloques de hasta 1.500 caracteres, cortando entre párrafos (ArticleTranslationBlocks). El constructor admite hasta 4.000. La regla declara 25 s de espera (hasta empezar a generar); la app espera hasta 90 s en total para que un bloque largo termine (NewsAiRules.callTimeoutMillis, 1.12.7). La app comprueba cada párrafo traducido (cifras, horas, nombres) y deja en el original solo el que falla."
     },
     "accion_rapida_fuentes": {
       "tier": "task-simple",

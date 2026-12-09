@@ -190,6 +190,18 @@ object NewsAiRules {
         appRules().tasks.firstOrNull { it.task == taskId }?.maxWaitMillis ?: DEFAULT_MAX_WAIT_MILLIS
 
     const val DEFAULT_MAX_WAIT_MILLIS = 45_000L
+
+    /**
+     * Tiempo total que la app espera una respuesta, generación incluida (1.12.7). El `maxWaitMs` de las
+     * reglas solo cuenta hasta que el modelo empieza a generar (CONTRATO §reglas: «si ya está generando, no
+     * se corta»), pero la app cortaba la llamada entera a los 25 s de «Traducir»: un bloque de 1.500
+     * caracteres en el modelo del móvil puede tardar más que el titular, y se perdía. Para las tareas
+     * que devuelven un texto largo se da margen de generación sin tocar las reglas declaradas a AiHub.
+     */
+    fun callTimeoutMillis(taskId: String): Long =
+        maxWaitMillis(taskId) + (GENERATION_MARGIN_MILLIS[taskId] ?: 0L)
+
+    private val GENERATION_MARGIN_MILLIS = mapOf(TASK_QUICK_TRANSLATE to 65_000L)
 }
 
 /**
@@ -297,7 +309,7 @@ class DefaultAiHubConnector(
         val request = buildRequest(task, effectivePref)
         return try {
             // Antes 45 s para todo: el resumen combinado y la comparación de medios declaran 60 s.
-            val timeoutMs = NewsAiRules.maxWaitMillis(request.task.orEmpty())
+            val timeoutMs = NewsAiRules.callTimeoutMillis(request.task.orEmpty())
             val result = kotlinx.coroutines.withTimeoutOrNull(timeoutMs) {
                 client.complete(request)
             } ?: return AIResult.Error(AIException.ExecutionTimeout(timeoutMs))

@@ -66,6 +66,10 @@ class AiArticleInputBugsTest {
         assertEquals(60_000L, NewsAiRules.maxWaitMillis(NewsAiRules.TASK_CONTRAST))
         assertEquals(25_000L, NewsAiRules.maxWaitMillis(NewsAiRules.TASK_QUICK_TRANSLATE))
         assertEquals(NewsAiRules.DEFAULT_MAX_WAIT_MILLIS, NewsAiRules.maxWaitMillis("tarea_desconocida"))
+        // 1.12.7: la regla declarada a AiHub sigue en 25 s, pero la app espera también la generación
+        // de un bloque largo (antes cortaba la traducción del cuerpo a los 25 s).
+        assertEquals(90_000L, NewsAiRules.callTimeoutMillis(NewsAiRules.TASK_QUICK_TRANSLATE))
+        assertEquals(45_000L, NewsAiRules.callTimeoutMillis(NewsAiRules.TASK_SUMMARIZE))
     }
 
     private fun article(title: String, body: String = "Texto.", summary: String? = null) = ArticleEntity(
