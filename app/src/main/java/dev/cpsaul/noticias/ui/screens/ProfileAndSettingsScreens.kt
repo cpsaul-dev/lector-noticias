@@ -783,6 +783,9 @@ fun SettingsScreen(
                 }
             }
 
+            // 3c. VOZ DE LECTURA: voz natural dentro de la app (Supertonic, sin red)
+            naturalVoiceSettingsItem()
+
             // 4. APARIENCIA (Tema segmentado a ancho completo + Idioma ES/EN)
             item {
                 SettingsSectionLabel(stringResource(R.string.settings_section_appearance))

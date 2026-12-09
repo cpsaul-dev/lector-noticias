@@ -636,4 +636,23 @@
     <string name="ai_injection_removed">A sentence giving orders to the AI was removed from the text.</string>
     <string name="notes_only_original">The notes are on the original text.</string>
     <string name="factcheck_language_gap">The fact-checkers Pulse consults publish in Spanish and English; none in %1$s. Finding nothing does not mean it has been checked.</string>
+    <!-- Natural voice (Supertonic 3 with sherpa-onnx), Settings -->
+    <string name="natural_voice_section">Reading voice</string>
+    <string name="natural_voice_title">Natural voice</string>
+    <string name="natural_voice_not_installed">Offline neural voice in German, Spanish and 29 more languages. About a %1$d MB download.</string>
+    <string name="natural_voice_downloading">Downloading…</string>
+    <string name="natural_voice_downloading_percent">Downloading… %1$d %%</string>
+    <string name="natural_voice_loading">Getting the voice ready…</string>
+    <string name="natural_voice_ready">On: Pulse reads with it offline.</string>
+    <string name="natural_voice_off">Downloaded but off: the phone voice is used.</string>
+    <string name="natural_voice_failed">Could not get it ready. Tap Download to retry; meanwhile the phone voice is used.</string>
+    <string name="natural_voice_download">Download</string>
+    <string name="natural_voice_cancel">Cancel</string>
+    <string name="natural_voice_try">Try</string>
+    <string name="natural_voice_speaker">Voice %1$d of %2$d</string>
+    <string name="natural_voice_speaker_hint">Tap to switch voice and hear it.</string>
+    <string name="natural_voice_delete">Delete natural voice</string>
+    <string name="natural_voice_delete_sub">Frees about %1$d MB. The phone voice comes back.</string>
+    <string name="natural_voice_about_title">How it works</string>
+    <string name="natural_voice_about">Downloaded once from sherpa-onnx. Then it reads on the phone: the text never leaves it and no account or key is needed. Supertonic 3 model (Supertone, OpenRAIL-M licence).</string>
 </resources>

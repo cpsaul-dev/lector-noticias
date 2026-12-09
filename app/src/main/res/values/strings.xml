@@ -637,4 +637,23 @@
     <string name="ai_injection_removed">Se quitó del texto una frase que daba órdenes a la IA.</string>
     <string name="notes_only_original">Las notas están en el texto original.</string>
     <string name="factcheck_language_gap">Los verificadores que consulta Pulse publican en español e inglés; ninguno en %1$s. Que no salga nada no quiere decir que esté comprobado.</string>
+    <!-- Voz natural (Supertonic 3 con sherpa-onnx), Ajustes -->
+    <string name="natural_voice_section">Voz de lectura</string>
+    <string name="natural_voice_title">Voz natural</string>
+    <string name="natural_voice_not_installed">Voz neuronal sin internet en alemán, español y 29 idiomas más. Descarga de unos %1$d MB.</string>
+    <string name="natural_voice_downloading">Descargando…</string>
+    <string name="natural_voice_downloading_percent">Descargando… %1$d %%</string>
+    <string name="natural_voice_loading">Preparando la voz…</string>
+    <string name="natural_voice_ready">Activa: Pulse lee con ella sin internet.</string>
+    <string name="natural_voice_off">Descargada pero apagada: se usa la voz del móvil.</string>
+    <string name="natural_voice_failed">No se pudo preparar. Toca Descargar para reintentar; mientras, se usa la voz del móvil.</string>
+    <string name="natural_voice_download">Descargar</string>
+    <string name="natural_voice_cancel">Cancelar</string>
+    <string name="natural_voice_try">Probar</string>
+    <string name="natural_voice_speaker">Voz %1$d de %2$d</string>
+    <string name="natural_voice_speaker_hint">Toca para cambiar de voz y oírla.</string>
+    <string name="natural_voice_delete">Borrar voz natural</string>
+    <string name="natural_voice_delete_sub">Libera unos %1$d MB. Volverá la voz del móvil.</string>
+    <string name="natural_voice_about_title">Cómo funciona</string>
+    <string name="natural_voice_about">Se descarga una vez de sherpa-onnx. Después lee dentro del móvil: el texto no sale de él y no hace falta cuenta ni clave. Modelo Supertonic 3 (Supertone, licencia OpenRAIL-M).</string>
 </resources>

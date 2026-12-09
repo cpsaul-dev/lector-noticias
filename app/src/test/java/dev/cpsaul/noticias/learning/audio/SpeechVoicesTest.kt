@@ -53,16 +53,6 @@ class SpeechVoicesTest {
     }
 
     @Test
-    fun googleEngineReplacesOnlyWeakDefaultEngines() {
-        val installedEngines = listOf("com.google.android.tts", "com.hihonor.tts")
-        assertEquals(SpeechVoices.GOOGLE_TTS, SpeechVoices.preferredEngine(installedEngines, "com.hihonor.tts"))
-        assertEquals(SpeechVoices.GOOGLE_TTS, SpeechVoices.preferredEngine(installedEngines, null))
-        assertNull(SpeechVoices.preferredEngine(installedEngines, "com.google.android.tts"))
-        assertNull(SpeechVoices.preferredEngine(listOf("com.google.android.tts", "com.samsung.SMT"), "com.samsung.SMT"))
-        assertNull(SpeechVoices.preferredEngine(listOf("com.hihonor.tts"), "com.hihonor.tts"))
-    }
-
-    @Test
     fun withoutPreferredCountryTheBestQualityOfflineVoiceWins() {
         assertEquals("de-at-local", SpeechVoices.chooseVoice(installed, "de", preferredCountry = null)?.name)
     }

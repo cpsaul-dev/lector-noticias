@@ -54,22 +54,6 @@ object SpeechVoices {
     private const val QUALITY_NORMAL = 300
     private const val QUALITY_HIGH = 400
 
-    const val GOOGLE_TTS = "com.google.android.tts"
-
-    /** Motores que suenan claramente peor que las voces de Google (robóticos o sin voces neuronales). */
-    private val LOW_QUALITY_ENGINE_PREFIXES = listOf("com.svox.pico", "com.huawei.", "com.hihonor.", "com.iflytek.")
-
-    /**
-     * Motor de voz con el que arrancar: el que tenga puesto el móvil, salvo que sea uno de baja
-     * calidad (o no haya ninguno) y esté instalado el de Google, que tiene voces neuronales sin red
-     * en alemán y en español. null = el motor por defecto del sistema.
-     */
-    fun preferredEngine(installed: List<String>, default: String?): String? {
-        val googleInstalled = GOOGLE_TTS in installed
-        val defaultIsWeak = default.isNullOrBlank() || LOW_QUALITY_ENGINE_PREFIXES.any { default.startsWith(it) }
-        return if (googleInstalled && defaultIsWeak && default != GOOGLE_TTS) GOOGLE_TTS else null
-    }
-
     /**
      * País habitual para cada idioma cuando el del móvil no coincide. El alemán prefiere la voz de
      * Austria, porque se lee prensa austriaca; si no está instalada, se usa la de otro país.
