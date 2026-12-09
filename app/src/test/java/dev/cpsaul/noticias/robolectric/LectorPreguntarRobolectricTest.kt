@@ -33,7 +33,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 /**
- * «Preguntar» (1.12.3). En la 1.12.0 la hoja estaba dentro del bloque de la ficha del medio y tocar
+ * «Preguntar» (1.12.4). En la 1.12.0 la hoja estaba dentro del bloque de la ficha del medio y tocar
  * «Preguntar» no hacía nada. Ahora es un cuadro flotante a la izquierda del botón de IA: estos tests
  * tocan el botón de verdad, escriben y mandan la pregunta.
  */

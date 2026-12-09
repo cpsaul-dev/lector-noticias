@@ -1207,12 +1207,15 @@ fun ArticleDetailScreen(
     /** «Preguntar» (1.12.0): manda una pregunta abierta sobre la noticia. */
     onAskQuestion: (String) -> Unit = {},
     /** El lector abrió o cerró «Preguntar» como pidió el botón de IA fijo. */
-    onAskPanelRequestHandled: () -> Unit = {}
+    onAskPanelRequestHandled: () -> Unit = {},
+    /** «Preguntar» se abrió o cerró: el botón de IA fijo oculta «Escuchar» mientras está abierto. */
+    onAskPanelVisibilityChanged: (Boolean) -> Unit = {}
 ) {
     var showAiMenu by remember(article.id) { mutableStateOf(false) }
-    // «Preguntar» (1.12.3): cuadro flotante a la izquierda del botón de IA.
+    // «Preguntar» (1.12.4): cuadro flotante a la izquierda del botón de IA.
     var showAskPanel by remember(article.id) { mutableStateOf(false) }
     // El botón de IA fijo (fuera del lector) abre o cierra «Preguntar» a través del estado.
+    LaunchedEffect(showAskPanel) { onAskPanelVisibilityChanged(showAskPanel) }
     LaunchedEffect(aiState.askPanelRequest) {
         aiState.askPanelRequest?.let { open ->
             showAskPanel = open
@@ -1773,26 +1776,7 @@ fun ArticleDetailScreen(
                 )
             }
 
-            // «Escuchar» abajo a la izquierda, a la altura del botón de IA y frente a él: lee el artículo
-            // completo en su idioma, como un pódcast. «Aprender» no tiene botón aquí: está en el menú del
-            // botón de IA (1.12.1). Mientras hay lectura en este artículo se oculta: el minirreproductor
-            // ocupa su sitio.
-            val hasPlayerHere = playbackState.articleId == article.id && playbackState.totalItems > 0
-            AnimatedVisibility(
-                visible = !isZenMode && !hasPlayerHere && !showAiMenu && !showAskPanel,
-                enter = fadeIn(),
-                exit = fadeOut(),
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .navigationBarsPadding()
-                    // Mismo margen que el botón de IA (16 dp a los lados; 60 dp de alto a 14 dp del
-                    // borde = mismo centro que esta píldora de 56 dp a 16 dp).
-                    .padding(horizontal = 16.dp, vertical = 16.dp)
-            ) {
-                ReaderListenButton(onClick = onListenArticle)
-            }
-
-            // Botón único de IA: Resumen, Traducir y Verificar (1.7.0). Aprender lo abre «Escuchar».
+            // Botón único de IA (Resumen, Traducir, Verificar, Preguntar y Aprender) y, a su izquierda, «Escuchar» (1.12.3).
             AnimatedVisibility(
                 visible = showFloatingAiButton && !isZenMode,
                 enter = fadeIn(),
@@ -1826,11 +1810,14 @@ fun ArticleDetailScreen(
                             onEstimateCoverage()
                             showLearningSheet = true
                         }
-                    } else null
+                    } else null,
+                    // Mientras suena este artículo, el minirreproductor ocupa su sitio
+                    // y, con «Preguntar» abierto, el cuadro: se oculta para no quedar debajo.
+                    onListen = if ((playbackState.articleId == article.id && playbackState.totalItems > 0) || showAskPanel) null else onListenArticle
                 )
             }
 
-            // «Preguntar» (1.12.3, Saúl): cuadro flotante a la izquierda del botón de IA, con la conversación
+            // «Preguntar» (1.12.4, Saúl): cuadro flotante a la izquierda del botón de IA, con la conversación
             // en burbujas. Sube con el teclado; el botón de IA sigue a la vista y gira mientras responde.
             AnimatedVisibility(
                 visible = showAskPanel && !isZenMode && !showAiMenu,
@@ -2065,28 +2052,29 @@ private fun ReaderTopActions(
     }
 }
 
-/** Etiqueta de test de la píldora «Escuchar» del lector. */
+/** Etiqueta de test del botón «Escuchar», a la izquierda del botón de IA. */
 const val READER_LISTEN_TAG = "reader_listen"
 
-/** La píldora «Escuchar» del lector: el artículo completo como pódcast; 56 dp, texto en una línea. */
+/**
+ * «Escuchar» (1.12.3): botón redondo pequeño, solo con los auriculares, a la izquierda del botón de
+ * IA y centrado con él. 48 dp para que se toque bien; TalkBack lo lee como «Escuchar».
+ */
 @Composable
-internal fun ReaderListenButton(onClick: () -> Unit) {
-    // Una superficie sencilla (no ExtendedFloatingActionButton): su tamaño y su zona táctil son fijos.
+internal fun ListenMiniButton(onClick: () -> Unit) {
+    val label = stringResource(R.string.audio_listen)
     Surface(
         onClick = onClick,
         shape = androidx.compose.foundation.shape.CircleShape,
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        shadowElevation = 3.dp,
-        modifier = Modifier.testTag(READER_LISTEN_TAG)
+        shadowElevation = 4.dp,
+        modifier = Modifier
+            .size(48.dp)
+            .testTag(READER_LISTEN_TAG)
+            .semantics { contentDescription = label }
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.height(56.dp).padding(start = 18.dp, end = 22.dp)
-        ) {
-            Icon(imageVector = Icons.Default.Headphones, contentDescription = null)
-            Spacer(modifier = Modifier.width(10.dp))
-            Text(stringResource(R.string.audio_listen), style = MaterialTheme.typography.labelLarge, maxLines = 1)
+        Box(contentAlignment = Alignment.Center) {
+            Icon(imageVector = Icons.Default.Headphones, contentDescription = null, modifier = Modifier.size(22.dp))
         }
     }
 }
@@ -2632,7 +2620,12 @@ fun FloatingAiActionHub(
     /** Abre la hoja «Aprender» del artículo. Nulo si el modo aprender idiomas está apagado: no sale. */
     onOpenLearning: (() -> Unit)? = null,
     /** «Preguntar» (1.12.0): abre la hoja para preguntar sobre la noticia. Nulo: no sale. */
-    onAsk: (() -> Unit)? = null
+    onAsk: (() -> Unit)? = null,
+    /**
+     * «Escuchar» (1.12.3): botón pequeño a la izquierda del botón de IA que lee el artículo completo como un
+     * pódcast. Nulo (por ejemplo, mientras suena y está el minirreproductor): no sale.
+     */
+    onListen: (() -> Unit)? = null
 ) {
     val haptic = LocalHapticFeedback.current
     var verifyOpen by remember(expanded) { mutableStateOf(false) }
@@ -2692,6 +2685,11 @@ fun FloatingAiActionHub(
         // Tocarlo mientras gira detiene la IA.
         val stopLabel = stringResource(R.string.action_stop_ai)
         val aiLabel = stringResource(R.string.ai_sheet_title)
+        // «Escuchar» pequeño a la izquierda del botón de IA, en la misma fila y centrado con él (1.12.3)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        AnimatedVisibility(visible = onListen != null && !expanded, enter = fadeIn(), exit = fadeOut()) {
+            ListenMiniButton(onClick = { onListen?.invoke() })
+        }
         Surface(
             onClick = {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -2721,6 +2719,7 @@ fun FloatingAiActionHub(
                 }
             }
         }
+        }
     }
 }
 
@@ -2731,7 +2730,7 @@ private val ASK_PANEL_END_INSET = 90.dp
 const val ASK_PANEL_TAG = "ask_panel"
 
 /**
- * «Preguntar» (1.12.3): cuadro flotante a la izquierda del botón de IA. Arriba, la conversación en
+ * «Preguntar» (1.12.4): cuadro flotante a la izquierda del botón de IA. Arriba, la conversación en
  * burbujas (tus preguntas a la derecha; las respuestas, con las frases del artículo en que se apoyan, a la
  * izquierda); abajo, el campo para seguir preguntando. Mientras llega la respuesta solo gira el botón de IA.
  */
