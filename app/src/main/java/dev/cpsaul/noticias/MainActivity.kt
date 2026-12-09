@@ -741,6 +741,8 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     onSetChatGptEnabled = viewModel::setChatGptEnabled,
                     onSetChatGptConsent = viewModel::setChatGptConsentAccepted,
                     onSelectChatGptModel = viewModel::setChatGptModel,
+                    onSaveDeepLKey = viewModel::setDeepLApiKey,
+                    onRefreshDeepLUsage = viewModel::refreshDeepLUsage,
                     onConnectAiHub = {
                         val intent = viewModel.aiHubPairIntent()
                         if (intent != null) {

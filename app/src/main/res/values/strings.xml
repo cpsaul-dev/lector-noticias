@@ -668,4 +668,27 @@
     <string name="ask_unverified">No se enseña: la respuesta traía datos que no están en el artículo.</string>
     <string name="ask_unusable">La IA no devolvió una respuesta que se pueda leer. Prueba otra vez.</string>
     <string name="ask_close">Cerrar «Preguntar»</string>
+    <!-- 1.13.0: traducción con DeepL (clave del usuario) -->
+    <string name="ai_origin_deepl">DeepL</string>
+    <string name="settings_section_translation">TRADUCCIÓN</string>
+    <string name="settings_deepl_title">DeepL</string>
+    <string name="settings_deepl_no_key">Sin clave: toca para poner la tuya (gratis)</string>
+    <string name="settings_deepl_key_saved">Clave guardada</string>
+    <string name="settings_deepl_usage">Este mes: %1$s de %2$s caracteres</string>
+    <string name="settings_deepl_dialog_title">Clave de DeepL</string>
+    <string name="settings_deepl_dialog_body">Los artículos se traducen con DeepL usando tu propia clave. Para conseguirla gratis: crea una cuenta en deepl.com con el plan «DeepL API Free» (500.000 caracteres al mes) y copia la clave en deepl.com/your-account/keys. Las claves gratis acaban en «:fx».</string>
+    <string name="settings_deepl_open_keys">Abrir DeepL</string>
+    <string name="settings_deepl_key_label">Clave de la API de DeepL</string>
+    <string name="settings_deepl_remove">Quitar clave</string>
+    <string name="settings_deepl_consent_title">Traducir con DeepL</string>
+    <string name="settings_deepl_consent_body">Al traducir, Pulse manda a DeepL el titular y el texto del artículo que pidas traducir, nada más. En el plan gratis, DeepL puede guardar esos textos para mejorar su servicio, así que no traduzcas nada privado. El resto de tareas sigue con la IA que elegiste.</string>
+    <string name="settings_deepl_consent_accept">Aceptar y guardar</string>
+    <string name="deepl_err_no_key">Para traducir hace falta tu clave gratis de DeepL. Ponla en Perfil › Ajustes › Traducción.</string>
+    <string name="deepl_err_no_consent">Antes de traducir con DeepL, acepta el aviso en Perfil › Ajustes › Traducción.</string>
+    <string name="deepl_err_bad_key">DeepL no aceptó la clave. Revísala en Perfil › Ajustes › Traducción.</string>
+    <string name="deepl_err_quota">DeepL: se acabó el cupo gratis de este mes (500.000 caracteres). Se renueva al empezar el siguiente periodo.</string>
+    <string name="deepl_err_busy">DeepL está recibiendo demasiadas peticiones. Prueba otra vez en un momento.</string>
+    <string name="deepl_err_network">No se pudo conectar con DeepL. Mira la conexión y prueba otra vez.</string>
+    <string name="deepl_err_server">DeepL no pudo traducir ahora. Prueba otra vez en un rato.</string>
+    <string name="deepl_near_limit">DeepL: llevas el %1$d %% del cupo de este mes (%2$s caracteres).</string>
 </resources>

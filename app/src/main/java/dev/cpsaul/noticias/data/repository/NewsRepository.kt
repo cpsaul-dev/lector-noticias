@@ -6,6 +6,11 @@ import dev.cpsaul.noticias.ai.AIHubConnector
 import dev.cpsaul.noticias.ai.AIResult
 import dev.cpsaul.noticias.ai.AITaskType
 import dev.cpsaul.noticias.ai.ActionKind
+import dev.cpsaul.noticias.ai.DeepLClient
+import dev.cpsaul.noticias.ai.DeepLError
+import dev.cpsaul.noticias.ai.DeepLMarkdown
+import dev.cpsaul.noticias.ai.DeepLResult
+import dev.cpsaul.noticias.ai.DeepLUsage
 import dev.cpsaul.noticias.ai.ExecutionTarget
 import dev.cpsaul.noticias.ai.StorySourceItem
 import dev.cpsaul.noticias.ai.StoredSummary
@@ -50,6 +55,7 @@ sealed interface AddFeedResult {
 
 private const val STORY_SUMMARY_ACTION = "STORY_SUMMARY"
 private const val TRANSLATE_BLOCK_ACTION = "TRANSLATE_BLOCK"
+private const val TRANSLATE_DEEPL_ACTION = "TRANSLATE_DEEPL"
 
 class NewsRepository(
     private val dao: NewsDao,
@@ -60,7 +66,11 @@ class NewsRepository(
     /** Idioma en el que responde la IA: el del sistema del móvil. */
     private val outputLanguage: () -> String = { java.util.Locale.getDefault().language.ifBlank { "es" } },
     /** Búsqueda de otros medios en internet para el contraste (Google News, sin clave). */
-    private val webNewsSearch: dev.cpsaul.noticias.data.remote.WebNewsSearch = dev.cpsaul.noticias.data.remote.WebNewsSearch()
+    private val webNewsSearch: dev.cpsaul.noticias.data.remote.WebNewsSearch = dev.cpsaul.noticias.data.remote.WebNewsSearch(),
+    /** Traducción con DeepL (1.13.0): la clave la pone el usuario en Ajustes. */
+    private val deepL: DeepLClient = DeepLClient(),
+    private val deepLApiKey: () -> String = { "" },
+    private val deepLConsent: () -> Boolean = { false }
 ) {
     /** Idioma de salida de la IA para las tareas del lector (código ISO 639-1). */
     fun aiOutputLanguage(): String = outputLanguage().lowercase().take(2)
@@ -448,6 +458,49 @@ class NewsRepository(
             )
         }
         return result
+    }
+
+    /**
+     * Traduce un bloque Markdown del artículo con DeepL al idioma del móvil, línea a línea, con las mismas
+     * marcas de Markdown y los mismos saltos de línea. Se guarda en caché para no gastar el cupo dos veces.
+     * Sin clave o sin el permiso de enviar el texto a DeepL, no se llama a nada.
+     */
+    suspend fun translateBlockWithDeepL(articleId: String, block: String): DeepLResult<String> {
+        val key = deepLApiKey().trim()
+        if (key.isEmpty()) return DeepLResult.Failure(DeepLError.NO_KEY)
+        if (!deepLConsent()) return DeepLResult.Failure(DeepLError.NO_CONSENT)
+        val lang = aiOutputLanguage()
+        val inputHash = sha256("deepl|$lang|$block").take(16)
+        dao.getQuickActionCache(articleId, TRANSLATE_DEEPL_ACTION, inputHash)?.let {
+            return DeepLResult.Success(it.outputResult)
+        }
+        val lines = DeepLMarkdown.lines(block)
+        val texts = DeepLMarkdown.textsToTranslate(lines)
+        if (texts.isEmpty()) return DeepLResult.Success(block)
+        return when (val res = deepL.translate(key, texts, lang)) {
+            is DeepLResult.Failure -> res
+            is DeepLResult.Success -> {
+                val rebuilt = DeepLMarkdown.rebuild(lines, res.data)
+                dao.upsertQuickActionCache(
+                    QuickActionCacheEntity(
+                        id = "$articleId-$TRANSLATE_DEEPL_ACTION-$inputHash",
+                        articleId = articleId,
+                        actionType = TRANSLATE_DEEPL_ACTION,
+                        inputHash = inputHash,
+                        outputResult = rebuilt,
+                        createdAt = System.currentTimeMillis()
+                    )
+                )
+                DeepLResult.Success(rebuilt)
+            }
+        }
+    }
+
+    /** Uso del mes de la cuenta de DeepL (caracteres usados y límite); null sin clave. */
+    suspend fun deepLUsage(): DeepLResult<DeepLUsage>? {
+        val key = deepLApiKey().trim()
+        if (key.isEmpty()) return null
+        return deepL.usage(key)
     }
 
     /** Otros medios en internet sobre la misma noticia (no se guardan). Lanza si no hay red. */

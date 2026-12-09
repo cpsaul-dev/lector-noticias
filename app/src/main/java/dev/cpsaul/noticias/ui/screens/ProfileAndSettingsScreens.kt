@@ -29,6 +29,7 @@ import androidx.compose.material.icons.automirrored.filled.FactCheck
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -392,9 +393,17 @@ fun SettingsScreen(
     onSetChatGptConsent: (Boolean) -> Unit = {},
     onSelectChatGptModel: (String) -> Unit = {},
     onConnectAiHub: () -> Unit = {},
-    onOpenAiHub: () -> Unit = {}
+    onOpenAiHub: () -> Unit = {},
+    /** Guarda la clave de DeepL (vacía = quitarla); true si se acaba de aceptar el aviso. */
+    onSaveDeepLKey: (key: String, consentAccepted: Boolean) -> Unit = { _, _ -> },
+    onRefreshDeepLUsage: () -> Unit = {}
 ) {
     var showFactCheckDialog by remember { mutableStateOf(false) }
+    // 1.13.0: clave de DeepL para traducir y aviso de una sola vez (el texto sale a DeepL).
+    var showDeepLDialog by remember { mutableStateOf(false) }
+    var pendingDeepLKey by remember { mutableStateOf<String?>(null) }
+    val hasDeepLKey = uiState.settings.deepLApiKey.isNotBlank()
+    androidx.compose.runtime.LaunchedEffect(hasDeepLKey) { if (hasDeepLKey) onRefreshDeepLUsage() }
     var showLearningPrivacyDialog by remember { mutableStateOf(false) }
     // Aviso de una sola vez antes de usar ChatGPT: lo que se manda a OpenAI.
     var showChatGptConsentDialog by remember { mutableStateOf(false) }
@@ -567,6 +576,32 @@ fun SettingsScreen(
                             }
                         }
                     }
+                }
+            }
+
+            // 2b. TRADUCCIÓN (DeepL con la clave del usuario; la única tarea que no usa la IA elegida)
+            item {
+                SettingsSectionLabel(stringResource(R.string.settings_section_translation))
+                SettingsGroup {
+                    val usage = uiState.deepLUsage
+                    val nf = java.text.NumberFormat.getIntegerInstance(activeLocale)
+                    SettingsRow(
+                        icon = Icons.Default.Translate,
+                        iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        title = stringResource(R.string.settings_deepl_title),
+                        subtitle = when {
+                            !hasDeepLKey -> stringResource(R.string.settings_deepl_no_key)
+                            usage != null -> stringResource(
+                                R.string.settings_deepl_usage,
+                                nf.format(usage.characterCount),
+                                nf.format(usage.limit)
+                            )
+                            else -> stringResource(R.string.settings_deepl_key_saved)
+                        },
+                        showChevron = true,
+                        onClick = { showDeepLDialog = true }
+                    )
                 }
             }
 
@@ -1001,6 +1036,79 @@ fun SettingsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteLearningDialog = false }) {
+                    Text(stringResource(R.string.action_cancel), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        )
+    }
+
+    if (showDeepLDialog) {
+        var key by remember { mutableStateOf(uiState.settings.deepLApiKey) }
+        val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+        AlertDialog(
+            onDismissRequest = { showDeepLDialog = false },
+            title = { Text(stringResource(R.string.settings_deepl_dialog_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(stringResource(R.string.settings_deepl_dialog_body), style = MaterialTheme.typography.bodyMedium)
+                    TextButton(onClick = { runCatching { uriHandler.openUri(dev.cpsaul.noticias.ai.DeepLClient.KEYS_PAGE) } }) {
+                        Text(stringResource(R.string.settings_deepl_open_keys), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    OutlinedTextField(
+                        value = key,
+                        onValueChange = { key = it },
+                        label = { Text(stringResource(R.string.settings_deepl_key_label)) },
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        singleLine = true
+                    )
+                    if (hasDeepLKey) {
+                        TextButton(onClick = {
+                            showDeepLDialog = false
+                            onSaveDeepLKey("", false)
+                        }) {
+                            Text(stringResource(R.string.settings_deepl_remove), color = MaterialTheme.colorScheme.error, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = key.isNotBlank(),
+                    onClick = {
+                        showDeepLDialog = false
+                        if (uiState.settings.deepLConsentAccepted) {
+                            onSaveDeepLKey(key.trim(), false)
+                        } else {
+                            pendingDeepLKey = key.trim()
+                        }
+                    }
+                ) {
+                    Text(stringResource(R.string.action_save), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeepLDialog = false }) {
+                    Text(stringResource(R.string.action_cancel), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        )
+    }
+
+    pendingDeepLKey?.let { pendingKey ->
+        AlertDialog(
+            onDismissRequest = { pendingDeepLKey = null },
+            title = { Text(stringResource(R.string.settings_deepl_consent_title)) },
+            text = { Text(stringResource(R.string.settings_deepl_consent_body)) },
+            confirmButton = {
+                Button(onClick = {
+                    pendingDeepLKey = null
+                    onSaveDeepLKey(pendingKey, true)
+                }) {
+                    Text(stringResource(R.string.settings_deepl_consent_accept), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeepLKey = null }) {
                     Text(stringResource(R.string.action_cancel), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }

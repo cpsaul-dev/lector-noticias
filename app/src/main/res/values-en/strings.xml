@@ -667,4 +667,27 @@
     <string name="ask_unverified">Not shown: the answer had details that are not in the article.</string>
     <string name="ask_unusable">The AI didn\'t return an answer that can be read. Try again.</string>
     <string name="ask_close">Close «Ask»</string>
+    <!-- 1.13.0: translation with DeepL (user's own key) -->
+    <string name="ai_origin_deepl">DeepL</string>
+    <string name="settings_section_translation">TRANSLATION</string>
+    <string name="settings_deepl_title">DeepL</string>
+    <string name="settings_deepl_no_key">No key: tap to add yours (free)</string>
+    <string name="settings_deepl_key_saved">Key saved</string>
+    <string name="settings_deepl_usage">This month: %1$s of %2$s characters</string>
+    <string name="settings_deepl_dialog_title">DeepL key</string>
+    <string name="settings_deepl_dialog_body">Articles are translated with DeepL using your own key. To get one for free: create an account on deepl.com with the «DeepL API Free» plan (500,000 characters a month) and copy the key at deepl.com/your-account/keys. Free keys end in «:fx».</string>
+    <string name="settings_deepl_open_keys">Open DeepL</string>
+    <string name="settings_deepl_key_label">DeepL API key</string>
+    <string name="settings_deepl_remove">Remove key</string>
+    <string name="settings_deepl_consent_title">Translate with DeepL</string>
+    <string name="settings_deepl_consent_body">When translating, Pulse sends DeepL the headline and text of the article you ask to translate, nothing else. On the free plan DeepL may keep those texts to improve its service, so don\'t translate anything private. Every other task keeps using the AI you chose.</string>
+    <string name="settings_deepl_consent_accept">Accept and save</string>
+    <string name="deepl_err_no_key">Translating needs your free DeepL key. Add it in Profile › Settings › Translation.</string>
+    <string name="deepl_err_no_consent">Before translating with DeepL, accept the notice in Profile › Settings › Translation.</string>
+    <string name="deepl_err_bad_key">DeepL did not accept the key. Check it in Profile › Settings › Translation.</string>
+    <string name="deepl_err_quota">DeepL: this month\'s free quota is used up (500,000 characters). It renews when the next period starts.</string>
+    <string name="deepl_err_busy">DeepL is getting too many requests. Try again in a moment.</string>
+    <string name="deepl_err_network">Could not reach DeepL. Check the connection and try again.</string>
+    <string name="deepl_err_server">DeepL could not translate right now. Try again later.</string>
+    <string name="deepl_near_limit">DeepL: you have used %1$d %% of this month\'s quota (%2$s characters).</string>
 </resources>

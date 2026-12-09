@@ -2130,6 +2130,7 @@ private fun aiOriginLabel(target: ExecutionTarget?): String? = when (target) {
     ExecutionTarget.LOCAL_ONNX_GEMMA -> stringResource(R.string.ai_origin_on_device)
     ExecutionTarget.CLOUD_GATEWAY -> stringResource(R.string.ai_origin_cloud)
     ExecutionTarget.CHATGPT_OAUTH -> stringResource(R.string.ai_origin_chatgpt)
+    ExecutionTarget.DEEPL -> stringResource(R.string.ai_origin_deepl)
     ExecutionTarget.DETERMINISTIC_FALLBACK, null -> null
 }
 
