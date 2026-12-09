@@ -243,7 +243,6 @@
     <string name="learning_version_translated">Traducido</string>
     <string name="learning_version_adapted">Adaptado (%1$s)</string>
     <string name="learning_variant_label">Contenido generado por IA · Acceso al original</string>
-    <string name="learning_listen_article">Escuchar artículo</string>
     <string name="learning_pause_audio">Pausar audio</string>
     <string name="learning_audio_channel">Reproducción de idiomas</string>
     <string name="learning_audio_playing">Leyendo artículo en segundo plano</string>
@@ -451,7 +450,10 @@
     <string name="grammar_key_synonym">Sinónimo</string>
     <string name="grammar_key_antonym">Contrario</string>
     <!-- Karaoke del modo aprender (fase 1) -->
-    <string name="karaoke_title">Modo de escucha</string>
+    <string name="learning_listen_how">Cómo escuchar</string>
+    <string name="karaoke_off_desc">La voz lee frase a frase.</string>
+    <string name="karaoke_listen_repeat_desc">Pausa tras cada frase para repetirla.</string>
+    <string name="karaoke_cloze_desc">Elige la palabra que falta mientras suena.</string>
     <string name="karaoke_off">Normal</string>
     <string name="karaoke_loop">Bucle</string>
     <string name="karaoke_listen_repeat">Escucha y repite</string>
