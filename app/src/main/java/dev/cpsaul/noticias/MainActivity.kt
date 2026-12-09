@@ -412,6 +412,8 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                         onToggleBookmark = { viewModel.toggleBookmark(wideArticle) },
                                         onSummarize = { viewModel.summarizeArticle(wideArticle) },
                                         onQuickAction = { viewModel.runQuickAction(wideArticle, it) },
+                                        onAskQuestion = { viewModel.askArticle(wideArticle, it) },
+                                        onAskSheetShown = { viewModel.consumeAskSheetRequest(wideArticle.id) },
                                         onAnalyzeContrast = { viewModel.analyzeContrast(wideArticle) },
                                         onStopAi = { viewModel.cancelActiveAiTask(wideArticle.id, it) },
                                         onVerifyClaims = { viewModel.verifyArticle(wideArticle, it) },
@@ -533,6 +535,8 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                     onToggleBookmark = { viewModel.toggleBookmark(article) },
                                     onSummarize = { viewModel.summarizeArticle(article) },
                                     onQuickAction = { viewModel.runQuickAction(article, it) },
+                                    onAskQuestion = { viewModel.askArticle(article, it) },
+                                    onAskSheetShown = { viewModel.consumeAskSheetRequest(article.id) },
                                     onAnalyzeContrast = { viewModel.analyzeContrast(article) },
                                     onStopAi = { viewModel.cancelActiveAiTask(article.id, it) },
                                     onVerifyClaims = { viewModel.verifyArticle(article, it) },
@@ -603,6 +607,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                         viewModel.openFactCheckers(currentArticle, appLocaleLang)
                                     },
                                     onStopAi = { viewModel.cancelActiveAiTask(currentArticle.id, cancelledText) },
+                                    onAsk = { viewModel.requestAskSheet(currentArticle.id) },
                                     onOpenLearning = if (uiState.settings.learning.enabled) {
                                         { viewModel.openLearningOptions(currentArticle) }
                                     } else null,

@@ -84,6 +84,10 @@ object AiPromptBuilder {
     const val DEBATABLE_JSON_SHAPE =
         "{\"puntos\": [{\"cita\": \"verbatim quote\", \"tipo\": \"cifra\", \"atribuido_a\": \"\", \"por_que\": \"short sentence\"}]}"
 
+    /** Forma exacta del JSON de «Preguntar»; es la que lee [ArticleQuestions.parse]. */
+    const val ASK_JSON_SHAPE =
+        "{\"en_el_texto\": true, \"respuesta\": \"short answer\", \"citas\": [\"verbatim quote\"]}"
+
     const val CONTEXT_JSON_SHAPE =
         "{\"puntos\": [{\"texto\": \"short sentence\", \"cita\": \"verbatim quote\"}]}"
 
@@ -181,6 +185,31 @@ object AiPromptBuilder {
                         "If the text gives no background, return {\"puntos\": []}. $META_NOTE $GROUNDING_GUARD $UNTRUSTED_GUARD",
                     userPrompt = withMeta(task.meta, PromptData.wrapUntrusted(PromptData.articleText(task.title, task.textSegment), maxChars = 4_000)),
                     maxOutputTokens = 512,
+                    expectJson = true
+                )
+            }
+            // 1.12.0 (Saúl): preguntas abiertas sobre la noticia, respondidas solo con el texto.
+            is AITaskType.AskArticle -> {
+                val earlier = task.previous.takeLast(ArticleQuestions.MAX_CONTEXT_TURNS).joinToString("\n") {
+                    "Q: ${ArticleQuestions.cleanQuestion(it.question)}\nA: ${PromptData.sanitize(PromptData.smartTruncate(it.answer, 400))}"
+                }
+                val article = withMeta(task.meta, PromptData.wrapUntrusted(PromptData.articleText(task.title, task.content), maxChars = 8_000))
+                AiPromptSpec(
+                    taskId = NewsAiRules.TASK_QUICK_ASK,
+                    systemPrompt = "Answer the reader's question about this news article in $lang, using only the delimited text. Do not answer from your own knowledge, even if you know the answer. " +
+                        "Return ONLY a valid JSON object, with no text before or after it and no code fences, exactly in this shape: $ASK_JSON_SHAPE " +
+                        "\"respuesta\" is at most 3 short sentences in $lang that say only what its quotes and their paragraphs say, keeping who says each claim. " +
+                        "\"citas\" holds 1 to 3 fragments of 8 to 30 words copied verbatim from the text, in its original language, that support the answer; never paraphrase or translate them. " +
+                        "If the text does not answer the question, return {\"en_el_texto\": false, \"respuesta\": \"\", \"citas\": []} and do not guess. If it answers only part of it, answer only that part. " +
+                        "If the question asks for an opinion or a prediction, give only what people in the text say or expect, with who says it. " +
+                        "The reader's question comes after 'Question:' outside the delimited text. Earlier questions and answers of this reading, if any, come after 'Earlier in this reading:' only to understand follow-up questions; they are not a source. " +
+                        "$META_NOTE $GROUNDING_GUARD $UNTRUSTED_GUARD",
+                    userPrompt = buildString {
+                        append(article)
+                        if (earlier.isNotBlank()) append("\n\nEarlier in this reading:\n").append(earlier)
+                        append("\n\nQuestion: ").append(ArticleQuestions.cleanQuestion(task.question))
+                    },
+                    maxOutputTokens = 400,
                     expectJson = true
                 )
             }

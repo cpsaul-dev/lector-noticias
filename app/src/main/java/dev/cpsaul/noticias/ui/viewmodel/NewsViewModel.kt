@@ -97,7 +97,13 @@ data class ArticleAiState(
     val isTranslating: Boolean = false,
     val translationComplete: Boolean = false,
     /** true: se enseña la traducción en lugar del original. */
-    val showTranslation: Boolean = false
+    val showTranslation: Boolean = false,
+    /** «Preguntar» (1.12.0): preguntas de esta lectura con su respuesta comprobada. */
+    val askTurns: List<dev.cpsaul.noticias.ai.AskTurn> = emptyList(),
+    /** Pregunta enviada que aún espera respuesta (el botón de IA gira). */
+    val askPending: String? = null,
+    /** El botón de IA fijo pidió abrir «Preguntar»; el lector abre la hoja y lo consume. */
+    val askSheetRequested: Boolean = false
 )
 
 data class StorySummaryState(
@@ -812,6 +818,56 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
+    }
+
+    /**
+     * «Preguntar» (1.12.0): pregunta abierta sobre la noticia. La respuesta solo se enseña si la app
+     * la comprueba en el texto ([dev.cpsaul.noticias.ai.ArticleQuestions]); si el artículo no lo dice, se dice.
+     */
+    fun askArticle(article: ArticleEntity, rawQuestion: String) {
+        val question = dev.cpsaul.noticias.ai.ArticleQuestions.cleanQuestion(rawQuestion)
+        if (question.length < 2) return
+        val previous = dev.cpsaul.noticias.ai.ArticleQuestions.contextFrom(
+            _uiState.value.articleAiStates[article.id]?.askTurns.orEmpty()
+        )
+        launchCancellableAiTask(article.id) {
+            updateArticleAi(article.id) { it.copy(askPending = question) }
+            try {
+                when (val res = repository.askArticle(article, question, previous)) {
+                    is AIResult.Success -> {
+                        val turn = dev.cpsaul.noticias.ai.ArticleQuestions.parse(
+                            rawResponse = res.data,
+                            question = question,
+                            articleText = "${article.title}\n${article.contentMarkdown}",
+                            outputLanguage = repository.aiOutputLanguage(),
+                            sourceLanguage = dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer.detectLanguage(article.contentMarkdown)
+                        ) ?: dev.cpsaul.noticias.ai.AskTurn(question, dev.cpsaul.noticias.ai.AskStatus.UNUSABLE)
+                        updateArticleAi(article.id) {
+                            it.copy(
+                                isLoading = false,
+                                askPending = null,
+                                askTurns = (it.askTurns + turn.copy(origin = res.executedOn))
+                                    .takeLast(dev.cpsaul.noticias.ai.ArticleQuestions.MAX_TURNS),
+                                statusMessage = injectionNote(article)
+                            )
+                        }
+                    }
+                    is AIResult.Error -> updateArticleAi(article.id) {
+                        it.copy(isLoading = false, askPending = null, statusMessage = formatAiError(res.exception, "Preguntar"))
+                    }
+                }
+            } finally {
+                updateArticleAi(article.id) { if (it.askPending == question) it.copy(askPending = null) else it }
+            }
+        }
+    }
+
+    fun requestAskSheet(articleId: String) {
+        updateArticleAi(articleId) { it.copy(askSheetRequested = true) }
+    }
+
+    fun consumeAskSheetRequest(articleId: String) {
+        updateArticleAi(articleId) { it.copy(askSheetRequested = false) }
     }
 
     /**
