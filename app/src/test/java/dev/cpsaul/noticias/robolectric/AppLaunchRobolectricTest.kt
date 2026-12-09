@@ -8,8 +8,6 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
@@ -124,22 +122,15 @@ class AppLaunchRobolectricTest {
         compose.waitForIdle()
         pill(R.string.nav_feed).performClick()
         compose.waitForIdle()
-        compose.onAllNodesWithText(articleTitle).onFirst().performClick()
+        // El título sale también en Portada (página de al lado, fuera de la pantalla): se toca el que se ve.
+        val titles = compose.onAllNodesWithText(articleTitle)
+        val visible = titles.fetchSemanticsNodes().indexOfFirst { it.boundsInRoot.left >= 0f }
+        titles[visible].performClick()
         compose.waitForIdle()
-        runCatching {
-            compose.waitUntil(timeoutMillis = 10_000) {
-                compose.onAllNodesWithTag(dev.cpsaul.noticias.ui.screens.READER_LISTEN_TAG).fetchSemanticsNodes().isNotEmpty()
-            }
-        }.onFailure {
-            throw AssertionError("No hay «Escuchar» en el lector. Árbol:\n" + compose.onRoot(useUnmergedTree = true).printToString(maxDepth = 40))
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithTag(dev.cpsaul.noticias.ui.screens.READER_LISTEN_TAG).fetchSemanticsNodes().isNotEmpty()
         }
-        val listen = compose.onAllNodesWithTag(dev.cpsaul.noticias.ui.screens.READER_LISTEN_TAG).fetchSemanticsNodes()
-        val roots = compose.onAllNodes(androidx.compose.ui.test.isRoot()).fetchSemanticsNodes().map { it.boundsInRoot }
-        org.junit.Assert.assertTrue(
-            "Escuchar: ${listen.map { it.boundsInRoot to it.boundsInWindow }} raíces=$roots",
-            listen.size == 1 && listen[0].boundsInWindow.bottom <= roots.maxOf { it.bottom } + 1f && listen[0].boundsInRoot.height > 0f
-        )
-        compose.onNodeWithTag(dev.cpsaul.noticias.ui.screens.READER_LISTEN_TAG).performClick()
+        compose.onNodeWithTag(dev.cpsaul.noticias.ui.screens.READER_LISTEN_TAG).assertIsDisplayed().performClick()
         // El minirreproductor aparece con sus controles: la lectura de este artículo está cargada.
         compose.waitUntil(timeoutMillis = 10_000) {
             compose.onAllNodesWithContentDescription(text(R.string.audio_next)).fetchSemanticsNodes().isNotEmpty()
