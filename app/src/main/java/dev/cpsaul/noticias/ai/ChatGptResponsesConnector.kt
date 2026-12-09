@@ -104,7 +104,7 @@ class ChatGptResponsesConnector(
                 .build()
 
             try {
-                val timeoutMs = NewsAiRules.maxWaitMillis(prompt.taskId)
+                val timeoutMs = NewsAiRules.callTimeoutMillis(prompt.taskId)
                 val output = withTimeoutOrNull(timeoutMs) {
                     retryOnTransientNetworkError { executeCancellableRequest(request) }
                 } ?: return AIResult.Error(AIException.ExecutionTimeout(timeoutMs))
