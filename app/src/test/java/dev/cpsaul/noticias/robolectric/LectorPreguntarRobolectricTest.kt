@@ -179,7 +179,7 @@ class LectorPreguntarRobolectricTest {
         assertTrue("El cuadro se sale por arriba: $panel", panel.top >= root.top)
         assertTrue("El cuadro se sale por los lados: $panel", panel.left >= root.left && panel.right <= root.right)
         // Aprovecha el ancho: mucho más que los 254 dp que tenía a la izquierda del botón en 360 dp.
-        assertTrue("El cuadro sigue estrecho: ${panel.width}", panel.width >= 320.dp)
+        assertTrue("El cuadro sigue estrecho: ${panel.right - panel.left}", (panel.right - panel.left) >= 320.dp)
         // El campo y el botón de enviar quedan dentro del cuadro, a la vista
         val field = compose.onNode(hasSetTextAction()).getBoundsInRoot()
         assertTrue("El campo queda fuera del cuadro: $field / $panel", field.bottom <= panel.bottom && field.top >= panel.top)
