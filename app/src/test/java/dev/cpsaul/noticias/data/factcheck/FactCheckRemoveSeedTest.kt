@@ -107,7 +107,9 @@ private class FakeNewsDaoForSeed : NewsDao {
     override suspend fun moveBookmarkedArticles(feedId: String, toFeedId: String, sourceName: String): Int = 0
     override suspend fun getRetentionRows(): List<dev.cpsaul.noticias.data.local.RetentionRow> = emptyList()
     override suspend fun deleteArticlesByIds(ids: List<String>): Int = 0
-    override suspend fun truncateOversizedContent(maxChars: Int) = 0
+    override suspend fun capOversizedArticleText(maxTitle: Int, maxAuthor: Int, maxContent: Int, maxSummary: Int, maxUrl: Int) = 0
+    override suspend fun getArticleRefsOfFeeds(feedIds: List<String>): List<dev.cpsaul.noticias.data.local.ArticleRef> =
+        emptyList()
     override suspend fun updateArticleSummary(articleId: String, summary: String, summaryOrigin: String) {}
     override suspend fun updateArticleRewrittenTitle(articleId: String, rewrittenTitle: String) {}
     override suspend fun articlesWithoutImageUrl(limit: Int): List<ArticleEntity> = emptyList()

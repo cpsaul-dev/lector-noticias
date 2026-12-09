@@ -410,7 +410,15 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (chatGptOAuthManager.session.value != null) refreshChatGptModels()
         viewModelScope.launch {
-            repository.ensureSeedData(appContext)
+            // 1.13.4: un fallo al preparar los datos (p. ej. una fila que no cabe en el cursor) se
+            // guarda en el informe y la app sigue; antes la cerraba.
+            try {
+                repository.ensureSeedData(appContext)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ErrorLog.record(appContext, "Preparar datos al abrir", e)
+            }
             // Recetas (1.3.0): la categoría llega una vez, también a quien ya tenía la app.
             val newRecipeSources = if (preferences.recipesSeeded()) 0 else {
                 runCatching { repository.addDefaultRecipeSources() }.getOrDefault(-1).also {

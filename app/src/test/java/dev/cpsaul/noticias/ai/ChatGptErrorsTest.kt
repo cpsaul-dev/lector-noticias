@@ -140,6 +140,17 @@ class ChatGptErrorsTest {
     }
 
     @Test
+    fun noNetwork_saysThereIsNoInternet() = kotlinx.coroutines.runBlocking {
+        val error = runCatching {
+            ChatGptResponsesConnector.retryOnTransientNetworkError(retryDelayMillis = 0) {
+                throw java.net.UnknownHostException("Unable to resolve host \"api.openai.com\": No address associated with hostname")
+            }
+        }.exceptionOrNull()
+        assertTrue(error!!.message!!.startsWith("ChatGPT: no hay conexión a internet"))
+        assertTrue(error.message!!.contains("UnknownHostException"))
+    }
+
+    @Test
     fun openAiErrors_areNotRetried() = kotlinx.coroutines.runBlocking {
         var calls = 0
         runCatching {

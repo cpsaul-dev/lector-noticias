@@ -436,9 +436,17 @@ class ChatGptResponsesConnector(
         }
 
         /** Texto claro para un corte de red, con el error técnico detrás para el registro. */
-        internal fun describeNetworkError(e: IOException): String =
-            "ChatGPT: se cortó la conexión con OpenAI (red inestable o la app pasó a segundo plano). " +
-                "Vuelve a intentarlo. [${e::class.java.simpleName}: ${e.message.orEmpty().take(120)}]"
+        internal fun describeNetworkError(e: IOException): String {
+            // 1.13.4: sin red el móvil no encuentra api.openai.com; se dice tal cual, no «se cortó».
+            val text = if (e is java.net.UnknownHostException) {
+                "ChatGPT: no hay conexión a internet (no se encuentra el servidor de OpenAI). " +
+                    "Revisa la red y vuelve a intentarlo."
+            } else {
+                "ChatGPT: se cortó la conexión con OpenAI (red inestable o la app pasó a segundo plano). " +
+                    "Vuelve a intentarlo."
+            }
+            return "$text [${e::class.java.simpleName}: ${e.message.orEmpty().take(120)}]"
+        }
 
         /**
          * Repite [block] una vez si falla por un corte de red pasajero (las tareas no tienen efectos).

@@ -11,6 +11,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import dev.cpsaul.noticias.data.factcheck.FactCheckRepository
 import dev.cpsaul.noticias.data.local.AppPreferences
+import dev.cpsaul.noticias.data.local.ArticleLimits
 import dev.cpsaul.noticias.data.local.ImageDiskCache
 import dev.cpsaul.noticias.data.local.NewsDatabase
 import dev.cpsaul.noticias.data.remote.FeedNetworkFetcher
@@ -19,6 +20,7 @@ import dev.cpsaul.noticias.data.repository.ArticleOwnership
 import dev.cpsaul.noticias.diagnostics.ErrorLog
 import java.io.File
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 
 /**
  * §6 Estrategia de Sincronización Offline mediante WorkManager:
@@ -54,7 +56,7 @@ class PeriodicSyncWorker(
                 if (res.error == null) {
                     // Cada artículo, solo de su fuente: así no se cuela en otra categoría.
                     val claimed = ArticleOwnership.claim(res.newArticles, owners)
-                    if (claimed.isNotEmpty()) dao.insertNewArticles(claimed)
+                    if (claimed.isNotEmpty()) dao.insertNewArticles(claimed.map(ArticleLimits::capped))
                 }
             }
 
@@ -70,6 +72,10 @@ class PeriodicSyncWorker(
             }
 
             Result.success()
+        } catch (e: CancellationException) {
+            // 1.13.4: WorkManager para el trabajo (sin red, batería baja, otra sincronización):
+            // no es un error y no va al informe.
+            throw e
         } catch (e: Exception) {
             ErrorLog.record(applicationContext, "Sincronización periódica", e)
             if (runAttemptCount < 3) Result.retry() else Result.failure()
