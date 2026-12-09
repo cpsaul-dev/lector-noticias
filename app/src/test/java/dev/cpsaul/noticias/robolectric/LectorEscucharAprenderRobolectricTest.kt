@@ -1,6 +1,8 @@
 package dev.cpsaul.noticias.robolectric
 
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -15,7 +17,6 @@ import dev.cpsaul.noticias.ui.viewmodel.ArticleFactCheckState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onRoot
 import dev.cpsaul.noticias.ui.screens.READER_LISTEN_TAG
 import org.junit.Rule
 import org.junit.Test
@@ -25,9 +26,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * Lector (1.12.1): «Escuchar» abajo a la izquierda, a la altura del botón de IA, lee el artículo
- * completo como un pódcast y nunca abre la hoja. «Aprender» solo está en el menú del botón de IA.
- * Arriba ya no hay altavoz.
+ * Lector (1.12.3): «Escuchar» es un botón pequeño (48 dp, solo icono) a la izquierda del botón de IA,
+ * en la misma fila. Lee el artículo completo como un pódcast y nunca abre la hoja. «Aprender» solo
+ * está en el menú del botón de IA. Arriba no hay altavoz.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -40,7 +41,7 @@ class LectorEscucharAprenderRobolectricTest {
     private var listened = 0
     private var learningAudio = 0
 
-    private fun show(learning: Boolean) {
+    private fun show(learning: Boolean, aiButtonInReader: Boolean = true) {
         compose.setContent {
             PulsoTheme {
                 ArticleDetailScreen(
@@ -68,29 +69,35 @@ class LectorEscucharAprenderRobolectricTest {
                     learningPrefs = LearningPreferences(enabled = learning),
                     onPlayAudio = { learningAudio++ },
                     onListenArticle = { listened++ },
-                    showFloatingAiButton = false
+                    showFloatingAiButton = aiButtonInReader
                 )
             }
         }
         compose.waitForIdle()
     }
 
-    /** «Escuchar» tiene tamaño y está dentro de la pantalla (si no, no se puede tocar). */
-    private fun assertListenOnScreen() {
-        val node = compose.onNodeWithTag(READER_LISTEN_TAG).fetchSemanticsNode()
-        val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
-        val b = node.boundsInRoot
-        assertTrue(
-            "Escuchar fuera de la pantalla: bounds=$b root=$root",
-            b.width > 0f && b.height > 0f && b.bottom <= root.bottom + 1f && b.left >= root.left - 1f
-        )
+    private fun listen() = compose.onNodeWithTag(READER_LISTEN_TAG)
+
+    @Test
+    fun escuchar_pequenoALaIzquierdaDelBotonDeIa_yCentradoConEl() {
+        show(learning = false)
+        val l = listen().fetchSemanticsNode().boundsInRoot
+        val ai = compose.onNodeWithContentDescription("Asistente de lectura").fetchSemanticsNode().boundsInRoot
+        val d = compose.density.density
+        // Botón pequeño: 48 dp, solo icono, con «Escuchar» para TalkBack
+        assertEquals(48f, l.width / d, 1f)
+        assertEquals(48f, l.height / d, 1f)
+        listen().assertContentDescriptionEquals("Escuchar")
+        compose.onAllNodesWithText("Escuchar").assertCountEquals(0)
+        // A la izquierda del botón de IA, en la misma fila y centrado con él
+        assertTrue("Escuchar debe ir a la izquierda: $l vs $ai", l.right <= ai.left)
+        assertEquals(ai.center.y, l.center.y, 2f * d)
     }
 
     @Test
     fun escuchar_leeComoPodcast_sinAbrirLaHoja() {
         show(learning = true)
-        assertListenOnScreen()
-        compose.onNodeWithTag(READER_LISTEN_TAG).performClick()
+        listen().performClick()
         compose.waitForIdle()
         assertEquals(1, listened)
         assertEquals(0, learningAudio)
@@ -98,32 +105,19 @@ class LectorEscucharAprenderRobolectricTest {
     }
 
     @Test
-    fun conModoAprender_noHayBotonAprenderAparte_estaEnElMenuDeIa() {
+    fun menuDeIaAbierto_escucharSeOculta() {
         show(learning = true)
-        // «Aprender» vive en el menú del botón de IA: abajo no se duplica (1.12.1).
+        compose.onNodeWithContentDescription("Asistente de lectura").performClick()
+        compose.waitForIdle()
+        compose.onAllNodesWithTag(READER_LISTEN_TAG).assertCountEquals(0)
+        // «Aprender» solo está en el menú de IA, no como botón aparte
         compose.onAllNodesWithContentDescription("Aprender idiomas").assertCountEquals(0)
-        compose.onAllNodesWithText("Aprender").assertCountEquals(0)
     }
 
     @Test
-    fun escuchar_aLaAlturaDelBotonDeIa() {
+    fun arribaNoHayAltavoz() {
         show(learning = false)
-        // 56 dp a 16 dp del borde inferior: mismo centro (44 dp) que el botón de IA de 60 dp a 14 dp.
-        val b = compose.onNodeWithTag(READER_LISTEN_TAG).fetchSemanticsNode().boundsInRoot
-        val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
-        val density = compose.density.density
-        val centerFromBottomDp = (root.bottom - b.center.y) / density
-        assertTrue("centro a $centerFromBottomDp dp del borde", kotlin.math.abs(centerFromBottomDp - 44f) <= 2f)
-    }
-
-    @Test
-    fun sinModoAprender_soloEscuchar_yArribaNoHayAltavoz() {
-        show(learning = false)
-        assertListenOnScreen()
-        compose.onNodeWithText("Escuchar").assertExists()
-        compose.onAllNodesWithContentDescription("Aprender idiomas").assertCountEquals(0)
-        // La barra de arriba: volver, guardar, compartir y abrir el original; ningún «Escuchar» ni «Pausar».
-        compose.onAllNodesWithContentDescription("Escuchar").assertCountEquals(0)
         compose.onAllNodesWithContentDescription("Pausar").assertCountEquals(0)
+        compose.onAllNodesWithContentDescription("Escuchar").assertCountEquals(1)
     }
 }

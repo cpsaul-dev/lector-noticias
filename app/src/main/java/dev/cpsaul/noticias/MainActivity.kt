@@ -626,6 +626,12 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                     onOpenLearning = if (uiState.settings.learning.enabled) {
                                         { viewModel.openLearningOptions(currentArticle) }
                                     } else null,
+                                    // «Escuchar» a la izquierda del botón de IA; mientras suena, el minirreproductor ocupa su sitio
+                                    onListen = if (uiState.playbackState.articleId == currentArticle.id && uiState.playbackState.totalItems > 0) {
+                                        null
+                                    } else {
+                                        { viewModel.playArticleAudio(currentArticle, podcast = true) }
+                                    },
                                     modifier = Modifier
                                         .align(Alignment.BottomEnd)
                                         .navigationBarsPadding()
