@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -123,7 +124,13 @@ class AppLaunchRobolectricTest {
         compose.waitForIdle()
         compose.onAllNodesWithText(articleTitle).onFirst().performClick()
         compose.waitForIdle()
-        compose.onNodeWithTag(dev.cpsaul.noticias.ui.screens.READER_LISTEN_TAG).assertIsDisplayed().performClick()
+        val listen = compose.onAllNodesWithTag(dev.cpsaul.noticias.ui.screens.READER_LISTEN_TAG).fetchSemanticsNodes()
+        val roots = compose.onAllNodes(androidx.compose.ui.test.isRoot()).fetchSemanticsNodes().map { it.boundsInRoot }
+        org.junit.Assert.assertTrue(
+            "Escuchar: ${listen.map { it.boundsInRoot to it.boundsInWindow }} raíces=$roots",
+            listen.size == 1 && listen[0].boundsInWindow.bottom <= roots.maxOf { it.bottom } + 1f && listen[0].boundsInRoot.height > 0f
+        )
+        compose.onNodeWithTag(dev.cpsaul.noticias.ui.screens.READER_LISTEN_TAG).performClick()
         // El minirreproductor aparece con sus controles: la lectura de este artículo está cargada.
         compose.waitUntil(timeoutMillis = 10_000) {
             compose.onAllNodesWithContentDescription(text(R.string.audio_next)).fetchSemanticsNodes().isNotEmpty()
