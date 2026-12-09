@@ -220,7 +220,7 @@ object SavedArchiveFeed {
     fun entity(): FeedEntity = FeedEntity(id = ID, title = "", url = "", category = "", lastSyncedAt = 0L)
 }
 
-/** Lo mínimo de un artículo para filtrarlo sin leer su texto (1.13.4, ver [NewsDao.getArticleRefsOfFeeds]). */
+/** Lo mínimo de un artículo para filtrarlo sin leer su texto (1.13.5, ver [NewsDao.getArticleRefsOfFeeds]). */
 data class ArticleRef(
     val id: String,
     @ColumnInfo(name = "feed_id") val feedId: String,
@@ -369,7 +369,7 @@ interface NewsDao {
     suspend fun trimArticlesToNewest(keep: Int): Int
 
     /**
-     * 1.13.4: recorta en SQL los textos de una fila demasiado grande, sin leerla. Una fila que no
+     * 1.13.5: recorta en SQL los textos de una fila demasiado grande, sin leerla. Una fila que no
      * cabe en la ventana de 2 MB del cursor cerraba la app al cargar todos los artículos
      * («Couldn't read row …, col 0 from CursorWindow»). Las fotos con dirección enorme o `data:`
      * se quitan (se vuelven a buscar). Ver [ArticleLimits].
@@ -401,7 +401,7 @@ interface NewsDao {
         maxUrl: Int
     ): Int
 
-    /** Solo id, fuente, dirección y guardado de las fuentes dadas: nunca el cuerpo (1.13.4). */
+    /** Solo id, fuente, dirección y guardado de las fuentes dadas: nunca el cuerpo (1.13.5). */
     @Query("SELECT id, feed_id, url, is_bookmarked FROM articles WHERE feed_id IN (:feedIds)")
     suspend fun getArticleRefsOfFeeds(feedIds: List<String>): List<ArticleRef>
 
@@ -411,7 +411,7 @@ interface NewsDao {
     @Query("DELETE FROM articles WHERE feed_id = :feedId AND is_bookmarked = 0")
     suspend fun deleteUnsavedArticlesOfFeed(feedId: String)
 
-    /** Carga la tabla entera con el cuerpo: solo para tests. La app usa proyecciones (1.13.4). */
+    /** Carga la tabla entera con el cuerpo: solo para tests. La app usa proyecciones (1.13.5). */
     @Query("SELECT * FROM articles")
     suspend fun getAllArticlesOnce(): List<ArticleEntity>
 

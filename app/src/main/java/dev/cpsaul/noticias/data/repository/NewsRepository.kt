@@ -84,7 +84,7 @@ class NewsRepository(
         dao.observeBookmarkedArticles().healingCursorFailures()
 
     /**
-     * 1.13.4: si una fila no se puede leer del cursor, recorta las filas grandes en SQL y vuelve a
+     * 1.13.5: si una fila no se puede leer del cursor, recorta las filas grandes en SQL y vuelve a
      * leer (hasta 3 veces) en vez de cerrar la app.
      */
     private fun <T> Flow<T>.healingCursorFailures(): Flow<T> = retryWhen { cause, attempt ->
@@ -160,7 +160,7 @@ class NewsRepository(
         }
         val austrianIds = stored.filter { AustriaFeedPolicy.isAustrian(it) }.map { it.id }.toSet()
         if (austrianIds.isEmpty()) return
-        // 1.13.4: solo id, dirección y guardado; leer la tabla entera con el cuerpo cerraba la app
+        // 1.13.5: solo id, dirección y guardado; leer la tabla entera con el cuerpo cerraba la app
         // cuando una fila no cabía en el cursor (CursorWindow).
         dao.getArticleRefsOfFeeds(austrianIds.toList())
             .filter { !it.isBookmarked && AustriaFeedPolicy.isSport(it.url) }
@@ -658,7 +658,7 @@ class NewsRepository(
 
         /** Recorta artículos viejos por fuente y en total; también lo usa la sincronización periódica. */
         suspend fun trimArticles(dao: NewsDao) {
-            // 1.13.4: todos los textos de la fila, no solo el cuerpo, antes de cualquier lectura masiva.
+            // 1.13.5: todos los textos de la fila, no solo el cuerpo, antes de cualquier lectura masiva.
             ArticleLimits.capStoredRows(dao)
             val drop = ArticleRetention.idsToDrop(dao.getRetentionRows())
             drop.chunked(500).forEach { dao.deleteArticlesByIds(it) }

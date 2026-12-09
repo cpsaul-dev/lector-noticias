@@ -57,7 +57,7 @@ object ErrorLog {
     }
 
     /**
-     * 1.13.4: una cancelación de corrutina («Job was cancelled») no es un error: la app o
+     * 1.13.5: una cancelación de corrutina («Job was cancelled») no es un error: la app o
      * WorkManager pararon un trabajo a propósito. No se guarda, para que el informe solo tenga
      * errores de verdad.
      */

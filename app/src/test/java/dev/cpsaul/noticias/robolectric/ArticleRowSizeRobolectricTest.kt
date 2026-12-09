@@ -31,7 +31,7 @@ import org.robolectric.RobolectricTestRunner
 import java.io.File
 
 /**
- * 1.13.4: la 1.13.2 se cerró al abrir con «Couldn't read row 166, col 0 from CursorWindow» en
+ * 1.13.5: la 1.13.2 se cerró al abrir con «Couldn't read row 166, col 0 from CursorWindow» en
  * `getAllArticlesOnce`: una fila de artículos no cabía en la ventana de 2 MB del cursor. Ahora
  * los textos tienen tope al guardar, las filas viejas se recortan en SQL sin leerlas, la
  * migración de Austria solo lee id y dirección, y la lista se recupera en vez de cerrar la app.

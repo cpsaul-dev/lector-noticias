@@ -4,7 +4,7 @@ import android.database.sqlite.SQLiteBlobTooBigException
 import kotlinx.coroutines.CancellationException
 
 /**
- * 1.13.4: topes de tamaño de cada texto de un artículo. Con ellos una fila nunca pasa de unos
+ * 1.13.5: topes de tamaño de cada texto de un artículo. Con ellos una fila nunca pasa de unos
  * 300 kB (75.000 caracteres de 4 bytes como mucho), muy por debajo de la ventana de 2 MB del
  * cursor de Android: una fila mayor cerraba la app al leer la tabla
  * («Couldn't read row 166, col 0 from CursorWindow», informe de la 1.13.2).

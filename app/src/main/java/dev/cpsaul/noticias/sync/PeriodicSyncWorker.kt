@@ -73,7 +73,7 @@ class PeriodicSyncWorker(
 
             Result.success()
         } catch (e: CancellationException) {
-            // 1.13.4: WorkManager para el trabajo (sin red, batería baja, otra sincronización):
+            // 1.13.5: WorkManager para el trabajo (sin red, batería baja, otra sincronización):
             // no es un error y no va al informe.
             throw e
         } catch (e: Exception) {

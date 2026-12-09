@@ -410,7 +410,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (chatGptOAuthManager.session.value != null) refreshChatGptModels()
         viewModelScope.launch {
-            // 1.13.4: un fallo al preparar los datos (p. ej. una fila que no cabe en el cursor) se
+            // 1.13.5: un fallo al preparar los datos (p. ej. una fila que no cabe en el cursor) se
             // guarda en el informe y la app sigue; antes la cerraba.
             try {
                 repository.ensureSeedData(appContext)
