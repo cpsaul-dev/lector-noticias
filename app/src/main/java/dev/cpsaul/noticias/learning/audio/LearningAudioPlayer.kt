@@ -18,6 +18,8 @@ import dev.cpsaul.noticias.R
 import dev.cpsaul.noticias.learning.engine.KaraokeMode
 import dev.cpsaul.noticias.learning.engine.KaraokeTiming
 import dev.cpsaul.noticias.learning.engine.ReadAlong
+import dev.cpsaul.noticias.learning.engine.SpeechPart
+import dev.cpsaul.noticias.learning.engine.SpeechText
 import dev.cpsaul.noticias.learning.engine.VariantChunker
 import dev.cpsaul.noticias.learning.model.AlignedSentence
 import dev.cpsaul.noticias.learning.model.BimodalMode
@@ -83,8 +85,14 @@ class LearningAudioController(context: Context) {
     private var l2Lang: String = "de"
     private var l1Lang: String = "es"
     private var alternatingStep: Int = 0 // 0 = L2, 1 = L1 en M5
+    /** Id del último trozo de la frase que suena: cuando acaba, se pasa a lo siguiente. */
     @Volatile
     private var currentUtteranceId: String? = null
+    /** Prefijo de los trozos de la frase que suena (`sent_…#p<n>`) y los trozos, para el resaltado. */
+    @Volatile
+    private var currentPartsBase: String? = null
+    @Volatile
+    private var currentParts: List<SpeechPart> = emptyList()
     /** Cuándo empezó a sonar la frase actual, para medir cuánto dura (pausa de «Escucha y repite»). */
     @Volatile
     private var utteranceStartedAt: Long = 0L
@@ -115,46 +123,96 @@ class LearningAudioController(context: Context) {
 
     init {
         activeInstance = WeakReference(this)
-        tts = TextToSpeech(appContext) { status ->
-            val ready = status == TextToSpeech.SUCCESS
-            _state.update { it.copy(isTtsReady = ready) }
-            if (ready) {
-                runCatching { tts?.setAudioAttributes(audioAttributes) }
-                pendingSingle?.let { (word, lang) ->
-                    pendingSingle = null
-                    speakSingleWord(word, lang)
-                }
-                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                    override fun onStart(utteranceId: String?) {
-                        if (utteranceId != null && utteranceId == currentUtteranceId && utteranceId.startsWith("sent_")) {
-                            utteranceStartedAt = android.os.SystemClock.elapsedRealtime()
-                        }
-                    }
+        tts = createEngine(SpeechVoices.preferredEngine(installedEngines(), defaultEngine()))
+    }
 
-                    // Lectura sincronizada: el motor avisa de cada palabra que va a pronunciar.
-                    override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: Int) {
-                        if (utteranceId == null || utteranceId != currentUtteranceId) return
-                        _state.update { st ->
-                            if (!st.isSpeakingL2 || start < 0 || end > st.activeL2Text.length || start >= end) st
-                            else st.copy(spokenWordStart = start, spokenWordEnd = end)
-                        }
-                    }
-                    override fun onDone(utteranceId: String?) {
-                        // Solo avanza la frase actual (no una palabra suelta ni una frase ya interrumpida).
-                        if (utteranceId != null && utteranceId == currentUtteranceId) {
-                            if (utteranceId.startsWith("sent_") && utteranceStartedAt > 0L) {
-                                lastSpokenMillis = android.os.SystemClock.elapsedRealtime() - utteranceStartedAt
-                            }
-                            advanceAfterUtterance()
-                        }
-                    }
-                    @Deprecated("Deprecated in Java")
-                    override fun onError(utteranceId: String?) {
-                        if (utteranceId != null && utteranceId == currentUtteranceId) advanceAfterUtterance()
-                    }
-                })
+    /** Paquetes de los motores de voz instalados (necesita `<queries>` con TTS_SERVICE en el manifiesto). */
+    private fun installedEngines(): List<String> = runCatching {
+        appContext.packageManager
+            .queryIntentServices(Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE), 0)
+            .mapNotNull { it.serviceInfo?.packageName }
+    }.getOrDefault(emptyList())
+
+    private fun defaultEngine(): String? = runCatching {
+        android.provider.Settings.Secure.getString(appContext.contentResolver, "tts_default_synth")
+    }.getOrNull()
+
+    /**
+     * Arranca la voz con [enginePackage] (null = el motor por defecto del móvil). Si el motor elegido
+     * no arranca, se vuelve al de por defecto.
+     */
+    private fun createEngine(enginePackage: String?): TextToSpeech {
+        lateinit var created: TextToSpeech
+        val listener = TextToSpeech.OnInitListener { status ->
+            if (status != TextToSpeech.SUCCESS && enginePackage != null) {
+                // Se cambia después, no aquí dentro: el aviso puede llegar antes de que el constructor acabe.
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    runCatching { created.shutdown() }
+                    synchronized(voiceByLang) { voiceByLang.clear() }
+                    tts = createEngine(null)
+                }
+                return@OnInitListener
             }
+            onEngineReady(status == TextToSpeech.SUCCESS)
         }
+        created = if (enginePackage != null) TextToSpeech(appContext, listener, enginePackage) else TextToSpeech(appContext, listener)
+        return created
+    }
+
+    private fun onEngineReady(ready: Boolean) {
+        _state.update { it.copy(isTtsReady = ready) }
+        if (ready) {
+            runCatching { tts?.setAudioAttributes(audioAttributes) }
+            pendingSingle?.let { (word, lang) ->
+                pendingSingle = null
+                speakSingleWord(word, lang)
+            }
+            tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) {
+                    val base = currentPartsBase ?: return
+                    if (utteranceId == "$base#p0") {
+                        utteranceStartedAt = android.os.SystemClock.elapsedRealtime()
+                    }
+                }
+
+                // Lectura sincronizada: el motor avisa de cada palabra que va a pronunciar, con
+                // posiciones del trozo ya preparado; se pasan a posiciones de la frase que se ve.
+                override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: Int) {
+                    val part = partFor(utteranceId) ?: return
+                    val range = part.sourceRange(start, end) ?: return
+                    _state.update { st ->
+                        if (!st.isSpeakingL2 || range.last + 1 > st.activeL2Text.length) st
+                        else st.copy(spokenWordStart = range.first, spokenWordEnd = range.last + 1)
+                    }
+                }
+                override fun onDone(utteranceId: String?) {
+                    // Solo avanza la frase actual (no una palabra suelta ni una frase ya interrumpida).
+                    if (utteranceId != null && utteranceId == currentUtteranceId) {
+                        if (utteranceId.startsWith("sent_") && utteranceStartedAt > 0L) {
+                            lastSpokenMillis = android.os.SystemClock.elapsedRealtime() - utteranceStartedAt
+                        }
+                        advanceAfterUtterance()
+                    }
+                }
+                @Deprecated("Deprecated in Java")
+                override fun onError(utteranceId: String?) {
+                    if (utteranceId == null) return
+                    val base = currentPartsBase
+                    // Si falla un trozo, se salta la frase entera (el resto ya no cuadra).
+                    if (utteranceId == currentUtteranceId || (base != null && utteranceId.startsWith("$base#"))) {
+                        advanceAfterUtterance()
+                    }
+                }
+            })
+        }
+    }
+
+    /** Trozo de la frase actual al que pertenece [utteranceId], o null si es de otra cosa. */
+    private fun partFor(utteranceId: String?): SpeechPart? {
+        val base = currentPartsBase ?: return null
+        if (utteranceId == null || !utteranceId.startsWith("$base#p")) return null
+        val index = utteranceId.removePrefix("$base#p").toIntOrNull() ?: return null
+        return currentParts.getOrNull(index)
     }
 
     fun loadPlaylist(
@@ -212,7 +270,7 @@ class LearningAudioController(context: Context) {
     fun setSpeechRate(rate: Float) {
         val clamped = rate.coerceIn(0.6f, 1.6f)
         _state.update { it.copy(speechRate = clamped) }
-        tts?.setSpeechRate(clamped)
+        tts?.setSpeechRate(clamped * NATURAL_RATE_FACTOR)
     }
 
     /** Cambia el modo karaoke. El bucle empieza a 0,8×, que es más fácil de imitar. */
@@ -267,8 +325,14 @@ class LearningAudioController(context: Context) {
         val engine = tts ?: return
         val hasVoice = applyLanguage(engine, langCode)
         _state.update { it.copy(missingVoiceLang = if (hasVoice) null else langCode) }
-        engine.setSpeechRate((rateOverride ?: _state.value.speechRate).coerceIn(0.5f, 2.0f))
-        engine.speak(word, TextToSpeech.QUEUE_FLUSH, null, "word_${System.currentTimeMillis()}")
+        engine.setSpeechRate((rateOverride ?: _state.value.speechRate).coerceIn(0.5f, 2.0f) * NATURAL_RATE_FACTOR)
+        currentPartsBase = null
+        engine.speak(
+            SpeechText.normalizeForSpeech(word, langCode),
+            TextToSpeech.QUEUE_FLUSH,
+            null,
+            "word_${System.currentTimeMillis()}"
+        )
     }
 
     fun play() {
@@ -300,6 +364,7 @@ class LearningAudioController(context: Context) {
 
     fun pause() {
         currentUtteranceId = null
+        currentPartsBase = null
         tts?.stop()
         _state.update { it.copy(isPlaying = false, isRepeatGap = false, spokenWordStart = -1, spokenWordEnd = -1) }
         onPlaybackStopped()
@@ -346,8 +411,11 @@ class LearningAudioController(context: Context) {
         val item = playlist.getOrNull(st.currentIndex) ?: return
         val (textToSpeak, lang) = utteranceFor(st.bimodalMode, item, alternatingStep, l1Lang, l2Lang)
         val speakingL2 = textToSpeak == item.l2Text && lang == l2Lang
-        val utteranceId = "sent_${st.currentIndex}_${alternatingStep}_${System.nanoTime()}"
-        currentUtteranceId = utteranceId
+        val base = "sent_${st.currentIndex}_${alternatingStep}_${System.nanoTime()}"
+        val parts = SpeechText.prepare(textToSpeak, lang)
+        currentParts = parts
+        currentPartsBase = base
+        currentUtteranceId = "$base#p${(parts.size - 1).coerceAtLeast(0)}"
         val hasVoice = applyLanguage(engine, lang)
         _state.update {
             it.copy(
@@ -362,14 +430,25 @@ class LearningAudioController(context: Context) {
         }
         utteranceStartedAt = 0L
         lastSpokenMillis = null
-        engine.setSpeechRate(st.speechRate)
+        engine.setSpeechRate(st.speechRate * NATURAL_RATE_FACTOR)
         // Voz silenciada: el motor sigue avisando de cada palabra, así el resaltado lleva el ritmo real.
         val params = if (st.karaokeMode == KaraokeMode.SILENT_NARRATOR && speakingL2) {
             android.os.Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 0f) }
         } else {
             null
         }
-        engine.speak(textToSpeak, TextToSpeech.QUEUE_FLUSH, params, utteranceId)
+        if (parts.isEmpty()) {
+            engine.speak(textToSpeak, TextToSpeech.QUEUE_FLUSH, params, currentUtteranceId)
+            return
+        }
+        // La frase va en trozos, con un silencio donde la puntuación pide pausa (; : rayas, paréntesis).
+        parts.forEachIndexed { i, part ->
+            val queue = if (i == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
+            engine.speak(part.text, queue, params, "$base#p$i")
+            if (part.pauseAfterMs > 0 && i < parts.lastIndex) {
+                engine.playSilentUtterance(part.pauseAfterMs, TextToSpeech.QUEUE_ADD, "$base#g$i")
+            }
+        }
     }
 
     private fun advanceAfterUtterance() {
@@ -390,7 +469,7 @@ class LearningAudioController(context: Context) {
             }
             KaraokeMode.LISTEN_REPEAT -> if (!st.isRepeatGap && startRepeatGap(st, item)) return
             // Lectura normal: un respiro corto entre frases para procesar la que acaba de sonar
-            KaraokeMode.OFF -> if (!st.isRepeatGap && st.currentIndex + 1 < playlist.size && startSentencePause(st)) return
+            KaraokeMode.OFF -> if (!st.isRepeatGap && st.currentIndex + 1 < playlist.size && startSentencePause(st, item)) return
             else -> Unit
         }
         if (st.currentIndex + 1 < playlist.size) {
@@ -423,18 +502,29 @@ class LearningAudioController(context: Context) {
         val pause = KaraokeTiming.repeatPauseMillis(lastSpokenMillis, item?.l2Text.orEmpty(), st.speechRate)
         val gapId = "gap_${st.currentIndex}_${System.nanoTime()}"
         currentUtteranceId = gapId
+        currentPartsBase = null
         _state.update { it.copy(isRepeatGap = true, spokenWordStart = -1, spokenWordEnd = -1) }
         return engine.playSilentUtterance(pause, TextToSpeech.QUEUE_FLUSH, gapId) == TextToSpeech.SUCCESS
     }
 
-    /** Silencio corto entre frases en la lectura normal; al acabar, [advanceAfterUtterance] sigue. */
-    private fun startSentencePause(st: PlaybackUiState): Boolean {
+    /**
+     * Silencio entre frases en la lectura normal: según cómo acaba la frase (punto, pregunta, puntos
+     * suspensivos, título) y más largo al cerrar un párrafo. Al acabar, [advanceAfterUtterance] sigue.
+     */
+    private fun startSentencePause(st: PlaybackUiState, item: BilingualPlaylistItem?): Boolean {
         val engine = tts ?: return false
         val gapId = "gap_${st.currentIndex}_${System.nanoTime()}"
+        val next = playlist.getOrNull(st.currentIndex + 1)
+        val pause = if (item == null) {
+            KaraokeTiming.SENTENCE_PAUSE_MS
+        } else {
+            SpeechText.pauseAfterSentence(item.l2Text, SpeechText.endsParagraph(item.sentenceId, next?.sentenceId))
+        }
         currentUtteranceId = gapId
+        currentPartsBase = null
         _state.update { it.copy(isRepeatGap = true, spokenWordStart = -1, spokenWordEnd = -1) }
         return engine.playSilentUtterance(
-            KaraokeTiming.SENTENCE_PAUSE_MS,
+            pause,
             TextToSpeech.QUEUE_FLUSH,
             gapId
         ) == TextToSpeech.SUCCESS
@@ -494,6 +584,12 @@ class LearningAudioController(context: Context) {
         private var activeInstance: WeakReference<LearningAudioController>? = null
 
         val SPEECH_RATES = listOf(0.7f, 0.8f, 1.0f, 1.25f, 1.5f)
+
+        /**
+         * Las voces del sistema a 1× van algo deprisa para escuchar prensa (y más en otro idioma):
+         * lo que la app llama «1×» es un 8 % más lento que el 1× del motor.
+         */
+        const val NATURAL_RATE_FACTOR = 0.92f
 
         /** Velocidad de «Más despacio» en el dictado: para separar las palabras de una frase de prensa. */
         const val SLOW_RATE = 0.7f

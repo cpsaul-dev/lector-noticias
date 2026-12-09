@@ -30,7 +30,7 @@ object KaraokeTiming {
     const val REPEAT_PAUSE_FACTOR = 1.3
 
     /** Respiro entre frases en la lectura normal, para procesar la que acaba de sonar. */
-    const val SENTENCE_PAUSE_MS = 700L
+    const val SENTENCE_PAUSE_MS = SpeechText.SENTENCE_PAUSE_MS
 
     /**
      * Silencio de «Escucha y repite»: lo que tardó la voz en decir la frase (o una estimación por
