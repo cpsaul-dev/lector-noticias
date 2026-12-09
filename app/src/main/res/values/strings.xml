@@ -664,9 +664,8 @@
     <string name="ask_suggestion_next">¿Qué pasará ahora?</string>
     <string name="ask_field_placeholder">Escribe tu pregunta</string>
     <string name="ask_send">Preguntar</string>
-    <string name="ask_card_title">Preguntas sobre la noticia</string>
     <string name="ask_not_in_text">El artículo no lo dice.</string>
     <string name="ask_unverified">No se enseña: la respuesta traía datos que no están en el artículo.</string>
     <string name="ask_unusable">La IA no devolvió una respuesta que se pueda leer. Prueba otra vez.</string>
-    <string name="ask_more">Seguir preguntando</string>
+    <string name="ask_close">Cerrar «Preguntar»</string>
 </resources>

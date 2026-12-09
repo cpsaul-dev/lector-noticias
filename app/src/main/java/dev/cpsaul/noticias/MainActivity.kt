@@ -423,7 +423,8 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                             onSummarize = { viewModel.summarizeArticle(wideArticle) },
                                             onQuickAction = { viewModel.runQuickAction(wideArticle, it) },
                                             onAskQuestion = { viewModel.askArticle(wideArticle, it) },
-                                            onAskSheetShown = { viewModel.consumeAskSheetRequest(wideArticle.id) },
+                                            onAskPanelRequestHandled = { viewModel.consumeAskPanelRequest(wideArticle.id) },
+                                            onAskPanelVisibilityChanged = { viewModel.setAskPanelOpen(wideArticle.id, it) },
                                             onAnalyzeContrast = { viewModel.analyzeContrast(wideArticle) },
                                             onStopAi = { viewModel.cancelActiveAiTask(wideArticle.id, it) },
                                             onVerifyClaims = { viewModel.verifyArticle(wideArticle, it) },
@@ -549,7 +550,8 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                             onSummarize = { viewModel.summarizeArticle(article) },
                                             onQuickAction = { viewModel.runQuickAction(article, it) },
                                             onAskQuestion = { viewModel.askArticle(article, it) },
-                                            onAskSheetShown = { viewModel.consumeAskSheetRequest(article.id) },
+                                            onAskPanelRequestHandled = { viewModel.consumeAskPanelRequest(article.id) },
+                                            onAskPanelVisibilityChanged = { viewModel.setAskPanelOpen(article.id, it) },
                                             onAnalyzeContrast = { viewModel.analyzeContrast(article) },
                                             onStopAi = { viewModel.cancelActiveAiTask(article.id, it) },
                                             onVerifyClaims = { viewModel.verifyArticle(article, it) },
@@ -613,7 +615,11 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                         uiState.articleLearningStates[currentArticle.id]?.isVariantLoading == true,
                                     cancelledText = cancelledText,
                                     expanded = showFixedAiMenu,
-                                    onToggleExpanded = { showFixedAiMenu = !showFixedAiMenu },
+                                    onToggleExpanded = {
+                                        showFixedAiMenu = !showFixedAiMenu
+                                        // Con el menú abierto, «Preguntar» se cierra para no quedar debajo.
+                                        if (showFixedAiMenu) viewModel.requestAskPanel(currentArticle.id, open = false)
+                                    },
                                     onDismiss = { showFixedAiMenu = false },
                                     onSummarize = { viewModel.summarizeArticle(currentArticle) },
                                     onQuickAction = { viewModel.runQuickAction(currentArticle, it) },
@@ -622,12 +628,15 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                         viewModel.openFactCheckers(currentArticle, appLocaleLang)
                                     },
                                     onStopAi = { viewModel.cancelActiveAiTask(currentArticle.id, cancelledText) },
-                                    onAsk = { viewModel.requestAskSheet(currentArticle.id) },
+                                    onAsk = { viewModel.requestAskPanel(currentArticle.id, open = true) },
                                     onOpenLearning = if (uiState.settings.learning.enabled) {
                                         { viewModel.openLearningOptions(currentArticle) }
                                     } else null,
                                     // «Escuchar» a la izquierda del botón de IA; mientras suena, el minirreproductor ocupa su sitio
-                                    onListen = if (uiState.playbackState.articleId == currentArticle.id && uiState.playbackState.totalItems > 0) {
+                                    // y con «Preguntar» abierto se oculta para no tapar el cuadro.
+                                    onListen = if ((uiState.playbackState.articleId == currentArticle.id && uiState.playbackState.totalItems > 0) ||
+                                        uiState.articleAiStates[currentArticle.id]?.askPanelOpen == true
+                                    ) {
                                         null
                                     } else {
                                         { viewModel.playArticleAudio(currentArticle, podcast = true) }

@@ -102,8 +102,12 @@ data class ArticleAiState(
     val askTurns: List<dev.cpsaul.noticias.ai.AskTurn> = emptyList(),
     /** Pregunta enviada que aún espera respuesta (el botón de IA gira). */
     val askPending: String? = null,
-    /** El botón de IA fijo pidió abrir «Preguntar»; el lector abre la hoja y lo consume. */
-    val askSheetRequested: Boolean = false
+    /** Error de la última pregunta (con la fuente de IA que falló); sale como burbuja en «Preguntar». */
+    val askError: String? = null,
+    /** El botón de IA fijo pide abrir (true) o cerrar (false) «Preguntar»; el lector lo hace y lo consume. */
+    val askPanelRequest: Boolean? = null,
+    /** «Preguntar» está abierto en el lector: el botón de IA fijo oculta «Escuchar», que quedaría encima. */
+    val askPanelOpen: Boolean = false
 )
 
 data class StorySummaryState(
@@ -831,7 +835,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.value.articleAiStates[article.id]?.askTurns.orEmpty()
         )
         launchCancellableAiTask(article.id) {
-            updateArticleAi(article.id) { it.copy(askPending = question) }
+            updateArticleAi(article.id) { it.copy(askPending = question, askError = null) }
             try {
                 when (val res = repository.askArticle(article, question, previous)) {
                     is AIResult.Success -> {
@@ -853,7 +857,8 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                         }
                     }
                     is AIResult.Error -> updateArticleAi(article.id) {
-                        it.copy(isLoading = false, askPending = null, statusMessage = formatAiError(res.exception, "Preguntar"))
+                        // El error sale en el cuadro «Preguntar», que es donde se mira, con la fuente que falló.
+                        it.copy(isLoading = false, askPending = null, askError = formatAiError(res.exception, "Preguntar"))
                     }
                 }
             } finally {
@@ -862,12 +867,17 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun requestAskSheet(articleId: String) {
-        updateArticleAi(articleId) { it.copy(askSheetRequested = true) }
+    fun requestAskPanel(articleId: String, open: Boolean) {
+        updateArticleAi(articleId) { it.copy(askPanelRequest = open) }
     }
 
-    fun consumeAskSheetRequest(articleId: String) {
-        updateArticleAi(articleId) { it.copy(askSheetRequested = false) }
+    fun setAskPanelOpen(articleId: String, open: Boolean) {
+        if (_uiState.value.articleAiStates[articleId]?.askPanelOpen == open) return
+        updateArticleAi(articleId) { it.copy(askPanelOpen = open) }
+    }
+
+    fun consumeAskPanelRequest(articleId: String) {
+        updateArticleAi(articleId) { it.copy(askPanelRequest = null) }
     }
 
     /**
