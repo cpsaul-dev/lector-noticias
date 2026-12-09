@@ -42,6 +42,12 @@ object Fiordo {
 
     /** Esquina de hoja: menús flotantes y hojas inferiores. */
     val cornerSheet = RoundedCornerShape(24.dp)
+
+    /** Burbuja propia de una conversación («Preguntar»): esquina de tarjeta salvo la de abajo a la derecha. */
+    val bubbleMine = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 16.dp, bottomEnd = 4.dp)
+
+    /** Burbuja de respuesta: esquina de tarjeta salvo la de abajo a la izquierda. */
+    val bubbleReply = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 4.dp, bottomEnd = 16.dp)
 }
 
 /** Formas de Material alineadas con las esquinas Fiordo. */

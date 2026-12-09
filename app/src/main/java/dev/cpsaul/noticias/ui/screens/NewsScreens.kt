@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.asPaddingValues
@@ -1820,10 +1821,10 @@ fun ArticleDetailScreen(
                 )
             }
 
-            // «Preguntar» (1.12.5, Saúl: «se ve cortado y solapado»): cuadro flotante con la conversación en
-            // burbujas, a todo el ancho y justo encima del botón de IA (en la 1.12.4 iba a su izquierda y en un
-            // móvil de 360 dp se quedaba en 250 dp: textos cortados). Sube con el teclado y nunca pasa de la
-            // barra de estado; si falta alto, se encoge la conversación (con scroll), no el campo de escribir.
+            // «Preguntar» (1.12.6, Saúl: «se ve cortado y solapado»): en la 1.12.4 el cuadro iba a la izquierda
+            // del botón de IA y en un móvil quedaba estrecho (título y sugerencias cortados). Ahora va a lo ancho,
+            // justo encima del botón de IA, que sube con el teclado mientras el cuadro está abierto. Nunca pasa
+            // del espacio libre ni del 72 % de la pantalla: se encoge la conversación, no la cabecera ni el campo.
             AnimatedVisibility(
                 visible = showAskPanel && !isZenMode && !showAiMenu,
                 enter = fadeIn() + androidx.compose.animation.expandVertically(expandFrom = Alignment.Bottom),
@@ -1833,7 +1834,7 @@ fun ArticleDetailScreen(
                     .statusBarsPadding()
                     .navigationBarsPadding()
                     .imePadding()
-                    .padding(start = Fiordo.gutter, end = Fiordo.gutter, top = 8.dp, bottom = ASK_PANEL_BOTTOM_INSET)
+                    .padding(start = ASK_PANEL_SIDE, end = ASK_PANEL_SIDE, top = Fiordo.gapSmall, bottom = ASK_PANEL_ABOVE_AI_BUTTON)
             ) {
                 AskChatPanel(
                     turns = aiState.askTurns,
@@ -1846,7 +1847,8 @@ fun ArticleDetailScreen(
             }
 
             // El minirreproductor sigue visible en pausa para poder reanudar; la X detiene la lectura.
-            if (playbackState.articleId == article.id && playbackState.totalItems > 0 && !isZenMode) {
+            // Con «Preguntar» abierto se aparta (el audio sigue) para no quedar encima del cuadro.
+            if (playbackState.articleId == article.id && playbackState.totalItems > 0 && !isZenMode && !showAskPanel) {
                 BimodalMiniPlayerStrip(
                     playback = playbackState,
                     onTogglePlayPause = {
@@ -2729,17 +2731,25 @@ fun FloatingAiActionHub(
     }
 }
 
-/** Hueco debajo del cuadro «Preguntar»: el botón de IA (60 dp a 14 dp del borde) y 10 dp de aire. */
-private val ASK_PANEL_BOTTOM_INSET = 84.dp
+/** Margen a cada lado del cuadro «Preguntar». */
+private val ASK_PANEL_SIDE = 12.dp
+
+/** Hueco bajo el cuadro «Preguntar» (el botón sube con el teclado): el botón de IA (60 dp a 14 dp del borde) y 10 dp de aire. */
+private val ASK_PANEL_ABOVE_AI_BUTTON = 84.dp
+
+/** Alto máximo del cuadro respecto a la pantalla, para que siempre se vea algo del artículo detrás. */
+private const val ASK_PANEL_MAX_HEIGHT_FRACTION = 0.72f
 
 /** Etiqueta de prueba del cuadro «Preguntar». */
 const val ASK_PANEL_TAG = "ask_panel"
 
 /**
- * «Preguntar» (1.12.4): cuadro flotante a la izquierda del botón de IA. Arriba, la conversación en
- * burbujas (tus preguntas a la derecha; las respuestas, con las frases del artículo en que se apoyan, a la
- * izquierda); abajo, el campo para seguir preguntando. Mientras llega la respuesta solo gira el botón de IA.
+ * «Preguntar» (1.12.6): cuadro flotante encima del botón de IA, a lo ancho de la pantalla. Arriba, el título
+ * y la X; en medio, la conversación en burbujas (tus preguntas a la derecha; las respuestas, con las frases
+ * del artículo en que se apoyan, a la izquierda), que es lo único que se desplaza; abajo, siempre a la vista,
+ * el campo para seguir preguntando. Mientras llega la respuesta solo gira el botón de IA.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AskChatPanel(
     turns: List<dev.cpsaul.noticias.ai.AskTurn>,
@@ -2752,15 +2762,22 @@ fun AskChatPanel(
 ) {
     var question by remember { mutableStateOf("") }
     val canSend = question.trim().length >= 2 && pending == null
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     fun send(text: String) {
         if (text.trim().length < 2 || pending != null) return
         onSend(text.trim())
         question = ""
+        // Se baja el teclado para ver la conversación y el botón de IA girando mientras responde.
+        keyboard?.hide()
     }
     val scroll = androidx.compose.foundation.rememberScrollState()
-    LaunchedEffect(turns.size, pending, error) { scroll.animateScrollTo(scroll.maxValue) }
+    // Siempre al final de la conversación: al llegar una respuesta y al encogerse el cuadro con el teclado.
+    LaunchedEffect(scroll) {
+        androidx.compose.runtime.snapshotFlow { scroll.maxValue }.collect { scroll.animateScrollTo(it) }
+    }
+    val maxPanelHeight = (LocalConfiguration.current.screenHeightDp * ASK_PANEL_MAX_HEIGHT_FRACTION).dp
     Surface(
-        shape = Fiordo.cornerCard,
+        shape = Fiordo.cornerSheet,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         contentColor = MaterialTheme.colorScheme.onSurface,
         tonalElevation = 3.dp,
@@ -2768,12 +2785,22 @@ fun AskChatPanel(
         modifier = modifier
             .widthIn(max = 560.dp)
             .fillMaxWidth()
+            .heightIn(max = maxPanelHeight)
             .testTag(ASK_PANEL_TAG)
     ) {
-        Column(modifier = Modifier.padding(start = Fiordo.inset, end = 4.dp, top = 4.dp, bottom = Fiordo.gapSmall)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.QuestionAnswer, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
+        Column {
+            // Cabecera: icono, título en una línea y la X, sin nada más que le quite sitio.
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(start = Fiordo.inset, end = 4.dp, top = 4.dp)
+            ) {
+                Icon(
+                    Icons.Default.QuestionAnswer,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(Fiordo.gapSmall))
                 Text(
                     text = stringResource(R.string.ask_sheet_title),
                     style = MaterialTheme.typography.titleSmall,
@@ -2782,28 +2809,44 @@ fun AskChatPanel(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
-                if (originLabel != null) OriginChip(originLabel)
                 IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Default.Close, contentDescription = stringResource(R.string.ask_close))
                 }
             }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+            // La conversación: ocupa lo que quede y es lo único que se desplaza.
             Column(
                 modifier = Modifier
-                    // Sin alto suficiente (teclado abierto) se encoge esta parte; el campo de abajo siempre se ve.
                     .weight(1f, fill = false)
-                    .heightIn(max = 340.dp)
                     .verticalScroll(scroll)
-                    .padding(end = 12.dp),
+                    .padding(horizontal = ASK_BUBBLE_EDGE, vertical = Fiordo.gap),
                 verticalArrangement = Arrangement.spacedBy(Fiordo.gapSmall)
             ) {
                 if (turns.isEmpty() && pending == null) {
                     Text(
                         text = stringResource(R.string.ask_sheet_hint),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp)
                     )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(Fiordo.gapSmall),
+                        verticalArrangement = Arrangement.spacedBy(Fiordo.gapSmall)
+                    ) {
+                        listOf(
+                            stringResource(R.string.ask_suggestion_who),
+                            stringResource(R.string.ask_suggestion_why),
+                            stringResource(R.string.ask_suggestion_next)
+                        ).forEach { suggestion ->
+                            androidx.compose.material3.SuggestionChip(
+                                onClick = { send(suggestion) },
+                                label = { Text(suggestion, maxLines = 1, softWrap = false) },
+                                shape = Fiordo.cornerSmall
+                            )
+                        }
+                    }
                 }
-                turns.forEach { turn ->
+                turns.forEachIndexed { index, turn ->
                     AskBubble(text = turn.question, mine = true)
                     when (turn.status) {
                         dev.cpsaul.noticias.ai.AskStatus.ANSWERED -> AskBubble(text = turn.answer, mine = false, quotes = turn.quotes)
@@ -2811,24 +2854,19 @@ fun AskChatPanel(
                         dev.cpsaul.noticias.ai.AskStatus.UNVERIFIED -> AskBubble(text = stringResource(R.string.ask_unverified), mine = false)
                         dev.cpsaul.noticias.ai.AskStatus.UNUSABLE -> AskBubble(text = stringResource(R.string.ask_unusable), mine = false)
                     }
+                    // Quién respondió, bajo la última respuesta (antes iba en la cabecera y la cortaba).
+                    if (index == turns.lastIndex && originLabel != null && pending == null) OriginChip(originLabel)
                 }
                 if (pending != null) AskBubble(text = pending, mine = true)
                 if (error != null) AskBubble(text = error, mine = false, isError = true)
-                if (turns.isEmpty() && pending == null) {
-                    listOf(
-                        stringResource(R.string.ask_suggestion_who),
-                        stringResource(R.string.ask_suggestion_why),
-                        stringResource(R.string.ask_suggestion_next)
-                    ).forEach { suggestion ->
-                        FilterChip(
-                            selected = false,
-                            onClick = { send(suggestion) },
-                            label = { Text(suggestion, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                        )
-                    }
-                }
             }
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = Fiordo.gapSmall)) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+            // El campo, siempre visible: crece hasta 3 líneas y el botón de enviar queda abajo, junto al pulgar.
+            Row(
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(start = ASK_BUBBLE_EDGE, end = 4.dp, top = Fiordo.gapSmall, bottom = Fiordo.gapSmall)
+            ) {
                 OutlinedTextField(
                     value = question,
                     onValueChange = { question = it.take(dev.cpsaul.noticias.ai.ArticleQuestions.MAX_QUESTION_CHARS) },
@@ -2840,15 +2878,25 @@ fun AskChatPanel(
                         imeAction = androidx.compose.ui.text.input.ImeAction.Send
                     ),
                     keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSend = { send(question) }),
-                    shape = Fiordo.cornerSmall
+                    shape = Fiordo.cornerCard
                 )
-                IconButton(onClick = { send(question) }, enabled = canSend, modifier = Modifier.size(48.dp)) {
+                androidx.compose.material3.FilledIconButton(
+                    onClick = { send(question) },
+                    enabled = canSend,
+                    modifier = Modifier.size(48.dp)
+                ) {
                     Icon(Icons.AutoMirrored.Filled.Send, contentDescription = stringResource(R.string.ask_send))
                 }
             }
         }
     }
 }
+
+/** Separación entre las burbujas y el borde del cuadro (Saúl: un tercio de la de la 1.12.4, de 36 a 12 dp). */
+private val ASK_BUBBLE_EDGE = 12.dp
+
+/** Ancho máximo de una burbuja respecto a la conversación, para que se note de quién es cada una. */
+private const val ASK_BUBBLE_WIDTH_FRACTION = 0.86f
 
 /** Una burbuja de «Preguntar»: tu pregunta a la derecha, la respuesta a la izquierda con sus frases del artículo. */
 @Composable
@@ -2859,24 +2907,27 @@ private fun AskBubble(
     strong: Boolean = false,
     isError: Boolean = false
 ) {
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
-        Box(modifier = Modifier.fillMaxWidth(0.88f), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
+    Box(
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart
+    ) {
         Surface(
-            shape = Fiordo.cornerCard,
+            shape = if (mine) Fiordo.bubbleMine else Fiordo.bubbleReply,
             color = when {
                 mine -> MaterialTheme.colorScheme.primaryContainer
                 isError -> MaterialTheme.colorScheme.errorContainer
-                else -> MaterialTheme.colorScheme.secondaryContainer
+                else -> MaterialTheme.colorScheme.surfaceContainerHighest
             },
             contentColor = when {
                 mine -> MaterialTheme.colorScheme.onPrimaryContainer
                 isError -> MaterialTheme.colorScheme.onErrorContainer
-                else -> MaterialTheme.colorScheme.onSecondaryContainer
-            }
+                else -> MaterialTheme.colorScheme.onSurface
+            },
+            modifier = Modifier.fillMaxWidth(ASK_BUBBLE_WIDTH_FRACTION).wrapContentWidth(if (mine) Alignment.End else Alignment.Start)
         ) {
             Column(
-                modifier = Modifier.padding(horizontal = Fiordo.gap, vertical = Fiordo.gapSmall),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                modifier = Modifier.padding(horizontal = Fiordo.gap, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(text = text, style = MaterialTheme.typography.bodyMedium, fontWeight = if (strong) FontWeight.SemiBold else null)
                 quotes.forEach { quote ->
@@ -2888,7 +2939,6 @@ private fun AskBubble(
                     )
                 }
             }
-        }
         }
     }
 }
