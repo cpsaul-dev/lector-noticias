@@ -1,0 +1,161 @@
+package dev.cpsaul.noticias.robolectric
+
+import android.graphics.Bitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import dev.cpsaul.noticias.ai.AskStatus
+import dev.cpsaul.noticias.ai.AskTurn
+import dev.cpsaul.noticias.data.local.LearningPreferences
+import dev.cpsaul.noticias.ui.screens.ASK_PANEL_TAG
+import dev.cpsaul.noticias.ui.screens.ArticleDetailScreen
+import dev.cpsaul.noticias.ui.screens.AskChatPanel
+import dev.cpsaul.noticias.ui.theme.PulsoTheme
+import dev.cpsaul.noticias.ui.viewmodel.ArticleAiState
+import dev.cpsaul.noticias.ui.viewmodel.ArticleFactCheckState
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/**
+ * «Preguntar» (1.12.3). En la 1.12.0 la hoja estaba dentro del bloque de la ficha del medio y tocar
+ * «Preguntar» no hacía nada. Ahora es un cuadro flotante a la izquierda del botón de IA: estos tests
+ * tocan el botón de verdad, escriben y mandan la pregunta.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "es-w360dp-h800dp-xxhdpi")
+class LectorPreguntarRobolectricTest {
+
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val asked = mutableListOf<String>()
+
+    private fun showReader(aiState: ArticleAiState = ArticleAiState()) {
+        compose.setContent {
+            PulsoTheme {
+                ArticleDetailScreen(
+                    article = RobolectricDb.article(
+                        id = "a1",
+                        title = "El Gobierno aprueba el plan de vivienda",
+                        body = "El Consejo de Ministros aprobó este martes el plan.\n\nEl PP lo criticó."
+                    ),
+                    sourceName = "Ejemplo",
+                    timelineArticles = emptyList(),
+                    aiState = aiState,
+                    factCheckState = ArticleFactCheckState(),
+                    cloudAllowed = false,
+                    showBackButton = true,
+                    onBack = {},
+                    onToggleBookmark = {},
+                    onSummarize = {},
+                    onQuickAction = {},
+                    onAnalyzeContrast = {},
+                    onStopAi = {},
+                    onVerifyClaims = {},
+                    onOpenUrl = {},
+                    onShareArticle = {},
+                    onSelectRelatedArticle = {},
+                    learningPrefs = LearningPreferences(enabled = false),
+                    onAskQuestion = { asked += it },
+                    showFloatingAiButton = true
+                )
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun tocarPreguntar_abreElCuadro_yMandaLaPregunta() {
+        showReader()
+        compose.onAllNodesWithTag(ASK_PANEL_TAG).assertCountEquals(0)
+        compose.onNodeWithContentDescription("Asistente de lectura").performClick()
+        compose.onNodeWithText("Preguntar").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag(ASK_PANEL_TAG).assertExists()
+        capture("80-preguntar-vacio")
+        compose.onNode(hasSetTextAction()).performTextInput("¿Quién critica el plan?")
+        compose.onNodeWithContentDescription("Preguntar").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("¿Quién critica el plan?"), asked)
+    }
+
+    @Test
+    fun preguntaDeEjemplo_seMandaAlTocarla() {
+        showReader()
+        compose.onNodeWithContentDescription("Asistente de lectura").performClick()
+        compose.onNodeWithText("Preguntar").performClick()
+        compose.onNodeWithText("¿Por qué ha pasado?").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("¿Por qué ha pasado?"), asked)
+    }
+
+    @Test
+    fun cerrar_quitaElCuadro() {
+        showReader()
+        compose.onNodeWithContentDescription("Asistente de lectura").performClick()
+        compose.onNodeWithText("Preguntar").performClick()
+        compose.onNodeWithContentDescription("Cerrar «Preguntar»").performClick()
+        compose.waitForIdle()
+        compose.onAllNodesWithTag(ASK_PANEL_TAG).assertCountEquals(0)
+    }
+
+    /** El botón de IA fijo (lector en páginas) abre el cuadro a través del estado. */
+    @Test
+    fun peticionDelBotonFijo_abreElCuadro() {
+        showReader(ArticleAiState(askPanelRequest = true))
+        compose.onNodeWithTag(ASK_PANEL_TAG).assertExists()
+    }
+
+    @Test
+    fun conversacion_enBurbujas_conNoLoDiceYError() {
+        compose.setContent {
+            PulsoTheme {
+                AskChatPanel(
+                    turns = listOf(
+                        AskTurn("¿Quién critica el plan?", AskStatus.ANSWERED, "El PP lo criticó.", listOf("El PP lo criticó el martes por la tarde")),
+                        AskTurn("¿Cuánto cuesta?", AskStatus.NOT_IN_TEXT)
+                    ),
+                    pending = null,
+                    error = "ChatGPT: no has iniciado sesión. Hazlo en Ajustes › IA.",
+                    originLabel = null,
+                    onSend = { asked += it },
+                    onClose = {}
+                )
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("El artículo no lo dice.").assertExists()
+        compose.onNodeWithText("«El PP lo criticó el martes por la tarde»").assertExists()
+        compose.onNodeWithText("ChatGPT: no has iniciado sesión. Hazlo en Ajustes › IA.").assertExists()
+        capture("81-preguntar-conversacion")
+        // Se puede seguir conversando
+        compose.onNode(hasSetTextAction()).performTextInput("¿Y por qué?")
+        compose.onNodeWithContentDescription("Preguntar").performClick()
+        assertEquals(listOf("¿Y por qué?"), asked)
+    }
+
+    private fun capture(name: String) {
+        compose.waitForIdle()
+        val bitmap = runCatching { compose.onRoot().captureToImage().asAndroidBitmap() }.getOrNull() ?: return
+        val dir = File("build/capturas-interfaz").apply { mkdirs() }
+        File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        assertTrue(File(dir, "$name.png").length() > 0)
+    }
+}

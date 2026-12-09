@@ -89,6 +89,7 @@ import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
@@ -1205,16 +1206,17 @@ fun ArticleDetailScreen(
     onPlaySentence: (String) -> Unit = {},
     /** «Preguntar» (1.12.0): manda una pregunta abierta sobre la noticia. */
     onAskQuestion: (String) -> Unit = {},
-    /** El lector abrió la hoja «Preguntar» que pidió el botón de IA fijo. */
-    onAskSheetShown: () -> Unit = {}
+    /** El lector abrió o cerró «Preguntar» como pidió el botón de IA fijo. */
+    onAskPanelRequestHandled: () -> Unit = {}
 ) {
     var showAiMenu by remember(article.id) { mutableStateOf(false) }
-    var showAskSheet by remember(article.id) { mutableStateOf(false) }
-    // El botón de IA fijo (fuera del lector) pide abrir «Preguntar» a través del estado.
-    LaunchedEffect(aiState.askSheetRequested) {
-        if (aiState.askSheetRequested) {
-            showAskSheet = true
-            onAskSheetShown()
+    // «Preguntar» (1.12.3): cuadro flotante a la izquierda del botón de IA.
+    var showAskPanel by remember(article.id) { mutableStateOf(false) }
+    // El botón de IA fijo (fuera del lector) abre o cierra «Preguntar» a través del estado.
+    LaunchedEffect(aiState.askPanelRequest) {
+        aiState.askPanelRequest?.let { open ->
+            showAskPanel = open
+            onAskPanelRequestHandled()
         }
     }
     // En modo aprender se calcula al abrir qué parte del texto ya conoces
@@ -1374,18 +1376,6 @@ fun ArticleDetailScreen(
                 val top = readAlongTop?.takeIf { it.first == playbackState.currentSentenceId }?.second
                 followReadAlong(articleListState, readAlongParagraph, top)
             }
-            // «Preguntar»: al mandar una pregunta y al llegar la respuesta, la tarjeta queda a la vista.
-            // Al volver a un artículo con preguntas no se mueve: se respeta dónde lo dejaste.
-            var lastAskSeen by remember(article.id) { mutableStateOf(aiState.askTurns.size to aiState.askPending) }
-            LaunchedEffect(aiState.askTurns.size, aiState.askPending) {
-                val now = aiState.askTurns.size to aiState.askPending
-                if (now != lastAskSeen) {
-                    lastAskSeen = now
-                    if (aiState.askTurns.isNotEmpty() || aiState.askPending != null) {
-                        articleListState.animateScrollToItem(1)
-                    }
-                }
-            }
             // Progreso de lectura: una línea fina arriba, como en los lectores de «leer después».
             val readProgress by remember(articleListState) {
                 derivedStateOf { readingProgressOf(articleListState) }
@@ -1449,18 +1439,6 @@ fun ArticleDetailScreen(
                         style = FiordoText.articleTitle,
                         fontWeight = FontWeight.Bold
                     )
-                }
-
-                // «Preguntar» (1.12.0): justo bajo el titular, para que la respuesta se vea al llegar.
-                if (aiState.askTurns.isNotEmpty() || aiState.askPending != null) {
-                    item(key = "ask_card") {
-                        AskArticleCard(
-                            turns = aiState.askTurns,
-                            pending = aiState.askPending,
-                            originLabel = aiOriginLabel(aiState.askTurns.lastOrNull()?.origin),
-                            onAskMore = { showAskSheet = true }
-                        )
-                    }
                 }
 
                 // Resumen IA solo si el usuario ya lo ha generado (sin duplicar el primer párrafo por defecto)
@@ -1801,7 +1779,7 @@ fun ArticleDetailScreen(
             // ocupa su sitio.
             val hasPlayerHere = playbackState.articleId == article.id && playbackState.totalItems > 0
             AnimatedVisibility(
-                visible = !isZenMode && !hasPlayerHere && !showAiMenu,
+                visible = !isZenMode && !hasPlayerHere && !showAiMenu && !showAskPanel,
                 enter = fadeIn(),
                 exit = fadeOut(),
                 modifier = Modifier
@@ -1829,7 +1807,10 @@ fun ArticleDetailScreen(
                     isWorking = aiState.isLoading || learningState.isVariantLoading,
                     cancelledText = cancelledText,
                     expanded = showAiMenu,
-                    onToggleExpanded = { showAiMenu = !showAiMenu },
+                    onToggleExpanded = {
+                        showAiMenu = !showAiMenu
+                        if (showAiMenu) showAskPanel = false
+                    },
                     onDismiss = { showAiMenu = false },
                     onSummarize = onSummarize,
                     onQuickAction = onQuickAction,
@@ -1839,13 +1820,35 @@ fun ArticleDetailScreen(
                         showFactCheckSheet = true
                     },
                     onStopAi = { onStopAi(cancelledText) },
-                    onAsk = { showAskSheet = true },
+                    onAsk = { showAskPanel = true },
                     onOpenLearning = if (learningPrefs.enabled) {
                         {
                             onEstimateCoverage()
                             showLearningSheet = true
                         }
                     } else null
+                )
+            }
+
+            // «Preguntar» (1.12.3, Saúl): cuadro flotante a la izquierda del botón de IA, con la conversación
+            // en burbujas. Sube con el teclado; el botón de IA sigue a la vista y gira mientras responde.
+            AnimatedVisibility(
+                visible = showAskPanel && !isZenMode && !showAiMenu,
+                enter = fadeIn() + androidx.compose.animation.expandHorizontally(expandFrom = Alignment.End),
+                exit = fadeOut() + androidx.compose.animation.shrinkHorizontally(shrinkTowards = Alignment.End),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .padding(start = 16.dp, end = ASK_PANEL_END_INSET, bottom = 14.dp)
+            ) {
+                AskChatPanel(
+                    turns = aiState.askTurns,
+                    pending = aiState.askPending,
+                    error = aiState.askError,
+                    originLabel = aiOriginLabel(aiState.askTurns.lastOrNull()?.origin),
+                    onSend = onAskQuestion,
+                    onClose = { showAskPanel = false }
                 )
             }
 
@@ -1982,15 +1985,6 @@ fun ArticleDetailScreen(
     }
 
     if (showOutletSheet) {
-        if (showAskSheet) {
-            AskArticleSheet(
-                onDismiss = { showAskSheet = false },
-                onAsk = { question ->
-                    showAskSheet = false
-                    onAskQuestion(question)
-                }
-            )
-        }
         val outletSheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
         androidx.compose.material3.ModalBottomSheet(
             onDismissRequest = { showOutletSheet = false },
@@ -2730,121 +2724,53 @@ fun FloatingAiActionHub(
     }
 }
 
-/**
- * «Preguntar sobre la noticia» (1.12.0): campo para la pregunta y unas cuantas de ejemplo. La respuesta
- * sale en la tarjeta del lector; mientras llega, solo gira el botón de IA.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun AskArticleSheet(onDismiss: () -> Unit, onAsk: (String) -> Unit) {
-    val sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var question by remember { mutableStateOf("") }
-    val canSend = question.trim().length >= 2
-    val focusRequester = remember { androidx.compose.ui.focus.FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
-    androidx.compose.material3.ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .imePadding()
-                .padding(start = Fiordo.gutter, end = Fiordo.gutter, bottom = Fiordo.gapLarge),
-            verticalArrangement = Arrangement.spacedBy(Fiordo.gap)
-        ) {
-            Text(
-                text = stringResource(R.string.ask_sheet_title),
-                style = FiordoText.screenTitle,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = stringResource(R.string.ask_sheet_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            val suggestions = listOf(
-                stringResource(R.string.ask_suggestion_who),
-                stringResource(R.string.ask_suggestion_why),
-                stringResource(R.string.ask_suggestion_next)
-            )
-            Row(
-                modifier = Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(Fiordo.gapSmall)
-            ) {
-                suggestions.forEach { suggestion ->
-                    FilterChip(
-                        selected = false,
-                        onClick = { onAsk(suggestion) },
-                        label = { Text(suggestion, maxLines = 1, softWrap = false) }
-                    )
-                }
-            }
-            OutlinedTextField(
-                value = question,
-                onValueChange = { question = it.take(dev.cpsaul.noticias.ai.ArticleQuestions.MAX_QUESTION_CHARS) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(focusRequester),
-                placeholder = { Text(stringResource(R.string.ask_field_placeholder), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                minLines = 1,
-                maxLines = 4,
-                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                    capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences,
-                    imeAction = androidx.compose.ui.text.input.ImeAction.Send
-                ),
-                keyboardActions = androidx.compose.foundation.text.KeyboardActions(
-                    onSend = { if (canSend) onAsk(question.trim()) }
-                ),
-                shape = Fiordo.cornerSmall
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)
-            ) {
-                TextButton(onClick = onDismiss) {
-                    Text(stringResource(R.string.action_cancel), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Button(onClick = { onAsk(question.trim()) }, enabled = canSend) {
-                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(Fiordo.gapSmall))
-                    Text(stringResource(R.string.ask_send), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-        }
-    }
-}
+/** Hueco a la derecha del cuadro «Preguntar»: el botón de IA (60 dp a 20 dp del borde) y 10 dp de aire. */
+private val ASK_PANEL_END_INSET = 90.dp
+
+/** Etiqueta de prueba del cuadro «Preguntar». */
+const val ASK_PANEL_TAG = "ask_panel"
 
 /**
- * Tarjeta de «Preguntar» en el lector: cada pregunta con su respuesta comprobada y las frases del
- * artículo que la respaldan, o «El artículo no lo dice». «Seguir preguntando» vuelve a abrir la hoja.
+ * «Preguntar» (1.12.3): cuadro flotante a la izquierda del botón de IA. Arriba, la conversación en
+ * burbujas (tus preguntas a la derecha; las respuestas, con las frases del artículo en que se apoyan, a la
+ * izquierda); abajo, el campo para seguir preguntando. Mientras llega la respuesta solo gira el botón de IA.
  */
 @Composable
-private fun AskArticleCard(
+fun AskChatPanel(
     turns: List<dev.cpsaul.noticias.ai.AskTurn>,
     pending: String?,
+    error: String?,
     originLabel: String?,
-    onAskMore: () -> Unit
+    onSend: (String) -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
+    var question by remember { mutableStateOf("") }
+    val canSend = question.trim().length >= 2 && pending == null
+    fun send(text: String) {
+        if (text.trim().length < 2 || pending != null) return
+        onSend(text.trim())
+        question = ""
+    }
+    val scroll = androidx.compose.foundation.rememberScrollState()
+    LaunchedEffect(turns.size, pending, error) { scroll.animateScrollTo(scroll.maxValue) }
     Surface(
         shape = Fiordo.cornerCard,
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        modifier = Modifier.fillMaxWidth()
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        tonalElevation = 3.dp,
+        shadowElevation = 8.dp,
+        modifier = modifier
+            .widthIn(max = 380.dp)
+            .fillMaxWidth()
+            .testTag(ASK_PANEL_TAG)
     ) {
-        Column(
-            modifier = Modifier.padding(Fiordo.inset),
-            verticalArrangement = Arrangement.spacedBy(Fiordo.gap)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
+        Column(modifier = Modifier.padding(start = Fiordo.inset, end = 4.dp, top = 4.dp, bottom = Fiordo.gapSmall)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.QuestionAnswer, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
                 Text(
-                    text = stringResource(R.string.ask_card_title),
+                    text = stringResource(R.string.ask_sheet_title),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -2852,45 +2778,110 @@ private fun AskArticleCard(
                     modifier = Modifier.weight(1f)
                 )
                 if (originLabel != null) OriginChip(originLabel)
+                IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.ask_close))
+                }
             }
-            turns.forEach { turn ->
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(text = turn.question, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                    val answer = when (turn.status) {
-                        dev.cpsaul.noticias.ai.AskStatus.ANSWERED -> turn.answer
-                        dev.cpsaul.noticias.ai.AskStatus.NOT_IN_TEXT -> stringResource(R.string.ask_not_in_text)
-                        dev.cpsaul.noticias.ai.AskStatus.UNVERIFIED -> stringResource(R.string.ask_unverified)
-                        dev.cpsaul.noticias.ai.AskStatus.UNUSABLE -> stringResource(R.string.ask_unusable)
-                    }
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 340.dp)
+                    .verticalScroll(scroll)
+                    .padding(end = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(Fiordo.gapSmall)
+            ) {
+                if (turns.isEmpty() && pending == null) {
                     Text(
-                        text = answer,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = if (turn.status == dev.cpsaul.noticias.ai.AskStatus.NOT_IN_TEXT) FontWeight.SemiBold else null
+                        text = stringResource(R.string.ask_sheet_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    turn.quotes.forEach { quote ->
-                        Text(
-                            text = "«$quote»",
-                            style = MaterialTheme.typography.bodySmall,
-                            fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.78f)
+                }
+                turns.forEach { turn ->
+                    AskBubble(text = turn.question, mine = true)
+                    when (turn.status) {
+                        dev.cpsaul.noticias.ai.AskStatus.ANSWERED -> AskBubble(text = turn.answer, mine = false, quotes = turn.quotes)
+                        dev.cpsaul.noticias.ai.AskStatus.NOT_IN_TEXT -> AskBubble(text = stringResource(R.string.ask_not_in_text), mine = false, strong = true)
+                        dev.cpsaul.noticias.ai.AskStatus.UNVERIFIED -> AskBubble(text = stringResource(R.string.ask_unverified), mine = false)
+                        dev.cpsaul.noticias.ai.AskStatus.UNUSABLE -> AskBubble(text = stringResource(R.string.ask_unusable), mine = false)
+                    }
+                }
+                if (pending != null) AskBubble(text = pending, mine = true)
+                if (error != null) AskBubble(text = error, mine = false, isError = true)
+                if (turns.isEmpty() && pending == null) {
+                    listOf(
+                        stringResource(R.string.ask_suggestion_who),
+                        stringResource(R.string.ask_suggestion_why),
+                        stringResource(R.string.ask_suggestion_next)
+                    ).forEach { suggestion ->
+                        FilterChip(
+                            selected = false,
+                            onClick = { send(suggestion) },
+                            label = { Text(suggestion, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                         )
                     }
                 }
             }
-            if (pending != null) {
-                Text(
-                    text = pending,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.6f)
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = Fiordo.gapSmall)) {
+                OutlinedTextField(
+                    value = question,
+                    onValueChange = { question = it.take(dev.cpsaul.noticias.ai.ArticleQuestions.MAX_QUESTION_CHARS) },
+                    modifier = Modifier.weight(1f),
+                    placeholder = { Text(stringResource(R.string.ask_field_placeholder), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    maxLines = 3,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                        capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences,
+                        imeAction = androidx.compose.ui.text.input.ImeAction.Send
+                    ),
+                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSend = { send(question) }),
+                    shape = Fiordo.cornerSmall
                 )
-            } else {
-                TextButton(onClick = onAskMore, modifier = Modifier.heightIn(min = Fiordo.minTouch)) {
-                    Icon(Icons.Default.QuestionAnswer, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(Fiordo.gapSmall))
-                    Text(stringResource(R.string.ask_more), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                IconButton(onClick = { send(question) }, enabled = canSend, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = stringResource(R.string.ask_send))
                 }
             }
+        }
+    }
+}
+
+/** Una burbuja de «Preguntar»: tu pregunta a la derecha, la respuesta a la izquierda con sus frases del artículo. */
+@Composable
+private fun AskBubble(
+    text: String,
+    mine: Boolean,
+    quotes: List<String> = emptyList(),
+    strong: Boolean = false,
+    isError: Boolean = false
+) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
+        Box(modifier = Modifier.fillMaxWidth(0.88f), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
+        Surface(
+            shape = Fiordo.cornerCard,
+            color = when {
+                mine -> MaterialTheme.colorScheme.primaryContainer
+                isError -> MaterialTheme.colorScheme.errorContainer
+                else -> MaterialTheme.colorScheme.secondaryContainer
+            },
+            contentColor = when {
+                mine -> MaterialTheme.colorScheme.onPrimaryContainer
+                isError -> MaterialTheme.colorScheme.onErrorContainer
+                else -> MaterialTheme.colorScheme.onSecondaryContainer
+            }
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = Fiordo.gap, vertical = Fiordo.gapSmall),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(text = text, style = MaterialTheme.typography.bodyMedium, fontWeight = if (strong) FontWeight.SemiBold else null)
+                quotes.forEach { quote ->
+                    Text(
+                        text = "«$quote»",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                        color = LocalContentColor.current.copy(alpha = 0.78f)
+                    )
+                }
+            }
+        }
         }
     }
 }

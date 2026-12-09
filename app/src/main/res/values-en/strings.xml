@@ -663,9 +663,8 @@
     <string name="ask_suggestion_next">What happens next?</string>
     <string name="ask_field_placeholder">Type your question</string>
     <string name="ask_send">Ask</string>
-    <string name="ask_card_title">Questions about this story</string>
     <string name="ask_not_in_text">The article doesn\'t say.</string>
     <string name="ask_unverified">Not shown: the answer had details that are not in the article.</string>
     <string name="ask_unusable">The AI didn\'t return an answer that can be read. Try again.</string>
-    <string name="ask_more">Ask another question</string>
+    <string name="ask_close">Close «Ask»</string>
 </resources>
