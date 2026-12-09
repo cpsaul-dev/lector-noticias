@@ -1002,13 +1002,12 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                             if (res.executedOn != ExecutionTarget.DETERMINISTIC_FALLBACK) {
                                 val clean = dev.cpsaul.noticias.ai.ArticleTranslationBlocks.clean(res.data)
                                 // P0: si la traducción añade, quita o cambia una cifra, o añade nombres, siglas o
-                                // etiquetas, o pierde la mitad del texto, ese párrafo se deja en el original.
-                                translated[index] = if (dev.cpsaul.noticias.ai.GroundingChecker.translationProblems(block.text, clean, targetLang).isEmpty()) {
-                                    clean
-                                } else {
-                                    keptOriginal++
-                                    block.text
+                                // etiquetas, o pierde la mitad del texto, ese párrafo (no el bloque entero) se deja en el original.
+                                val checked = dev.cpsaul.noticias.ai.ArticleTranslationBlocks.check(block.text, clean) { original, translatedText ->
+                                    dev.cpsaul.noticias.ai.GroundingChecker.translationProblems(original, translatedText, targetLang)
                                 }
+                                keptOriginal += checked.keptOriginal
+                                translated[index] = checked.text
                                 if (origin == null || res.executedOn != ExecutionTarget.LOCAL_ONNX_GEMMA) origin = res.executedOn
                                 updateArticleAi(article.id) {
                                     it.copy(

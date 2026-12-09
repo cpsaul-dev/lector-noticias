@@ -128,6 +128,27 @@ class LectorPreguntarRobolectricTest {
         compose.onAllNodesWithTag(ASK_PANEL_TAG).assertCountEquals(0)
     }
 
+    /**
+     * 1.12.5 (Saúl: «se ve cortado y solapado»). En un móvil de 360 dp el cuadro iba a la izquierda del
+     * botón de IA y se quedaba en unos 250 dp. Ahora ocupa el ancho (menos los márgenes) y queda encima del
+     * botón, sin taparlo.
+     */
+    @Test
+    fun cuadro_aTodoElAncho_yEncimaDelBotonDeIa() {
+        showReader()
+        compose.onNodeWithContentDescription("Asistente de lectura").performClick()
+        compose.onNodeWithText("Preguntar").performClick()
+        compose.waitForIdle()
+        val panel = compose.onNodeWithTag(ASK_PANEL_TAG).fetchSemanticsNode().boundsInRoot
+        val button = compose.onNodeWithContentDescription("Asistente de lectura").fetchSemanticsNode().boundsInRoot
+        val density = compose.onRoot().fetchSemanticsNode().layoutInfo.density.density
+        assertTrue("el cuadro mide ${panel.width / density} dp", panel.width / density >= 320f)
+        assertTrue("el cuadro tapa el botón de IA", panel.bottom <= button.top)
+        // Las preguntas de ejemplo caben enteras
+        compose.onNodeWithText("¿Quién está implicado?").assertExists()
+        capture("82-preguntar-ancho")
+    }
+
     /** El botón de IA fijo (lector en páginas) abre el cuadro a través del estado. */
     @Test
     fun peticionDelBotonFijo_abreElCuadro() {
@@ -164,7 +185,7 @@ class LectorPreguntarRobolectricTest {
     }
 
     /**
-     * 1.12.5: el cuadro ya no va estrecho a la izquierda del botón de IA (se cortaba y se solapaba).
+     * 1.12.6: el cuadro ya no va estrecho a la izquierda del botón de IA (se cortaba y se solapaba).
      * Ahora va a lo ancho, encima del botón, sin tocarlo y sin salirse de la pantalla aunque la
      * conversación sea larga; el campo para preguntar sigue a la vista.
      */
@@ -183,7 +204,7 @@ class LectorPreguntarRobolectricTest {
         // El campo y el botón de enviar quedan dentro del cuadro, a la vista
         val field = compose.onNode(hasSetTextAction()).getBoundsInRoot()
         assertTrue("El campo queda fuera del cuadro: $field / $panel", field.bottom <= panel.bottom && field.top >= panel.top)
-        capture("82-preguntar-conversacion-larga")
+        capture("83-preguntar-conversacion-larga")
     }
 
     private fun capture(name: String) {

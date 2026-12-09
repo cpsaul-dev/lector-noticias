@@ -33,14 +33,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -1787,6 +1786,8 @@ fun ArticleDetailScreen(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .navigationBarsPadding()
+                    // Con «Preguntar» abierto el botón sube con el teclado, debajo del cuadro, y se le ve girar.
+                    .then(if (showAskPanel) Modifier.imePadding() else Modifier)
                     .padding(horizontal = Fiordo.gutter, vertical = 14.dp)
             ) {
                 FloatingAiActionHub(
@@ -1820,25 +1821,20 @@ fun ArticleDetailScreen(
                 )
             }
 
-            // «Preguntar» (1.12.5, Saúl): en la 1.12.4 el cuadro iba a la izquierda del botón de IA y en un móvil
-            // quedaba estrecho (título y sugerencias cortados) y, con el teclado, se metía bajo la barra de arriba.
-            // Ahora ocupa el ancho de la pantalla justo encima del botón de IA, nunca pasa del espacio libre
-            // (entre la barra de arriba y el teclado o el botón) y, con el teclado abierto, se apoya en él.
-            val askImeOpen = WindowInsets.isImeVisible
+            // «Preguntar» (1.12.6, Saúl: «se ve cortado y solapado»): en la 1.12.4 el cuadro iba a la izquierda
+            // del botón de IA y en un móvil quedaba estrecho (título y sugerencias cortados). Ahora va a lo ancho,
+            // justo encima del botón de IA, que sube con el teclado mientras el cuadro está abierto. Nunca pasa
+            // del espacio libre ni del 72 % de la pantalla: se encoge la conversación, no la cabecera ni el campo.
             AnimatedVisibility(
                 visible = showAskPanel && !isZenMode && !showAiMenu,
                 enter = fadeIn() + androidx.compose.animation.expandVertically(expandFrom = Alignment.Bottom),
                 exit = fadeOut() + androidx.compose.animation.shrinkVertically(shrinkTowards = Alignment.Bottom),
                 modifier = Modifier
-                    .align(Alignment.BottomEnd)
+                    .align(Alignment.BottomCenter)
+                    .statusBarsPadding()
                     .navigationBarsPadding()
                     .imePadding()
-                    .padding(
-                        start = ASK_PANEL_SIDE,
-                        end = ASK_PANEL_SIDE,
-                        top = Fiordo.gapSmall,
-                        bottom = if (askImeOpen) Fiordo.gapSmall else ASK_PANEL_ABOVE_AI_BUTTON
-                    )
+                    .padding(start = ASK_PANEL_SIDE, end = ASK_PANEL_SIDE, top = Fiordo.gapSmall, bottom = ASK_PANEL_ABOVE_AI_BUTTON)
             ) {
                 AskChatPanel(
                     turns = aiState.askTurns,
@@ -2738,7 +2734,7 @@ fun FloatingAiActionHub(
 /** Margen a cada lado del cuadro «Preguntar». */
 private val ASK_PANEL_SIDE = 12.dp
 
-/** Hueco bajo el cuadro «Preguntar» con el teclado cerrado: el botón de IA (60 dp a 14 dp del borde) y 10 dp de aire. */
+/** Hueco bajo el cuadro «Preguntar» (el botón sube con el teclado): el botón de IA (60 dp a 14 dp del borde) y 10 dp de aire. */
 private val ASK_PANEL_ABOVE_AI_BUTTON = 84.dp
 
 /** Alto máximo del cuadro respecto a la pantalla, para que siempre se vea algo del artículo detrás. */
@@ -2748,7 +2744,7 @@ private const val ASK_PANEL_MAX_HEIGHT_FRACTION = 0.72f
 const val ASK_PANEL_TAG = "ask_panel"
 
 /**
- * «Preguntar» (1.12.5): cuadro flotante encima del botón de IA, a lo ancho de la pantalla. Arriba, el título
+ * «Preguntar» (1.12.6): cuadro flotante encima del botón de IA, a lo ancho de la pantalla. Arriba, el título
  * y la X; en medio, la conversación en burbujas (tus preguntas a la derecha; las respuestas, con las frases
  * del artículo en que se apoyan, a la izquierda), que es lo único que se desplaza; abajo, siempre a la vista,
  * el campo para seguir preguntando. Mientras llega la respuesta solo gira el botón de IA.

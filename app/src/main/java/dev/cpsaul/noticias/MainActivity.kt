@@ -644,6 +644,10 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                     modifier = Modifier
                                         .align(Alignment.BottomEnd)
                                         .navigationBarsPadding()
+                                        // Con «Preguntar» abierto sube con el teclado, justo debajo del cuadro (1.12.5).
+                                        .then(
+                                            if (uiState.articleAiStates[currentArticle.id]?.askPanelOpen == true) Modifier.imePadding() else Modifier
+                                        )
                                         .padding(horizontal = 16.dp, vertical = 14.dp)
                                 )
                             }
