@@ -43,10 +43,11 @@ object ErrorLog {
     fun record(context: Context, action: String, error: Throwable) {
         if (!isEnabled) return
         val timestamp = LocalDateTime.now().format(fileTimestampFormat)
-        val fileName = "pulso-${BuildConfig.VERSION_NAME}-$timestamp.txt"
         val body = formatReport(action, error)
 
         val dir = reportsDir(context)
+        // 1.13.3: dos errores en el mismo segundo ya no se pisan (el segundo borraba el primero).
+        val fileName = uniqueName(dir, "pulso-${BuildConfig.VERSION_NAME}-$timestamp")
         runCatching {
             File(dir, fileName).writeText(body)
             pruneOldReports(dir)
@@ -167,6 +168,13 @@ object ErrorLog {
             appendLine("---")
             appendLine(stack)
         }
+    }
+
+    private fun uniqueName(dir: File, base: String): String {
+        var name = "$base.txt"
+        var n = 2
+        while (File(dir, name).exists()) name = "$base-${n++}.txt"
+        return name
     }
 
     private fun reportsDir(context: Context): File =
