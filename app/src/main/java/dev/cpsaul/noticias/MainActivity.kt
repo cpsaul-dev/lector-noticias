@@ -63,6 +63,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import dev.cpsaul.noticias.ui.components.PageContentSlop
+import dev.cpsaul.noticias.ui.components.PagerGestureSlop
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -146,6 +148,9 @@ class MainActivity : AppCompatActivity() {
     }
 }
 
+/** Clave del estado guardado de las pestañas de inicio (ver SaveableStateProvider en PulsoAppShell). */
+private const val HOME_STATE_KEY = "home_tabs"
+
 @Composable
 private fun PulsoAppShell(viewModel: NewsViewModel) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -192,6 +197,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
             }
         )
     ) { mutableStateOf<AppRoute>(AppRoute.Home) }
+    val homeStateHolder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     // Desde dónde se abrió el artículo: "home", "profile" o "saved" (los Guardados viven en el Perfil)
     var detailOrigin by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("home") }
     val detailReturnRoute: AppRoute = when (detailOrigin) {
@@ -329,58 +335,138 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
         ) { route ->
             when (route) {
                 AppRoute.Home -> {
-                    val onSelectArticle: (String) -> Unit = { id ->
-                        uiState.articles.firstOrNull { it.id == id }?.let { viewModel.markArticleRead(it) }
+                    // La portada, Artículos y Aprender guardan su estado (posición de cada lista, página y
+                    // categoría) mientras se lee un artículo u otra pantalla: sin esto, al volver se recreaban
+                    // desde cero y la lista arrancaba arriba (Saúl, 1.11).
+                    homeStateHolder.SaveableStateProvider(HOME_STATE_KEY) {
+                        val onSelectArticle: (String) -> Unit = { id ->
+                            uiState.articles.firstOrNull { it.id == id }?.let { viewModel.markArticleRead(it) }
+                            if (isExpandedWidth) {
+                                selectedArticleIdForWide = id
+                            } else {
+                                detailOrigin = "home"
+                                currentRoute = AppRoute.ArticleDetail(id)
+                            }
+                        }
+
+                        val feedTitlesById = remember(uiState.feeds) { uiState.feeds.associate { it.id to it.title } }
+                        val learnNav = LearnNavigation(
+                            onSearch = { currentRoute = AppRoute.Search },
+                            onOpenSettings = {
+                                viewModel.refreshDiagnosticsAndCloudState()
+                                currentRoute = AppRoute.Settings
+                            },
+                            onOpenVocabulary = {
+                                viewModel.refreshLearningStats()
+                                currentRoute = AppRoute.LearningVocab
+                            },
+                            onStartReview = {
+                                viewModel.startReviewSession()
+                                currentRoute = AppRoute.Review
+                            },
+                            onStartDictation = {
+                                viewModel.startDictation()
+                                currentRoute = AppRoute.Dictation
+                            },
+                            onStartGrammar = {
+                                viewModel.startGrammarPractice()
+                                currentRoute = AppRoute.Grammar
+                            },
+                            onStartWriting = {
+                                viewModel.startWritingPractice()
+                                currentRoute = AppRoute.Writing
+                            }
+                        )
+
                         if (isExpandedWidth) {
-                            selectedArticleIdForWide = id
-                        } else {
-                            detailOrigin = "home"
-                            currentRoute = AppRoute.ArticleDetail(id)
-                        }
-                    }
-
-                    val feedTitlesById = remember(uiState.feeds) { uiState.feeds.associate { it.id to it.title } }
-                    val learnNav = LearnNavigation(
-                        onSearch = { currentRoute = AppRoute.Search },
-                        onOpenSettings = {
-                            viewModel.refreshDiagnosticsAndCloudState()
-                            currentRoute = AppRoute.Settings
-                        },
-                        onOpenVocabulary = {
-                            viewModel.refreshLearningStats()
-                            currentRoute = AppRoute.LearningVocab
-                        },
-                        onStartReview = {
-                            viewModel.startReviewSession()
-                            currentRoute = AppRoute.Review
-                        },
-                        onStartDictation = {
-                            viewModel.startDictation()
-                            currentRoute = AppRoute.Dictation
-                        },
-                        onStartGrammar = {
-                            viewModel.startGrammarPractice()
-                            currentRoute = AppRoute.Grammar
-                        },
-                        onStartWriting = {
-                            viewModel.startWritingPractice()
-                            currentRoute = AppRoute.Writing
-                        }
-                    )
-
-                    if (isExpandedWidth) {
-                        Row(modifier = Modifier.fillMaxSize()) {
-                            NavigationRail(modifier = Modifier.fillMaxHeight()) {
-                                destinations.forEach { dest ->
-                                    NavigationRailItem(
-                                        selected = selectedTab == dest.index,
-                                        onClick = { selectedTab = dest.index },
-                                        icon = { Icon(dest.icon, contentDescription = stringResource(dest.labelRes)) },
-                                        label = { Text(stringResource(dest.labelRes)) }
+                            Row(modifier = Modifier.fillMaxSize()) {
+                                NavigationRail(modifier = Modifier.fillMaxHeight()) {
+                                    destinations.forEach { dest ->
+                                        NavigationRailItem(
+                                            selected = selectedTab == dest.index,
+                                            onClick = { selectedTab = dest.index },
+                                            icon = { Icon(dest.icon, contentDescription = stringResource(dest.labelRes)) },
+                                            label = { Text(stringResource(dest.labelRes)) }
+                                        )
+                                    }
+                                }
+                                Box(modifier = Modifier.weight(0.45f).fillMaxHeight()) {
+                                    HomeTabScaffold(
+                                        selectedTab = selectedTab,
+                                        onTabChange = { selectedTab = it },
+                                        uiState = uiState,
+                                        feedTitlesById = feedTitlesById,
+                                        viewModel = viewModel,
+                                        onSelectArticle = onSelectArticle,
+                                        onShareArticle = ::shareArticle,
+                                        onOpenUrl = ::openUrl,
+                                        onProfileClick = { currentRoute = AppRoute.Profile },
+                                        learnNav = learnNav,
+                                        bottomPadding = outerPadding
                                     )
                                 }
+                                val wideArticle = uiState.articles.firstOrNull { it.id == selectedArticleIdForWide }
+                                    ?: uiState.briefingArticles.firstOrNull()
+                                if (wideArticle != null) {
+                                    Box(modifier = Modifier.weight(0.55f).fillMaxHeight()) {
+                                        ArticleDetailScreen(
+                                            article = wideArticle,
+                                            sourceName = feedTitlesById[wideArticle.feedId] ?: wideArticle.author.orEmpty(),
+                                            textScale = uiState.settings.readerTextScale,
+                                            timelineArticles = uiState.timelineFor(wideArticle),
+                                            aiState = uiState.articleAiStates[wideArticle.id] ?: ArticleAiState(),
+                                            factCheckState = uiState.articleFactCheckStates[wideArticle.id] ?: ArticleFactCheckState(),
+                                            cloudAllowed = uiState.cloudAllowedInAiHub || uiState.chatGptSession?.hasPlanUsagePermission == true,
+                                            showBackButton = false,
+                                            onBack = {},
+                                            onToggleBookmark = { viewModel.toggleBookmark(wideArticle) },
+                                            onSummarize = { viewModel.summarizeArticle(wideArticle) },
+                                            onQuickAction = { viewModel.runQuickAction(wideArticle, it) },
+                                            onAnalyzeContrast = { viewModel.analyzeContrast(wideArticle) },
+                                            onStopAi = { viewModel.cancelActiveAiTask(wideArticle.id, it) },
+                                            onVerifyClaims = { viewModel.verifyArticle(wideArticle, it) },
+                                            onRecheckFactCheckers = { viewModel.recheckWithFactCheckers(wideArticle, it) },
+                                            onOpenUrl = ::openUrl,
+                                            onShareArticle = ::shareArticle,
+                                            onSelectRelatedArticle = { selectedArticleIdForWide = it.id },
+                                            onShowOriginal = { viewModel.showOriginalText(wideArticle.id) },
+                                            onShowTranslation = { viewModel.translateArticle(wideArticle) },
+                                            // Aprender también en tableta y pantalla ancha (antes no llegaba nada aquí).
+                                            learningPrefs = uiState.settings.learning,
+                                            learningState = uiState.articleLearningStates[wideArticle.id] ?: dev.cpsaul.noticias.ui.viewmodel.ArticleLearningState(),
+                                            playbackState = uiState.playbackState,
+                                            onSelectVersion = { v, c -> viewModel.requestArticleVariant(wideArticle, v, c) },
+                                            onTapWord = { w, s, e, sent -> viewModel.lookupWordInArticle(wideArticle, w, s, e, sent) },
+                                            onLongPressSentence = { sent, ctx -> viewModel.analyzeSentenceInArticle(wideArticle, sent, ctx) },
+                                            onDismissLookup = { viewModel.dismissLookupAndSentence(wideArticle.id) },
+                                            onToggleSaveWord = { vocabId, save -> viewModel.toggleSaveLookupWord(wideArticle.id, vocabId, save) },
+                                            onMarkWordKnown = { vocabId -> viewModel.markVocabularyKnown(vocabId, true) },
+                                            onSpeakWord = viewModel::speakWord,
+                                            onPlayAudio = { viewModel.playArticleAudio(wideArticle) },
+                                            onListenArticle = { viewModel.playArticleAudio(wideArticle, podcast = true) },
+                                            onPauseAudio = viewModel::pauseArticleAudio,
+                                            onNextSentence = viewModel::nextAudioSentence,
+                                            onStopAudio = viewModel::stopArticleAudio,
+                                            onCycleAudioSpeed = viewModel::cycleAudioSpeed,
+                                            onPrevSentence = viewModel::previousAudioSentence,
+                                            onSelectBimodal = viewModel::setBimodalMode,
+                                            onGenerateComprehension = { viewModel.loadComprehensionQuestions(wideArticle) },
+                                            onReviewArticleWords = {
+                                                viewModel.startArticleReview(wideArticle.id)
+                                                currentRoute = AppRoute.Review
+                                            },
+                                            onAddArticleWords = { viewModel.addArticleWords(wideArticle) },
+                                            onEstimateCoverage = { viewModel.estimateCoverageForArticle(wideArticle) },
+                                            onLearningSheetShown = { viewModel.consumeLearningSheetRequest(wideArticle.id) },
+                                            onSelectKaraoke = viewModel::setKaraokeMode,
+                                            onPlaySentence = { viewModel.playSentenceInArticle(wideArticle, it) },
+                                            learningMarkedWords = uiState.learningMarkedWords
+                                        )
+                                    }
+                                }
                             }
-                            Box(modifier = Modifier.weight(0.45f).fillMaxHeight()) {
+                        } else {
+                            Box(modifier = Modifier.fillMaxSize()) {
                                 HomeTabScaffold(
                                     selectedTab = selectedTab,
                                     onTabChange = { selectedTab = it },
@@ -394,92 +480,17 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                     learnNav = learnNav,
                                     bottomPadding = outerPadding
                                 )
+                                // Fiordo: píldora flotante con Edición, Artículos y Aprender; Buscar está en la cabecera
+                                PillNavigationBar(
+                                    destinations = destinations,
+                                    selectedIndex = selectedTab,
+                                    onSelect = { selectedTab = it },
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .navigationBarsPadding()
+                                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                                )
                             }
-                            val wideArticle = uiState.articles.firstOrNull { it.id == selectedArticleIdForWide }
-                                ?: uiState.briefingArticles.firstOrNull()
-                            if (wideArticle != null) {
-                                Box(modifier = Modifier.weight(0.55f).fillMaxHeight()) {
-                                    ArticleDetailScreen(
-                                        article = wideArticle,
-                                        sourceName = feedTitlesById[wideArticle.feedId] ?: wideArticle.author.orEmpty(),
-                                        textScale = uiState.settings.readerTextScale,
-                                        timelineArticles = uiState.timelineFor(wideArticle),
-                                        aiState = uiState.articleAiStates[wideArticle.id] ?: ArticleAiState(),
-                                        factCheckState = uiState.articleFactCheckStates[wideArticle.id] ?: ArticleFactCheckState(),
-                                        cloudAllowed = uiState.cloudAllowedInAiHub || uiState.chatGptSession?.hasPlanUsagePermission == true,
-                                        showBackButton = false,
-                                        onBack = {},
-                                        onToggleBookmark = { viewModel.toggleBookmark(wideArticle) },
-                                        onSummarize = { viewModel.summarizeArticle(wideArticle) },
-                                        onQuickAction = { viewModel.runQuickAction(wideArticle, it) },
-                                        onAnalyzeContrast = { viewModel.analyzeContrast(wideArticle) },
-                                        onStopAi = { viewModel.cancelActiveAiTask(wideArticle.id, it) },
-                                        onVerifyClaims = { viewModel.verifyArticle(wideArticle, it) },
-                                        onRecheckFactCheckers = { viewModel.recheckWithFactCheckers(wideArticle, it) },
-                                        onOpenUrl = ::openUrl,
-                                        onShareArticle = ::shareArticle,
-                                        onSelectRelatedArticle = { selectedArticleIdForWide = it.id },
-                                        onShowOriginal = { viewModel.showOriginalText(wideArticle.id) },
-                                        onShowTranslation = { viewModel.translateArticle(wideArticle) },
-                                        // Aprender también en tableta y pantalla ancha (antes no llegaba nada aquí).
-                                        learningPrefs = uiState.settings.learning,
-                                        learningState = uiState.articleLearningStates[wideArticle.id] ?: dev.cpsaul.noticias.ui.viewmodel.ArticleLearningState(),
-                                        playbackState = uiState.playbackState,
-                                        onSelectVersion = { v, c -> viewModel.requestArticleVariant(wideArticle, v, c) },
-                                        onTapWord = { w, s, e, sent -> viewModel.lookupWordInArticle(wideArticle, w, s, e, sent) },
-                                        onLongPressSentence = { sent, ctx -> viewModel.analyzeSentenceInArticle(wideArticle, sent, ctx) },
-                                        onDismissLookup = { viewModel.dismissLookupAndSentence(wideArticle.id) },
-                                        onToggleSaveWord = { vocabId, save -> viewModel.toggleSaveLookupWord(wideArticle.id, vocabId, save) },
-                                        onMarkWordKnown = { vocabId -> viewModel.markVocabularyKnown(vocabId, true) },
-                                        onSpeakWord = viewModel::speakWord,
-                                        onPlayAudio = { viewModel.playArticleAudio(wideArticle) },
-                                        onListenArticle = { viewModel.playArticleAudio(wideArticle, podcast = true) },
-                                        onPauseAudio = viewModel::pauseArticleAudio,
-                                        onNextSentence = viewModel::nextAudioSentence,
-                                        onStopAudio = viewModel::stopArticleAudio,
-                                        onCycleAudioSpeed = viewModel::cycleAudioSpeed,
-                                        onPrevSentence = viewModel::previousAudioSentence,
-                                        onSelectBimodal = viewModel::setBimodalMode,
-                                        onGenerateComprehension = { viewModel.loadComprehensionQuestions(wideArticle) },
-                                        onReviewArticleWords = {
-                                            viewModel.startArticleReview(wideArticle.id)
-                                            currentRoute = AppRoute.Review
-                                        },
-                                        onAddArticleWords = { viewModel.addArticleWords(wideArticle) },
-                                        onEstimateCoverage = { viewModel.estimateCoverageForArticle(wideArticle) },
-                                        onLearningSheetShown = { viewModel.consumeLearningSheetRequest(wideArticle.id) },
-                                        onSelectKaraoke = viewModel::setKaraokeMode,
-                                        onPlaySentence = { viewModel.playSentenceInArticle(wideArticle, it) },
-                                        learningMarkedWords = uiState.learningMarkedWords
-                                    )
-                                }
-                            }
-                        }
-                    } else {
-                        Box(modifier = Modifier.fillMaxSize()) {
-                            HomeTabScaffold(
-                                selectedTab = selectedTab,
-                                onTabChange = { selectedTab = it },
-                                uiState = uiState,
-                                feedTitlesById = feedTitlesById,
-                                viewModel = viewModel,
-                                onSelectArticle = onSelectArticle,
-                                onShareArticle = ::shareArticle,
-                                onOpenUrl = ::openUrl,
-                                onProfileClick = { currentRoute = AppRoute.Profile },
-                                learnNav = learnNav,
-                                bottomPadding = outerPadding
-                            )
-                            // Fiordo: píldora flotante con Edición, Artículos y Aprender; Buscar está en la cabecera
-                            PillNavigationBar(
-                                destinations = destinations,
-                                selectedIndex = selectedTab,
-                                onSelect = { selectedTab = it },
-                                modifier = Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .navigationBarsPadding()
-                                    .padding(horizontal = 16.dp, vertical = 14.dp)
-                            )
                         }
                     }
                 }
@@ -513,66 +524,70 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                             }
                         }
                         Box(modifier = Modifier.fillMaxSize()) {
-                            HorizontalPager(
-                                state = articlePagerState,
-                                key = { idx -> pagerArticles.getOrNull(idx)?.id ?: "empty_$idx" },
-                                modifier = Modifier.fillMaxSize()
-                            ) { page ->
-                                val article = pagerArticles.getOrNull(page) ?: return@HorizontalPager
-                                ArticleDetailScreen(
-                                    article = article,
-                                    sourceName = feedTitlesById[article.feedId] ?: article.author.orEmpty(),
-                                    textScale = uiState.settings.readerTextScale,
-                                    timelineArticles = uiState.timelineFor(article),
-                                    aiState = uiState.articleAiStates[article.id] ?: ArticleAiState(),
-                                    factCheckState = uiState.articleFactCheckStates[article.id] ?: ArticleFactCheckState(),
-                                    onFactCheckSheetShown = { viewModel.consumeFactCheckSheetRequest(article.id) },
-                                    cloudAllowed = uiState.cloudAllowedInAiHub || uiState.chatGptSession?.hasPlanUsagePermission == true,
-                                    showBackButton = true,
-                                    onBack = { currentRoute = detailReturnRoute },
-                                    onToggleBookmark = { viewModel.toggleBookmark(article) },
-                                    onSummarize = { viewModel.summarizeArticle(article) },
-                                    onQuickAction = { viewModel.runQuickAction(article, it) },
-                                    onAnalyzeContrast = { viewModel.analyzeContrast(article) },
-                                    onStopAi = { viewModel.cancelActiveAiTask(article.id, it) },
-                                    onVerifyClaims = { viewModel.verifyArticle(article, it) },
-                                    onRecheckFactCheckers = { viewModel.recheckWithFactCheckers(article, it) },
-                                    onOpenUrl = ::openUrl,
-                                    onShareArticle = ::shareArticle,
-                                    onSelectRelatedArticle = { currentRoute = AppRoute.ArticleDetail(it.id) },
-                                    learningPrefs = uiState.settings.learning,
-                                    learningState = uiState.articleLearningStates[article.id] ?: dev.cpsaul.noticias.ui.viewmodel.ArticleLearningState(),
-                                    playbackState = uiState.playbackState,
-                                    onSelectVersion = { v, c -> viewModel.requestArticleVariant(article, v, c) },
-                                    onTapWord = { w, s, e, sent -> viewModel.lookupWordInArticle(article, w, s, e, sent) },
-                                    onLongPressSentence = { sent, ctx -> viewModel.analyzeSentenceInArticle(article, sent, ctx) },
-                                    onDismissLookup = { viewModel.dismissLookupAndSentence(article.id) },
-                                    onToggleSaveWord = { vocabId, save -> viewModel.toggleSaveLookupWord(article.id, vocabId, save) },
-                                    onMarkWordKnown = { vocabId -> viewModel.markVocabularyKnown(vocabId, true) },
-                                    onSpeakWord = viewModel::speakWord,
-                                    onPlayAudio = { viewModel.playArticleAudio(article) },
-                                    onListenArticle = { viewModel.playArticleAudio(article, podcast = true) },
-                                    onPauseAudio = viewModel::pauseArticleAudio,
-                                    onNextSentence = viewModel::nextAudioSentence,
-                                    onStopAudio = viewModel::stopArticleAudio,
-                                    onCycleAudioSpeed = viewModel::cycleAudioSpeed,
-                                    onPrevSentence = viewModel::previousAudioSentence,
-                                    onSelectBimodal = viewModel::setBimodalMode,
-                                    onGenerateComprehension = { viewModel.loadComprehensionQuestions(article) },
-                                    onReviewArticleWords = {
-                                        viewModel.startArticleReview(article.id)
-                                        currentRoute = AppRoute.Review
-                                    },
-                                    onAddArticleWords = { viewModel.addArticleWords(article) },
-                                    onEstimateCoverage = { viewModel.estimateCoverageForArticle(article) },
-                                    onShowOriginal = { viewModel.showOriginalText(article.id) },
-                                    onShowTranslation = { viewModel.translateArticle(article) },
-                                    onLearningSheetShown = { viewModel.consumeLearningSheetRequest(article.id) },
-                                    learningMarkedWords = uiState.learningMarkedWords,
-                                    onSelectKaraoke = viewModel::setKaraokeMode,
-                                    onPlaySentence = { viewModel.playSentenceInArticle(article, it) },
-                                    showFloatingAiButton = false
-                                )
+                            PagerGestureSlop {
+                                HorizontalPager(
+                                    state = articlePagerState,
+                                    key = { idx -> pagerArticles.getOrNull(idx)?.id ?: "empty_$idx" },
+                                    modifier = Modifier.fillMaxSize()
+                                ) { page ->
+                                    val article = pagerArticles.getOrNull(page) ?: return@HorizontalPager
+                                    PageContentSlop {
+                                        ArticleDetailScreen(
+                                            article = article,
+                                            sourceName = feedTitlesById[article.feedId] ?: article.author.orEmpty(),
+                                            textScale = uiState.settings.readerTextScale,
+                                            timelineArticles = uiState.timelineFor(article),
+                                            aiState = uiState.articleAiStates[article.id] ?: ArticleAiState(),
+                                            factCheckState = uiState.articleFactCheckStates[article.id] ?: ArticleFactCheckState(),
+                                            onFactCheckSheetShown = { viewModel.consumeFactCheckSheetRequest(article.id) },
+                                            cloudAllowed = uiState.cloudAllowedInAiHub || uiState.chatGptSession?.hasPlanUsagePermission == true,
+                                            showBackButton = true,
+                                            onBack = { currentRoute = detailReturnRoute },
+                                            onToggleBookmark = { viewModel.toggleBookmark(article) },
+                                            onSummarize = { viewModel.summarizeArticle(article) },
+                                            onQuickAction = { viewModel.runQuickAction(article, it) },
+                                            onAnalyzeContrast = { viewModel.analyzeContrast(article) },
+                                            onStopAi = { viewModel.cancelActiveAiTask(article.id, it) },
+                                            onVerifyClaims = { viewModel.verifyArticle(article, it) },
+                                            onRecheckFactCheckers = { viewModel.recheckWithFactCheckers(article, it) },
+                                            onOpenUrl = ::openUrl,
+                                            onShareArticle = ::shareArticle,
+                                            onSelectRelatedArticle = { currentRoute = AppRoute.ArticleDetail(it.id) },
+                                            learningPrefs = uiState.settings.learning,
+                                            learningState = uiState.articleLearningStates[article.id] ?: dev.cpsaul.noticias.ui.viewmodel.ArticleLearningState(),
+                                            playbackState = uiState.playbackState,
+                                            onSelectVersion = { v, c -> viewModel.requestArticleVariant(article, v, c) },
+                                            onTapWord = { w, s, e, sent -> viewModel.lookupWordInArticle(article, w, s, e, sent) },
+                                            onLongPressSentence = { sent, ctx -> viewModel.analyzeSentenceInArticle(article, sent, ctx) },
+                                            onDismissLookup = { viewModel.dismissLookupAndSentence(article.id) },
+                                            onToggleSaveWord = { vocabId, save -> viewModel.toggleSaveLookupWord(article.id, vocabId, save) },
+                                            onMarkWordKnown = { vocabId -> viewModel.markVocabularyKnown(vocabId, true) },
+                                            onSpeakWord = viewModel::speakWord,
+                                            onPlayAudio = { viewModel.playArticleAudio(article) },
+                                            onListenArticle = { viewModel.playArticleAudio(article, podcast = true) },
+                                            onPauseAudio = viewModel::pauseArticleAudio,
+                                            onNextSentence = viewModel::nextAudioSentence,
+                                            onStopAudio = viewModel::stopArticleAudio,
+                                            onCycleAudioSpeed = viewModel::cycleAudioSpeed,
+                                            onPrevSentence = viewModel::previousAudioSentence,
+                                            onSelectBimodal = viewModel::setBimodalMode,
+                                            onGenerateComprehension = { viewModel.loadComprehensionQuestions(article) },
+                                            onReviewArticleWords = {
+                                                viewModel.startArticleReview(article.id)
+                                                currentRoute = AppRoute.Review
+                                            },
+                                            onAddArticleWords = { viewModel.addArticleWords(article) },
+                                            onEstimateCoverage = { viewModel.estimateCoverageForArticle(article) },
+                                            onShowOriginal = { viewModel.showOriginalText(article.id) },
+                                            onShowTranslation = { viewModel.translateArticle(article) },
+                                            onLearningSheetShown = { viewModel.consumeLearningSheetRequest(article.id) },
+                                            learningMarkedWords = uiState.learningMarkedWords,
+                                            onSelectKaraoke = viewModel::setKaraokeMode,
+                                            onPlaySentence = { viewModel.playSentenceInArticle(article, it) },
+                                            showFloatingAiButton = false
+                                        )
+                                    }
+                                }
                             }
                             // Con el menú de IA abierto, el artículo se oscurece y tocar fuera lo cierra (G12)
                             if (showFixedAiMenu) {
@@ -973,85 +988,89 @@ private fun HomeTabScaffold(
         // Siempre deslizable: en Artículos el pager de categorías va primero y, al pasar de la
         // primera («Todas») o de la última categoría, el gesto sigue hacia Edición o Aprender.
         // Antes estaba bloqueado en Artículos y desde ahí no se podía salir deslizando.
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier.fillMaxSize()
-        ) { page ->
-            when (page) {
-                0 -> {
-                    val title = stringResource(R.string.app_name)
-                    BriefingScreen(
-                        articles = uiState.briefingArticles,
-                        feedTitlesById = feedTitlesById,
-                        existingFeedUrls = existingFeedUrls,
-                        isSyncing = uiState.isSyncing,
-                        isAddingFeed = uiState.isAddingFeed,
-                        onSelectArticle = { onSelectArticle(it.id) },
-                        onToggleBookmark = viewModel::toggleBookmark,
-                        onToggleRead = viewModel::toggleArticleRead,
-                        onShareArticle = onShareArticle,
-                        onOpenUrl = onOpenUrl,
-                        onSyncNow = viewModel::syncNow,
-                        onAddFeed = viewModel::addFeed,
-                        bottomPadding = bottomPadding,
-                        modifier = contentModifier,
-                        header = { pageHeader(title, showBrand = true) },
-                        onDeleteArticle = viewModel::deleteArticle,
-                        stories = uiState.briefingStories,
-                        storySummaries = uiState.storySummaries,
-                        onSummarizeStory = viewModel::summarizeStory,
-                        compareStory = viewModel::compareStory
-                    )
-                }
-                1 -> {
-                    // Artículos lleva la misma mancheta que Portada: logo, «Pulse» y la fecha
-                    val title = stringResource(R.string.app_name)
-                    val feedCategoriesById = remember(uiState.feeds) { uiState.feeds.associate { it.id to it.category } }
-                    FeedScreen(
-                        articles = uiState.articles,
-                        feedTitlesById = feedTitlesById,
-                        existingFeedUrls = existingFeedUrls,
-                        categories = uiState.categories,
-                        selectedCategory = uiState.selectedCategory,
-                        searchQuery = "",
-                        isSyncing = uiState.isSyncing,
-                        isAddingFeed = uiState.isAddingFeed,
-                        onSearchChange = viewModel::setSearchQuery,
-                        onSelectCategory = viewModel::selectCategory,
-                        onSelectArticle = { onSelectArticle(it.id) },
-                        onToggleBookmark = viewModel::toggleBookmark,
-                        onToggleRead = viewModel::toggleArticleRead,
-                        onShareArticle = onShareArticle,
-                        onOpenUrl = onOpenUrl,
-                        onSyncNow = viewModel::syncNow,
-                        onAddFeed = viewModel::addFeed,
-                        bottomPadding = bottomPadding,
-                        modifier = contentModifier,
-                        header = { pageHeader(title, showBrand = true) },
-                        feedCategoriesById = feedCategoriesById,
-                        onDeleteArticle = viewModel::deleteArticle
-                    )
-                }
-                else -> {
-                    val title = stringResource(R.string.nav_learn)
-                    LearnHomeScreen(
-                        learningPrefs = uiState.settings.learning,
-                        progress = uiState.learningProgress,
-                        activity = uiState.learningActivity,
-                        vocabulary = uiState.learningVocabulary,
-                        onStartReview = learnNav.onStartReview,
-                        onStartDictation = learnNav.onStartDictation,
-                        onStartGrammar = learnNav.onStartGrammar,
-                        onStartWriting = learnNav.onStartWriting,
-                        onOpenVocabulary = learnNav.onOpenVocabulary,
-                        onOpenSettings = learnNav.onOpenSettings,
-                        onSpeakWord = viewModel::speakWord,
-                        bottomPadding = bottomPadding,
-                        modifier = contentModifier,
-                        header = { pageHeader(title) },
-                        onOpenPortada = { onTabChange(0) },
-                        resume = uiState.learningResume
-                    )
+        PagerGestureSlop {
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxSize()
+            ) { page ->
+                PageContentSlop {
+                    when (page) {
+                        0 -> {
+                            val title = stringResource(R.string.app_name)
+                            BriefingScreen(
+                                articles = uiState.briefingArticles,
+                                feedTitlesById = feedTitlesById,
+                                existingFeedUrls = existingFeedUrls,
+                                isSyncing = uiState.isSyncing,
+                                isAddingFeed = uiState.isAddingFeed,
+                                onSelectArticle = { onSelectArticle(it.id) },
+                                onToggleBookmark = viewModel::toggleBookmark,
+                                onToggleRead = viewModel::toggleArticleRead,
+                                onShareArticle = onShareArticle,
+                                onOpenUrl = onOpenUrl,
+                                onSyncNow = viewModel::syncNow,
+                                onAddFeed = viewModel::addFeed,
+                                bottomPadding = bottomPadding,
+                                modifier = contentModifier,
+                                header = { pageHeader(title, showBrand = true) },
+                                onDeleteArticle = viewModel::deleteArticle,
+                                stories = uiState.briefingStories,
+                                storySummaries = uiState.storySummaries,
+                                onSummarizeStory = viewModel::summarizeStory,
+                                compareStory = viewModel::compareStory
+                            )
+                        }
+                        1 -> {
+                            // Artículos lleva la misma mancheta que Portada: logo, «Pulse» y la fecha
+                            val title = stringResource(R.string.app_name)
+                            val feedCategoriesById = remember(uiState.feeds) { uiState.feeds.associate { it.id to it.category } }
+                            FeedScreen(
+                                articles = uiState.articles,
+                                feedTitlesById = feedTitlesById,
+                                existingFeedUrls = existingFeedUrls,
+                                categories = uiState.categories,
+                                selectedCategory = uiState.selectedCategory,
+                                searchQuery = "",
+                                isSyncing = uiState.isSyncing,
+                                isAddingFeed = uiState.isAddingFeed,
+                                onSearchChange = viewModel::setSearchQuery,
+                                onSelectCategory = viewModel::selectCategory,
+                                onSelectArticle = { onSelectArticle(it.id) },
+                                onToggleBookmark = viewModel::toggleBookmark,
+                                onToggleRead = viewModel::toggleArticleRead,
+                                onShareArticle = onShareArticle,
+                                onOpenUrl = onOpenUrl,
+                                onSyncNow = viewModel::syncNow,
+                                onAddFeed = viewModel::addFeed,
+                                bottomPadding = bottomPadding,
+                                modifier = contentModifier,
+                                header = { pageHeader(title, showBrand = true) },
+                                feedCategoriesById = feedCategoriesById,
+                                onDeleteArticle = viewModel::deleteArticle
+                            )
+                        }
+                        else -> {
+                            val title = stringResource(R.string.nav_learn)
+                            LearnHomeScreen(
+                                learningPrefs = uiState.settings.learning,
+                                progress = uiState.learningProgress,
+                                activity = uiState.learningActivity,
+                                vocabulary = uiState.learningVocabulary,
+                                onStartReview = learnNav.onStartReview,
+                                onStartDictation = learnNav.onStartDictation,
+                                onStartGrammar = learnNav.onStartGrammar,
+                                onStartWriting = learnNav.onStartWriting,
+                                onOpenVocabulary = learnNav.onOpenVocabulary,
+                                onOpenSettings = learnNav.onOpenSettings,
+                                onSpeakWord = viewModel::speakWord,
+                                bottomPadding = bottomPadding,
+                                modifier = contentModifier,
+                                header = { pageHeader(title) },
+                                onOpenPortada = { onTabChange(0) },
+                                resume = uiState.learningResume
+                            )
+                        }
+                    }
                 }
             }
         }

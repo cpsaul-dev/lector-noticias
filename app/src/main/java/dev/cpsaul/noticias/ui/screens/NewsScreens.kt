@@ -103,6 +103,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import dev.cpsaul.noticias.ui.components.PageContentSlop
+import dev.cpsaul.noticias.ui.components.PagerGestureSlop
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
@@ -836,53 +838,57 @@ fun FeedScreen(
                 }
             }
 
-            androidx.compose.foundation.pager.HorizontalPager(
-                state = sectionPagerState,
-                modifier = Modifier.fillMaxSize()
-            ) { page ->
-                val pageCategory = sections.getOrNull(page)
-                val pageArticles = remember(articles, pageCategory, feedCategoriesById) {
-                    // «Todas»: una noticia que traen dos fuentes sale una vez. Cada categoría,
-                    // solo con los artículos de sus fuentes (estanca).
-                    if (pageCategory == null) articles.distinctBy { it.url.ifBlank { it.id } }
-                    else articles.filter { feedCategoriesById[it.feedId] == pageCategory }
-                }
-
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(
-                        top = 6.dp,
-                        bottom = bottomPadding.calculateBottomPadding() + 96.dp
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(0.dp)
-                ) {
-                    if (pageArticles.isEmpty()) {
-                        item {
-                            Text(
-                                text = if (searchQuery.isNotBlank() || pageCategory != null) {
-                                    stringResource(R.string.feed_search_empty)
-                                } else {
-                                    stringResource(R.string.briefing_empty)
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = Fiordo.gutter, vertical = 24.dp)
-                            )
+            PagerGestureSlop {
+                androidx.compose.foundation.pager.HorizontalPager(
+                    state = sectionPagerState,
+                    modifier = Modifier.fillMaxSize()
+                ) { page ->
+                    PageContentSlop {
+                        val pageCategory = sections.getOrNull(page)
+                        val pageArticles = remember(articles, pageCategory, feedCategoriesById) {
+                            // «Todas»: una noticia que traen dos fuentes sale una vez. Cada categoría,
+                            // solo con los artículos de sus fuentes (estanca).
+                            if (pageCategory == null) articles.distinctBy { it.url.ifBlank { it.id } }
+                            else articles.filter { feedCategoriesById[it.feedId] == pageCategory }
                         }
-                    } else {
-                        items(pageArticles, key = { it.id }) { article ->
-                            Box(modifier = Modifier.padding(horizontal = Fiordo.gutter)) {
-                                ArticleListItem(
-                                    article = article,
-                                    sourceName = feedTitlesById[article.feedId] ?: article.author.orEmpty(),
-                                    style = ArticleItemStyle.ROW_WITH_EXCERPT,
-                                    onSelect = { onSelectArticle(article) },
-                                    onToggleBookmark = { onToggleBookmark(article) },
-                                    onToggleRead = { onToggleRead(article) },
-                                    onDelete = { onDeleteArticle(article) },
-                                    onShare = { onShareArticle(article) },
-                                    onOpenOriginal = { onOpenUrl(article.url) }
-                                )
+
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(
+                                top = 6.dp,
+                                bottom = bottomPadding.calculateBottomPadding() + 96.dp
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(0.dp)
+                        ) {
+                            if (pageArticles.isEmpty()) {
+                                item {
+                                    Text(
+                                        text = if (searchQuery.isNotBlank() || pageCategory != null) {
+                                            stringResource(R.string.feed_search_empty)
+                                        } else {
+                                            stringResource(R.string.briefing_empty)
+                                        },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = Fiordo.gutter, vertical = 24.dp)
+                                    )
+                                }
+                            } else {
+                                items(pageArticles, key = { it.id }) { article ->
+                                    Box(modifier = Modifier.padding(horizontal = Fiordo.gutter)) {
+                                        ArticleListItem(
+                                            article = article,
+                                            sourceName = feedTitlesById[article.feedId] ?: article.author.orEmpty(),
+                                            style = ArticleItemStyle.ROW_WITH_EXCERPT,
+                                            onSelect = { onSelectArticle(article) },
+                                            onToggleBookmark = { onToggleBookmark(article) },
+                                            onToggleRead = { onToggleRead(article) },
+                                            onDelete = { onDeleteArticle(article) },
+                                            onShare = { onShareArticle(article) },
+                                            onOpenOriginal = { onOpenUrl(article.url) }
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
