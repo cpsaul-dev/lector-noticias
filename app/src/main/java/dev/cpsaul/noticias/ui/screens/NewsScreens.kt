@@ -64,7 +64,6 @@ import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MarkEmailUnread
 import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Stop
@@ -1171,6 +1170,8 @@ fun ArticleDetailScreen(
     onToggleSaveWord: (String, Boolean) -> Unit = { _, _ -> },
     onSpeakWord: (String, String) -> Unit = { _, _ -> },
     onPlayAudio: () -> Unit = {},
+    /** «Escuchar»: el artículo completo en su idioma, como un pódcast (sin la hoja de Aprender). */
+    onListenArticle: () -> Unit = {},
     onPauseAudio: () -> Unit = {},
     onNextSentence: () -> Unit = {},
     onPrevSentence: () -> Unit = {},
@@ -1744,9 +1745,10 @@ fun ArticleDetailScreen(
                 )
             }
 
-            // «Escuchar» abajo a la izquierda, al alcance del pulgar y frente al botón de IA (1.9.0). Con el
-            // modo aprender abre la hoja «Aprender idiomas»; sin él, lee directamente. Mientras hay lectura
-            // en este artículo se oculta, porque el minirreproductor ocupa su sitio.
+            // Abajo a la izquierda, al alcance del pulgar y frente al botón de IA, dos botones separados
+            // (1.10.1): «Escuchar» lee el artículo completo en su idioma, como un pódcast; «Aprender»
+            // (solo con el modo aprender) abre la hoja «Aprender idiomas». Mientras hay lectura en este
+            // artículo se ocultan, porque el minirreproductor ocupa su sitio.
             val hasPlayerHere = playbackState.articleId == article.id && playbackState.totalItems > 0
             AnimatedVisibility(
                 visible = !isZenMode && !hasPlayerHere && !showAiMenu,
@@ -1757,16 +1759,17 @@ fun ArticleDetailScreen(
                     .navigationBarsPadding()
                     .padding(horizontal = Fiordo.gutter, vertical = 16.dp)
             ) {
-                ReaderListenButton(
-                    onClick = {
-                        if (learningPrefs.enabled) {
-                            onEstimateCoverage()
-                            showLearningSheet = true
-                        } else {
-                            onPlayAudio()
-                        }
+                Row(horizontalArrangement = Arrangement.spacedBy(Fiordo.gapSmall), verticalAlignment = Alignment.CenterVertically) {
+                    ReaderListenButton(onClick = onListenArticle)
+                    if (learningPrefs.enabled) {
+                        ReaderLearnButton(
+                            onClick = {
+                                onEstimateCoverage()
+                                showLearningSheet = true
+                            }
+                        )
                     }
-                )
+                }
             }
 
             // Botón único de IA: Resumen, Traducir y Verificar (1.7.0). Aprender lo abre «Escuchar».
@@ -2016,7 +2019,7 @@ private fun ReaderTopActions(
     }
 }
 
-/** La píldora «Escuchar» del lector: 56 dp de alto, icono de auriculares y el texto en una línea. */
+/** La píldora «Escuchar» del lector: el artículo completo como pódcast; 56 dp, texto en una línea. */
 @Composable
 internal fun ReaderListenButton(onClick: () -> Unit) {
     androidx.compose.material3.ExtendedFloatingActionButton(
@@ -2028,6 +2031,19 @@ internal fun ReaderListenButton(onClick: () -> Unit) {
         icon = { Icon(imageVector = Icons.Default.Headphones, contentDescription = null) },
         text = { Text(stringResource(R.string.audio_listen), maxLines = 1) }
     )
+}
+
+/** «Aprender» del lector: botón redondo de 56 dp junto a «Escuchar»; abre la hoja «Aprender idiomas». */
+@Composable
+internal fun ReaderLearnButton(onClick: () -> Unit) {
+    androidx.compose.material3.FloatingActionButton(
+        onClick = onClick,
+        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        shape = androidx.compose.foundation.shape.CircleShape
+    ) {
+        Icon(imageVector = Icons.Default.School, contentDescription = stringResource(R.string.learning_section_title))
+    }
 }
 
 /** Cronología: otras noticias de la misma historia, como filas finas que se pueden tocar. */

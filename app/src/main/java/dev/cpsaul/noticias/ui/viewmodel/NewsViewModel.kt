@@ -2314,23 +2314,30 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         playArticleAudio(article, startSentence = sentence)
     }
 
-    fun playArticleAudio(article: ArticleEntity, startSentence: String? = null) {
+    /**
+     * Carga y lee el artículo. Con [podcast] (botón «Escuchar» del lector, 1.10.1) se lee el artículo
+     * completo en su idioma, como un pódcast: el texto original, sin karaoke, sin subtítulos y sin la
+     * traducción ni la versión adaptada de «Aprender», aunque el modo aprender esté activado.
+     */
+    fun playArticleAudio(article: ArticleEntity, startSentence: String? = null, podcast: Boolean = false) {
         val learnPrefs = preferences.state.value.learning
+        val learning = learnPrefs.enabled && !podcast
         val st = _uiState.value.articleLearningStates[article.id]
         val ai = _uiState.value.articleAiStates[article.id]
-        val translated = ai?.translatedBody?.takeIf { ai?.showTranslation == true && it.isNotBlank() }
+        val translated = ai?.translatedBody?.takeIf { !podcast && ai?.showTranslation == true && it.isNotBlank() }
         audioController.setKaraokeMode(
-            if (learnPrefs.enabled && translated == null) karaokeMode else dev.cpsaul.noticias.learning.engine.KaraokeMode.OFF
+            if (learning && translated == null) karaokeMode else dev.cpsaul.noticias.learning.engine.KaraokeMode.OFF
         )
-        val variant = st?.variant?.takeIf { learnPrefs.enabled && st?.activeVersion != ArticleVersionType.ORIGINAL }
+        val variant = st?.variant?.takeIf { learning && st?.activeVersion != ArticleVersionType.ORIGINAL }
         // La traducción al escuchar cambia lo que se carga: va en la clave para que elegir «Escrita» o
         // «Hablada» con el audio ya cargado vuelva a cargarlo con la traducción (antes no hacía nada).
         val bimodalKey = runCatching { BimodalMode.valueOf(learnPrefs.bimodalMode) }.getOrDefault(BimodalMode.OFF)
-            .let { if (learnPrefs.enabled && it != BimodalMode.OFF && it != BimodalMode.M2_CAPTIONED) ":l1" else "" }
+            .let { if (learning && it != BimodalMode.OFF && it != BimodalMode.M2_CAPTIONED) ":l1" else "" }
         val sourceKey = when {
             translated != null -> "translation"
             variant != null -> "variant:${variant.targetLanguage}:${variant.versionType}:${variant.estimatedCefr}$bimodalKey"
-            learnPrefs.enabled -> "original:learning$bimodalKey"
+            learning -> "original:learning$bimodalKey"
+            podcast -> "podcast"
             else -> "original"
         }
         lastAudioArticle = article
@@ -2366,7 +2373,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                 )
                 // Mismos párrafos e ids que muestra el lector, para resaltar lo que suena y emparejar la versión L1.
                 l2Sentences = LearningAudioController.originalSentences(
-                    contentMarkdown = if (learnPrefs.enabled) {
+                    contentMarkdown = if (learning) {
                         article.contentMarkdown
                     } else {
                         dev.cpsaul.noticias.ui.screens.stripRepeatedTitle(article.contentMarkdown, article.title)
@@ -2377,7 +2384,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         // Los modos bimodales solo tienen sentido en el modo aprender y sobre el idioma que se aprende.
-        val mode = if (learnPrefs.enabled && translated == null) {
+        val mode = if (learning && translated == null) {
             runCatching { BimodalMode.valueOf(learnPrefs.bimodalMode) }.getOrDefault(BimodalMode.OFF)
         } else {
             BimodalMode.OFF
