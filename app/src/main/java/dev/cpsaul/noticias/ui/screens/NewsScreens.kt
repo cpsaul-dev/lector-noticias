@@ -1190,7 +1190,7 @@ fun ArticleDetailScreen(
     onNextSentence: () -> Unit = {},
     onPrevSentence: () -> Unit = {},
     onStopAudio: () -> Unit = {},
-    onCycleAudioSpeed: () -> Unit = {},
+    onSetAudioSpeed: (Float) -> Unit = {},
     onSelectBimodal: (dev.cpsaul.noticias.learning.model.BimodalMode) -> Unit = {},
     onGenerateComprehension: () -> Unit = {},
     /** «Repasa las palabras que buscaste» al terminar el artículo. */
@@ -1285,6 +1285,15 @@ fun ArticleDetailScreen(
     }
     var tappedSentenceContext by remember(article.id) { mutableStateOf("") }
     var isZenMode by remember(article.id) { mutableStateOf(false) }
+    // Barra del reproductor anclada abajo (1.14.0): mientras suena este artículo, el texto termina
+    // encima de ella y el botón de IA sube lo mismo. En pausa sigue visible para poder reanudar;
+    // con «Preguntar» abierto se aparta (el audio sigue) para no quedar debajo del cuadro.
+    val playerDocked = playbackState.articleId == article.id && playbackState.totalItems > 0 &&
+        !isZenMode && !showAskPanel
+    val playerLift by androidx.compose.animation.core.animateDpAsState(
+        targetValue = if (playerDocked) PLAYER_BAR_HEIGHT else 0.dp,
+        label = "playerLift"
+    )
     val localeLang = LocalConfiguration.current.locales[0].language.ifBlank { "es" }
     val cancelledText = stringResource(R.string.ai_operation_cancelled)
     val readingMins = remember(article.id, article.contentMarkdown.length) {
@@ -1425,7 +1434,7 @@ fun ArticleDetailScreen(
                     start = Fiordo.gutter,
                     end = Fiordo.gutter,
                     top = 6.dp,
-                    bottom = 108.dp + androidx.compose.foundation.layout.WindowInsets.navigationBars
+                    bottom = 108.dp + playerLift + androidx.compose.foundation.layout.WindowInsets.navigationBars
                         .asPaddingValues().calculateBottomPadding()
                 ),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -1788,6 +1797,8 @@ fun ArticleDetailScreen(
                     .navigationBarsPadding()
                     // Con «Preguntar» abierto el botón sube con el teclado, debajo del cuadro, y se le ve girar.
                     .then(if (showAskPanel) Modifier.imePadding() else Modifier)
+                    // Con la barra del reproductor abajo, el botón sube y queda encima de ella.
+                    .padding(bottom = playerLift)
                     .padding(horizontal = Fiordo.gutter, vertical = 14.dp)
             ) {
                 FloatingAiActionHub(
@@ -1848,7 +1859,7 @@ fun ArticleDetailScreen(
 
             // El minirreproductor sigue visible en pausa para poder reanudar; la X detiene la lectura.
             // Con «Preguntar» abierto se aparta (el audio sigue) para no quedar encima del cuadro.
-            if (playbackState.articleId == article.id && playbackState.totalItems > 0 && !isZenMode && !showAskPanel) {
+            if (playerDocked) {
                 BimodalMiniPlayerStrip(
                     playback = playbackState,
                     onTogglePlayPause = {
@@ -1857,7 +1868,7 @@ fun ArticleDetailScreen(
                     onPrev = onPrevSentence,
                     onNext = onNextSentence,
                     onClose = onStopAudio,
-                    onCycleSpeed = onCycleAudioSpeed,
+                    onSetSpeed = onSetAudioSpeed,
                     karaokeContent = if (karaokeMode != dev.cpsaul.noticias.learning.engine.KaraokeMode.OFF) {
                         {
                             val sentence = playbackState.activeL2Text
@@ -1914,10 +1925,8 @@ fun ArticleDetailScreen(
                             }
                         )
                     },
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .navigationBarsPadding()
-                        .padding(bottom = 84.dp)
+                    // Anclada abajo: la barra llega al borde y respeta la barra de gestos por dentro.
+                    modifier = Modifier.align(Alignment.BottomCenter)
                 )
             }
         }

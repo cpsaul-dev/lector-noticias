@@ -256,7 +256,10 @@
     <string name="audio_prev">Frase anterior</string>
     <string name="audio_next">Frase siguiente</string>
     <string name="audio_stop">Detener lectura</string>
-    <string name="audio_speed">Velocidad de lectura: %1$s</string>
+    <string name="audio_position">Frase %1$d de %2$d</string>
+    <string name="audio_speed_title">Velocidad</string>
+    <string name="audio_speed_change">Velocidad %1$s. Toca para cambiarla</string>
+    <string name="audio_speed_and_tools">Velocidad %1$s y opciones de escucha</string>
     <string name="audio_missing_voice">No hay voz de %1$s en el móvil; se usa la voz por defecto.</string>
     <string name="audio_voice_accent">Voz: %1$s</string>
     <string name="audio_install_voice">Instalar voz</string>

@@ -90,6 +90,15 @@ class InterfaceRulesTest {
     }
 
     @Test
+    fun playerBarNeverCoversTheText() {
+        // 1.14.0 (Saúl eligió la barra anclada): mientras suena, el texto y el botón de IA suben lo que mide la barra.
+        val reader = files.first { it.name == "NewsScreens.kt" }.readText()
+        assertTrue("El texto del lector debe terminar encima de la barra", reader.contains("bottom = 108.dp + playerLift"))
+        assertTrue("El botón de IA debe subir encima de la barra", reader.contains(".padding(bottom = playerLift)"))
+        assertTrue("La barra ya no flota a 84 dp sobre el texto", !reader.contains(".padding(bottom = 84.dp)"))
+    }
+
+    @Test
     fun cornersComeFromFiordo() {
         val loose = files.filter { it.parentFile?.name != "theme" }.flatMap { file ->
             val src = file.readText()

@@ -41,7 +41,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -97,6 +96,8 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
@@ -625,39 +626,6 @@ fun LearningOptionsBottomSheet(
  * (lees tú al ritmo del resaltado) y subtítulos traducidos. Cada opción se marca o se quita con un toque.
  */
 @Composable
-private fun PlayerLearningTools(
-    karaokeMode: KaraokeMode,
-    subtitlesOn: Boolean,
-    canSubtitle: Boolean,
-    onToggleLoop: () -> Unit,
-    onToggleSilent: () -> Unit,
-    onToggleSubtitles: () -> Unit
-) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { open = true }) {
-            Icon(Icons.Default.Tune, contentDescription = stringResource(R.string.audio_tools))
-        }
-        androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            PlayerToolItem(R.string.audio_tool_loop, karaokeMode == KaraokeMode.LOOP) {
-                open = false
-                onToggleLoop()
-            }
-            PlayerToolItem(R.string.audio_tool_silent, karaokeMode == KaraokeMode.SILENT_NARRATOR) {
-                open = false
-                onToggleSilent()
-            }
-            if (canSubtitle) {
-                PlayerToolItem(R.string.audio_tool_subtitles, subtitlesOn) {
-                    open = false
-                    onToggleSubtitles()
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun PlayerToolItem(label: Int, checked: Boolean, onClick: () -> Unit) {
     val text = stringResource(label)
     androidx.compose.material3.DropdownMenuItem(
@@ -810,7 +778,8 @@ fun BimodalMiniPlayerStrip(
     onNext: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
-    onCycleSpeed: () -> Unit = {},
+    /** Fija la velocidad elegida en el menú del chip «1×». */
+    onSetSpeed: (Float) -> Unit = {},
     /** Estado del karaoke y, en «Huecos», las opciones; se pinta encima del reproductor. */
     karaokeContent: (@Composable () -> Unit)? = null,
     /** Modo aprender: el reproductor ofrece repetir la frase, sin voz y subtítulos traducidos. */
@@ -824,95 +793,122 @@ fun BimodalMiniPlayerStrip(
     onToggleSubtitles: () -> Unit = {}
 ) {
     var hideSubtitle by remember(playback.currentSentenceId) { mutableStateOf(false) }
-    Column(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        val missingVoice = playback.missingVoiceLang
-        if (missingVoice != null) {
-            MissingVoiceNotice(missingVoice)
-        }
+    Column(modifier = modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            val missingVoice = playback.missingVoiceLang
+            if (missingVoice != null) {
+                MissingVoiceNotice(missingVoice)
+            }
 
-        val subtitle = playback.activeL1Subtitle
-        if (!subtitle.isNullOrBlank() && !hideSubtitle) {
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.94f),
-                tonalElevation = 4.dp,
-                shadowElevation = 6.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clearAndSetSemantics {}
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+            val subtitle = playback.activeL1Subtitle
+            if (!subtitle.isNullOrBlank() && !hideSubtitle) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.94f),
+                    tonalElevation = 4.dp,
+                    shadowElevation = 6.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clearAndSetSemantics {}
                 ) {
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f)
-                    )
-                    IconButton(onClick = { hideSubtitle = true }) {
-                        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.action_close), modifier = Modifier.size(16.dp))
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(onClick = { hideSubtitle = true }) {
+                            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.action_close), modifier = Modifier.size(16.dp))
+                        }
                     }
                 }
             }
+
+            karaokeContent?.invoke()
         }
-
-        karaokeContent?.invoke()
-
+        // Barra anclada abajo (1.14.0, variante A elegida por Saúl): de borde a borde, el texto del lector
+        // termina encima (nunca debajo), progreso arriba, «Frase 3 de 12», velocidad como chip y botones de 48 dp.
         Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = 4.dp,
-            shadowElevation = 6.dp,
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            tonalElevation = 3.dp,
+            shadowElevation = 8.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = onPrev) {
-                    Icon(Icons.Default.SkipPrevious, contentDescription = stringResource(R.string.audio_prev))
-                }
-                IconButton(onClick = onTogglePlayPause) {
-                    Icon(
-                        imageVector = if (playback.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = stringResource(
-                            if (playback.isPlaying) R.string.audio_pause else R.string.audio_play
-                        )
-                    )
-                }
-                IconButton(onClick = onNext) {
-                    Icon(Icons.Default.SkipNext, contentDescription = stringResource(R.string.audio_next))
-                }
-                // Posición y acento de la voz («3/12 · AT»): así se sabe si suena austriaca o alemana
-                val accent = dev.cpsaul.noticias.learning.audio.SpeechVoices.accentCode(playback.speakingLang, playback.voiceCountry)
-                val accentA11y = accent?.let {
-                    stringResource(
-                        R.string.audio_voice_accent,
-                        dev.cpsaul.noticias.learning.audio.SpeechVoices.accentDescription(playback.speakingLang, it)
-                    )
-                }
-                Text(
-                    text = "${playback.currentIndex + 1}/${playback.totalItems.coerceAtLeast(1)}" +
-                        (accent?.let { " · $it" } ?: ""),
-                    style = MaterialTheme.typography.labelMedium,
-                    maxLines = 1,
-                    modifier = Modifier.weight(1f).semantics { if (accentA11y != null) stateDescription = accentA11y }
-                )
-                val speedLabel = formatSpeechRate(playback.speechRate)
-                val speedDescription = stringResource(R.string.audio_speed, speedLabel)
-                TextButton(
-                    onClick = onCycleSpeed,
-                    modifier = Modifier.semantics { contentDescription = speedDescription }
+            Column(modifier = Modifier.navigationBarsPadding()) {
+                val total = playback.totalItems.coerceAtLeast(1)
+                val position = (playback.currentIndex + 1).coerceIn(1, total)
+                // Progreso: la línea fina de arriba (la posición ya la dice el texto a TalkBack)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(PLAYER_PROGRESS_HEIGHT)
+                        .background(MaterialTheme.colorScheme.outlineVariant)
                 ) {
-                    Text(speedLabel, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(position.toFloat() / total)
+                            .height(PLAYER_PROGRESS_HEIGHT)
+                            .background(MaterialTheme.colorScheme.primary)
+                    )
                 }
-                if (learningTools) {
-                    PlayerLearningTools(
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(PLAYER_ROW_HEIGHT)
+                        .padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = onPrev) {
+                        Icon(Icons.Default.SkipPrevious, contentDescription = stringResource(R.string.audio_prev))
+                    }
+                    androidx.compose.material3.FilledIconButton(onClick = onTogglePlayPause, modifier = Modifier.size(48.dp)) {
+                        Icon(
+                            imageVector = if (playback.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                            contentDescription = stringResource(
+                                if (playback.isPlaying) R.string.audio_pause else R.string.audio_play
+                            )
+                        )
+                    }
+                    IconButton(onClick = onNext) {
+                        Icon(Icons.Default.SkipNext, contentDescription = stringResource(R.string.audio_next))
+                    }
+                    // «Frase 3 de 12» y, debajo, el acento de la voz: así se sabe si suena austriaca o alemana
+                    val accent = dev.cpsaul.noticias.learning.audio.SpeechVoices.accentCode(playback.speakingLang, playback.voiceCountry)
+                    val accentText = accent?.let {
+                        stringResource(
+                            R.string.audio_voice_accent,
+                            dev.cpsaul.noticias.learning.audio.SpeechVoices.accentDescription(playback.speakingLang, it)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f).padding(start = 6.dp)) {
+                        Text(
+                            text = stringResource(R.string.audio_position, position, total),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (accentText != null) {
+                            Text(
+                                text = accentText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    PlayerSpeedChip(
+                        speechRate = playback.speechRate,
+                        onSetSpeed = onSetSpeed,
+                        learningTools = learningTools,
                         karaokeMode = karaokeMode,
                         subtitlesOn = subtitlesOn,
                         canSubtitle = canSubtitle,
@@ -920,9 +916,106 @@ fun BimodalMiniPlayerStrip(
                         onToggleSilent = onToggleSilent,
                         onToggleSubtitles = onToggleSubtitles
                     )
+                    IconButton(onClick = onClose) {
+                        Icon(
+                            Icons.Default.Close,
+                            contentDescription = stringResource(R.string.audio_stop),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
-                IconButton(onClick = onClose) {
-                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.audio_stop))
+            }
+        }
+    }
+}
+
+/** Alto de la barra del reproductor sin la barra de gestos: el lector deja este hueco bajo el texto. */
+val PLAYER_BAR_HEIGHT = 67.dp
+private val PLAYER_PROGRESS_HEIGHT = 3.dp
+private val PLAYER_ROW_HEIGHT = 64.dp
+
+/**
+ * Chip de velocidad («1×»): al tocarlo se abre un menú con las velocidades y, en modo aprender,
+ * las opciones de escucha (repetir la frase, sin voz, subtítulos). Antes cada toque saltaba a la
+ * siguiente velocidad sin decir qué era, y las opciones iban en un icono sin nombre.
+ */
+@Composable
+private fun PlayerSpeedChip(
+    speechRate: Float,
+    onSetSpeed: (Float) -> Unit,
+    learningTools: Boolean,
+    karaokeMode: KaraokeMode,
+    subtitlesOn: Boolean,
+    canSubtitle: Boolean,
+    onToggleLoop: () -> Unit,
+    onToggleSilent: () -> Unit,
+    onToggleSubtitles: () -> Unit
+) {
+    var open by remember { mutableStateOf(false) }
+    val speedLabel = formatSpeechRate(speechRate)
+    val description = stringResource(
+        if (learningTools) R.string.audio_speed_and_tools else R.string.audio_speed_change,
+        speedLabel
+    )
+    Box {
+        androidx.compose.material3.OutlinedButton(
+            onClick = { open = true },
+            contentPadding = PaddingValues(horizontal = 12.dp),
+            modifier = Modifier.semantics { contentDescription = description }
+        ) {
+            Text(
+                speedLabel,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            Text(
+                text = stringResource(R.string.audio_speed_title),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+            )
+            dev.cpsaul.noticias.learning.audio.LearningAudioController.SPEECH_RATES.forEach { rate ->
+                val selected = kotlin.math.abs(rate - speechRate) < 0.01f
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(formatSpeechRate(rate), maxLines = 1) },
+                    leadingIcon = { RadioButton(selected = selected, onClick = null) },
+                    onClick = {
+                        open = false
+                        onSetSpeed(rate)
+                    },
+                    modifier = Modifier.semantics {
+                        role = Role.RadioButton
+                        this.selected = selected
+                    }
+                )
+            }
+            if (learningTools) {
+                HorizontalDivider()
+                Text(
+                    text = stringResource(R.string.audio_tools),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                )
+                PlayerToolItem(R.string.audio_tool_loop, karaokeMode == KaraokeMode.LOOP) {
+                    open = false
+                    onToggleLoop()
+                }
+                PlayerToolItem(R.string.audio_tool_silent, karaokeMode == KaraokeMode.SILENT_NARRATOR) {
+                    open = false
+                    onToggleSilent()
+                }
+                if (canSubtitle) {
+                    PlayerToolItem(R.string.audio_tool_subtitles, subtitlesOn) {
+                        open = false
+                        onToggleSubtitles()
+                    }
                 }
             }
         }

@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -242,7 +243,7 @@ class LectorSimplificadoRobolectricTest {
     // ---------- Reproductor (1b) ----------
 
     @Test
-    fun reproductor_bucleSinVozYSubtitulos_enSuMenu() {
+    fun reproductor_bucleSinVozYSubtitulos_enElMenuDeVelocidad() {
         val toggled = mutableListOf<String>()
         setContent {
             BimodalMiniPlayerStrip(
@@ -258,25 +259,34 @@ class LectorSimplificadoRobolectricTest {
                 onToggleSubtitles = { toggled += "subtitulos" }
             )
         }
-        compose.onNodeWithContentDescription("Opciones de escucha").performClick()
+        compose.onNodeWithContentDescription("Velocidad 1× y opciones de escucha").performClick()
         listOf("Repetir la frase", "Sin voz (lees tú)", "Subtítulos traducidos").forEach { compose.onNodeWithText(it).assertExists() }
         compose.onNodeWithText("Subtítulos traducidos").performClick()
         assertEquals(listOf("subtitulos"), toggled)
     }
 
     @Test
-    fun reproductor_sinModoAprender_noTieneMenuDeEscucha() {
+    fun reproductor_diceLaFraseYLaVelocidadSeEligeEnUnMenu() {
+        val speeds = mutableListOf<Float>()
         setContent {
             BimodalMiniPlayerStrip(
-                playback = PlaybackUiState(isPlaying = true, totalItems = 12),
+                playback = PlaybackUiState(isPlaying = true, totalItems = 12, currentIndex = 2),
                 onTogglePlayPause = {},
                 onPrev = {},
                 onNext = {},
-                onClose = {}
+                onClose = {},
+                onSetSpeed = { speeds += it }
             )
         }
-        compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Opciones de escucha")))
-            .assertCountEquals(0)
+        // Antes se veía un «1» suelto (la posición recortada); ahora la posición se lee entera.
+        compose.onNodeWithText("Frase 3 de 12").assertIsDisplayed()
+        capture("80-reproductor-barra")
+        compose.onNodeWithContentDescription("Velocidad 1×. Toca para cambiarla").performClick()
+        capture("81-reproductor-velocidad")
+        // Sin modo aprender, el menú solo tiene velocidades.
+        compose.onAllNodesWithText("Repetir la frase").assertCountEquals(0)
+        compose.onNodeWithText("1.25×").performClick()
+        assertEquals(listOf(1.25f), speeds)
     }
 
     // ---------- Montaje ----------
