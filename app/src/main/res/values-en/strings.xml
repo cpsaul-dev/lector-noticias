@@ -655,4 +655,17 @@
     <string name="natural_voice_delete_sub">Frees about %1$d MB. The phone voice comes back.</string>
     <string name="natural_voice_about_title">How it works</string>
     <string name="natural_voice_about">Downloaded once from sherpa-onnx. Then it reads on the phone: the text never leaves it and no account or key is needed. Supertonic 3 model (Supertone, OpenRAIL-M licence).</string>
+    <string name="ask_menu_pill">Ask</string>
+    <string name="ask_sheet_title">Ask about this story</string>
+    <string name="ask_sheet_hint">The AI answers only with what the article says and shows you the sentences it relies on. If the article doesn\'t say, it will tell you.</string>
+    <string name="ask_suggestion_who">Who is involved?</string>
+    <string name="ask_suggestion_why">Why did it happen?</string>
+    <string name="ask_suggestion_next">What happens next?</string>
+    <string name="ask_field_placeholder">Type your question</string>
+    <string name="ask_send">Ask</string>
+    <string name="ask_card_title">Questions about this story</string>
+    <string name="ask_not_in_text">The article doesn\'t say.</string>
+    <string name="ask_unverified">Not shown: the answer had details that are not in the article.</string>
+    <string name="ask_unusable">The AI didn\'t return an answer that can be read. Try again.</string>
+    <string name="ask_more">Ask another question</string>
 </resources>

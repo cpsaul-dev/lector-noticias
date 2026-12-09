@@ -55,6 +55,20 @@ sealed class AITaskType {
         override val outputLanguageCode: String = DEFAULT_OUTPUT_LANGUAGE
     ) : AITaskType()
 
+    /**
+     * «Preguntar» (1.12.0): pregunta abierta del lector sobre el artículo. Se responde solo con el texto;
+     * [previous] son las últimas respuestas ya comprobadas, para entender preguntas de seguimiento.
+     */
+    data class AskArticle(
+        val articleId: String,
+        val question: String,
+        val content: String,
+        override val outputLanguageCode: String = DEFAULT_OUTPUT_LANGUAGE,
+        val title: String = "",
+        val meta: ArticleMeta? = null,
+        val previous: List<AskContext> = emptyList()
+    ) : AITaskType()
+
     /** Resumen combinado de una historia contada por varios medios (solo titulares y entradillas). */
     data class SummarizeStory(
         val storyId: String,
@@ -134,6 +148,8 @@ object NewsAiRules {
     const val TASK_QUICK_TRANSLATE = "accion_rapida_traducir"
     const val TASK_QUICK_SOURCE_AUDIT = "accion_rapida_fuentes"
     const val TASK_QUICK_CONTEXT = "accion_rapida_contexto"
+    /** «Preguntar» sobre la noticia (1.12.0). */
+    const val TASK_QUICK_ASK = "accion_rapida_preguntar"
     /** Contraste de puntos de vista. Conserva el nombre de la antigua matriz para no pedir permisos nuevos en AiHub. */
     const val TASK_CONTRAST = "matriz_cobertura"
     const val TASK_STORY_SUMMARY = "resumen_combinado_fuentes"
@@ -153,6 +169,7 @@ object NewsAiRules {
             TaskRule(TASK_QUICK_TRANSLATE, AiOption.LOCAL, Privacy.LOCAL_ONLY, maxWaitMillis = 25_000L),
             TaskRule(TASK_QUICK_SOURCE_AUDIT, AiOption.LOCAL, Privacy.LOCAL_ONLY, maxWaitMillis = 30_000L),
             TaskRule(TASK_QUICK_CONTEXT, AiOption.LOCAL, Privacy.LOCAL_ONLY, maxWaitMillis = 30_000L),
+            TaskRule(TASK_QUICK_ASK, AiOption.LOCAL, Privacy.LOCAL_ONLY, maxWaitMillis = 45_000L),
             TaskRule(TASK_CONTRAST, AiOption.COMPLEX, Privacy.ALLOW_CLOUD, maxWaitMillis = 60_000L),
             TaskRule(TASK_STORY_SUMMARY, AiOption.COMPLEX, Privacy.ALLOW_CLOUD, maxWaitMillis = 60_000L),
             TaskRule(TASK_LEARN_WORD, AiOption.LOCAL, Privacy.ALLOW_CLOUD, maxWaitMillis = 30_000L),

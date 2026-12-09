@@ -656,4 +656,17 @@
     <string name="natural_voice_delete_sub">Libera unos %1$d MB. Volverá la voz del móvil.</string>
     <string name="natural_voice_about_title">Cómo funciona</string>
     <string name="natural_voice_about">Se descarga una vez de sherpa-onnx. Después lee dentro del móvil: el texto no sale de él y no hace falta cuenta ni clave. Modelo Supertonic 3 (Supertone, licencia OpenRAIL-M).</string>
+    <string name="ask_menu_pill">Preguntar</string>
+    <string name="ask_sheet_title">Preguntar sobre la noticia</string>
+    <string name="ask_sheet_hint">La IA responde solo con lo que dice el artículo y te enseña las frases en que se apoya. Si el artículo no lo dice, te lo dirá.</string>
+    <string name="ask_suggestion_who">¿Quién está implicado?</string>
+    <string name="ask_suggestion_why">¿Por qué ha pasado?</string>
+    <string name="ask_suggestion_next">¿Qué pasará ahora?</string>
+    <string name="ask_field_placeholder">Escribe tu pregunta</string>
+    <string name="ask_send">Preguntar</string>
+    <string name="ask_card_title">Preguntas sobre la noticia</string>
+    <string name="ask_not_in_text">El artículo no lo dice.</string>
+    <string name="ask_unverified">No se enseña: la respuesta traía datos que no están en el artículo.</string>
+    <string name="ask_unusable">La IA no devolvió una respuesta que se pueda leer. Prueba otra vez.</string>
+    <string name="ask_more">Seguir preguntando</string>
 </resources>

@@ -30,6 +30,7 @@ class AiTemplatesPromptsTest {
             NewsAiRules.TASK_QUICK_TRANSLATE to AITaskType.QuickAction(ActionKind.TRANSLATE, "x", "de"),
             NewsAiRules.TASK_QUICK_SOURCE_AUDIT to AITaskType.QuickAction(ActionKind.SOURCE_AUDIT, "x", "de"),
             NewsAiRules.TASK_QUICK_CONTEXT to AITaskType.QuickAction(ActionKind.BACKGROUND_CONTEXT, "x", "de"),
+            NewsAiRules.TASK_QUICK_ASK to AITaskType.AskArticle("a", "q", "x", "de"),
             NewsAiRules.TASK_CONTRAST to AITaskType.ContrastSources("c", sources, "de"),
             NewsAiRules.TASK_STORY_SUMMARY to AITaskType.SummarizeStory("s", sources, "de")
         )
@@ -143,6 +144,17 @@ class AiTemplatesPromptsTest {
             assertEquals(candidates.size, contrast.entries.size)
             contrast.entries.forEach { assertTrue("Cita no comprobada: ${it.sourceName}", it.quote != null) }
         }
+    }
+
+    /** La respuesta de ejemplo de «Preguntar» pasa por el mismo comprobador que usa la app. */
+    @Test
+    fun askExampleOutputPassesTheChecker() {
+        val e = examples.getJSONObject(NewsAiRules.TASK_QUICK_ASK)
+        val prompt = e.getString("prompt_filled")
+        val article = prompt.substringAfter(">>>\n").substringBefore("\n<<<FIN-").removePrefix("Title: ")
+        val question = prompt.substringAfterLast("Question: ")
+        val turn = ArticleQuestions.parse(e.getString("output_example"), question, article, "es", "es")
+        assertEquals(AskStatus.ANSWERED, turn?.status)
     }
 
     @Test

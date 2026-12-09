@@ -400,6 +400,27 @@ class NewsRepository(
     }
 
     /**
+     * «Preguntar» (1.12.0): una pregunta abierta sobre el artículo. Sin caché ni memoria: cada pregunta
+     * va con el artículo y, como mucho, las dos últimas respuestas ya comprobadas de esta lectura.
+     */
+    suspend fun askArticle(
+        article: ArticleEntity,
+        question: String,
+        previous: List<dev.cpsaul.noticias.ai.AskContext>
+    ): AIResult<String> = aiConnector.executeTask(
+        task = AITaskType.AskArticle(
+            articleId = article.id,
+            question = question,
+            content = article.contentMarkdown,
+            outputLanguageCode = aiOutputLanguage(),
+            title = article.title,
+            meta = dev.cpsaul.noticias.ai.ArticleMeta.of(article),
+            previous = previous
+        ),
+        preference = AIExecutionPreference.PREFER_LOCAL
+    )
+
+    /**
      * Traduce un bloque del cuerpo del artículo (el lector lo pone en lugar del original).
      * Cada bloque se guarda en la caché de acciones rápidas con su propio hash.
      */
