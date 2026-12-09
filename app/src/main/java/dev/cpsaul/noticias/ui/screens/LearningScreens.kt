@@ -47,9 +47,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.material3.Button
@@ -82,6 +79,13 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.SpaceBar
+import androidx.compose.material.icons.filled.RecordVoiceOver
+import dev.cpsaul.noticias.ui.theme.Fiordo
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
@@ -541,31 +545,24 @@ fun LearningOptionsBottomSheet(
             if (wordStats != null && !wordStats.isEmpty) {
                 Text(
                     text = articleWordStatsText(wordStats),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
-            SheetGroupTitle(stringResource(R.string.learning_text_title))
+            SheetGroupTitle(stringResource(R.string.learning_text_title), topPadding = 16.dp)
             val versions = listOf(
                 ArticleVersionType.ORIGINAL to R.string.learning_version_original,
                 ArticleVersionType.ADAPTED to R.string.learning_version_adapted_short,
                 ArticleVersionType.TRANSLATED to R.string.learning_version_translated
             )
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                versions.forEachIndexed { index, (version, label) ->
-                    SegmentedButton(
-                        selected = learningState.activeVersion == version,
-                        onClick = {
-                            onSelectVersion(version, if (version == ArticleVersionType.ADAPTED) cefrLevel else null)
-                        },
-                        shape = SegmentedButtonDefaults.itemShape(index, versions.size),
-                        icon = {}
-                    ) {
-                        Text(stringResource(label), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
+            FiordoSegmentedTrack(
+                options = versions.map { (version, label) -> stringResource(label) to (learningState.activeVersion == version) },
+                onSelect = { index ->
+                    val version = versions[index].first
+                    onSelectVersion(version, if (version == ArticleVersionType.ADAPTED) cefrLevel else null)
                 }
-            }
+            )
             if (learningState.activeVersion == ArticleVersionType.ADAPTED) {
                 SheetHint(stringResource(R.string.learning_adapted_level, cefrLevel.label))
             }
@@ -581,20 +578,20 @@ fun LearningOptionsBottomSheet(
                 )
             }
 
-            SheetGroupTitle(stringResource(R.string.karaoke_title), topPadding = 16.dp)
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                modes.forEachIndexed { index, mode ->
-                    SegmentedButton(
+            // Cada modo en su fila, con lo que hace: no hay que recordar qué es «Repite» o «Huecos» (1.9.0)
+            SheetGroupTitle(stringResource(R.string.learning_listen_how), topPadding = 16.dp)
+            Column(
+                modifier = Modifier.fillMaxWidth().selectableGroup(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                modes.forEach { mode ->
+                    ListeningModeRow(
+                        mode = mode,
                         selected = karaoke == mode,
-                        onClick = { onSelectKaraoke(mode) },
-                        shape = SegmentedButtonDefaults.itemShape(index, modes.size),
-                        icon = {}
-                    ) {
-                        Text(stringResource(karaokeShortLabel(mode)), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
+                        onClick = { onSelectKaraoke(mode) }
+                    )
                 }
             }
-            SheetHint(stringResource(karaokeHint(karaoke)))
 
             // La acción principal, abajo y al alcance del pulgar
             Button(
@@ -615,7 +612,7 @@ fun LearningOptionsBottomSheet(
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     stringResource(
-                        if (playbackState.isPlaying) R.string.learning_pause_audio else R.string.learning_listen_article
+                        if (playbackState.isPlaying) R.string.learning_pause_audio else R.string.audio_listen
                     ), maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
             }
@@ -687,13 +684,110 @@ internal fun karaokeShortLabel(mode: KaraokeMode): Int = when (mode) {
 
 @Composable
 private fun SheetGroupTitle(text: String, topPadding: androidx.compose.ui.unit.Dp = 12.dp) {
+    // Etiqueta pequeña en mayúsculas (Fiordo), para que no compita con el título de la hoja
     Text(
-        text = text,
-        style = MaterialTheme.typography.titleSmall,
-        fontWeight = FontWeight.SemiBold,
+        text = text.uppercase(),
+        style = dev.cpsaul.noticias.ui.theme.FiordoText.eyebrow,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
         modifier = Modifier.padding(top = topPadding).semantics { heading() }
     )
 }
+
+/**
+ * Segmentado Fiordo: una pista gris con la opción elegida en azul fiordo, sin bordes dobles. Cada
+ * opción es un botón de radio para TalkBack y el texto nunca pasa a dos líneas.
+ */
+@Composable
+private fun FiordoSegmentedTrack(options: List<Pair<String, Boolean>>, onSelect: (Int) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(4.dp)
+            .selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        options.forEachIndexed { index, (label, selected) ->
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = Fiordo.minTouch)
+                    .clip(MaterialTheme.shapes.small)
+                    .background(
+                        if (selected) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent
+                    )
+                    .selectable(selected = selected, role = Role.RadioButton, onClick = { onSelect(index) })
+                    .padding(horizontal = 4.dp)
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+/** Un modo de escucha: icono, nombre, qué hace en una línea y el radio a la derecha. */
+@Composable
+private fun ListeningModeRow(mode: KaraokeMode, selected: Boolean, onClick: () -> Unit) {
+    val content = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+    val muted = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .clip(MaterialTheme.shapes.medium)
+            .then(
+                if (selected) {
+                    Modifier.background(MaterialTheme.colorScheme.primaryContainer)
+                } else {
+                    Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.medium)
+                }
+            )
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+    ) {
+        Icon(imageVector = karaokeIcon(mode), contentDescription = null, tint = content)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(karaokeLabel(mode)),
+                style = MaterialTheme.typography.titleSmall,
+                color = content,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = stringResource(karaokeDescription(mode)),
+                style = MaterialTheme.typography.bodySmall,
+                color = muted
+            )
+        }
+        androidx.compose.material3.RadioButton(selected = selected, onClick = null)
+    }
+}
+
+private fun karaokeIcon(mode: KaraokeMode): androidx.compose.ui.graphics.vector.ImageVector = when (mode) {
+    KaraokeMode.LISTEN_REPEAT -> Icons.Default.RecordVoiceOver
+    KaraokeMode.CLOZE -> Icons.Default.SpaceBar
+    else -> Icons.Default.GraphicEq
+}
+
+/** Una línea corta de lo que hace cada modo de la hoja. */
+internal fun karaokeDescription(mode: KaraokeMode): Int = when (mode) {
+    KaraokeMode.LISTEN_REPEAT -> R.string.karaoke_listen_repeat_desc
+    KaraokeMode.CLOZE -> R.string.karaoke_cloze_desc
+    else -> R.string.karaoke_off_desc
+}
+
 
 @Composable
 private fun SheetHint(text: String) {

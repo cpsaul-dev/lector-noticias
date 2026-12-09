@@ -11,6 +11,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -211,16 +212,18 @@ class AprenderUiRobolectricTest {
         }
         // La hoja vive en su propia ventana: la captura es de la última raíz y, si Robolectric no puede, se omite
         runCatching { capture("08-hoja-articulo", root = -1) }
-        // Una decisión: Texto y Modo de escucha, cada uno en una fila, y Escuchar (G1)
-        listOf("Texto", "Modo de escucha").forEach { compose.onNodeWithText(it).assertExists() }
-        listOf("Original", "Adaptado", "Traducido", "Normal", "Repite", "Huecos").forEach { compose.onNodeWithText(it).assertExists() }
-        compose.onNodeWithText("Escuchar artículo").assertExists()
+        // Una decisión: Texto y Cómo escuchar (cada modo con lo que hace), y Escuchar (G1, variante B de 1.9.0)
+        listOf("TEXTO", "CÓMO ESCUCHAR").forEach { compose.onNodeWithText(it).assertExists() }
+        listOf("Original", "Adaptado", "Traducido", "Normal", "Escucha y repite", "Huecos").forEach { compose.onNodeWithText(it).assertExists() }
+        listOf("La voz lee frase a frase.", "Pausa tras cada frase para repetirla.", "Elige la palabra que falta mientras suena.")
+            .forEach { compose.onNodeWithText(it).assertExists() }
+        compose.onNodeWithText("Escuchar").assertExists()
+        // Los modos son botones de radio: el guardado está marcado
+        compose.onNode(hasText("Escucha y repite").and(isSelected())).assertExists()
         // Lo del reproductor y lo raro ya no está aquí (G3, G5)
         listOf("Bucle", "Sin voz", "Más opciones", "Escrita", "Hablada", "Traducción al escuchar").forEach {
             compose.onAllNodesWithText(it).assertCountEquals(0)
         }
-        // Se recuerda el último modo: su pista está a la vista
-        compose.onNodeWithText("Tras cada frase hay una pausa", substring = true).assertExists()
         compose.onNodeWithText("Huecos").performClick()
         assertEquals(listOf(dev.cpsaul.noticias.learning.engine.KaraokeMode.CLOZE), picked)
     }
@@ -240,7 +243,7 @@ class AprenderUiRobolectricTest {
             )
         }
         compose.onAllNodesWithText("Huecos").assertCountEquals(0)
-        compose.onNodeWithText("Repite").assertExists()
+        compose.onNodeWithText("Escucha y repite").assertExists()
     }
 
     // ---------- Repaso con tarjetas ----------
