@@ -966,10 +966,10 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(isTranslating = true, translationComplete = false, statusMessage = null)
         }
         launchCancellableAiTask(article.id) {
-            val translated = mutableMapOf<Int, String>()
-            var keptOriginal = 0
             val origin = ExecutionTarget.DEEPL
             // 1.13.0: la traducción va siempre por DeepL (clave del usuario), sin pasar a la IA si falla.
+            // 1.13.1: lo que devuelve DeepL se enseña entero, sin la comprobación de la IA generativa
+            // (ver DeepLArticleTranslator): esa comprobación dejaba párrafos y el titular en alemán.
             fun fail(error: dev.cpsaul.noticias.ai.DeepLError) {
                 updateArticleAi(article.id) {
                     it.copy(isLoading = false, isTranslating = false, statusMessage = deepLErrorMessage(error))
@@ -982,14 +982,8 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                     when (val res = repository.translateBlockWithDeepL(article.id, article.title)) {
                         is dev.cpsaul.noticias.ai.DeepLResult.Success -> {
                             val title = dev.cpsaul.noticias.ai.ArticleTranslationBlocks.cleanTitle(res.data)
-                            // P0: un titular traducido que cambia cifras o añade nombres o etiquetas no se enseña
-                            // (se queda el original).
-                            if (title.isNotBlank() &&
-                                dev.cpsaul.noticias.ai.GroundingChecker.translationProblems(article.title, title, targetLang).isEmpty()
-                            ) {
+                            if (title.isNotBlank()) {
                                 updateArticleAi(article.id) { it.copy(translatedTitle = title, translationOrigin = origin) }
-                            } else if (title.isNotBlank()) {
-                                keptOriginal++
                             }
                         }
                         is dev.cpsaul.noticias.ai.DeepLResult.Failure -> {
@@ -998,32 +992,20 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                         }
                     }
                 }
-                for ((index, block) in blocks.withIndex()) {
-                    if (!block.translatable) continue
-                    when (val res = repository.translateBlockWithDeepL(article.id, block.text)) {
-                        is dev.cpsaul.noticias.ai.DeepLResult.Success -> {
-                            val clean = res.data.trim()
-                            // P0: si la traducción añade, quita o cambia una cifra, o añade nombres, siglas o
-                            // etiquetas, o pierde la mitad del texto, ese párrafo (no el bloque entero) se deja en el original.
-                            val checked = dev.cpsaul.noticias.ai.ArticleTranslationBlocks.check(block.text, clean) { original, translatedText ->
-                                dev.cpsaul.noticias.ai.GroundingChecker.translationProblems(original, translatedText, targetLang)
-                            }
-                            keptOriginal += checked.keptOriginal
-                            translated[index] = checked.text
-                            updateArticleAi(article.id) {
-                                it.copy(
-                                    translatedBody = dev.cpsaul.noticias.ai.ArticleTranslationBlocks.join(blocks, translated),
-                                    translationOrigin = origin,
-                                    showTranslation = true
-                                )
-                            }
-                        }
-                        is dev.cpsaul.noticias.ai.DeepLResult.Failure -> {
-                            fail(res.error)
-                            return@launchCancellableAiTask
+                val body = dev.cpsaul.noticias.ai.DeepLArticleTranslator.translate(
+                    blocks = blocks,
+                    translateBlock = { text -> repository.translateBlockWithDeepL(article.id, text) },
+                    onProgress = { partial ->
+                        updateArticleAi(article.id) {
+                            it.copy(translatedBody = partial, translationOrigin = origin, showTranslation = true)
                         }
                     }
+                )
+                if (body is dev.cpsaul.noticias.ai.DeepLResult.Failure) {
+                    fail(body.error)
+                    return@launchCancellableAiTask
                 }
+                val fullText = (body as dev.cpsaul.noticias.ai.DeepLResult.Success).data
                 // Uso del mes: si pasa del 80 % del límite, se avisa junto a la traducción.
                 val usage = (repository.deepLUsage() as? dev.cpsaul.noticias.ai.DeepLResult.Success)?.data
                 if (usage != null) _uiState.update { it.copy(deepLUsage = usage) }
@@ -1031,16 +1013,11 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                     it.copy(
                         isLoading = false,
                         isTranslating = false,
-                        translationComplete = translated.isNotEmpty(),
-                        statusMessage = joinNotes(
-                            when {
-                                keptOriginal > 0 -> appContext.resources.getQuantityString(
-                                    R.plurals.translation_grounding_kept_original, keptOriginal, keptOriginal
-                                )
-                                else -> null
-                            },
-                            usage?.takeIf { u -> u.nearLimit }?.let { u -> deepLNearLimitMessage(u) }
-                        )
+                        translatedBody = fullText,
+                        translationOrigin = origin,
+                        showTranslation = true,
+                        translationComplete = true,
+                        statusMessage = usage?.takeIf { u -> u.nearLimit }?.let { u -> deepLNearLimitMessage(u) }
                     )
                 }
             } finally {
