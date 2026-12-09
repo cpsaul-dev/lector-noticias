@@ -126,8 +126,9 @@ class ArticleRowSizeRobolectricTest {
     fun laMigracionDeAustriaSoloLeeIdYDireccionYNoBorraGuardados() = runBlocking {
         val dao = db.newsDao()
         val austria = FeedEntity(
-            id = "at-feed", title = "Kurier", url = "https://kurier.at/xml/rss", category = "Austria", lastSyncedAt = 0L
+            id = "at-feed", title = "Lokal", url = "https://lokalzeitung.example.at/rss.xml", category = "Austria", lastSyncedAt = 0L
         )
+        // Una fuente que no cambia de sección: las que cambian se vacían enteras (sin guardados).
         dao.upsertFeed(austria)
         dao.upsertArticles(
             listOf(
