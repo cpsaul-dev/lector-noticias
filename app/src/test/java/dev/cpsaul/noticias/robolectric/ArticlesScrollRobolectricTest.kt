@@ -3,7 +3,7 @@ package dev.cpsaul.noticias.robolectric
 import android.content.Context
 import android.util.Log
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -101,7 +101,14 @@ class ArticlesScrollRobolectricTest {
 
     private fun tab(label: String) = compose.onAllNodesWithText(label).onFirst()
 
-    private fun exists(text: String) = compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+    /**
+     * Si el texto se ve en pantalla. No basta con que exista: el pager guarda compuesta la página
+     * de «Todas» (que también trae las de Austria) aunque no se vea.
+     */
+    private fun exists(text: String): Boolean {
+        val nodes = compose.onAllNodesWithText(text)
+        return nodes.fetchSemanticsNodes().indices.any { nodes[it].isDisplayed() }
+    }
 
     private fun openArticles() {
         compose.waitForIdle()
@@ -151,14 +158,15 @@ class ArticlesScrollRobolectricTest {
         // La primera ya no está a la vista: se ha bajado de verdad.
         assertTrue(!exists(title(longCategory, 0)))
 
-        compose.onAllNodesWithText(target).onFirst().performClick()
+        val targets = compose.onAllNodesWithText(target)
+        targets[targets.fetchSemanticsNodes().indices.first { targets[it].isDisplayed() }].performClick()
         compose.waitForIdle()
         compose.activity.onBackPressedDispatcher.onBackPressed()
         compose.waitForIdle()
 
         pill(R.string.nav_feed).assertIsSelected()
         tab(longCategory).assertIsSelected()
-        compose.onAllNodesWithText(target).onFirst().assertIsDisplayed()
+        assertTrue("«$target» no se ve al volver", exists(target))
         assertTrue(
             "La lista volvió arriba al salir del artículo",
             !exists(title(longCategory, 0))
