@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
@@ -1339,6 +1340,9 @@ fun ArticleDetailScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                // Los márgenes del sistema ya están en innerPadding: así «Escuchar» no suma otra vez la
+                // barra de navegación y queda a la altura del botón de IA (1.12.1).
+                .consumeWindowInsets(innerPadding)
                 .pointerInput(article.id) {
                     detectTapGestures(onDoubleTap = { isZenMode = !isZenMode })
                 },
@@ -1791,10 +1795,10 @@ fun ArticleDetailScreen(
                 )
             }
 
-            // Abajo a la izquierda, al alcance del pulgar y frente al botón de IA, dos botones separados
-            // (1.10.1): «Escuchar» lee el artículo completo en su idioma, como un pódcast; «Aprender»
-            // (solo con el modo aprender) abre la hoja «Aprender idiomas». Mientras hay lectura en este
-            // artículo se ocultan, porque el minirreproductor ocupa su sitio.
+            // «Escuchar» abajo a la izquierda, a la altura del botón de IA y frente a él: lee el artículo
+            // completo en su idioma, como un pódcast. «Aprender» no tiene botón aquí: está en el menú del
+            // botón de IA (1.12.1). Mientras hay lectura en este artículo se oculta: el minirreproductor
+            // ocupa su sitio.
             val hasPlayerHere = playbackState.articleId == article.id && playbackState.totalItems > 0
             AnimatedVisibility(
                 visible = !isZenMode && !hasPlayerHere && !showAiMenu,
@@ -1803,19 +1807,11 @@ fun ArticleDetailScreen(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .navigationBarsPadding()
-                    .padding(horizontal = Fiordo.gutter, vertical = 16.dp)
+                    // Mismo margen que el botón de IA (16 dp a los lados; 60 dp de alto a 14 dp del
+                    // borde = mismo centro que esta píldora de 56 dp a 16 dp).
+                    .padding(horizontal = 16.dp, vertical = 16.dp)
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(Fiordo.gapSmall), verticalAlignment = Alignment.CenterVertically) {
-                    ReaderListenButton(onClick = onListenArticle)
-                    if (learningPrefs.enabled) {
-                        ReaderLearnButton(
-                            onClick = {
-                                onEstimateCoverage()
-                                showLearningSheet = true
-                            }
-                        )
-                    }
-                }
+                ReaderListenButton(onClick = onListenArticle)
             }
 
             // Botón único de IA: Resumen, Traducir y Verificar (1.7.0). Aprender lo abre «Escuchar».
@@ -2098,19 +2094,6 @@ internal fun ReaderListenButton(onClick: () -> Unit) {
             Spacer(modifier = Modifier.width(10.dp))
             Text(stringResource(R.string.audio_listen), style = MaterialTheme.typography.labelLarge, maxLines = 1)
         }
-    }
-}
-
-/** «Aprender» del lector: botón redondo de 56 dp junto a «Escuchar»; abre la hoja «Aprender idiomas». */
-@Composable
-internal fun ReaderLearnButton(onClick: () -> Unit) {
-    androidx.compose.material3.FloatingActionButton(
-        onClick = onClick,
-        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        shape = androidx.compose.foundation.shape.CircleShape
-    ) {
-        Icon(imageVector = Icons.Default.School, contentDescription = stringResource(R.string.learning_section_title))
     }
 }
 
