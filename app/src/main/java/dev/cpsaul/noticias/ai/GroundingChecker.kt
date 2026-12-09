@@ -497,7 +497,8 @@ object GroundingChecker {
      */
     fun keepsNumbers(original: String, translation: String): Boolean {
         val translated = numbersIn(translation)
-        return mentionsIn(InjectionFilter.clean(original)).all { m -> m.keys().any { it in translated } }
+        // Basta con que esté la cifra, con o sin su escala («10 Milliarden» → «10» o «10.000 millones»).
+        return mentionsIn(InjectionFilter.clean(original)).all { m -> (m.keys() + m.raw).any { it in translated } }
     }
 
     /**
