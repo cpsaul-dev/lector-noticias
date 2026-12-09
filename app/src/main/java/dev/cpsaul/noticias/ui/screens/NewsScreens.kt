@@ -106,6 +106,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -2019,6 +2020,9 @@ private fun ReaderTopActions(
     }
 }
 
+/** Etiqueta de test de la píldora «Escuchar» del lector. */
+const val READER_LISTEN_TAG = "reader_listen"
+
 /** La píldora «Escuchar» del lector: el artículo completo como pódcast; 56 dp, texto en una línea. */
 @Composable
 internal fun ReaderListenButton(onClick: () -> Unit) {
@@ -2027,7 +2031,7 @@ internal fun ReaderListenButton(onClick: () -> Unit) {
         containerColor = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         shape = androidx.compose.foundation.shape.CircleShape,
-        modifier = Modifier.heightIn(min = 56.dp),
+        modifier = Modifier.heightIn(min = 56.dp).testTag(READER_LISTEN_TAG),
         icon = { Icon(imageVector = Icons.Default.Headphones, contentDescription = null) },
         text = { Text(stringResource(R.string.audio_listen), maxLines = 1) }
     )

@@ -7,6 +7,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -122,7 +123,7 @@ class AppLaunchRobolectricTest {
         compose.waitForIdle()
         compose.onAllNodesWithText(articleTitle).onFirst().performClick()
         compose.waitForIdle()
-        compose.onAllNodesWithText(text(R.string.audio_listen)).onFirst().assertIsDisplayed().performClick()
+        compose.onNodeWithTag(dev.cpsaul.noticias.ui.screens.READER_LISTEN_TAG).assertIsDisplayed().performClick()
         // El minirreproductor aparece con sus controles: la lectura de este artículo está cargada.
         compose.waitUntil(timeoutMillis = 10_000) {
             compose.onAllNodesWithContentDescription(text(R.string.audio_next)).fetchSemanticsNodes().isNotEmpty()
