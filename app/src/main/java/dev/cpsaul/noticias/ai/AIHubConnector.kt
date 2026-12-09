@@ -103,7 +103,9 @@ enum class ExecutionTarget {
     LOCAL_ONNX_GEMMA,
     CLOUD_GATEWAY,
     CHATGPT_OAUTH,
-    DETERMINISTIC_FALLBACK
+    DETERMINISTIC_FALLBACK,
+    /** Traducción con DeepL (1.13.0): no es IA generativa, pero el lector dice de dónde salió. */
+    DEEPL
 }
 
 sealed class AIException(message: String) : Exception(message) {

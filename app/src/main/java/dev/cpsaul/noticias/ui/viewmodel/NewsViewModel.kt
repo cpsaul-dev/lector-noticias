@@ -247,6 +247,8 @@ data class NewsUiState(
     val chatGptSession: ChatGptOAuthSession? = null,
     /** Modelos que la cuenta de ChatGPT puede usar con su plan (`/v1/models`); vacía si no se sabe. */
     val chatGptModels: List<String> = emptyList(),
+    /** Uso del mes de la cuenta de DeepL (null hasta que se pide o sin clave). */
+    val deepLUsage: dev.cpsaul.noticias.ai.DeepLUsage? = null,
     val isAuthInProgress: Boolean = false,
     val savedErrorReportsCount: Int = 0,
     val cacheSizeBytes: Long = 0L,
@@ -343,7 +345,9 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         fetcher = FeedNetworkFetcher(imageDiskCache = imageCache, recipeLabels = recipeLabelsFrom(appContext)),
         imageDiskCache = imageCache,
         factCheckRepository = factCheckRepo,
-        aiConnector = compositeAiConnector
+        aiConnector = compositeAiConnector,
+        deepLApiKey = { preferences.state.value.deepLApiKey },
+        deepLConsent = { preferences.state.value.deepLConsentAccepted }
     )
 
     private val learningDatabase = LearningDatabase.getInstance(appContext)
@@ -964,88 +968,129 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         launchCancellableAiTask(article.id) {
             val translated = mutableMapOf<Int, String>()
             var keptOriginal = 0
-            var origin: ExecutionTarget? = null
+            val origin = ExecutionTarget.DEEPL
+            // 1.13.0: la traducción va siempre por DeepL (clave del usuario), sin pasar a la IA si falla.
+            fun fail(error: dev.cpsaul.noticias.ai.DeepLError) {
+                updateArticleAi(article.id) {
+                    it.copy(isLoading = false, isTranslating = false, statusMessage = deepLErrorMessage(error))
+                }
+                if (error == dev.cpsaul.noticias.ai.DeepLError.QUOTA_EXCEEDED) refreshDeepLUsage()
+            }
             try {
                 // El titular primero, para que el artículo no quede a medias en dos idiomas.
                 if (_uiState.value.articleAiStates[article.id]?.translatedTitle == null && article.title.isNotBlank()) {
-                    when (val res = repository.translateBlock(article.id, article.title)) {
-                        is AIResult.Success -> {
+                    when (val res = repository.translateBlockWithDeepL(article.id, article.title)) {
+                        is dev.cpsaul.noticias.ai.DeepLResult.Success -> {
                             val title = dev.cpsaul.noticias.ai.ArticleTranslationBlocks.cleanTitle(res.data)
                             // P0: un titular traducido que cambia cifras o añade nombres o etiquetas no se enseña
                             // (se queda el original).
-                            if (res.executedOn != ExecutionTarget.DETERMINISTIC_FALLBACK && title.isNotBlank() &&
+                            if (title.isNotBlank() &&
                                 dev.cpsaul.noticias.ai.GroundingChecker.translationProblems(article.title, title, targetLang).isEmpty()
                             ) {
-                                origin = res.executedOn
                                 updateArticleAi(article.id) { it.copy(translatedTitle = title, translationOrigin = origin) }
-                            } else if (res.executedOn != ExecutionTarget.DETERMINISTIC_FALLBACK && title.isNotBlank()) {
-                                // 1.8.1: el titular que no pasa la comprobación también cuenta en el aviso.
+                            } else if (title.isNotBlank()) {
                                 keptOriginal++
                             }
                         }
-                        is AIResult.Error -> {
-                            updateArticleAi(article.id) {
-                                it.copy(
-                                    isLoading = false,
-                                    isTranslating = false,
-                                    statusMessage = formatAiError(res.exception, "Traducir")
-                                )
-                            }
+                        is dev.cpsaul.noticias.ai.DeepLResult.Failure -> {
+                            fail(res.error)
                             return@launchCancellableAiTask
                         }
                     }
                 }
                 for ((index, block) in blocks.withIndex()) {
                     if (!block.translatable) continue
-                    when (val res = repository.translateBlock(article.id, block.text)) {
-                        is AIResult.Success -> {
-                            if (res.executedOn != ExecutionTarget.DETERMINISTIC_FALLBACK) {
-                                val clean = dev.cpsaul.noticias.ai.ArticleTranslationBlocks.clean(res.data)
-                                // P0: si la traducción añade, quita o cambia una cifra, o añade nombres, siglas o
-                                // etiquetas, o pierde la mitad del texto, ese párrafo (no el bloque entero) se deja en el original.
-                                val checked = dev.cpsaul.noticias.ai.ArticleTranslationBlocks.check(block.text, clean) { original, translatedText ->
-                                    dev.cpsaul.noticias.ai.GroundingChecker.translationProblems(original, translatedText, targetLang)
-                                }
-                                keptOriginal += checked.keptOriginal
-                                translated[index] = checked.text
-                                if (origin == null || res.executedOn != ExecutionTarget.LOCAL_ONNX_GEMMA) origin = res.executedOn
-                                updateArticleAi(article.id) {
-                                    it.copy(
-                                        translatedBody = dev.cpsaul.noticias.ai.ArticleTranslationBlocks.join(blocks, translated),
-                                        translationOrigin = origin,
-                                        showTranslation = true
-                                    )
-                                }
+                    when (val res = repository.translateBlockWithDeepL(article.id, block.text)) {
+                        is dev.cpsaul.noticias.ai.DeepLResult.Success -> {
+                            val clean = res.data.trim()
+                            // P0: si la traducción añade, quita o cambia una cifra, o añade nombres, siglas o
+                            // etiquetas, o pierde la mitad del texto, ese párrafo (no el bloque entero) se deja en el original.
+                            val checked = dev.cpsaul.noticias.ai.ArticleTranslationBlocks.check(block.text, clean) { original, translatedText ->
+                                dev.cpsaul.noticias.ai.GroundingChecker.translationProblems(original, translatedText, targetLang)
                             }
-                        }
-                        is AIResult.Error -> {
+                            keptOriginal += checked.keptOriginal
+                            translated[index] = checked.text
                             updateArticleAi(article.id) {
                                 it.copy(
-                                    isLoading = false,
-                                    isTranslating = false,
-                                    statusMessage = formatAiError(res.exception, "Traducir")
+                                    translatedBody = dev.cpsaul.noticias.ai.ArticleTranslationBlocks.join(blocks, translated),
+                                    translationOrigin = origin,
+                                    showTranslation = true
                                 )
                             }
+                        }
+                        is dev.cpsaul.noticias.ai.DeepLResult.Failure -> {
+                            fail(res.error)
                             return@launchCancellableAiTask
                         }
                     }
                 }
+                // Uso del mes: si pasa del 80 % del límite, se avisa junto a la traducción.
+                val usage = (repository.deepLUsage() as? dev.cpsaul.noticias.ai.DeepLResult.Success)?.data
+                if (usage != null) _uiState.update { it.copy(deepLUsage = usage) }
                 updateArticleAi(article.id) {
                     it.copy(
                         isLoading = false,
                         isTranslating = false,
                         translationComplete = translated.isNotEmpty(),
-                        statusMessage = when {
-                            translated.isEmpty() -> appContext.getString(R.string.ai_err_no_engine)
-                            keptOriginal > 0 -> appContext.resources.getQuantityString(
-                                R.plurals.translation_grounding_kept_original, keptOriginal, keptOriginal
-                            )
-                            else -> null
-                        }
+                        statusMessage = joinNotes(
+                            when {
+                                keptOriginal > 0 -> appContext.resources.getQuantityString(
+                                    R.plurals.translation_grounding_kept_original, keptOriginal, keptOriginal
+                                )
+                                else -> null
+                            },
+                            usage?.takeIf { u -> u.nearLimit }?.let { u -> deepLNearLimitMessage(u) }
+                        )
                     )
                 }
             } finally {
                 updateArticleAi(article.id) { it.copy(isTranslating = false) }
+            }
+        }
+    }
+
+    /** Texto del error de DeepL: nombra DeepL y dice qué hacer. */
+    private fun deepLErrorMessage(error: dev.cpsaul.noticias.ai.DeepLError): String = appContext.getString(
+        when (error) {
+            dev.cpsaul.noticias.ai.DeepLError.NO_KEY -> R.string.deepl_err_no_key
+            dev.cpsaul.noticias.ai.DeepLError.NO_CONSENT -> R.string.deepl_err_no_consent
+            dev.cpsaul.noticias.ai.DeepLError.BAD_KEY -> R.string.deepl_err_bad_key
+            dev.cpsaul.noticias.ai.DeepLError.QUOTA_EXCEEDED -> R.string.deepl_err_quota
+            dev.cpsaul.noticias.ai.DeepLError.TOO_MANY_REQUESTS -> R.string.deepl_err_busy
+            dev.cpsaul.noticias.ai.DeepLError.NETWORK -> R.string.deepl_err_network
+            dev.cpsaul.noticias.ai.DeepLError.BAD_REQUEST,
+            dev.cpsaul.noticias.ai.DeepLError.SERVER,
+            dev.cpsaul.noticias.ai.DeepLError.BAD_RESPONSE -> R.string.deepl_err_server
+        }
+    )
+
+    private fun deepLNearLimitMessage(usage: dev.cpsaul.noticias.ai.DeepLUsage): String {
+        val locale = appContext.resources.configuration.locales[0]
+        val nf = java.text.NumberFormat.getIntegerInstance(locale)
+        return appContext.getString(
+            R.string.deepl_near_limit,
+            (usage.fraction * 100).toInt().coerceAtMost(100),
+            nf.format(usage.limit)
+        )
+    }
+
+    /** Guarda (o quita, con texto vacío) la clave de DeepL y pide el uso del mes. */
+    fun setDeepLApiKey(key: String, consentAccepted: Boolean) {
+        if (consentAccepted) preferences.setDeepLConsentAccepted(true)
+        preferences.setDeepLApiKey(key)
+        _uiState.update { it.copy(deepLUsage = null) }
+        refreshDeepLUsage()
+    }
+
+    /** Pide a DeepL los caracteres usados este mes (para Ajustes y el aviso del límite). */
+    fun refreshDeepLUsage() {
+        viewModelScope.launch {
+            when (val res = repository.deepLUsage()) {
+                is dev.cpsaul.noticias.ai.DeepLResult.Success -> _uiState.update { it.copy(deepLUsage = res.data) }
+                is dev.cpsaul.noticias.ai.DeepLResult.Failure -> if (res.error == dev.cpsaul.noticias.ai.DeepLError.BAD_KEY) {
+                    _uiState.update { it.copy(deepLUsage = null, snackbarMessage = appContext.getString(R.string.deepl_err_bad_key)) }
+                }
+                null -> _uiState.update { it.copy(deepLUsage = null) }
             }
         }
     }

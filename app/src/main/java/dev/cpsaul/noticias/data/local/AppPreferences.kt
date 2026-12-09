@@ -69,6 +69,10 @@ data class AppSettingsState(
     val chatGptEnabled: Boolean = true,
     val chatGptConsentAccepted: Boolean = false,
     val chatGptModel: String = "gpt-5.3-codex",
+    /** Clave de la API de DeepL que pega el usuario (se guarda cifrada); vacía = sin clave. */
+    val deepLApiKey: String = "",
+    /** El usuario aceptó una vez que el texto que se traduce sale a DeepL. */
+    val deepLConsentAccepted: Boolean = false,
     val factCheckConfig: FactCheckConfig = FactCheckConfig(),
     val saveErrorReports: Boolean = true,
     /** Tamaño del texto al leer un artículo (1 = el del sistema). */
@@ -108,6 +112,18 @@ class AppPreferences(context: Context) {
     fun setChatGptConsentAccepted(accepted: Boolean) {
         prefs.edit().putBoolean(KEY_CHATGPT_CONSENT, accepted).apply()
         _state.value = _state.value.copy(chatGptConsentAccepted = accepted)
+    }
+
+    /** Guarda la clave de DeepL cifrada con AndroidKeyStore (vacía = quitarla). */
+    fun setDeepLApiKey(key: String) {
+        val clean = key.trim()
+        prefs.edit().putString(KEY_DEEPL_KEY, encryptSecret(clean)).apply()
+        _state.value = _state.value.copy(deepLApiKey = clean)
+    }
+
+    fun setDeepLConsentAccepted(accepted: Boolean) {
+        prefs.edit().putBoolean(KEY_DEEPL_CONSENT, accepted).apply()
+        _state.value = _state.value.copy(deepLConsentAccepted = accepted)
     }
 
     fun setChatGptModel(model: String) {
@@ -218,6 +234,8 @@ class AppPreferences(context: Context) {
             chatGptEnabled = prefs.getBoolean(KEY_CHATGPT_ENABLED, true),
             chatGptConsentAccepted = prefs.getBoolean(KEY_CHATGPT_CONSENT, false),
             chatGptModel = prefs.getString(KEY_CHATGPT_MODEL, "gpt-5.3-codex").orEmpty().ifBlank { "gpt-5.3-codex" },
+            deepLApiKey = decryptSecret(prefs.getString(KEY_DEEPL_KEY, "").orEmpty()),
+            deepLConsentAccepted = prefs.getBoolean(KEY_DEEPL_CONSENT, false),
             factCheckConfig = FactCheckConfig(
                 offlineCatalogEnabled = prefs.getBoolean(KEY_FC_OFFLINE, true),
                 fullFactEnabled = prefs.getBoolean(KEY_FC_FULLFACT_ENABLED, false),
@@ -271,6 +289,8 @@ class AppPreferences(context: Context) {
         private const val KEY_CHATGPT_ENABLED = "chatgpt_enabled"
         private const val KEY_CHATGPT_CONSENT = "chatgpt_consent_accepted"
         private const val KEY_CHATGPT_MODEL = "chatgpt_model"
+        private const val KEY_DEEPL_KEY = "deepl_api_key"
+        private const val KEY_DEEPL_CONSENT = "deepl_consent_accepted"
         private const val KEY_ERROR_REPORTS = "save_error_reports"
         private const val KEY_READER_TEXT_SCALE = "reader_text_scale"
         private const val KEY_RECENT_SEARCHES = "recent_searches"
