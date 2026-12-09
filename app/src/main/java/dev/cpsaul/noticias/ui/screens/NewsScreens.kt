@@ -52,8 +52,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FactCheck
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.School
@@ -1302,22 +1301,8 @@ fun ArticleDetailScreen(
                     scrollBehavior = scrollBehavior,
                     actions = {
                         ReaderTopActions(
-                            isPlaying = playbackState.isPlaying && playbackState.articleId == article.id,
                             isBookmarked = article.isBookmarked,
                             canOpenOriginal = article.url.startsWith("http"),
-                            onToggleAudio = {
-                                val isPlayingHere = playbackState.isPlaying && playbackState.articleId == article.id
-                                when {
-                                    isPlayingHere -> onPauseAudio()
-                                    // Con el modo aprender, el altavoz abre la hoja Aprender: cómo escuchar y Escuchar
-                                    learningPrefs.enabled -> {
-                                        showAiMenu = false
-                                        onEstimateCoverage()
-                                        showLearningSheet = true
-                                    }
-                                    else -> onPlayAudio()
-                                }
-                            },
                             onToggleBookmark = onToggleBookmark,
                             onShare = { onShareArticle(article) },
                             onOpenOriginal = { onOpenUrl(article.url) }
@@ -1759,7 +1744,32 @@ fun ArticleDetailScreen(
                 )
             }
 
-            // Botón único de IA: Resumen, Traducir y Verificar (1.7.0). Aprender ya no va aquí: lo abre el altavoz.
+            // «Escuchar» abajo a la izquierda, al alcance del pulgar y frente al botón de IA (1.9.0). Con el
+            // modo aprender abre la hoja «Aprender idiomas»; sin él, lee directamente. Mientras hay lectura
+            // en este artículo se oculta, porque el minirreproductor ocupa su sitio.
+            val hasPlayerHere = playbackState.articleId == article.id && playbackState.totalItems > 0
+            AnimatedVisibility(
+                visible = !isZenMode && !hasPlayerHere && !showAiMenu,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .navigationBarsPadding()
+                    .padding(horizontal = Fiordo.gutter, vertical = 16.dp)
+            ) {
+                ReaderListenButton(
+                    onClick = {
+                        if (learningPrefs.enabled) {
+                            onEstimateCoverage()
+                            showLearningSheet = true
+                        } else {
+                            onPlayAudio()
+                        }
+                    }
+                )
+            }
+
+            // Botón único de IA: Resumen, Traducir y Verificar (1.7.0). Aprender lo abre «Escuchar».
             AnimatedVisibility(
                 visible = showFloatingAiButton && !isZenMode,
                 enter = fadeIn(),
@@ -1975,26 +1985,17 @@ fun ArticleDetailScreen(
 }
 
 /**
- * Acciones de la barra del lector: escuchar (con el modo aprender, abre la hoja Aprender), guardar,
- * compartir y, en «Más opciones», abrir la web original. Verificar va en el botón de IA (1.7.0).
+ * Acciones de la barra del lector: guardar, compartir y abrir la web original. Escuchar ya no va
+ * aquí (1.9.0): es la píldora de abajo a la izquierda, frente al botón de IA. Verificar va en el botón de IA (1.7.0).
  */
 @Composable
 private fun ReaderTopActions(
-    isPlaying: Boolean,
     isBookmarked: Boolean,
     canOpenOriginal: Boolean,
-    onToggleAudio: () -> Unit,
     onToggleBookmark: () -> Unit,
     onShare: () -> Unit,
     onOpenOriginal: () -> Unit
 ) {
-    // Escuchar el artículo (o su traducción) está siempre disponible, no solo en el modo aprender.
-    IconButton(onClick = onToggleAudio) {
-        Icon(
-            imageVector = if (isPlaying) Icons.Default.Pause else Icons.AutoMirrored.Filled.VolumeUp,
-            contentDescription = stringResource(if (isPlaying) R.string.audio_pause else R.string.audio_listen)
-        )
-    }
     IconButton(onClick = onToggleBookmark) {
         Icon(
             imageVector = if (isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
@@ -2013,6 +2014,20 @@ private fun ReaderTopActions(
             )
         }
     }
+}
+
+/** La píldora «Escuchar» del lector: 56 dp de alto, icono de auriculares y el texto en una línea. */
+@Composable
+internal fun ReaderListenButton(onClick: () -> Unit) {
+    androidx.compose.material3.ExtendedFloatingActionButton(
+        onClick = onClick,
+        containerColor = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        shape = androidx.compose.foundation.shape.CircleShape,
+        modifier = Modifier.heightIn(min = 56.dp),
+        icon = { Icon(imageVector = Icons.Default.Headphones, contentDescription = null) },
+        text = { Text(stringResource(R.string.audio_listen), maxLines = 1) }
+    )
 }
 
 /** Cronología: otras noticias de la misma historia, como filas finas que se pueden tocar. */
