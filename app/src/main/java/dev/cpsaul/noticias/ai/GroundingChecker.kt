@@ -163,7 +163,11 @@ object GroundingChecker {
         "regierung", "bundesregierung", "parlament", "nationalrat", "bundesrat", "landtag", "ministerium", "ministerin",
         "partei", "gericht", "kanzler", "kanzleramt", "prasident", "prasidentin", "staat", "republik", "kirche",
         "europaische", "europaischen", "kommission", "polizei", "grunen", "osterreich", "osterreichische",
-        "osterreichischen", "wien", "wiener", "bundes", "landes", "stadt"
+        "osterreichischen", "wien", "wiener", "bundes", "landes", "stadt",
+        // Gentilicios que se traducen («Consejo Nacional Suizo» = «Schweizer Nationalrat»)
+        "suizo", "suiza", "aleman", "alemana", "austriaco", "austriaca", "frances", "francesa", "italiano", "italiana",
+        "espanol", "espanola", "europeos", "europeas", "swiss", "german", "austrian", "french", "italian", "spanish",
+        "schweizer", "deutsche", "deutschen", "franzosische", "italienische", "spanische"
     )
 
     /** Cifras normalizadas de un texto, incluidas las escritas con letra y las de escala («2,4 Milliarden»). */
@@ -174,13 +178,30 @@ object GroundingChecker {
         return digits + words
     }
 
-    private fun mentionsIn(text: String): List<Mention> = numberRegex.findAll(text).mapNotNull { match ->
+    /**
+     * Horas escritas de forma distinta en cada idioma (1.12.5): «9 Uhr» = «9:00» = «las 9 horas»,
+     * «9.30 Uhr» = «9:30». Se pasan a «9h» o «9h30» antes de buscar cifras, para que «9:00» no cuente
+     * como un «00» nuevo y «9.30 Uhr» no se lea como el decimal 9,3.
+     */
+    private val timeWithColon = Regex("""(?<![\d.,:])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])""")
+    private val timeWithDot = Regex("""(?<![\d.,:])([01]?\d|2[0-3])\.([0-5]\d)(?=\s*(?:Uhr|h|hrs?|horas?)(?![\p{L}]))""", RegexOption.IGNORE_CASE)
+    private val hourWithUhr = Regex("""(?<![\d.,:])([01]?\d|2[0-3])(?=\s*Uhr(?![\p{L}]))""")
+
+    fun normalizeTimes(text: String): String {
+        fun hour(h: String, m: String) = h.toInt().toString() + "h" + (if (m == "00") "" else m)
+        return text
+            .replace(timeWithColon) { hour(it.groupValues[1], it.groupValues[2]) }
+            .replace(timeWithDot) { hour(it.groupValues[1], it.groupValues[2]) }
+            .replace(hourWithUhr) { hour(it.groupValues[1], "00") }
+    }
+
+    private fun mentionsIn(rawText: String): List<Mention> = normalizeTimes(rawText).let { text -> numberRegex.findAll(text).mapNotNull { match ->
         val raw = canonicalNumber(match.value) ?: return@mapNotNull null
         val after = text.substring(match.range.last + 1).take(24)
         val scale = scaleWords.firstOrNull { (regex, _) -> regex.containsMatchIn(after) }?.second
         val scaled = scale?.let { runCatching { BigDecimal(raw).multiply(it).stripTrailingZeros().toPlainString() }.getOrNull() }
         Mention(raw, scaled)
-    }.toList()
+    }.toList() }
 
     /** Una cifra con escala tiene que casar con su valor; una sin escala, con la cifra tal cual. */
     private fun Mention.key(): String = scaled ?: raw
@@ -295,6 +316,13 @@ object GroundingChecker {
             val line = cleanLine(rawLine)
             val run = mutableListOf<Token>()
             fun flush() {
+                // 1.12.5: la palabra que abre frase («También Austria», «Mientras Viena») no es parte del
+                // nombre si lo que la sigue es una institución o un lugar traducido; sí lo es en «Klaus Berger».
+                if (!german && run.size >= 2 && run.first().sentenceStart &&
+                    run.drop(1).any { isTranslatableNameWord(fold(it.word)) }
+                ) {
+                    run.removeAt(0)
+                }
                 if (run.size >= 2) {
                     val keys = run.map { fold(it.word) }
                     val noneInSource = keys.none { sourceFolded.contains(stem(it)) }

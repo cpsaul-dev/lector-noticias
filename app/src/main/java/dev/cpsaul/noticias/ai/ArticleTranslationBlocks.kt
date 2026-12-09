@@ -38,6 +38,38 @@ object ArticleTranslationBlocks {
         return blocks
     }
 
+    /** Resultado de comprobar la traducción de un bloque: el texto que se enseña y los párrafos que se dejan en el original. */
+    data class Checked(val text: String, val keptOriginal: Int)
+
+    /**
+     * Comprueba la traducción de un bloque con [problems] (P0: sin cifras, nombres ni etiquetas nuevas).
+     * 1.12.5: antes, un solo fallo en un bloque de hasta 1.500 caracteres dejaba todo el bloque en el
+     * original (una hora «9:00» por «9 Uhr» bastaba), y en muchos artículos solo se traducía el titular.
+     * Ahora, si el bloque falla y la traducción tiene los mismos párrafos, se mira párrafo a párrafo y
+     * solo se queda en el original el que falla.
+     */
+    fun check(source: String, translation: String, problems: (original: String, translated: String) -> Set<String>): Checked {
+        if (translation.isNotBlank() && problems(source, translation).isEmpty()) return Checked(translation, 0)
+        val sourceParagraphs = paragraphs(source)
+        val translatedParagraphs = paragraphs(translation)
+        if (sourceParagraphs.size < 2 || sourceParagraphs.size != translatedParagraphs.size) {
+            return Checked(source, sourceParagraphs.size.coerceAtLeast(1))
+        }
+        var kept = 0
+        val merged = sourceParagraphs.zip(translatedParagraphs).map { (original, translated) ->
+            if (translated.isNotBlank() && problems(original, translated).isEmpty()) {
+                translated
+            } else {
+                kept++
+                original
+            }
+        }
+        return Checked(merged.joinToString("\n\n"), kept)
+    }
+
+    private fun paragraphs(text: String): List<String> =
+        text.split(Regex("""\n{2,}""")).map { it.trim() }.filter { it.isNotBlank() }
+
     /** Une los bloques: los ya traducidos y, detrás, los que faltan en el idioma original. */
     fun join(blocks: List<Block>, translated: Map<Int, String>): String =
         blocks.mapIndexed { index, block -> translated[index] ?: block.text }.joinToString("\n\n")
