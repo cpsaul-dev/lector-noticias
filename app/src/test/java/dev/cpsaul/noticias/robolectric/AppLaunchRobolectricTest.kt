@@ -113,4 +113,19 @@ class AppLaunchRobolectricTest {
             .onFirst()
             .assertExists()
     }
+
+    /** «Escuchar» (abajo a la izquierda del lector) carga el artículo en el reproductor (1.9.0). */
+    @Test
+    fun listenButtonLoadsTheArticleInThePlayer() {
+        compose.waitForIdle()
+        pill(R.string.nav_feed).performClick()
+        compose.waitForIdle()
+        compose.onAllNodesWithText(articleTitle).onFirst().performClick()
+        compose.waitForIdle()
+        compose.onAllNodesWithText(text(R.string.audio_listen)).onFirst().assertIsDisplayed().performClick()
+        // El minirreproductor aparece con sus controles: la lectura de este artículo está cargada.
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithContentDescription(text(R.string.audio_next)).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
 }
