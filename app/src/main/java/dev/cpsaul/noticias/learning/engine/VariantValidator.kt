@@ -109,33 +109,47 @@ object VariantValidator {
         val sourceFull = sourceParagraphs.joinToString("\n")
         val outputFull = paragraphs.joinToString("\n") { it.text }
 
-        // Preservación de cifras, fechas y porcentajes
-        val sourceNumbers = extractNormalizedNumbers(sourceFull)
-        val outputNumbers = extractNormalizedNumbers(outputFull)
-        if (!sourceNumbers.all { it in outputNumbers }) {
+        // Traducción: fiel al artículo, sin perder cifras (escritas como sea: «09.12.» = «9 de diciembre»).
+        if (versionType == ArticleVersionType.TRANSLATED &&
+            !dev.cpsaul.noticias.ai.GroundingChecker.keepsNumbers(sourceFull, outputFull)
+        ) {
             return VariantValidationResult.Invalid("Faltan cifras numéricas de la fuente")
         }
-        // P0 (1.8.0): y al revés, la versión adaptada no puede traer cifras que no estaban en la fuente.
-        val sourceAll = dev.cpsaul.noticias.ai.GroundingChecker.numbersIn(sourceFull)
-        val added = dev.cpsaul.noticias.ai.GroundingChecker.numbersIn(outputFull.replace(Regex("""\p{L}+"""), " "))
-            .filterNot { it in sourceAll }
-        if (added.isNotEmpty()) {
-            return VariantValidationResult.Invalid("Cifras que no están en la fuente: ${added.joinToString()}")
-        }
 
-        // 1.8.1: tampoco nombres, siglas, etiquetas ni valoraciones que no están en la fuente
-        // («Bundeskanzler Christian Stocker (ÖVP)» en una adaptación de un texto que no los nombra).
-        val sourceLanguage = UnicodeTextTokenizer.detectLanguage(sourceFull)
-        val grounding = dev.cpsaul.noticias.ai.GroundingChecker.check(
-            output = outputFull,
-            sources = listOf(sourceFull),
-            checkNames = dev.cpsaul.noticias.ai.GroundingChecker.namesComparable(targetLanguage, sourceLanguage),
-            outputLanguage = targetLanguage,
-            checkQuotes = false
-        )
-        val addedNames = grounding.unsupportedNames + grounding.unsupportedLabels
-        if (addedNames.isNotEmpty()) {
-            return VariantValidationResult.Invalid("Nombres o etiquetas que no están en la fuente: ${addedNames.joinToString()}")
+        // 1.13.2 (Saúl, 2026-12-09): traducir no es verificar. La versión traducida tiene que ser fiel al
+        // artículo y enseñarse entera: no pasa por las comprobaciones contra invenciones (cifras, nombres,
+        // etiquetas), que tomaban exónimos («Mecklemburgo-Pomerania Occidental») o fechas escritas con
+        // letra por datos inventados y la descartaban. Solo las adaptaciones (ADAPTED) las pasan; a la traducción
+        // solo se le pide no perder cifras (arriba).
+        if (versionType != ArticleVersionType.TRANSLATED) {
+            // Preservación de cifras, fechas y porcentajes
+            val sourceNumbers = extractNormalizedNumbers(sourceFull)
+            val outputNumbers = extractNormalizedNumbers(outputFull)
+            if (!sourceNumbers.all { it in outputNumbers }) {
+                return VariantValidationResult.Invalid("Faltan cifras numéricas de la fuente")
+            }
+            // P0 (1.8.0): y al revés, la versión adaptada no puede traer cifras que no estaban en la fuente.
+            val sourceAll = dev.cpsaul.noticias.ai.GroundingChecker.numbersIn(sourceFull)
+            val added = dev.cpsaul.noticias.ai.GroundingChecker.numbersIn(outputFull.replace(Regex("""\p{L}+"""), " "))
+                .filterNot { it in sourceAll }
+            if (added.isNotEmpty()) {
+                return VariantValidationResult.Invalid("Cifras que no están en la fuente: ${added.joinToString()}")
+            }
+
+            // 1.8.1: tampoco nombres, siglas, etiquetas ni valoraciones que no están en la fuente
+            // («Bundeskanzler Christian Stocker (ÖVP)» en una adaptación de un texto que no los nombra).
+            val sourceLanguage = UnicodeTextTokenizer.detectLanguage(sourceFull)
+            val grounding = dev.cpsaul.noticias.ai.GroundingChecker.check(
+                output = outputFull,
+                sources = listOf(sourceFull),
+                checkNames = dev.cpsaul.noticias.ai.GroundingChecker.namesComparable(targetLanguage, sourceLanguage),
+                outputLanguage = targetLanguage,
+                checkQuotes = false
+            )
+            val addedNames = grounding.unsupportedNames + grounding.unsupportedLabels
+            if (addedNames.isNotEmpty()) {
+                return VariantValidationResult.Invalid("Nombres o etiquetas que no están en la fuente: ${addedNames.joinToString()}")
+            }
         }
 
         // Límites de proporción de longitud

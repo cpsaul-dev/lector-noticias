@@ -961,7 +961,10 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             }
             return
         }
-        val blocks = dev.cpsaul.noticias.ai.ArticleTranslationBlocks.split(article.contentMarkdown)
+        // 1.13.2: sin los menús de la web, que no hace falta traducir (ni gastar cupo de DeepL en ellos).
+        val blocks = dev.cpsaul.noticias.ai.ArticleTranslationBlocks.split(
+            dev.cpsaul.noticias.domain.engine.PageChromeFilter.clean(article.contentMarkdown)
+        )
         updateArticleAi(article.id) {
             it.copy(isTranslating = true, translationComplete = false, statusMessage = null)
         }
