@@ -124,8 +124,17 @@ class AppLaunchRobolectricTest {
         compose.waitForIdle()
         // El título sale también en Portada (página de al lado, fuera de la pantalla): se toca el que se ve.
         val titles = compose.onAllNodesWithText(articleTitle)
-        val visible = titles.fetchSemanticsNodes().indexOfFirst { it.boundsInRoot.left >= 0f }
+        val width = compose.onAllNodes(androidx.compose.ui.test.isRoot()).fetchSemanticsNodes().first().boundsInRoot.right
+        val nodes = titles.fetchSemanticsNodes()
+        val visible = nodes.indexOfFirst { it.boundsInRoot.left >= 0f && it.boundsInRoot.right <= width }
+        org.junit.Assert.assertTrue("Ningún título en pantalla: ${nodes.map { it.boundsInRoot }}", visible >= 0)
         titles[visible].performClick()
+        compose.waitForIdle()
+        // Ya en el lector: su cuerpo se ve en pantalla (no el resumen de otra página).
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithText("Segundo párrafo", substring = true, useUnmergedTree = true).fetchSemanticsNodes()
+                .any { it.boundsInRoot.left >= 0f && it.boundsInRoot.right <= width }
+        }
         compose.waitForIdle()
         compose.waitUntil(timeoutMillis = 10_000) {
             compose.onAllNodesWithTag(dev.cpsaul.noticias.ui.screens.READER_LISTEN_TAG).fetchSemanticsNodes().isNotEmpty()
