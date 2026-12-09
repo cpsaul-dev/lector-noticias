@@ -22,11 +22,13 @@ android {
     applicationId = "dev.cpsaul.noticias"
     minSdk = 34
     targetSdk = 37
-    versionCode = 45
-    versionName = "1.10.1"
+    versionCode = 46
+    versionName = "1.11.1"
     versionNameSuffix = if (stage == "final") null else "-$stage"
     buildConfigField("String", "STAGE", "\"$stage\"")
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    // Librerías nativas de la voz natural (sherpa-onnx): solo móviles de 64 bits y el emulador.
+    ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
   }
 
   val keystorePropsFile = rootProject.file("keystore.properties")
@@ -129,6 +131,8 @@ dependencies {
   implementation(libs.jsoup)
   implementation(libs.okhttp)
   implementation(libs.conectoria.client)
+  implementation(libs.sherpa.onnx)
+  implementation(libs.commons.compress)
 
   testImplementation(libs.junit)
   testImplementation(libs.kotlinx.coroutines.test)
