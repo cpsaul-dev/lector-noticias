@@ -220,6 +220,14 @@ object SavedArchiveFeed {
     fun entity(): FeedEntity = FeedEntity(id = ID, title = "", url = "", category = "", lastSyncedAt = 0L)
 }
 
+/** Lo mínimo de un artículo para filtrarlo sin leer su texto (1.13.5, ver [NewsDao.getArticleRefsOfFeeds]). */
+data class ArticleRef(
+    val id: String,
+    @ColumnInfo(name = "feed_id") val feedId: String,
+    val url: String,
+    @ColumnInfo(name = "is_bookmarked") val isBookmarked: Boolean
+)
+
 /** Dueño de cada artículo: la fuente que lo guardó (ver ArticleOwnership). */
 data class ArticleOwner(
     val id: String,
@@ -360,8 +368,42 @@ interface NewsDao {
     )
     suspend fun trimArticlesToNewest(keep: Int): Int
 
-    @Query("UPDATE articles SET content_markdown = substr(content_markdown, 1, :maxChars) WHERE length(content_markdown) > :maxChars")
-    suspend fun truncateOversizedContent(maxChars: Int): Int
+    /**
+     * 1.13.5: recorta en SQL los textos de una fila demasiado grande, sin leerla. Una fila que no
+     * cabe en la ventana de 2 MB del cursor cerraba la app al cargar todos los artículos
+     * («Couldn't read row …, col 0 from CursorWindow»). Las fotos con dirección enorme o `data:`
+     * se quitan (se vuelven a buscar). Ver [ArticleLimits].
+     */
+    @Query(
+        """
+        UPDATE articles SET
+            title = substr(title, 1, :maxTitle),
+            rewritten_title = substr(rewritten_title, 1, :maxTitle),
+            author = substr(author, 1, :maxAuthor),
+            content_markdown = substr(content_markdown, 1, :maxContent),
+            summary = substr(summary, 1, :maxSummary),
+            summary_origin = substr(summary_origin, 1, :maxAuthor),
+            url = substr(url, 1, :maxUrl),
+            image_url = CASE WHEN length(image_url) > :maxUrl OR image_url LIKE 'data:%' THEN NULL ELSE image_url END,
+            image_local_path = CASE WHEN length(image_local_path) > :maxUrl THEN NULL ELSE image_local_path END
+        WHERE length(title) > :maxTitle OR length(rewritten_title) > :maxTitle
+            OR length(author) > :maxAuthor OR length(content_markdown) > :maxContent
+            OR length(summary) > :maxSummary OR length(summary_origin) > :maxAuthor
+            OR length(url) > :maxUrl OR length(image_url) > :maxUrl OR image_url LIKE 'data:%'
+            OR length(image_local_path) > :maxUrl
+        """
+    )
+    suspend fun capOversizedArticleText(
+        maxTitle: Int,
+        maxAuthor: Int,
+        maxContent: Int,
+        maxSummary: Int,
+        maxUrl: Int
+    ): Int
+
+    /** Solo id, fuente, dirección y guardado de las fuentes dadas: nunca el cuerpo (1.13.5). */
+    @Query("SELECT id, feed_id, url, is_bookmarked FROM articles WHERE feed_id IN (:feedIds)")
+    suspend fun getArticleRefsOfFeeds(feedIds: List<String>): List<ArticleRef>
 
     @Query("DELETE FROM articles WHERE id = :articleId")
     suspend fun deleteArticleById(articleId: String)
@@ -369,6 +411,7 @@ interface NewsDao {
     @Query("DELETE FROM articles WHERE feed_id = :feedId AND is_bookmarked = 0")
     suspend fun deleteUnsavedArticlesOfFeed(feedId: String)
 
+    /** Carga la tabla entera con el cuerpo: solo para tests. La app usa proyecciones (1.13.5). */
     @Query("SELECT * FROM articles")
     suspend fun getAllArticlesOnce(): List<ArticleEntity>
 

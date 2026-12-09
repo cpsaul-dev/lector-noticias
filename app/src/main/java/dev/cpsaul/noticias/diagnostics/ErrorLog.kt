@@ -41,7 +41,7 @@ object ErrorLog {
     }
 
     fun record(context: Context, action: String, error: Throwable) {
-        if (!isEnabled) return
+        if (!isEnabled || !isReportable(error)) return
         val timestamp = LocalDateTime.now().format(fileTimestampFormat)
         val body = formatReport(action, error)
 
@@ -55,6 +55,13 @@ object ErrorLog {
 
         runCatching { writeToSharedDocuments(context, fileName, body) }
     }
+
+    /**
+     * 1.13.5: una cancelación de corrutina («Job was cancelled») no es un error: la app o
+     * WorkManager pararon un trabajo a propósito. No se guarda, para que el informe solo tenga
+     * errores de verdad.
+     */
+    fun isReportable(error: Throwable): Boolean = error !is kotlin.coroutines.cancellation.CancellationException
 
     fun reportCount(context: Context): Int =
         reportsDir(context).listFiles()?.count { it.isFile && it.name.endsWith(".txt") } ?: 0

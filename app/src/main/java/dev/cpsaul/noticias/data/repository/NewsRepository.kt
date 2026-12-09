@@ -16,6 +16,7 @@ import dev.cpsaul.noticias.ai.StorySourceItem
 import dev.cpsaul.noticias.ai.StoredSummary
 import dev.cpsaul.noticias.data.factcheck.FactCheckRepository
 import dev.cpsaul.noticias.data.local.ArticleEntity
+import dev.cpsaul.noticias.data.local.ArticleLimits
 import dev.cpsaul.noticias.data.local.ArticleTimelineEntity
 import dev.cpsaul.noticias.data.local.FactCheckConfig
 import dev.cpsaul.noticias.data.local.FeedEntity
@@ -35,7 +36,9 @@ import dev.cpsaul.noticias.domain.engine.ReadabilityMarkdownExtractor
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
@@ -76,8 +79,22 @@ class NewsRepository(
     fun aiOutputLanguage(): String = outputLanguage().lowercase().take(2)
 
     fun observeFeeds(): Flow<List<FeedEntity>> = dao.observeFeeds()
-    fun observeArticles(): Flow<List<ArticleEntity>> = dao.observeArticles()
-    fun observeBookmarkedArticles(): Flow<List<ArticleEntity>> = dao.observeBookmarkedArticles()
+    fun observeArticles(): Flow<List<ArticleEntity>> = dao.observeArticles().healingCursorFailures()
+    fun observeBookmarkedArticles(): Flow<List<ArticleEntity>> =
+        dao.observeBookmarkedArticles().healingCursorFailures()
+
+    /**
+     * 1.13.5: si una fila no se puede leer del cursor, recorta las filas grandes en SQL y vuelve a
+     * leer (hasta 3 veces) en vez de cerrar la app.
+     */
+    private fun <T> Flow<T>.healingCursorFailures(): Flow<T> = retryWhen { cause, attempt ->
+        if (attempt < 3 && ArticleLimits.isCursorReadFailure(cause)) {
+            runCatching { ArticleLimits.capStoredRows(dao) }.onFailure { if (it is CancellationException) throw it }
+            true
+        } else {
+            false
+        }
+    }
     fun observeTimelines(): Flow<List<ArticleTimelineEntity>> = dao.observeTimelines()
     fun searchArticles(query: String): Flow<List<ArticleEntity>> = dao.searchArticles(query)
 
@@ -143,8 +160,10 @@ class NewsRepository(
         }
         val austrianIds = stored.filter { AustriaFeedPolicy.isAustrian(it) }.map { it.id }.toSet()
         if (austrianIds.isEmpty()) return
-        dao.getAllArticlesOnce()
-            .filter { it.feedId in austrianIds && !it.isBookmarked && AustriaFeedPolicy.isSport(it.url) }
+        // 1.13.5: solo id, dirección y guardado; leer la tabla entera con el cuerpo cerraba la app
+        // cuando una fila no cabía en el cursor (CursorWindow).
+        dao.getArticleRefsOfFeeds(austrianIds.toList())
+            .filter { !it.isBookmarked && AustriaFeedPolicy.isSport(it.url) }
             .forEach { dao.deleteArticleById(it.id) }
     }
 
@@ -252,7 +271,7 @@ class NewsRepository(
         if (synced.url != original.url) dao.updateFeedUrlIfUnchanged(synced.id, original.url, synced.url)
         if (original.title.isBlank() && synced.title.isNotBlank()) dao.fillFeedTitleIfBlank(synced.id, synced.title)
         val claimed = ArticleOwnership.claim(newArticles, owners)
-        if (claimed.isNotEmpty()) dao.insertNewArticles(claimed)
+        if (claimed.isNotEmpty()) dao.insertNewArticles(claimed.map(ArticleLimits::capped))
         return claimed.size
     }
 
@@ -371,7 +390,7 @@ class NewsRepository(
         )
         if (result.executedOn != ExecutionTarget.DETERMINISTIC_FALLBACK && grounded.text != null) {
             // Con el idioma, para volver a pedirlo si cambia el del móvil (StoredSummary).
-            dao.updateArticleSummary(article.id, grounded.text, StoredSummary.encodeOrigin(result.executedOn, lang))
+            dao.updateArticleSummary(article.id, grounded.text.take(ArticleLimits.MAX_SUMMARY), StoredSummary.encodeOrigin(result.executedOn, lang))
         }
         return AIResult.Success(grounded, result.executedOn)
     }
@@ -639,7 +658,8 @@ class NewsRepository(
 
         /** Recorta artículos viejos por fuente y en total; también lo usa la sincronización periódica. */
         suspend fun trimArticles(dao: NewsDao) {
-            dao.truncateOversizedContent(FeedNetworkFetcher.MAX_MARKDOWN_CHARS)
+            // 1.13.5: todos los textos de la fila, no solo el cuerpo, antes de cualquier lectura masiva.
+            ArticleLimits.capStoredRows(dao)
             val drop = ArticleRetention.idsToDrop(dao.getRetentionRows())
             drop.chunked(500).forEach { dao.deleteArticlesByIds(it) }
         }

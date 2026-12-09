@@ -337,7 +337,9 @@ private class FakeNewsDao(
     override suspend fun moveBookmarkedArticles(feedId: String, toFeedId: String, sourceName: String): Int = 0
     override suspend fun getRetentionRows(): List<dev.cpsaul.noticias.data.local.RetentionRow> = emptyList()
     override suspend fun deleteArticlesByIds(ids: List<String>): Int = 0
-    override suspend fun truncateOversizedContent(maxChars: Int): Int = 0
+    override suspend fun capOversizedArticleText(maxTitle: Int, maxAuthor: Int, maxContent: Int, maxSummary: Int, maxUrl: Int): Int = 0
+    override suspend fun getArticleRefsOfFeeds(feedIds: List<String>): List<dev.cpsaul.noticias.data.local.ArticleRef> =
+        articlesFlow.value.filter { it.feedId in feedIds }.map { dev.cpsaul.noticias.data.local.ArticleRef(it.id, it.feedId, it.url, it.isBookmarked) }
     override suspend fun updateArticleSummary(articleId: String, summary: String, summaryOrigin: String) {
         articlesFlow.value = articlesFlow.value.map {
             if (it.id == articleId) it.copy(summary = summary, summaryOrigin = summaryOrigin) else it
