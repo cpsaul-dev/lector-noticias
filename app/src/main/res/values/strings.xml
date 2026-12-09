@@ -139,6 +139,10 @@
     <string name="settings_section_data">DATOS</string>
     <string name="settings_saved_reports">Informes guardados</string>
     <string name="settings_clear_action">Vaciar</string>
+    <string name="settings_export_reports">Exportar informe</string>
+    <string name="settings_export_reports_sub">Los últimos errores en un archivo, sin claves</string>
+    <string name="settings_export_reports_action">Compartir</string>
+    <string name="settings_export_reports_failed">No se pudo crear el informe de errores</string>
     <string name="settings_cache_title">Caché offline</string>
     <string name="settings_cache_sub">Imágenes y acciones rápidas</string>
     <string name="profile_default_title">Tu perfil</string>

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Solo el informe de errores exportado (ErrorLog.EXPORT_SUBDIR); nada más de la app se comparte. -->
+<paths>
+    <cache-path name="informes" path="error_export/" />
+</paths>

@@ -973,7 +973,15 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             // 1.13.0: la traducción va siempre por DeepL (clave del usuario), sin pasar a la IA si falla.
             // 1.13.1: lo que devuelve DeepL se enseña entero, sin la comprobación de la IA generativa
             // (ver DeepLArticleTranslator): esa comprobación dejaba párrafos y el titular en alemán.
-            fun fail(error: dev.cpsaul.noticias.ai.DeepLError) {
+            fun fail(error: dev.cpsaul.noticias.ai.DeepLError, httpCode: Int = 0) {
+                // 1.13.3: los fallos de DeepL también van al informe de errores (salvo no tener clave o permiso).
+                if (error != dev.cpsaul.noticias.ai.DeepLError.NO_KEY && error != dev.cpsaul.noticias.ai.DeepLError.NO_CONSENT) {
+                    ErrorLog.record(
+                        appContext,
+                        "Traducción con DeepL",
+                        IllegalStateException("DeepL: $error" + if (httpCode > 0) " (HTTP $httpCode)" else "")
+                    )
+                }
                 updateArticleAi(article.id) {
                     it.copy(isLoading = false, isTranslating = false, statusMessage = deepLErrorMessage(error))
                 }
@@ -990,7 +998,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                             }
                         }
                         is dev.cpsaul.noticias.ai.DeepLResult.Failure -> {
-                            fail(res.error)
+                            fail(res.error, res.httpCode)
                             return@launchCancellableAiTask
                         }
                     }
@@ -1005,7 +1013,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 )
                 if (body is dev.cpsaul.noticias.ai.DeepLResult.Failure) {
-                    fail(body.error)
+                    fail(body.error, body.httpCode)
                     return@launchCancellableAiTask
                 }
                 val fullText = (body as dev.cpsaul.noticias.ai.DeepLResult.Success).data
@@ -1433,6 +1441,24 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     fun setSaveErrorReports(enabled: Boolean) {
         ErrorLog.isEnabled = enabled
         preferences.setSaveErrorReports(enabled)
+    }
+
+    /**
+     * 1.13.3: junta los informes de errores en un .txt (sin la clave de DeepL ni tokens) y lo pasa
+     * a [onShare] para el menú Compartir de Android.
+     */
+    fun exportErrorReports(onShare: (java.io.File) -> Unit) {
+        viewModelScope.launch {
+            val secrets = listOf(preferences.state.value.deepLApiKey)
+            val file = withContext(Dispatchers.IO) {
+                runCatching { ErrorLog.exportFile(appContext, secrets) }.getOrNull()
+            }
+            if (file != null) {
+                onShare(file)
+            } else {
+                _uiState.update { it.copy(snackbarMessage = appContext.getString(R.string.settings_export_reports_failed)) }
+            }
+        }
     }
 
     fun clearErrorReports() {

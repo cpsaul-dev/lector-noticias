@@ -19,6 +19,10 @@ import java.time.format.DateTimeFormatter
 object ErrorLog {
     private const val MAX_REPORTS = 20
     private const val REPORTS_SUBDIR = "error_reports"
+
+    /** Carpeta de la caché que comparte el FileProvider (ver `res/xml/file_paths.xml`). */
+    internal const val EXPORT_SUBDIR = "error_export"
+    private val humanTimestampFormat = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
     private val fileTimestampFormat = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")
 
     private val handlerInstalled = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -78,9 +82,74 @@ object ErrorLog {
             "${m.groupValues[1]}=***"
         }
         result = result.replace(Regex("""x'[0-9a-fA-F]+'"""), "***")
+        // 1.13.3: cabecera de DeepL, claves de DeepL (UUID con «:fx»), JWT de ChatGPT y claves «sk-…»
+        result = result.replace(Regex("""(?i)DeepL-Auth-Key\s+[^\s"',;]+"""), "DeepL-Auth-Key ***")
+        result = result.replace(
+            Regex("""\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?::fx)?"""),
+            "***"
+        )
+        result = result.replace(Regex("""eyJ[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]*"""), "***")
+        result = result.replace(Regex("""\bsk-[A-Za-z0-9_\-]{8,}"""), "***")
+        // Cualquier otra ristra larga con cifras y sin espacios (tokens, claves en base64)
+        result = result.replace(
+            Regex("""(?<![A-Za-z0-9_\-])(?=[A-Za-z_\-]*\d)[A-Za-z0-9_\-]{32,}(?![A-Za-z0-9_\-])"""),
+            "***"
+        )
         // Números de 6 cifras o más
         result = result.replace(Regex("""\b\d{6,}\b"""), "#")
         return result
+    }
+
+    /**
+     * 1.13.3: junta los informes guardados (el más reciente primero) en un solo .txt de la caché,
+     * listo para el menú Compartir. Vuelve a redactar cada informe y quita además los [secrets]
+     * exactos que guarda la app (la clave de DeepL), por si alguno se hubiera colado.
+     */
+    fun exportFile(context: Context, secrets: Collection<String> = emptyList()): File {
+        val reports = reportsDir(context).listFiles()
+            ?.filter { it.isFile && it.name.endsWith(".txt") }
+            ?.sortedByDescending { it.lastModified() }
+            ?.take(MAX_REPORTS)
+            ?.map { it.name to runCatching { it.readText() }.getOrDefault("") }
+            .orEmpty()
+        val now = LocalDateTime.now()
+        val text = composeExport(deviceHeader(now.format(humanTimestampFormat)), reports, secrets)
+        val dir = File(context.applicationContext.cacheDir, EXPORT_SUBDIR).apply {
+            if (!exists()) mkdirs()
+            listFiles()?.forEach { it.delete() }
+        }
+        return File(dir, "pulso-informe-${BuildConfig.VERSION_NAME}-${now.format(fileTimestampFormat)}.txt")
+            .apply { writeText(text) }
+    }
+
+    internal fun deviceHeader(generatedAt: String): String = buildString {
+        appendLine("Informe de errores de Pulso")
+        appendLine("Generado: $generatedAt")
+        appendLine("App: Pulso (${BuildConfig.APPLICATION_ID})")
+        appendLine("Version: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+        appendLine("Build: ${if (BuildConfig.DEBUG) "debug" else "release"}")
+        appendLine("Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
+        appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
+        append("Guardar informes: ${if (isEnabled) "activado" else "desactivado"}")
+    }
+
+    /** Une la cabecera y los informes (nombre, contenido) sin dejar datos sensibles. */
+    internal fun composeExport(header: String, reports: List<Pair<String, String>>, secrets: Collection<String>): String {
+        val exact = secrets.map { it.trim() }.filter { it.length >= 4 }.distinct()
+        fun clean(text: String): String = exact.fold(redact(text)) { acc, secret -> acc.replace(secret, "***") }
+        return buildString {
+            appendLine(header)
+            appendLine("Informes: ${reports.size}")
+            appendLine()
+            if (reports.isEmpty()) {
+                appendLine("No hay errores guardados.")
+            }
+            reports.forEach { (name, body) ->
+                appendLine("===== $name =====")
+                appendLine(clean(body).trimEnd())
+                appendLine()
+            }
+        }
     }
 
     internal fun formatReport(action: String, error: Throwable): String {

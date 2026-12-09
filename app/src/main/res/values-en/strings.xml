@@ -138,6 +138,10 @@
     <string name="settings_section_data">DATA</string>
     <string name="settings_saved_reports">Saved reports</string>
     <string name="settings_clear_action">Clear</string>
+    <string name="settings_export_reports">Export report</string>
+    <string name="settings_export_reports_sub">Recent errors in one file, without keys</string>
+    <string name="settings_export_reports_action">Share</string>
+    <string name="settings_export_reports_failed">Couldn\'t create the error report</string>
     <string name="settings_cache_title">Offline cache</string>
     <string name="settings_cache_sub">Images and quick actions</string>
     <string name="profile_default_title">Your profile</string>

@@ -255,6 +255,21 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
         }
     }
 
+    /** 1.13.3: comparte el .txt del informe de errores como archivo (FileProvider). */
+    fun shareErrorReport(file: java.io.File) {
+        runCatching {
+            val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, file.name)
+                putExtra(Intent.EXTRA_STREAM, uri)
+                clipData = android.content.ClipData.newRawUri(file.name, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(sendIntent, null))
+        }
+    }
+
     fun shareOpml(opmlXml: String) {
         runCatching {
             val sendIntent = Intent(Intent.ACTION_SEND).apply {
@@ -732,6 +747,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     onSelectReaderTextScale = viewModel::setReaderTextScale,
                     onSetSaveErrorReports = viewModel::setSaveErrorReports,
                     onClearErrorReports = viewModel::clearErrorReports,
+                    onExportErrorReports = { viewModel.exportErrorReports(::shareErrorReport) },
                     onClearCaches = viewModel::clearCaches,
                     onSyncNow = viewModel::syncNow,
                     onUpdateLearning = viewModel::updateLearningPreferences,
