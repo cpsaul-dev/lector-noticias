@@ -26,9 +26,40 @@ class SpeechVoicesTest {
     )
 
     @Test
-    fun germanArticleGetsInstalledOfflineGermanVoiceFromGermany() {
+    fun higherQualityBeatsPreferredCountry() {
+        // de-at es de calidad alta (400) y la de Alemania solo normal (300): gana la mejor voz.
         val chosen = SpeechVoices.chooseVoice(installed, "de", preferredCountry = "DE")
-        assertEquals("de-de-local", chosen?.name)
+        assertEquals("de-at-local", chosen?.name)
+    }
+
+    @Test
+    fun withSameQualityThePreferredCountryWins() {
+        val same = listOf(
+            voice("de-de-x-nfh-local", "de", "DE", quality = 400),
+            voice("de-at-x-aaa-local", "de", "AT", quality = 400),
+            voice("de-AT-language", "de", "AT", quality = 400)
+        )
+        assertEquals("de-at-x-aaa-local", SpeechVoices.chooseVoice(same, "de", preferredCountry = "AT")?.name)
+        assertEquals("de-de-x-nfh-local", SpeechVoices.chooseVoice(same, "de", preferredCountry = "DE")?.name)
+    }
+
+    @Test
+    fun offlineVoiceBeatsBetterNetworkVoice() {
+        val list = listOf(
+            voice("es-es-network", "es", "ES", quality = 500, network = true),
+            voice("es-es-local", "es", "ES", quality = 300)
+        )
+        assertEquals("es-es-local", SpeechVoices.chooseVoice(list, "es", "ES")?.name)
+    }
+
+    @Test
+    fun googleEngineReplacesOnlyWeakDefaultEngines() {
+        val installedEngines = listOf("com.google.android.tts", "com.hihonor.tts")
+        assertEquals(SpeechVoices.GOOGLE_TTS, SpeechVoices.preferredEngine(installedEngines, "com.hihonor.tts"))
+        assertEquals(SpeechVoices.GOOGLE_TTS, SpeechVoices.preferredEngine(installedEngines, null))
+        assertNull(SpeechVoices.preferredEngine(installedEngines, "com.google.android.tts"))
+        assertNull(SpeechVoices.preferredEngine(listOf("com.google.android.tts", "com.samsung.SMT"), "com.samsung.SMT"))
+        assertNull(SpeechVoices.preferredEngine(listOf("com.hihonor.tts"), "com.hihonor.tts"))
     }
 
     @Test

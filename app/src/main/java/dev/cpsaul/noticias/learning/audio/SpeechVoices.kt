@@ -16,8 +16,10 @@ data class VoiceCandidate(
 object SpeechVoices {
 
     /**
-     * Elige la mejor voz para [langCode]: del mismo idioma, instalada, sin red si es posible,
-     * del país preferido si lo hay y de la mayor calidad. Null si no hay ninguna del idioma.
+     * Elige la mejor voz para [langCode]: del mismo idioma e instalada; sin red si es posible (la
+     * lectura no depende de la conexión ni manda el texto fuera); de calidad alta antes que normal;
+     * dentro de la misma calidad, la del país preferido; y no una voz «heredada» si hay otra.
+     * Null si no hay ninguna del idioma.
      */
     fun chooseVoice(
         candidates: List<VoiceCandidate>,
@@ -30,11 +32,42 @@ object SpeechVoices {
             .filter { it.language.lowercase(Locale.ROOT) == lang && !it.notInstalled }
             .sortedWith(
                 compareBy<VoiceCandidate> { it.needsNetwork }
+                    .thenBy { qualityTier(it.quality) }
                     .thenBy { if (preferredCountry != null && it.country.equals(preferredCountry, ignoreCase = true)) 0 else 1 }
                     .thenByDescending { it.quality }
+                    .thenBy { if (isLegacyName(it.name)) 1 else 0 }
                     .thenBy { it.name }
             )
             .firstOrNull()
+    }
+
+    /** 0 = alta o muy alta (voces neuronales), 1 = normal, 2 = baja. Valores de `Voice.QUALITY_*`. */
+    internal fun qualityTier(quality: Int): Int = when {
+        quality >= QUALITY_HIGH -> 0
+        quality >= QUALITY_NORMAL -> 1
+        else -> 2
+    }
+
+    /** Voces de compatibilidad («de-DE-language») que algunos motores exponen junto a las de verdad. */
+    private fun isLegacyName(name: String): Boolean = name.endsWith("-language", ignoreCase = true)
+
+    private const val QUALITY_NORMAL = 300
+    private const val QUALITY_HIGH = 400
+
+    const val GOOGLE_TTS = "com.google.android.tts"
+
+    /** Motores que suenan claramente peor que las voces de Google (robóticos o sin voces neuronales). */
+    private val LOW_QUALITY_ENGINE_PREFIXES = listOf("com.svox.pico", "com.huawei.", "com.hihonor.", "com.iflytek.")
+
+    /**
+     * Motor de voz con el que arrancar: el que tenga puesto el móvil, salvo que sea uno de baja
+     * calidad (o no haya ninguno) y esté instalado el de Google, que tiene voces neuronales sin red
+     * en alemán y en español. null = el motor por defecto del sistema.
+     */
+    fun preferredEngine(installed: List<String>, default: String?): String? {
+        val googleInstalled = GOOGLE_TTS in installed
+        val defaultIsWeak = default.isNullOrBlank() || LOW_QUALITY_ENGINE_PREFIXES.any { default.startsWith(it) }
+        return if (googleInstalled && defaultIsWeak && default != GOOGLE_TTS) GOOGLE_TTS else null
     }
 
     /**
