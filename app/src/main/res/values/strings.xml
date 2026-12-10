@@ -256,7 +256,11 @@
     <string name="audio_prev">Frase anterior</string>
     <string name="audio_next">Frase siguiente</string>
     <string name="audio_stop">Detener lectura</string>
-    <string name="audio_speed">Velocidad de lectura: %1$s</string>
+    <string name="audio_position">Frase %1$d de %2$d</string>
+    <string name="karaoke_loop_desc">Repite la frase que suena hasta que elijas otro modo.</string>
+    <string name="karaoke_silent_desc">Sin voz: el resaltado avanza y lees tú.</string>
+    <string name="audio_subtitles_desc">La traducción de cada frase, debajo, mientras suena.</string>
+    <string name="audio_speed_title">Velocidad</string>
     <string name="audio_missing_voice">No hay voz de %1$s en el móvil; se usa la voz por defecto.</string>
     <string name="audio_voice_accent">Voz: %1$s</string>
     <string name="audio_install_voice">Instalar voz</string>
@@ -547,9 +551,6 @@
     <string name="ai_verify_sources">Puntos discutibles</string>
     <string name="ai_verify_contrast">Contraste de fuentes</string>
     <string name="ai_verify_checkers">Verificadores</string>
-    <string name="audio_tools">Opciones de escucha</string>
-    <string name="audio_tool_loop">Repetir la frase</string>
-    <string name="audio_tool_silent">Sin voz (lees tú)</string>
     <string name="audio_tool_subtitles">Subtítulos traducidos</string>
     <string name="learn_settings_section">Aprender</string>
     <string name="learning_spoken_translation_title">Traducción hablada</string>

@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -242,41 +243,28 @@ class LectorSimplificadoRobolectricTest {
     // ---------- Reproductor (1b) ----------
 
     @Test
-    fun reproductor_bucleSinVozYSubtitulos_enSuMenu() {
-        val toggled = mutableListOf<String>()
+    fun reproductor_esUnaPildoraSinMenuDeOpciones() {
+        var closed = false
         setContent {
             BimodalMiniPlayerStrip(
-                playback = PlaybackUiState(isPlaying = true, totalItems = 12, karaokeMode = KaraokeMode.LOOP),
+                playback = PlaybackUiState(isPlaying = true, totalItems = 12, currentIndex = 2),
                 onTogglePlayPause = {},
                 onPrev = {},
                 onNext = {},
-                onClose = {},
-                learningTools = true,
-                karaokeMode = KaraokeMode.LOOP,
-                onToggleLoop = { toggled += "bucle" },
-                onToggleSilent = { toggled += "sinvoz" },
-                onToggleSubtitles = { toggled += "subtitulos" }
+                onClose = { closed = true }
             )
         }
-        compose.onNodeWithContentDescription("Opciones de escucha").performClick()
-        listOf("Repetir la frase", "Sin voz (lees tú)", "Subtítulos traducidos").forEach { compose.onNodeWithText(it).assertExists() }
-        compose.onNodeWithText("Subtítulos traducidos").performClick()
-        assertEquals(listOf("subtitulos"), toggled)
-    }
-
-    @Test
-    fun reproductor_sinModoAprender_noTieneMenuDeEscucha() {
-        setContent {
-            BimodalMiniPlayerStrip(
-                playback = PlaybackUiState(isPlaying = true, totalItems = 12),
-                onTogglePlayPause = {},
-                onPrev = {},
-                onNext = {},
-                onClose = {}
-            )
-        }
+        capture("80-reproductor-pildora")
+        // Antes salía un «1» suelto (la posición recortada); ahora se ve entera y TalkBack la dice completa.
+        compose.onNodeWithText("3/12").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Frase 3 de 12").assertExists()
+        listOf("Frase anterior", "Pausar", "Frase siguiente").forEach { compose.onNodeWithContentDescription(it).assertIsDisplayed() }
+        // Sin velocidad ni opciones: eso está en la hoja de «Aprender»
+        compose.onAllNodesWithText("1×").assertCountEquals(0)
         compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Opciones de escucha")))
             .assertCountEquals(0)
+        compose.onNodeWithContentDescription("Detener lectura").performClick()
+        assertEquals(true, closed)
     }
 
     // ---------- Montaje ----------

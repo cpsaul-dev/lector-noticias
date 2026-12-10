@@ -2560,12 +2560,6 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         if (audioController.state.value.articleId == articleId) audioController.stop()
     }
 
-    /** Cambia la velocidad en ciclo: 0,8× → 1× → 1,25× → 1,5× → 0,8×. */
-    fun cycleAudioSpeed() {
-        val next = LearningAudioController.nextSpeechRate(audioController.state.value.speechRate)
-        audioController.setSpeechRate(next)
-    }
-
     fun pauseArticleAudio() = audioController.pause()
     fun nextAudioSentence() = audioController.nextSentence()
     fun previousAudioSentence() = audioController.previousSentence()

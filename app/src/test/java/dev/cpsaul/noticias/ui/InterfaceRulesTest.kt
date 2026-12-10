@@ -90,6 +90,18 @@ class InterfaceRulesTest {
     }
 
     @Test
+    fun playerIsAPillBesideTheAiButton() {
+        // 1.14.0 (Saúl: «una píldora sin el botón de más»): la píldora va en la fila del botón de IA,
+        // no flota sobre el texto, y no repite los ajustes de la hoja de «Aprender».
+        val reader = files.first { it.name == "NewsScreens.kt" }.readText()
+        assertTrue("La píldora deja sitio al botón de IA en su fila", reader.contains("endSpace = Fiordo.gutter + PLAYER_AI_BUTTON"))
+        assertTrue("El reproductor ya no flota a 84 dp sobre el texto", !reader.contains(".padding(bottom = 84.dp)"))
+        val learning = File(uiDir, "screens/LearningScreens.kt").readText()
+        val player = learning.substring(learning.indexOf("fun BimodalMiniPlayerStrip("), learning.indexOf("val PLAYER_PILL_HEIGHT"))
+        assertTrue("Sin menú de opciones en el reproductor", !player.contains("DropdownMenu") && !player.contains("Icons.Default.Tune"))
+    }
+
+    @Test
     fun cornersComeFromFiordo() {
         val loose = files.filter { it.parentFile?.name != "theme" }.flatMap { file ->
             val src = file.readText()
