@@ -97,6 +97,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.ui.semantics.selected
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.semantics
@@ -518,8 +519,6 @@ fun LearningOptionsBottomSheet(
     onSelectKaraoke: (KaraokeMode) -> Unit = {},
     /** El modo de escucha guardado (el último que elegiste). */
     selectedKaraoke: KaraokeMode = KaraokeMode.OFF,
-    /** Velocidad de lectura (antes en el reproductor). */
-    onSetSpeed: (Float) -> Unit = {},
     /** Subtítulos traducidos bajo la frase que suena (antes en el reproductor). */
     subtitlesOn: Boolean = false,
     onToggleSubtitles: () -> Unit = {}
@@ -598,13 +597,7 @@ fun LearningOptionsBottomSheet(
                 }
             }
 
-            // Velocidad y subtítulos: aquí y no en el reproductor, para no tener los ajustes en dos sitios
-            SheetGroupTitle(stringResource(R.string.audio_speed_title), topPadding = 16.dp)
-            val rates = dev.cpsaul.noticias.learning.audio.LearningAudioController.SPEECH_RATES
-            FiordoSegmentedTrack(
-                options = rates.map { formatSpeechRate(it) to (kotlin.math.abs(it - playbackState.speechRate) < 0.01f) },
-                onSelect = { index -> onSetSpeed(rates[index]) }
-            )
+            // Subtítulos: aquí y no en el reproductor (la velocidad está en la píldora, 1.14.1)
             if (!isTranslatedText) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -808,7 +801,9 @@ fun BimodalMiniPlayerStrip(
     /** Estado del karaoke y, en «Huecos», las opciones; se pinta encima del reproductor. */
     karaokeContent: (@Composable () -> Unit)? = null,
     /** Hueco a la derecha de la píldora para el botón de IA, que va en la misma fila. */
-    endSpace: androidx.compose.ui.unit.Dp = 0.dp
+    endSpace: androidx.compose.ui.unit.Dp = 0.dp,
+    /** Velocidad elegida en el selector «1×». */
+    onSetSpeed: (Float) -> Unit = {}
 ) {
     var hideSubtitle by remember(playback.currentSentenceId) { mutableStateOf(false) }
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -851,11 +846,14 @@ fun BimodalMiniPlayerStrip(
 
             karaokeContent?.invoke()
         }
-        // Píldora (1.14.0, Saúl: «una píldora sin el botón de más»): sustituye al botón de auriculares,
-        // a la izquierda del de IA y en su misma fila, así casi no tapa texto. Solo lo de mientras suena:
-        // anterior, pausa con el progreso alrededor, siguiente, «3/12» y parar. Velocidad, bucle, sin voz
-        // y subtítulos se eligen en la hoja de «Aprender», sin repetirlos aquí.
-        Row(modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = endSpace)) {
+        // Píldora (1.14.0, Saúl: «una píldora sin el botón de más»), sin menú de opciones. En la 1.14.1
+        // (Saúl): pausa/reanudar queda justo donde estaba el botón de auriculares que se desvanece, a la
+        // izquierda del de IA, y donde se numeraban las frases va el selector de velocidad. La posición
+        // sigue en el anillo de progreso y TalkBack la dice entera.
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = endSpace),
+            horizontalArrangement = Arrangement.End
+        ) {
             Surface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -875,13 +873,24 @@ fun BimodalMiniPlayerStrip(
                 val positionText = stringResource(R.string.audio_position, position, total) +
                     (accentText?.let { ", $it" } ?: "")
                 Row(
-                    modifier = Modifier.height(PLAYER_PILL_HEIGHT).padding(horizontal = 4.dp),
+                    modifier = Modifier.height(PLAYER_PILL_HEIGHT).padding(start = 4.dp, end = PLAYER_PILL_END_INSET),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    IconButton(onClick = onClose) {
+                        Icon(
+                            Icons.Default.Close,
+                            contentDescription = stringResource(R.string.audio_stop),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     IconButton(onClick = onPrev) {
                         Icon(Icons.Default.SkipPrevious, contentDescription = stringResource(R.string.audio_prev))
                     }
-                    Box(contentAlignment = Alignment.Center) {
+                    IconButton(onClick = onNext) {
+                        Icon(Icons.Default.SkipNext, contentDescription = stringResource(R.string.audio_next))
+                    }
+                    PlayerSpeedSelector(speechRate = playback.speechRate, onSetSpeed = onSetSpeed)
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.semantics { stateDescription = positionText }) {
                         CircularProgressIndicator(
                             progress = { position.toFloat() / total },
                             modifier = Modifier.size(44.dp).clearAndSetSemantics {},
@@ -898,31 +907,51 @@ fun BimodalMiniPlayerStrip(
                             )
                         }
                     }
-                    IconButton(onClick = onNext) {
-                        Icon(Icons.Default.SkipNext, contentDescription = stringResource(R.string.audio_next))
-                    }
-                    Text(
-                        text = "$position/$total",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier
-                            .padding(horizontal = 4.dp)
-                            .semantics { contentDescription = positionText }
-                    )
-                    IconButton(onClick = onClose) {
-                        Icon(
-                            Icons.Default.Close,
-                            contentDescription = stringResource(R.string.audio_stop),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
                 }
             }
         }
     }
 }
+
+/**
+ * Selector de velocidad de la píldora: «1×» y, al tocarlo, la lista de velocidades. Solo velocidad:
+ * bucle, sin voz y subtítulos siguen en la hoja de «Aprender».
+ */
+@Composable
+private fun PlayerSpeedSelector(speechRate: Float, onSetSpeed: (Float) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val label = formatSpeechRate(speechRate)
+    val description = stringResource(R.string.audio_speed_change, label)
+    Box {
+        TextButton(
+            onClick = { open = true },
+            contentPadding = PaddingValues(horizontal = 8.dp),
+            modifier = Modifier.semantics { contentDescription = description }
+        ) {
+            Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+        }
+        androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            dev.cpsaul.noticias.learning.audio.LearningAudioController.SPEECH_RATES.forEach { rate ->
+                val selected = kotlin.math.abs(rate - speechRate) < 0.01f
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(formatSpeechRate(rate), maxLines = 1) },
+                    leadingIcon = { RadioButton(selected = selected, onClick = null) },
+                    onClick = {
+                        open = false
+                        onSetSpeed(rate)
+                    },
+                    modifier = Modifier.semantics {
+                        role = Role.RadioButton
+                        this.selected = selected
+                    }
+                )
+            }
+        }
+    }
+}
+
+/** Margen derecho dentro de la píldora: con él, pausa queda centrada donde estaba el botón de auriculares. */
+val PLAYER_PILL_END_INSET = 4.dp
 
 /** Alto de la píldora del reproductor: el mismo que el botón de IA, que va en su fila. */
 val PLAYER_PILL_HEIGHT = 56.dp

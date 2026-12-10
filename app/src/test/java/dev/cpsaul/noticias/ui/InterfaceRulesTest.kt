@@ -98,7 +98,12 @@ class InterfaceRulesTest {
         assertTrue("El reproductor ya no flota a 84 dp sobre el texto", !reader.contains(".padding(bottom = 84.dp)"))
         val learning = File(uiDir, "screens/LearningScreens.kt").readText()
         val player = learning.substring(learning.indexOf("fun BimodalMiniPlayerStrip("), learning.indexOf("val PLAYER_PILL_HEIGHT"))
-        assertTrue("Sin menú de opciones en el reproductor", !player.contains("DropdownMenu") && !player.contains("Icons.Default.Tune"))
+        assertTrue("Sin menú de opciones en el reproductor", !player.contains("Icons.Default.Tune") && !player.contains("audio_tool"))
+        // 1.14.1: pausa al final, en el sitio del botón de auriculares, y la velocidad justo antes
+        val speedAt = player.indexOf("PlayerSpeedSelector(speechRate")
+        val playAt = player.indexOf("onClick = onTogglePlayPause")
+        assertTrue("Pausa va la última, tras la velocidad", speedAt in 0 until playAt)
+        assertTrue("Pausa centrada sobre el botón de auriculares", reader.contains("Fiordo.gap - PLAYER_PILL_END_INSET"))
     }
 
     @Test

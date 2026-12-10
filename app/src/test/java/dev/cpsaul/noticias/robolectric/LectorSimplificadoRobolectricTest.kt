@@ -243,26 +243,36 @@ class LectorSimplificadoRobolectricTest {
     // ---------- Reproductor (1b) ----------
 
     @Test
-    fun reproductor_esUnaPildoraSinMenuDeOpciones() {
+    fun reproductor_pildoraConVelocidadYPausaAlFinal() {
         var closed = false
+        val speeds = mutableListOf<Float>()
         setContent {
             BimodalMiniPlayerStrip(
                 playback = PlaybackUiState(isPlaying = true, totalItems = 12, currentIndex = 2),
                 onTogglePlayPause = {},
                 onPrev = {},
                 onNext = {},
-                onClose = { closed = true }
+                onClose = { closed = true },
+                onSetSpeed = { speeds += it }
             )
         }
         capture("80-reproductor-pildora")
-        // Antes salía un «1» suelto (la posición recortada); ahora se ve entera y TalkBack la dice completa.
-        compose.onNodeWithText("3/12").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Frase 3 de 12").assertExists()
-        listOf("Frase anterior", "Pausar", "Frase siguiente").forEach { compose.onNodeWithContentDescription(it).assertIsDisplayed() }
-        // Sin velocidad ni opciones: eso está en la hoja de «Aprender»
-        compose.onAllNodesWithText("1×").assertCountEquals(0)
-        compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Opciones de escucha")))
-            .assertCountEquals(0)
+        listOf("Detener lectura", "Frase anterior", "Frase siguiente", "Pausar").forEach {
+            compose.onNodeWithContentDescription(it).assertIsDisplayed()
+        }
+        // Pausa es lo último de la píldora (donde estaba el botón de auriculares), con la velocidad antes
+        val speed = compose.onNodeWithContentDescription("Velocidad 1×. Toca para cambiarla").fetchSemanticsNode().boundsInRoot
+        val pause = compose.onNodeWithContentDescription("Pausar").fetchSemanticsNode().boundsInRoot
+        assertTrue("pausa a la derecha de la velocidad", pause.left >= speed.right - 1f)
+        // La posición ya no se escribe: la dice TalkBack y se ve en el anillo
+        compose.onAllNodesWithText("3/12").assertCountEquals(0)
+        compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Frase 3 de 12")).assertExists()
+        // Solo velocidad: nada de bucle ni opciones
+        compose.onNodeWithContentDescription("Velocidad 1×. Toca para cambiarla").performClick()
+        capture("81-reproductor-velocidad")
+        compose.onAllNodesWithText("Repetir la frase").assertCountEquals(0)
+        compose.onNodeWithText("1.25×").performClick()
+        assertEquals(listOf(1.25f), speeds)
         compose.onNodeWithContentDescription("Detener lectura").performClick()
         assertEquals(true, closed)
     }
