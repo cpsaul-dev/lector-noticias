@@ -259,7 +259,7 @@
     <string name="karaoke_loop_desc">Repeats the current sentence until you pick another mode.</string>
     <string name="karaoke_silent_desc">No voice: the highlight moves on and you read aloud.</string>
     <string name="audio_subtitles_desc">Each sentence\'s translation, below, while it plays.</string>
-    <string name="audio_speed_title">Speed</string>
+    <string name="audio_speed_change">Speed %1$s. Tap to change it</string>
     <string name="audio_missing_voice">No %1$s voice installed; using the default voice.</string>
     <string name="audio_voice_accent">Voice: %1$s</string>
     <string name="audio_install_voice">Install voice</string>

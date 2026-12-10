@@ -1894,8 +1894,10 @@ fun ArticleDetailScreen(
                             )
                         }
                     } else null,
-                    // En la fila del botón de IA (60 dp a 14 dp del borde): la píldora, de 56 dp, centrada con él.
-                    endSpace = Fiordo.gutter + PLAYER_AI_BUTTON + Fiordo.gap,
+                    // En la fila del botón de IA (60 dp a 14 dp del borde): la píldora, de 56 dp, centrada con él,
+                    // y pausa en el punto exacto del botón de auriculares (12 dp a la izquierda del de IA).
+                    endSpace = Fiordo.gutter + PLAYER_AI_BUTTON + Fiordo.gap - PLAYER_PILL_END_INSET,
+                    onSetSpeed = onSetAudioSpeed,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
@@ -1958,7 +1960,6 @@ fun ArticleDetailScreen(
             onDismiss = { showLearningSheet = false },
             onSelectKaraoke = onSelectKaraoke,
             selectedKaraoke = savedKaraoke,
-            onSetSpeed = onSetAudioSpeed,
             subtitlesOn = learningPrefs.bimodalMode == dev.cpsaul.noticias.learning.model.BimodalMode.M1_SUBTITLED.name,
             onToggleSubtitles = {
                 onSelectBimodal(

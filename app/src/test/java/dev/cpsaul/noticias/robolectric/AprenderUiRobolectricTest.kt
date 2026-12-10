@@ -197,7 +197,6 @@ class AprenderUiRobolectricTest {
     @Test
     fun hojaDelArticulo_dosFilasYUnBoton() {
         val picked = mutableListOf<dev.cpsaul.noticias.learning.engine.KaraokeMode>()
-        val speeds = mutableListOf<Float>()
         var subtitles = 0
         setContent {
             LearningOptionsBottomSheet(
@@ -211,7 +210,6 @@ class AprenderUiRobolectricTest {
                 onDismiss = {},
                 onSelectKaraoke = { picked += it },
                 selectedKaraoke = dev.cpsaul.noticias.learning.engine.KaraokeMode.LISTEN_REPEAT,
-                onSetSpeed = { speeds += it },
                 onToggleSubtitles = { subtitles++ }
             )
         }
@@ -225,10 +223,10 @@ class AprenderUiRobolectricTest {
         compose.onNodeWithText("Escuchar").assertExists()
         // Los modos son botones de radio: el guardado está marcado
         compose.onNode(hasText("Escucha y repite").and(isSelected())).assertExists()
-        // 1.14.0: el reproductor es una píldora sin menú; bucle, sin voz, velocidad y subtítulos viven aquí
-        listOf("Bucle", "Sin voz", "VELOCIDAD", "1.25×", "Subtítulos traducidos").forEach { compose.onNodeWithText(it).assertExists() }
-        compose.onNodeWithText("1.25×").performScrollTo().performClick()
-        assertEquals(listOf(1.25f), speeds)
+        // 1.14.0: el reproductor es una píldora sin menú; bucle, sin voz y subtítulos viven aquí
+        listOf("Bucle", "Sin voz", "Subtítulos traducidos").forEach { compose.onNodeWithText(it).assertExists() }
+        // 1.14.1: la velocidad está en la píldora del reproductor, no aquí
+        compose.onAllNodesWithText("1.25×").assertCountEquals(0)
         compose.onNodeWithText("Subtítulos traducidos").performScrollTo().performClick()
         assertEquals(1, subtitles)
         // Lo raro ya no está aquí (G5)
