@@ -96,9 +96,9 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
@@ -517,12 +517,16 @@ fun LearningOptionsBottomSheet(
     onDismiss: () -> Unit,
     onSelectKaraoke: (KaraokeMode) -> Unit = {},
     /** El modo de escucha guardado (el último que elegiste). */
-    selectedKaraoke: KaraokeMode = KaraokeMode.OFF
+    selectedKaraoke: KaraokeMode = KaraokeMode.OFF,
+    /** Velocidad de lectura (antes en el reproductor). */
+    onSetSpeed: (Float) -> Unit = {},
+    /** Subtítulos traducidos bajo la frase que suena (antes en el reproductor). */
+    subtitlesOn: Boolean = false,
+    onToggleSubtitles: () -> Unit = {}
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val isTranslatedText = learningState.activeVersion == ArticleVersionType.TRANSLATED
     val modes = if (isTranslatedText) SHEET_KARAOKE - KaraokeMode.CLOZE else SHEET_KARAOKE
-    // Bucle y Sin voz se ponen desde el reproductor: aquí cuenta como «Normal»
     val karaoke = selectedKaraoke.takeIf { it in modes } ?: KaraokeMode.OFF
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -594,6 +598,39 @@ fun LearningOptionsBottomSheet(
                 }
             }
 
+            // Velocidad y subtítulos: aquí y no en el reproductor, para no tener los ajustes en dos sitios
+            SheetGroupTitle(stringResource(R.string.audio_speed_title), topPadding = 16.dp)
+            val rates = dev.cpsaul.noticias.learning.audio.LearningAudioController.SPEECH_RATES
+            FiordoSegmentedTrack(
+                options = rates.map { formatSpeechRate(it) to (kotlin.math.abs(it - playbackState.speechRate) < 0.01f) },
+                onSelect = { index -> onSetSpeed(rates[index]) }
+            )
+            if (!isTranslatedText) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .padding(top = 8.dp)
+                        .toggleable(value = subtitlesOn, role = Role.Switch, onValueChange = { onToggleSubtitles() })
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.audio_tool_subtitles),
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = stringResource(R.string.audio_subtitles_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    androidx.compose.material3.Switch(checked = subtitlesOn, onCheckedChange = null)
+                }
+            }
+
             // La acción principal, abajo y al alcance del pulgar
             Button(
                 onClick = {
@@ -621,28 +658,14 @@ fun LearningOptionsBottomSheet(
     }
 }
 
-/**
- * Lo que se usa mientras suena, en un menú del reproductor (1.7.0): repetir la frase (bucle), sin voz
- * (lees tú al ritmo del resaltado) y subtítulos traducidos. Cada opción se marca o se quita con un toque.
- */
-@Composable
-private fun PlayerToolItem(label: Int, checked: Boolean, onClick: () -> Unit) {
-    val text = stringResource(label)
-    androidx.compose.material3.DropdownMenuItem(
-        text = { Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        trailingIcon = {
-            androidx.compose.material3.Checkbox(checked = checked, onCheckedChange = null)
-        },
-        onClick = onClick,
-        modifier = Modifier.semantics {
-            role = Role.Checkbox
-            toggleableState = androidx.compose.ui.state.ToggleableState(checked)
-        }
-    )
-}
-
-/** Los modos de la hoja: los tres de cada día. Bucle y Sin voz se ponen desde el reproductor. */
-private val SHEET_KARAOKE = listOf(KaraokeMode.OFF, KaraokeMode.LISTEN_REPEAT, KaraokeMode.CLOZE)
+/** Los modos de la hoja: todos (1.14.0); el reproductor ya no lleva menú de opciones. */
+private val SHEET_KARAOKE = listOf(
+    KaraokeMode.OFF,
+    KaraokeMode.LISTEN_REPEAT,
+    KaraokeMode.LOOP,
+    KaraokeMode.SILENT_NARRATOR,
+    KaraokeMode.CLOZE
+)
 
 /** Etiqueta corta del segmentado (cabe en un tercio de 360 dp con la letra grande). */
 internal fun karaokeShortLabel(mode: KaraokeMode): Int = when (mode) {
@@ -745,6 +768,8 @@ private fun ListeningModeRow(mode: KaraokeMode, selected: Boolean, onClick: () -
 
 private fun karaokeIcon(mode: KaraokeMode): androidx.compose.ui.graphics.vector.ImageVector = when (mode) {
     KaraokeMode.LISTEN_REPEAT -> Icons.Default.RecordVoiceOver
+    KaraokeMode.LOOP -> Icons.Default.Repeat
+    KaraokeMode.SILENT_NARRATOR -> Icons.AutoMirrored.Filled.VolumeOff
     KaraokeMode.CLOZE -> Icons.Default.SpaceBar
     else -> Icons.Default.GraphicEq
 }
@@ -753,6 +778,8 @@ private fun karaokeIcon(mode: KaraokeMode): androidx.compose.ui.graphics.vector.
 internal fun karaokeDescription(mode: KaraokeMode): Int = when (mode) {
     KaraokeMode.LISTEN_REPEAT -> R.string.karaoke_listen_repeat_desc
     KaraokeMode.CLOZE -> R.string.karaoke_cloze_desc
+    KaraokeMode.LOOP -> R.string.karaoke_loop_desc
+    KaraokeMode.SILENT_NARRATOR -> R.string.karaoke_silent_desc
     else -> R.string.karaoke_off_desc
 }
 
@@ -778,24 +805,15 @@ fun BimodalMiniPlayerStrip(
     onNext: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
-    /** Fija la velocidad elegida en el menú del chip «1×». */
-    onSetSpeed: (Float) -> Unit = {},
     /** Estado del karaoke y, en «Huecos», las opciones; se pinta encima del reproductor. */
     karaokeContent: (@Composable () -> Unit)? = null,
-    /** Modo aprender: el reproductor ofrece repetir la frase, sin voz y subtítulos traducidos. */
-    learningTools: Boolean = false,
-    karaokeMode: KaraokeMode = KaraokeMode.OFF,
-    subtitlesOn: Boolean = false,
-    /** Con el texto ya traducido no hay subtítulos que añadir. */
-    canSubtitle: Boolean = true,
-    onToggleLoop: () -> Unit = {},
-    onToggleSilent: () -> Unit = {},
-    onToggleSubtitles: () -> Unit = {}
+    /** Hueco a la derecha de la píldora para el botón de IA, que va en la misma fila. */
+    endSpace: androidx.compose.ui.unit.Dp = 0.dp
 ) {
     var hideSubtitle by remember(playback.currentSentenceId) { mutableStateOf(false) }
-    Column(modifier = modifier.fillMaxWidth()) {
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             val missingVoice = playback.missingVoiceLang
@@ -833,88 +851,65 @@ fun BimodalMiniPlayerStrip(
 
             karaokeContent?.invoke()
         }
-        // Barra anclada abajo (1.14.0, variante A elegida por Saúl): de borde a borde, el texto del lector
-        // termina encima (nunca debajo), progreso arriba, «Frase 3 de 12», velocidad como chip y botones de 48 dp.
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            tonalElevation = 3.dp,
-            shadowElevation = 8.dp,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.navigationBarsPadding()) {
+        // Píldora (1.14.0, Saúl: «una píldora sin el botón de más»): sustituye al botón de auriculares,
+        // a la izquierda del de IA y en su misma fila, así casi no tapa texto. Solo lo de mientras suena:
+        // anterior, pausa con el progreso alrededor, siguiente, «3/12» y parar. Velocidad, bucle, sin voz
+        // y subtítulos se eligen en la hoja de «Aprender», sin repetirlos aquí.
+        Row(modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = endSpace)) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                tonalElevation = 3.dp,
+                shadowElevation = 6.dp
+            ) {
                 val total = playback.totalItems.coerceAtLeast(1)
                 val position = (playback.currentIndex + 1).coerceIn(1, total)
-                // Progreso: la línea fina de arriba (la posición ya la dice el texto a TalkBack)
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(PLAYER_PROGRESS_HEIGHT)
-                        .background(MaterialTheme.colorScheme.outlineVariant)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(position.toFloat() / total)
-                            .height(PLAYER_PROGRESS_HEIGHT)
-                            .background(MaterialTheme.colorScheme.primary)
+                // TalkBack: «Frase 3 de 12, Voz: alemán de Austria»; así se sabe qué acento suena
+                val accent = dev.cpsaul.noticias.learning.audio.SpeechVoices.accentCode(playback.speakingLang, playback.voiceCountry)
+                val accentText = accent?.let {
+                    stringResource(
+                        R.string.audio_voice_accent,
+                        dev.cpsaul.noticias.learning.audio.SpeechVoices.accentDescription(playback.speakingLang, it)
                     )
                 }
+                val positionText = stringResource(R.string.audio_position, position, total) +
+                    (accentText?.let { ", $it" } ?: "")
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(PLAYER_ROW_HEIGHT)
-                        .padding(horizontal = 8.dp),
+                    modifier = Modifier.height(PLAYER_PILL_HEIGHT).padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(onClick = onPrev) {
                         Icon(Icons.Default.SkipPrevious, contentDescription = stringResource(R.string.audio_prev))
                     }
-                    androidx.compose.material3.FilledIconButton(onClick = onTogglePlayPause, modifier = Modifier.size(48.dp)) {
-                        Icon(
-                            imageVector = if (playback.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                            contentDescription = stringResource(
-                                if (playback.isPlaying) R.string.audio_pause else R.string.audio_play
-                            )
+                    Box(contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(
+                            progress = { position.toFloat() / total },
+                            modifier = Modifier.size(44.dp).clearAndSetSemantics {},
+                            strokeWidth = 3.dp,
+                            trackColor = MaterialTheme.colorScheme.outlineVariant
                         )
+                        IconButton(onClick = onTogglePlayPause) {
+                            Icon(
+                                imageVector = if (playback.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                contentDescription = stringResource(
+                                    if (playback.isPlaying) R.string.audio_pause else R.string.audio_play
+                                ),
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
                     }
                     IconButton(onClick = onNext) {
                         Icon(Icons.Default.SkipNext, contentDescription = stringResource(R.string.audio_next))
                     }
-                    // «Frase 3 de 12» y, debajo, el acento de la voz: así se sabe si suena austriaca o alemana
-                    val accent = dev.cpsaul.noticias.learning.audio.SpeechVoices.accentCode(playback.speakingLang, playback.voiceCountry)
-                    val accentText = accent?.let {
-                        stringResource(
-                            R.string.audio_voice_accent,
-                            dev.cpsaul.noticias.learning.audio.SpeechVoices.accentDescription(playback.speakingLang, it)
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f).padding(start = 6.dp)) {
-                        Text(
-                            text = stringResource(R.string.audio_position, position, total),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        if (accentText != null) {
-                            Text(
-                                text = accentText,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                    PlayerSpeedChip(
-                        speechRate = playback.speechRate,
-                        onSetSpeed = onSetSpeed,
-                        learningTools = learningTools,
-                        karaokeMode = karaokeMode,
-                        subtitlesOn = subtitlesOn,
-                        canSubtitle = canSubtitle,
-                        onToggleLoop = onToggleLoop,
-                        onToggleSilent = onToggleSilent,
-                        onToggleSubtitles = onToggleSubtitles
+                    Text(
+                        text = "$position/$total",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier
+                            .padding(horizontal = 4.dp)
+                            .semantics { contentDescription = positionText }
                     )
                     IconButton(onClick = onClose) {
                         Icon(
@@ -929,98 +924,8 @@ fun BimodalMiniPlayerStrip(
     }
 }
 
-/** Alto de la barra del reproductor sin la barra de gestos: el lector deja este hueco bajo el texto. */
-val PLAYER_BAR_HEIGHT = 67.dp
-private val PLAYER_PROGRESS_HEIGHT = 3.dp
-private val PLAYER_ROW_HEIGHT = 64.dp
-
-/**
- * Chip de velocidad («1×»): al tocarlo se abre un menú con las velocidades y, en modo aprender,
- * las opciones de escucha (repetir la frase, sin voz, subtítulos). Antes cada toque saltaba a la
- * siguiente velocidad sin decir qué era, y las opciones iban en un icono sin nombre.
- */
-@Composable
-private fun PlayerSpeedChip(
-    speechRate: Float,
-    onSetSpeed: (Float) -> Unit,
-    learningTools: Boolean,
-    karaokeMode: KaraokeMode,
-    subtitlesOn: Boolean,
-    canSubtitle: Boolean,
-    onToggleLoop: () -> Unit,
-    onToggleSilent: () -> Unit,
-    onToggleSubtitles: () -> Unit
-) {
-    var open by remember { mutableStateOf(false) }
-    val speedLabel = formatSpeechRate(speechRate)
-    val description = stringResource(
-        if (learningTools) R.string.audio_speed_and_tools else R.string.audio_speed_change,
-        speedLabel
-    )
-    Box {
-        androidx.compose.material3.OutlinedButton(
-            onClick = { open = true },
-            contentPadding = PaddingValues(horizontal = 12.dp),
-            modifier = Modifier.semantics { contentDescription = description }
-        ) {
-            Text(
-                speedLabel,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            Text(
-                text = stringResource(R.string.audio_speed_title),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-            )
-            dev.cpsaul.noticias.learning.audio.LearningAudioController.SPEECH_RATES.forEach { rate ->
-                val selected = kotlin.math.abs(rate - speechRate) < 0.01f
-                androidx.compose.material3.DropdownMenuItem(
-                    text = { Text(formatSpeechRate(rate), maxLines = 1) },
-                    leadingIcon = { RadioButton(selected = selected, onClick = null) },
-                    onClick = {
-                        open = false
-                        onSetSpeed(rate)
-                    },
-                    modifier = Modifier.semantics {
-                        role = Role.RadioButton
-                        this.selected = selected
-                    }
-                )
-            }
-            if (learningTools) {
-                HorizontalDivider()
-                Text(
-                    text = stringResource(R.string.audio_tools),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                )
-                PlayerToolItem(R.string.audio_tool_loop, karaokeMode == KaraokeMode.LOOP) {
-                    open = false
-                    onToggleLoop()
-                }
-                PlayerToolItem(R.string.audio_tool_silent, karaokeMode == KaraokeMode.SILENT_NARRATOR) {
-                    open = false
-                    onToggleSilent()
-                }
-                if (canSubtitle) {
-                    PlayerToolItem(R.string.audio_tool_subtitles, subtitlesOn) {
-                        open = false
-                        onToggleSubtitles()
-                    }
-                }
-            }
-        }
-    }
-}
+/** Alto de la píldora del reproductor: el mismo que el botón de IA, que va en su fila. */
+val PLAYER_PILL_HEIGHT = 56.dp
 
 /** «1×», «1,25×»… para el botón de velocidad. */
 internal fun formatSpeechRate(rate: Float): String {

@@ -90,12 +90,15 @@ class InterfaceRulesTest {
     }
 
     @Test
-    fun playerBarNeverCoversTheText() {
-        // 1.14.0 (Saúl eligió la barra anclada): mientras suena, el texto y el botón de IA suben lo que mide la barra.
+    fun playerIsAPillBesideTheAiButton() {
+        // 1.14.0 (Saúl: «una píldora sin el botón de más»): la píldora va en la fila del botón de IA,
+        // no flota sobre el texto, y no repite los ajustes de la hoja de «Aprender».
         val reader = files.first { it.name == "NewsScreens.kt" }.readText()
-        assertTrue("El texto del lector debe terminar encima de la barra", reader.contains("bottom = 108.dp + playerLift"))
-        assertTrue("El botón de IA debe subir encima de la barra", reader.contains(".padding(bottom = playerLift)"))
-        assertTrue("La barra ya no flota a 84 dp sobre el texto", !reader.contains(".padding(bottom = 84.dp)"))
+        assertTrue("La píldora deja sitio al botón de IA en su fila", reader.contains("endSpace = Fiordo.gutter + PLAYER_AI_BUTTON"))
+        assertTrue("El reproductor ya no flota a 84 dp sobre el texto", !reader.contains(".padding(bottom = 84.dp)"))
+        val learning = File(uiDir, "screens/LearningScreens.kt").readText()
+        val player = learning.substring(learning.indexOf("fun BimodalMiniPlayerStrip("), learning.indexOf("val PLAYER_PILL_HEIGHT"))
+        assertTrue("Sin menú de opciones en el reproductor", !player.contains("DropdownMenu") && !player.contains("Icons.Default.Tune"))
     }
 
     @Test

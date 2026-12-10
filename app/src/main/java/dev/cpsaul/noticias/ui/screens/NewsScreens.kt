@@ -1285,15 +1285,11 @@ fun ArticleDetailScreen(
     }
     var tappedSentenceContext by remember(article.id) { mutableStateOf("") }
     var isZenMode by remember(article.id) { mutableStateOf(false) }
-    // Barra del reproductor anclada abajo (1.14.0): mientras suena este artículo, el texto termina
-    // encima de ella y el botón de IA sube lo mismo. En pausa sigue visible para poder reanudar;
-    // con «Preguntar» abierto se aparta (el audio sigue) para no quedar debajo del cuadro.
-    val playerDocked = playbackState.articleId == article.id && playbackState.totalItems > 0 &&
+    // Píldora del reproductor (1.14.0): mientras suena este artículo ocupa el sitio del botón de
+    // auriculares, a la izquierda del de IA. En pausa sigue visible para poder reanudar; con
+    // «Preguntar» abierto se aparta (el audio sigue) para no quedar debajo del cuadro.
+    val playerShown = playbackState.articleId == article.id && playbackState.totalItems > 0 &&
         !isZenMode && !showAskPanel
-    val playerLift by androidx.compose.animation.core.animateDpAsState(
-        targetValue = if (playerDocked) PLAYER_BAR_HEIGHT else 0.dp,
-        label = "playerLift"
-    )
     val localeLang = LocalConfiguration.current.locales[0].language.ifBlank { "es" }
     val cancelledText = stringResource(R.string.ai_operation_cancelled)
     val readingMins = remember(article.id, article.contentMarkdown.length) {
@@ -1434,7 +1430,7 @@ fun ArticleDetailScreen(
                     start = Fiordo.gutter,
                     end = Fiordo.gutter,
                     top = 6.dp,
-                    bottom = 108.dp + playerLift + androidx.compose.foundation.layout.WindowInsets.navigationBars
+                    bottom = 108.dp + androidx.compose.foundation.layout.WindowInsets.navigationBars
                         .asPaddingValues().calculateBottomPadding()
                 ),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -1797,8 +1793,6 @@ fun ArticleDetailScreen(
                     .navigationBarsPadding()
                     // Con «Preguntar» abierto el botón sube con el teclado, debajo del cuadro, y se le ve girar.
                     .then(if (showAskPanel) Modifier.imePadding() else Modifier)
-                    // Con la barra del reproductor abajo, el botón sube y queda encima de ella.
-                    .padding(bottom = playerLift)
                     .padding(horizontal = Fiordo.gutter, vertical = 14.dp)
             ) {
                 FloatingAiActionHub(
@@ -1859,7 +1853,8 @@ fun ArticleDetailScreen(
 
             // El minirreproductor sigue visible en pausa para poder reanudar; la X detiene la lectura.
             // Con «Preguntar» abierto se aparta (el audio sigue) para no quedar encima del cuadro.
-            if (playerDocked) {
+            // Con el menú de IA abierto se aparta para no quedar debajo de sus opciones.
+            if (playerShown && !showAiMenu) {
                 BimodalMiniPlayerStrip(
                     playback = playbackState,
                     onTogglePlayPause = {
@@ -1868,7 +1863,6 @@ fun ArticleDetailScreen(
                     onPrev = onPrevSentence,
                     onNext = onNextSentence,
                     onClose = onStopAudio,
-                    onSetSpeed = onSetAudioSpeed,
                     karaokeContent = if (karaokeMode != dev.cpsaul.noticias.learning.engine.KaraokeMode.OFF) {
                         {
                             val sentence = playbackState.activeL2Text
@@ -1900,33 +1894,12 @@ fun ArticleDetailScreen(
                             )
                         }
                     } else null,
-                    learningTools = learningPrefs.enabled,
-                    karaokeMode = playbackState.karaokeMode,
-                    subtitlesOn = learningPrefs.bimodalMode == dev.cpsaul.noticias.learning.model.BimodalMode.M1_SUBTITLED.name,
-                    canSubtitle = learningState.activeVersion != dev.cpsaul.noticias.learning.model.ArticleVersionType.TRANSLATED,
-                    onToggleLoop = {
-                        onSelectKaraoke(
-                            if (playbackState.karaokeMode == dev.cpsaul.noticias.learning.engine.KaraokeMode.LOOP) savedKaraoke
-                            else dev.cpsaul.noticias.learning.engine.KaraokeMode.LOOP
-                        )
-                    },
-                    onToggleSilent = {
-                        onSelectKaraoke(
-                            if (playbackState.karaokeMode == dev.cpsaul.noticias.learning.engine.KaraokeMode.SILENT_NARRATOR) savedKaraoke
-                            else dev.cpsaul.noticias.learning.engine.KaraokeMode.SILENT_NARRATOR
-                        )
-                    },
-                    onToggleSubtitles = {
-                        onSelectBimodal(
-                            if (learningPrefs.bimodalMode == dev.cpsaul.noticias.learning.model.BimodalMode.M1_SUBTITLED.name) {
-                                dev.cpsaul.noticias.learning.model.BimodalMode.OFF
-                            } else {
-                                dev.cpsaul.noticias.learning.model.BimodalMode.M1_SUBTITLED
-                            }
-                        )
-                    },
-                    // Anclada abajo: la barra llega al borde y respeta la barra de gestos por dentro.
-                    modifier = Modifier.align(Alignment.BottomCenter)
+                    // En la fila del botón de IA (60 dp a 14 dp del borde): la píldora, de 56 dp, centrada con él.
+                    endSpace = Fiordo.gutter + PLAYER_AI_BUTTON + Fiordo.gap,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(bottom = 16.dp)
                 )
             }
         }
@@ -1984,7 +1957,18 @@ fun ArticleDetailScreen(
             onPauseAudio = onPauseAudio,
             onDismiss = { showLearningSheet = false },
             onSelectKaraoke = onSelectKaraoke,
-            selectedKaraoke = savedKaraoke
+            selectedKaraoke = savedKaraoke,
+            onSetSpeed = onSetAudioSpeed,
+            subtitlesOn = learningPrefs.bimodalMode == dev.cpsaul.noticias.learning.model.BimodalMode.M1_SUBTITLED.name,
+            onToggleSubtitles = {
+                onSelectBimodal(
+                    if (learningPrefs.bimodalMode == dev.cpsaul.noticias.learning.model.BimodalMode.M1_SUBTITLED.name) {
+                        dev.cpsaul.noticias.learning.model.BimodalMode.OFF
+                    } else {
+                        dev.cpsaul.noticias.learning.model.BimodalMode.M1_SUBTITLED
+                    }
+                )
+            }
         )
     }
 
@@ -2743,6 +2727,9 @@ fun FloatingAiActionHub(
 
 /** Margen a cada lado del cuadro «Preguntar». */
 private val ASK_PANEL_SIDE = 12.dp
+
+/** El botón de IA del lector: la píldora del reproductor le deja este sitio en su fila. */
+private val PLAYER_AI_BUTTON = 60.dp
 
 /** Hueco bajo el cuadro «Preguntar» (el botón sube con el teclado): el botón de IA (60 dp a 14 dp del borde) y 10 dp de aire. */
 private val ASK_PANEL_ABOVE_AI_BUTTON = 84.dp

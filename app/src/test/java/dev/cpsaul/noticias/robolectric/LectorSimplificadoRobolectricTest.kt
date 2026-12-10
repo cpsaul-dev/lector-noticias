@@ -243,50 +243,28 @@ class LectorSimplificadoRobolectricTest {
     // ---------- Reproductor (1b) ----------
 
     @Test
-    fun reproductor_bucleSinVozYSubtitulos_enElMenuDeVelocidad() {
-        val toggled = mutableListOf<String>()
-        setContent {
-            BimodalMiniPlayerStrip(
-                playback = PlaybackUiState(isPlaying = true, totalItems = 12, karaokeMode = KaraokeMode.LOOP),
-                onTogglePlayPause = {},
-                onPrev = {},
-                onNext = {},
-                onClose = {},
-                learningTools = true,
-                karaokeMode = KaraokeMode.LOOP,
-                onToggleLoop = { toggled += "bucle" },
-                onToggleSilent = { toggled += "sinvoz" },
-                onToggleSubtitles = { toggled += "subtitulos" }
-            )
-        }
-        compose.onNodeWithContentDescription("Velocidad 1× y opciones de escucha").performClick()
-        listOf("Repetir la frase", "Sin voz (lees tú)", "Subtítulos traducidos").forEach { compose.onNodeWithText(it).assertExists() }
-        compose.onNodeWithText("Subtítulos traducidos").performClick()
-        assertEquals(listOf("subtitulos"), toggled)
-    }
-
-    @Test
-    fun reproductor_diceLaFraseYLaVelocidadSeEligeEnUnMenu() {
-        val speeds = mutableListOf<Float>()
+    fun reproductor_esUnaPildoraSinMenuDeOpciones() {
+        var closed = false
         setContent {
             BimodalMiniPlayerStrip(
                 playback = PlaybackUiState(isPlaying = true, totalItems = 12, currentIndex = 2),
                 onTogglePlayPause = {},
                 onPrev = {},
                 onNext = {},
-                onClose = {},
-                onSetSpeed = { speeds += it }
+                onClose = { closed = true }
             )
         }
-        // Antes se veía un «1» suelto (la posición recortada); ahora la posición se lee entera.
-        compose.onNodeWithText("Frase 3 de 12").assertIsDisplayed()
-        capture("80-reproductor-barra")
-        compose.onNodeWithContentDescription("Velocidad 1×. Toca para cambiarla").performClick()
-        capture("81-reproductor-velocidad")
-        // Sin modo aprender, el menú solo tiene velocidades.
-        compose.onAllNodesWithText("Repetir la frase").assertCountEquals(0)
-        compose.onNodeWithText("1.25×").performClick()
-        assertEquals(listOf(1.25f), speeds)
+        capture("80-reproductor-pildora")
+        // Antes salía un «1» suelto (la posición recortada); ahora se ve entera y TalkBack la dice completa.
+        compose.onNodeWithText("3/12").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Frase 3 de 12").assertExists()
+        listOf("Frase anterior", "Pausar", "Frase siguiente").forEach { compose.onNodeWithContentDescription(it).assertIsDisplayed() }
+        // Sin velocidad ni opciones: eso está en la hoja de «Aprender»
+        compose.onAllNodesWithText("1×").assertCountEquals(0)
+        compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Opciones de escucha")))
+            .assertCountEquals(0)
+        compose.onNodeWithContentDescription("Detener lectura").performClick()
+        assertEquals(true, closed)
     }
 
     // ---------- Montaje ----------

@@ -19,6 +19,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasScrollAction
 import dev.cpsaul.noticias.data.local.LearningPreferences
@@ -196,6 +197,8 @@ class AprenderUiRobolectricTest {
     @Test
     fun hojaDelArticulo_dosFilasYUnBoton() {
         val picked = mutableListOf<dev.cpsaul.noticias.learning.engine.KaraokeMode>()
+        val speeds = mutableListOf<Float>()
+        var subtitles = 0
         setContent {
             LearningOptionsBottomSheet(
                 learningState = ArticleLearningState(),
@@ -207,7 +210,9 @@ class AprenderUiRobolectricTest {
                 onPauseAudio = {},
                 onDismiss = {},
                 onSelectKaraoke = { picked += it },
-                selectedKaraoke = dev.cpsaul.noticias.learning.engine.KaraokeMode.LISTEN_REPEAT
+                selectedKaraoke = dev.cpsaul.noticias.learning.engine.KaraokeMode.LISTEN_REPEAT,
+                onSetSpeed = { speeds += it },
+                onToggleSubtitles = { subtitles++ }
             )
         }
         // La hoja vive en su propia ventana: la captura es de la última raíz y, si Robolectric no puede, se omite
@@ -220,11 +225,17 @@ class AprenderUiRobolectricTest {
         compose.onNodeWithText("Escuchar").assertExists()
         // Los modos son botones de radio: el guardado está marcado
         compose.onNode(hasText("Escucha y repite").and(isSelected())).assertExists()
-        // Lo del reproductor y lo raro ya no está aquí (G3, G5)
-        listOf("Bucle", "Sin voz", "Más opciones", "Escrita", "Hablada", "Traducción al escuchar").forEach {
+        // 1.14.0: el reproductor es una píldora sin menú; bucle, sin voz, velocidad y subtítulos viven aquí
+        listOf("Bucle", "Sin voz", "VELOCIDAD", "1.25×", "Subtítulos traducidos").forEach { compose.onNodeWithText(it).assertExists() }
+        compose.onNodeWithText("1.25×").performScrollTo().performClick()
+        assertEquals(listOf(1.25f), speeds)
+        compose.onNodeWithText("Subtítulos traducidos").performScrollTo().performClick()
+        assertEquals(1, subtitles)
+        // Lo raro ya no está aquí (G5)
+        listOf("Más opciones", "Escrita", "Hablada", "Traducción al escuchar").forEach {
             compose.onAllNodesWithText(it).assertCountEquals(0)
         }
-        compose.onNodeWithText("Huecos").performClick()
+        compose.onNodeWithText("Huecos").performScrollTo().performClick()
         assertEquals(listOf(dev.cpsaul.noticias.learning.engine.KaraokeMode.CLOZE), picked)
     }
 

@@ -256,9 +256,10 @@
     <string name="audio_next">Next sentence</string>
     <string name="audio_stop">Stop reading</string>
     <string name="audio_position">Sentence %1$d of %2$d</string>
+    <string name="karaoke_loop_desc">Repeats the current sentence until you pick another mode.</string>
+    <string name="karaoke_silent_desc">No voice: the highlight moves on and you read aloud.</string>
+    <string name="audio_subtitles_desc">Each sentence\'s translation, below, while it plays.</string>
     <string name="audio_speed_title">Speed</string>
-    <string name="audio_speed_change">Speed %1$s. Tap to change it</string>
-    <string name="audio_speed_and_tools">Speed %1$s and listening options</string>
     <string name="audio_missing_voice">No %1$s voice installed; using the default voice.</string>
     <string name="audio_voice_accent">Voice: %1$s</string>
     <string name="audio_install_voice">Install voice</string>
@@ -549,9 +550,6 @@
     <string name="ai_verify_sources">Debatable points</string>
     <string name="ai_verify_contrast">Compare sources</string>
     <string name="ai_verify_checkers">Fact-checkers</string>
-    <string name="audio_tools">Listening options</string>
-    <string name="audio_tool_loop">Repeat sentence</string>
-    <string name="audio_tool_silent">Muted (you read)</string>
     <string name="audio_tool_subtitles">Translated subtitles</string>
     <string name="learn_settings_section">Learn</string>
     <string name="learning_spoken_translation_title">Spoken translation</string>
