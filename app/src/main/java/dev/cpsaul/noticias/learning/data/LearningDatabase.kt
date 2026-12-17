@@ -287,6 +287,9 @@ interface LearningDao {
 abstract class LearningDatabase : RoomDatabase() {
     abstract fun learningDao(): LearningDao
 
+    /** 1.15.0: copia de seguridad y sincronización de todo Aprender. */
+    abstract fun backupDao(): dev.cpsaul.noticias.backup.LearningBackupDao
+
     suspend fun exportJson(targetLang: String? = null): String {
         val dao = learningDao()
         val vocab = if (targetLang != null) dao.getVocabulary(targetLang) else {

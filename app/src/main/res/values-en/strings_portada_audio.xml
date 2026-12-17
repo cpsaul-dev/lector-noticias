@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="portada_audio_intro">
+        <item quantity="one">Pulse front page, %1$s. Today, %2$d story.</item>
+        <item quantity="other">Pulse front page, %1$s. Today, %2$d stories.</item>
+    </plurals>
+    <string name="portada_audio_story">Story %1$d of %2$d, from %3$s.</string>
+    <string name="portada_audio_story_no_source">Story %1$d of %2$d.</string>
+    <string name="portada_audio_outro">That\'s all for now.</string>
+    <string name="portada_audio_empty">There are no front page stories to listen to yet.</string>
+    <string name="portada_audio_listen">Listen to the front page</string>
+    <string name="portada_audio_pause">Pause the front page</string>
+    <string name="portada_audio_title">Front page audio</string>
+    <string name="portada_audio_next">Next story</string>
+    <string name="portada_audio_stop">Stop listening</string>
+</resources>

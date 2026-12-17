@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.16.0: chequeo de estabilidad y arranque. Archivo aparte para no chocar con otros cambios. -->
+<resources>
+    <string name="estabilidad_title">Estabilidad</string>
+    <string name="estabilidad_sub">Arranque: %1$s · cierres en 7 días: %2$d</string>
+    <string name="estabilidad_sub_empty">Aún sin datos de arranque · cierres en 7 días: %1$d</string>
+    <string name="estabilidad_seconds">%1$.1f s</string>
+    <string name="estabilidad_crash_notice">Pulse se cerró por un error la última vez. ¿Mandas el informe?</string>
+    <string name="estabilidad_crash_action">Mandar</string>
+</resources>
