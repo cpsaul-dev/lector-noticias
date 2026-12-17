@@ -137,6 +137,8 @@
     <string name="reader_find_close">Cerrar la búsqueda</string>
     <string name="reader_display">Texto y tema</string>
     <string name="reader_display_title">Lectura</string>
+    <string name="reader_next_article">Artículo siguiente</string>
+    <string name="reader_previous_article">Artículo anterior</string>
     <string name="settings_theme_system">Sistema</string>
     <string name="settings_theme_light">Claro</string>
     <string name="settings_theme_dark">Oscuro</string>

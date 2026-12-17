@@ -78,6 +78,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.customActions
 import dev.cpsaul.noticias.diagnostics.ErrorLog
 import dev.cpsaul.noticias.sync.PeriodicSyncWorker
 import dev.cpsaul.noticias.ui.components.MainHeader
@@ -566,8 +568,27 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                     modifier = Modifier.fillMaxSize()
                                 ) { page ->
                                     val article = pagerArticles.getOrNull(page) ?: return@HorizontalPager
+                                    // TalkBack (1.15.0): deslizar entre artículos también como acciones del lector.
+                                    val nextArticleLabel = stringResource(R.string.reader_next_article)
+                                    val prevArticleLabel = stringResource(R.string.reader_previous_article)
+                                    val readerPagerScope = androidx.compose.runtime.rememberCoroutineScope()
+                                    val pageActions = buildList {
+                                        if (page < pagerArticles.lastIndex) add(
+                                            androidx.compose.ui.semantics.CustomAccessibilityAction(nextArticleLabel) {
+                                                readerPagerScope.launch { articlePagerState.animateScrollToPage(page + 1) }
+                                                true
+                                            }
+                                        )
+                                        if (page > 0) add(
+                                            androidx.compose.ui.semantics.CustomAccessibilityAction(prevArticleLabel) {
+                                                readerPagerScope.launch { articlePagerState.animateScrollToPage(page - 1) }
+                                                true
+                                            }
+                                        )
+                                    }
                                     PageContentSlop {
                                         ArticleDetailScreen(
+                                            modifier = Modifier.semantics { customActions = pageActions },
                                             article = article,
                                             sourceName = feedTitlesById[article.feedId] ?: article.author.orEmpty(),
                                             textScale = uiState.settings.readerTextScale,
