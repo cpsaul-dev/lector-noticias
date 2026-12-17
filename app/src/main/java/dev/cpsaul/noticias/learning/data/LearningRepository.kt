@@ -452,7 +452,7 @@ class LearningRepository internal constructor(
         // dictado y en cada párrafo leído. Ahora se guarda un rato y se olvida al cambiar los datos.
         // Sin base de datos de verdad (tests con un DAO falso) no se guarda nada.
         if (db == null) return@withContext computeKnownWordSets(targetLang, nowMillis)
-        knownCache[targetLang]?.takeIf { KnownSetsCache.isFresh(it.first, nowMillis) }?.let { return@withContext it.second }
+        knownCache[targetLang]?.takeIf { dev.cpsaul.noticias.learning.engine.KnownSetsCache.isFresh(it.first, nowMillis) }?.let { return@withContext it.second }
         val computed = computeKnownWordSets(targetLang, nowMillis)
         knownCache[targetLang] = nowMillis to computed
         computed
