@@ -80,6 +80,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.SpaceBar
+import androidx.compose.material.icons.filled.ViewWeek
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import dev.cpsaul.noticias.ui.theme.Fiordo
 import androidx.compose.ui.draw.clip
@@ -137,6 +138,8 @@ fun InteractiveLearningParagraph(
     text: String,
     targetLang: String,
     markedWords: Set<String> = emptySet(),
+    /** Vocabulario nuevo (guardado y aún sin repasar): subrayado en otro color. */
+    newWords: Set<String> = emptySet(),
     isActiveAudioSentence: Boolean = false,
     spokenSentence: String? = null,
     spokenWordStart: Int = -1,
@@ -161,7 +164,7 @@ fun InteractiveLearningParagraph(
     }
     val annotatedText = rememberReadAlongText(
         displayText, spokenSentence, spokenWordStart, spokenWordEnd,
-        markedWords = markedWords, locale = locale, hidden = hiddenRanges
+        markedWords = markedWords, locale = locale, hidden = hiddenRanges, newWords = newWords
     )
     val bringIntoViewRequester = remember { BringIntoViewRequester() }
     LaunchedEffect(isActiveAudioSentence) {
@@ -261,7 +264,11 @@ fun WordLookupBottomSheet(
     onExplainSentence: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     /** «Ya la conozco»: no entra en el repaso y cuenta como conocida. */
-    onMarkKnown: ((String) -> Unit)? = null
+    onMarkKnown: ((String) -> Unit)? = null,
+    /** La ficha salió de tu glosario personal (sin IA). */
+    fromGlossary: Boolean = false,
+    /** «Buscar en esta frase»: pregunta a la IA aunque la palabra esté en tu glosario. */
+    onLookupWithAi: (() -> Unit)? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var showMore by remember { mutableStateOf(false) }
@@ -375,6 +382,24 @@ fun WordLookupBottomSheet(
                         modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        if (fromGlossary) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.learning_from_glossary),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (onLookupWithAi != null) {
+                                    TextButton(onClick = onLookupWithAi) {
+                                        Text(stringResource(R.string.learning_lookup_in_sentence), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                            }
+                        }
                         Text(
                             text = result.contextualTranslation,
                             style = MaterialTheme.typography.titleMedium,
@@ -655,6 +680,7 @@ fun LearningOptionsBottomSheet(
 private val SHEET_KARAOKE = listOf(
     KaraokeMode.OFF,
     KaraokeMode.LISTEN_REPEAT,
+    KaraokeMode.CHUNKS,
     KaraokeMode.LOOP,
     KaraokeMode.SILENT_NARRATOR,
     KaraokeMode.CLOZE
@@ -764,6 +790,7 @@ private fun karaokeIcon(mode: KaraokeMode): androidx.compose.ui.graphics.vector.
     KaraokeMode.LOOP -> Icons.Default.Repeat
     KaraokeMode.SILENT_NARRATOR -> Icons.AutoMirrored.Filled.VolumeOff
     KaraokeMode.CLOZE -> Icons.Default.SpaceBar
+    KaraokeMode.CHUNKS -> Icons.Default.ViewWeek
     else -> Icons.Default.GraphicEq
 }
 
@@ -771,6 +798,7 @@ private fun karaokeIcon(mode: KaraokeMode): androidx.compose.ui.graphics.vector.
 internal fun karaokeDescription(mode: KaraokeMode): Int = when (mode) {
     KaraokeMode.LISTEN_REPEAT -> R.string.karaoke_listen_repeat_desc
     KaraokeMode.CLOZE -> R.string.karaoke_cloze_desc
+    KaraokeMode.CHUNKS -> R.string.karaoke_chunks_desc
     KaraokeMode.LOOP -> R.string.karaoke_loop_desc
     KaraokeMode.SILENT_NARRATOR -> R.string.karaoke_silent_desc
     else -> R.string.karaoke_off_desc
@@ -1038,7 +1066,9 @@ internal fun rememberReadAlongText(
     markedWords: Set<String> = emptySet(),
     locale: java.util.Locale = java.util.Locale.ROOT,
     /** Palabras ocultas del karaoke «Huecos»: se ven como una caja vacía del mismo ancho. */
-    hidden: List<IntRange> = emptyList()
+    hidden: List<IntRange> = emptyList(),
+    /** Vocabulario nuevo (aún sin repasar): subrayado en el color terciario, distinto del que ya repasas. */
+    newWords: Set<String> = emptySet()
 ): androidx.compose.ui.text.AnnotatedString {
     val highlight = remember(displayText, spokenSentence, spokenWordStart, spokenWordEnd) {
         spokenSentence?.let { ReadAlong.locate(displayText, it, spokenWordStart, spokenWordEnd) }
@@ -1051,15 +1081,23 @@ internal fun rememberReadAlongText(
     // Palabras que aún no dominas: subrayado discreto en el azul de la app
     val markColor = MaterialTheme.colorScheme.primary
     val hiddenBackground = MaterialTheme.colorScheme.surfaceContainerHighest
+    val newMarkColor = MaterialTheme.colorScheme.tertiary
     return remember(
         displayText, highlight, sentenceBackground, sentenceText, wordBackground, wordText, markedWords, locale, markColor,
-        hidden, hiddenBackground
+        hidden, hiddenBackground, newWords, newMarkColor
     ) {
         buildAnnotatedString {
             append(displayText)
             dev.cpsaul.noticias.learning.engine.UnknownWordMarker.spansToMark(displayText, markedWords, locale).forEach { range ->
                 addStyle(
                     SpanStyle(color = markColor, textDecoration = TextDecoration.Underline),
+                    range.first,
+                    range.last + 1
+                )
+            }
+            dev.cpsaul.noticias.learning.engine.UnknownWordMarker.spansToMark(displayText, newWords, locale).forEach { range ->
+                addStyle(
+                    SpanStyle(color = newMarkColor, textDecoration = TextDecoration.Underline, fontWeight = FontWeight.Medium),
                     range.first,
                     range.last + 1
                 )
@@ -1298,7 +1336,9 @@ fun VocabularyAndProgressScreen(
     onSpeakWord: (String, String) -> Unit,
     onToggleKnown: (String, Boolean) -> Unit,
     onDeleteWord: (String) -> Unit,
-    onSubmitReview: (String, FsrsRating) -> Unit
+    onSubmitReview: (String, FsrsRating) -> Unit,
+    /** Racha, mejor racha, palabras dominadas y carga de los próximos 7 días. */
+    stats: dev.cpsaul.noticias.learning.engine.LearningStatsSummary? = null
 ) {
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
     var query by remember { mutableStateOf("") }
@@ -1359,6 +1399,10 @@ fun VocabularyAndProgressScreen(
                         }
                     }
                 }
+            }
+
+            if (stats != null && stats.hasData) {
+                item(key = "learn_stats") { LearningStatsCard(stats = stats) }
             }
 
             item {
@@ -1446,6 +1490,7 @@ internal fun karaokeLabel(mode: KaraokeMode): Int = when (mode) {
     KaraokeMode.LISTEN_REPEAT -> R.string.karaoke_listen_repeat
     KaraokeMode.SILENT_NARRATOR -> R.string.karaoke_silent
     KaraokeMode.CLOZE -> R.string.karaoke_cloze
+    KaraokeMode.CHUNKS -> R.string.karaoke_chunks
 }
 
 internal fun karaokeHint(mode: KaraokeMode): Int = when (mode) {
@@ -1454,6 +1499,7 @@ internal fun karaokeHint(mode: KaraokeMode): Int = when (mode) {
     KaraokeMode.LISTEN_REPEAT -> R.string.karaoke_listen_repeat_hint
     KaraokeMode.SILENT_NARRATOR -> R.string.karaoke_silent_hint
     KaraokeMode.CLOZE -> R.string.karaoke_cloze_hint
+    KaraokeMode.CHUNKS -> R.string.karaoke_chunks_hint
 }
 
 /**
@@ -1470,7 +1516,8 @@ fun KaraokeStatusCard(
     onPickCloze: (String) -> Unit
 ) {
     val status = when {
-        playback.karaokeMode == KaraokeMode.LISTEN_REPEAT && playback.isRepeatGap -> R.string.karaoke_your_turn
+        (playback.karaokeMode == KaraokeMode.LISTEN_REPEAT || playback.karaokeMode == KaraokeMode.CHUNKS) &&
+            playback.isRepeatGap -> R.string.karaoke_your_turn
         playback.karaokeMode == KaraokeMode.LOOP -> R.string.karaoke_loop_status
         playback.karaokeMode == KaraokeMode.SILENT_NARRATOR && playback.isPlaying -> R.string.karaoke_silent_status
         playback.karaokeMode == KaraokeMode.CLOZE && clozeOptions.isNotEmpty() -> R.string.karaoke_cloze_question

@@ -821,6 +821,28 @@ fun SettingsScreen(
                             }
                         )
                         SettingsDivider()
+                        // Modo foco (TDAH): rondas de 5 y un solo paso a la vista; al activarlo, objetivo de 5
+                        SettingsRow(
+                            icon = Icons.Default.School,
+                            iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                            iconContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                            title = stringResource(R.string.learn_focus_title),
+                            subtitle = stringResource(R.string.learn_focus_sub),
+                            trailing = {
+                                Switch(
+                                    checked = lp.focusMode,
+                                    onCheckedChange = { on ->
+                                        onUpdateLearning {
+                                            it.copy(
+                                                focusMode = on,
+                                                dailyReviewGoal = if (on) minOf(it.dailyReviewGoal, FOCUS_DAILY_GOAL) else it.dailyReviewGoal
+                                            )
+                                        }
+                                    }
+                                )
+                            }
+                        )
+                        SettingsDivider()
                         // La traducción hablada al escuchar (uso raro) vive aquí; los subtítulos, en el reproductor
                         val spoken = lp.bimodalMode == dev.cpsaul.noticias.learning.model.BimodalMode.M5_ALTERNATING.name
                         SettingsRow(

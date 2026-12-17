@@ -1278,6 +1278,10 @@ fun ArticleDetailScreen(
     onLearningSheetShown: () -> Unit = {},
     /** Palabras que aún no dominas (minúscula): se marcan en el texto al leer en modo aprender. */
     learningMarkedWords: Set<String> = emptySet(),
+    /** Vocabulario nuevo (guardado y aún sin repasar): otro color de subrayado. */
+    learningNewWords: Set<String> = emptySet(),
+    /** «Buscar en esta frase» de la ficha que salió del glosario personal. */
+    onLookupWithAi: () -> Unit = {},
     onSelectKaraoke: (dev.cpsaul.noticias.learning.engine.KaraokeMode) -> Unit = {},
     /** Karaoke «Bucle»: suena en bucle la frase tocada. */
     onPlaySentence: (String) -> Unit = {},
@@ -1706,6 +1710,7 @@ fun ArticleDetailScreen(
                             text = p.text,
                             targetLang = activeVariant.targetLanguage,
                             markedWords = learningMarkedWords,
+                            newWords = learningNewWords,
                             isActiveAudioSentence = playbackState.isPlaying &&
                                 playbackState.activeL2Text.isNotBlank() &&
                                 p.text.contains(playbackState.activeL2Text.trim()),
@@ -1742,7 +1747,8 @@ fun ArticleDetailScreen(
                     item(key = "lp_known_words") {
                         KnownWordsChip(
                             stats = learningState.wordStats,
-                            showMarkedLegend = learningMarkedWords.isNotEmpty()
+                            showMarkedLegend = learningMarkedWords.isNotEmpty(),
+                            showNewLegend = learningNewWords.isNotEmpty()
                         )
                     }
                     items(rawParagraphs.indices.toList(), key = { "lp_$it" }) { idx ->
@@ -1751,6 +1757,7 @@ fun ArticleDetailScreen(
                             text = pText,
                             targetLang = learningPrefs.targetLanguage,
                             markedWords = learningMarkedWords,
+                            newWords = learningNewWords,
                             isActiveAudioSentence = playbackState.isPlaying &&
                                 playbackState.activeL2Text.isNotBlank() &&
                                 pText.contains(playbackState.activeL2Text.trim()),
@@ -2035,7 +2042,9 @@ fun ArticleDetailScreen(
                 { onLongPressSentence(tappedSentenceContext, article.contentMarkdown.take(600)) }
             } else null,
             onDismiss = onDismissLookup,
-            onMarkKnown = onMarkWordKnown?.let { mark -> { id: String -> mark(id); onDismissLookup() } }
+            onMarkKnown = onMarkWordKnown?.let { mark -> { id: String -> mark(id); onDismissLookup() } },
+            fromGlossary = learningState.activeLookupFromGlossary,
+            onLookupWithAi = onLookupWithAi
         )
     }
 
