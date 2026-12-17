@@ -56,6 +56,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FactCheck
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
+import androidx.compose.material.icons.automirrored.filled.PlaylistAddCheck
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -159,6 +161,9 @@ import java.io.File
  * Minutos de lectura (190 palabras/min). Cuenta las palabras en una sola pasada, sin partir el
  * texto en una lista: se llama al pintar cada tarjeta del feed.
  */
+/** Sección «Opinión» de Artículos: no es una categoría de fuentes, así que no puede chocar con un nombre. */
+internal const val OPINION_SECTION = "\u0001opinion"
+
 internal fun estimateReadingMinutes(markdown: String): Int {
     var words = 0
     var inWord = false
@@ -454,7 +459,12 @@ internal fun ArticleListItem(
     onToggleRead: () -> Unit,
     onDelete: () -> Unit,
     onShare: () -> Unit,
-    onOpenOriginal: () -> Unit
+    onOpenOriginal: () -> Unit,
+    /** Texto de la acción de quitar: «Borrar» en las listas de noticias, «Quitar de la lista» en una lista. */
+    deleteLabel: Int = R.string.action_delete_article,
+    /** «Leer luego» en el menú (1.16.0); null si no se ofrece aquí. */
+    onToggleReadLater: (() -> Unit)? = null,
+    isInReadLater: Boolean = false
 ) {
     SwipeableArticleWrapper(
         article = article,
@@ -464,7 +474,10 @@ internal fun ArticleListItem(
         onToggleRead = onToggleRead,
         onDelete = onDelete,
         onShare = onShare,
-        onOpenOriginal = onOpenOriginal
+        onOpenOriginal = onOpenOriginal,
+        deleteLabel = deleteLabel,
+        onToggleReadLater = onToggleReadLater,
+        isInReadLater = isInReadLater
     ) { cardModifier ->
         if (style == ArticleItemStyle.LEAD) {
             HeroArticleCard(article = article, sourceName = sourceName, modifier = cardModifier)
@@ -490,6 +503,9 @@ private fun SwipeableArticleWrapper(
     onDelete: () -> Unit = {},
     onShare: () -> Unit,
     onOpenOriginal: () -> Unit,
+    deleteLabel: Int = R.string.action_delete_article,
+    onToggleReadLater: (() -> Unit)? = null,
+    isInReadLater: Boolean = false,
     content: @Composable (Modifier) -> Unit
 ) {
     val haptics = LocalHapticFeedback.current
@@ -556,8 +572,29 @@ private fun SwipeableArticleWrapper(
                     onToggleBookmark()
                 }
             )
+            if (onToggleReadLater != null) {
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            stringResource(if (isInReadLater) R.string.reading_list_remove_read_later else R.string.reading_list_read_later),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            if (isInReadLater) Icons.AutoMirrored.Filled.PlaylistAddCheck else Icons.AutoMirrored.Filled.PlaylistAdd,
+                            contentDescription = null
+                        )
+                    },
+                    onClick = {
+                        showMenu = false
+                        onToggleReadLater()
+                    }
+                )
+            }
             DropdownMenuItem(
-                text = { Text(stringResource(R.string.action_delete_article), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                text = { Text(stringResource(deleteLabel), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
                 onClick = {
                     showMenu = false
@@ -612,7 +649,7 @@ private fun HeroArticleCard(
                 modifier = Modifier.padding(top = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                SourceEyebrowRow(sourceName = sourceName, readingTime = readingTime, isHero = true)
+                SourceEyebrowRow(sourceName = sourceName, readingTime = readingTime, isHero = true, kindLabel = pieceKindLabel(article))
                 Text(
                     text = article.title,
                     style = FiordoText.leadHeadline,
@@ -659,7 +696,7 @@ private fun ScandinavianArticleCard(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                SourceEyebrowRow(sourceName = sourceName, readingTime = readingTime, isHero = false)
+                SourceEyebrowRow(sourceName = sourceName, readingTime = readingTime, isHero = false, kindLabel = pieceKindLabel(article))
                 Text(
                     text = article.title,
                     style = FiordoText.storyHeadline,
@@ -687,16 +724,29 @@ private fun ScandinavianArticleCard(
     }
 }
 
+/** «Opinión» o «Sátira» si la dirección o el titular lo dicen (sin IA); null si es noticia. */
+@Composable
+internal fun pieceKindLabel(article: ArticleEntity): String? {
+    val kind = remember(article.id, article.url, article.title) { dev.cpsaul.noticias.ai.PieceKindDetector.detect(article) }
+    return when (kind) {
+        dev.cpsaul.noticias.ai.PieceKind.OPINION -> stringResource(R.string.piece_kind_opinion)
+        dev.cpsaul.noticias.ai.PieceKind.SATIRE -> stringResource(R.string.piece_kind_satire)
+        dev.cpsaul.noticias.ai.PieceKind.NEWS -> null
+    }
+}
+
 @Composable
 private fun SourceEyebrowRow(
     sourceName: String,
     readingTime: String,
     isHero: Boolean,
     /** En el lector, tocar el medio abre su ficha (1.8.0). */
-    onOpenOutlet: (() -> Unit)? = null
+    onOpenOutlet: (() -> Unit)? = null,
+    /** «Opinión» o «Sátira» delante del medio (1.15.0), para no leerla como noticia. */
+    kindLabel: String? = null
 ) {
     // Fiordo: antetítulo en versalitas discretas, sin píldoras de color
-    val text = listOf(sourceName.trim(), readingTime).filter { it.isNotBlank() }.joinToString(" · ")
+    val text = listOfNotNull(kindLabel, sourceName.trim(), readingTime).filter { it.isNotBlank() }.joinToString(" · ")
     val outletLabel = stringResource(R.string.outlet_open_profile, sourceName)
     Text(
         text = text.uppercase(),
@@ -735,10 +785,18 @@ fun FeedScreen(
     modifier: Modifier = Modifier,
     header: @Composable () -> Unit = {},
     feedCategoriesById: Map<String, String> = emptyMap(),
-    onDeleteArticle: (ArticleEntity) -> Unit = {}
+    onDeleteArticle: (ArticleEntity) -> Unit = {},
+    /** Artículos de opinión: salen solo en la sección «Opinión», al final de la fila (1.15.0). */
+    opinionIds: Set<String> = emptySet(),
+    /** «Leer luego» desde el menú de cada artículo (1.16.0). */
+    readLaterIds: Set<String> = emptySet(),
+    onToggleReadLater: ((ArticleEntity) -> Unit)? = null
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
-    val sections = remember(categories) { listOf<String?>(null) + categories }
+    val hasOpinion = opinionIds.isNotEmpty()
+    val sections = remember(categories, hasOpinion) {
+        listOf<String?>(null) + categories + (if (hasOpinion) listOf(OPINION_SECTION) else emptyList())
+    }
     val initialPage = remember(sections, selectedCategory) {
         sections.indexOf(selectedCategory).coerceAtLeast(0)
     }
@@ -810,7 +868,11 @@ fun FeedScreen(
                     items(sections.size) { idx ->
                         val cat = sections[idx]
                         val isSelected = sectionPagerState.targetPage == idx
-                        val label = cat ?: stringResource(R.string.feed_all_categories)
+                        val label = when (cat) {
+                            null -> stringResource(R.string.feed_all_categories)
+                            OPINION_SECTION -> stringResource(R.string.feed_opinion_section)
+                            else -> cat
+                        }
                         Column(
                             modifier = Modifier
                                 .selectable(
@@ -852,11 +914,14 @@ fun FeedScreen(
                 ) { page ->
                     PageContentSlop {
                         val pageCategory = sections.getOrNull(page)
-                        val pageArticles = remember(articles, pageCategory, feedCategoriesById) {
+                        val pageArticles = remember(articles, pageCategory, feedCategoriesById, opinionIds) {
                             // «Todas»: una noticia que traen dos fuentes sale una vez. Cada categoría,
-                            // solo con los artículos de sus fuentes (estanca).
-                            if (pageCategory == null) articles.distinctBy { it.url.ifBlank { it.id } }
-                            else articles.filter { feedCategoriesById[it.feedId] == pageCategory }
+                            // solo con los artículos de sus fuentes (estanca). La opinión, aparte (1.15.0).
+                            when (pageCategory) {
+                                null -> articles.filterNot { it.id in opinionIds }.distinctBy { it.url.ifBlank { it.id } }
+                                OPINION_SECTION -> articles.filter { it.id in opinionIds }.distinctBy { it.url.ifBlank { it.id } }
+                                else -> articles.filter { feedCategoriesById[it.feedId] == pageCategory && it.id !in opinionIds }
+                            }
                         }
 
                         LazyColumn(
@@ -892,7 +957,9 @@ fun FeedScreen(
                                             onToggleRead = { onToggleRead(article) },
                                             onDelete = { onDeleteArticle(article) },
                                             onShare = { onShareArticle(article) },
-                                            onOpenOriginal = { onOpenUrl(article.url) }
+                                            onOpenOriginal = { onOpenUrl(article.url) },
+                                            onToggleReadLater = onToggleReadLater?.let { toggle -> { toggle(article) } },
+                                            isInReadLater = article.id in readLaterIds
                                         )
                                     }
                                 }
@@ -928,7 +995,10 @@ fun SavedScreen(
     bottomPadding: PaddingValues,
     modifier: Modifier = Modifier,
     header: @Composable () -> Unit = {},
-    onDeleteArticle: (ArticleEntity) -> Unit = {}
+    onDeleteArticle: (ArticleEntity) -> Unit = {},
+    /** Para una lista de lectura (1.16.0): su texto vacío y «Quitar de la lista» en vez de «Borrar». */
+    emptyText: Int = R.string.saved_empty,
+    deleteLabel: Int = R.string.action_delete_article
 ) {
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -956,7 +1026,7 @@ fun SavedScreen(
                         modifier = Modifier.size(36.dp)
                     )
                     Text(
-                        text = stringResource(R.string.saved_empty),
+                        text = stringResource(emptyText),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center
@@ -975,7 +1045,8 @@ fun SavedScreen(
                         onToggleRead = { onToggleRead(article) },
                         onDelete = { onDeleteArticle(article) },
                         onShare = { onShareArticle(article) },
-                        onOpenOriginal = { onOpenUrl(article.url) }
+                        onOpenOriginal = { onOpenUrl(article.url) },
+                        deleteLabel = deleteLabel
                     )
                 }
             }
@@ -1153,6 +1224,10 @@ fun ArticleDetailScreen(
     /** Tamaño del texto al leer (Ajustes › Apariencia); multiplica la escala del sistema. */
     textScale: Float = 1f,
     timelineArticles: List<ArticleEntity>,
+    /** El mismo suceso en otros medios estos días (1.15.0), con el abierto primero. */
+    coverageArticles: List<ArticleEntity> = emptyList(),
+    /** Nombre de cada fuente, para la cronología y la cobertura. */
+    feedTitlesById: Map<String, String> = emptyMap(),
     aiState: ArticleAiState,
     factCheckState: ArticleFactCheckState,
     /** La hoja de verificadores pedida desde el botón de IA fijo ya se abrió. */
@@ -1215,9 +1290,24 @@ fun ArticleDetailScreen(
     /** El lector abrió o cerró «Preguntar» como pidió el botón de IA fijo. */
     onAskPanelRequestHandled: () -> Unit = {},
     /** «Preguntar» se abrió o cerró: el botón de IA fijo oculta «Escuchar» mientras está abierto. */
-    onAskPanelVisibilityChanged: (Boolean) -> Unit = {}
+    onAskPanelVisibilityChanged: (Boolean) -> Unit = {},
+    /** Listas de lectura (1.16.0) y en cuáles está este artículo. */
+    readingLists: List<dev.cpsaul.noticias.data.local.ReadingListEntity> = emptyList(),
+    listsWithArticle: Set<String> = emptySet(),
+    onToggleInReadingList: (listId: String) -> Unit = {},
+    onCreateReadingList: (name: String) -> Unit = {}
 ) {
     var showAiMenu by remember(article.id) { mutableStateOf(false) }
+    var showListPicker by remember(article.id) { mutableStateOf(false) }
+    if (showListPicker) {
+        dev.cpsaul.noticias.ui.components.ReadingListPickerSheet(
+            lists = readingLists,
+            selected = listsWithArticle,
+            onToggle = onToggleInReadingList,
+            onCreate = onCreateReadingList,
+            onDismiss = { showListPicker = false }
+        )
+    }
     // «Preguntar» (1.12.4): cuadro flotante a la izquierda del botón de IA.
     var showAskPanel by remember(article.id) { mutableStateOf(false) }
     // El botón de IA fijo (fuera del lector) abre o cierra «Preguntar» a través del estado.
@@ -1343,6 +1433,8 @@ fun ArticleDetailScreen(
                         ReaderTopActions(
                             isBookmarked = article.isBookmarked,
                             canOpenOriginal = article.url.startsWith("http"),
+                            inReadingList = listsWithArticle.isNotEmpty(),
+                            onOpenReadingLists = { showListPicker = true },
                             onToggleBookmark = onToggleBookmark,
                             onShare = { onShareArticle(article) },
                             onOpenOriginal = { onOpenUrl(article.url) }
@@ -1445,7 +1537,8 @@ fun ArticleDetailScreen(
                         sourceName = sourceName,
                         readingTime = stringResource(R.string.reading_time_min, readingMins),
                         isHero = true,
-                        onOpenOutlet = { showOutletSheet = true }
+                        onOpenOutlet = { showOutletSheet = true },
+                        kindLabel = pieceKindLabel(article)
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
@@ -1740,12 +1833,26 @@ fun ArticleDetailScreen(
                     }
                 }
 
-                // Reconstrucción de cronología dinámica (§2 3.A)
+                // Cómo lo cuentan otros medios (1.15.0): titulares y medios, sin IA y sin veredicto.
+                if (coverageArticles.size > 1) {
+                    item {
+                        CoverageCard(
+                            articles = coverageArticles,
+                            currentId = article.id,
+                            feedTitlesById = feedTitlesById,
+                            onSelect = onSelectRelatedArticle,
+                            onAnalyzeContrast = onAnalyzeContrast
+                        )
+                    }
+                }
+
+                // Cronología: la misma noticia a lo largo de los días (1.15.0, antes nunca salía)
                 if (timelineArticles.size > 1) {
                     item {
                         TimelineCard(
                             articles = timelineArticles,
                             currentId = article.id,
+                            feedTitlesById = feedTitlesById,
                             onSelect = onSelectRelatedArticle
                         )
                     }
@@ -2039,6 +2146,8 @@ fun ArticleDetailScreen(
 private fun ReaderTopActions(
     isBookmarked: Boolean,
     canOpenOriginal: Boolean,
+    inReadingList: Boolean = false,
+    onOpenReadingLists: () -> Unit = {},
     onToggleBookmark: () -> Unit,
     onShare: () -> Unit,
     onOpenOriginal: () -> Unit
@@ -2047,6 +2156,13 @@ private fun ReaderTopActions(
         Icon(
             imageVector = if (isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
             contentDescription = stringResource(if (isBookmarked) R.string.article_bookmarked else R.string.article_bookmark)
+        )
+    }
+    // Listas de lectura (1.16.0): «Leer luego» y las listas por tema
+    IconButton(onClick = onOpenReadingLists) {
+        Icon(
+            imageVector = if (inReadingList) Icons.AutoMirrored.Filled.PlaylistAddCheck else Icons.AutoMirrored.Filled.PlaylistAdd,
+            contentDescription = stringResource(if (inReadingList) R.string.reading_list_in_lists else R.string.reading_list_add_title)
         )
     }
     IconButton(onClick = onShare) {
@@ -2091,10 +2207,104 @@ internal fun ListenMiniButton(onClick: () -> Unit) {
 }
 
 /** Cronología: otras noticias de la misma historia, como filas finas que se pueden tocar. */
+private fun storySourceName(article: ArticleEntity, feedTitlesById: Map<String, String>): String =
+    feedTitlesById[article.feedId]?.takeIf { it.isNotBlank() }
+        ?: article.author?.takeIf { it.isNotBlank() }
+        ?: dev.cpsaul.noticias.ai.PieceKindDetector.hostOf(article.url).orEmpty()
+
+@Composable
+private fun storyDate(publishedAt: Long, withTime: Boolean): String {
+    val locale = LocalConfiguration.current.locales[0]
+    val pattern = if (withTime) "d MMM · HH:mm" else "EEE d MMM"
+    return remember(publishedAt, locale, withTime) {
+        if (publishedAt <= 0L) "" else java.time.format.DateTimeFormatter.ofPattern(pattern, locale)
+            .format(java.time.Instant.ofEpochMilli(publishedAt).atZone(java.time.ZoneId.systemDefault()))
+    }
+}
+
+/** Una fila de historia: medio y fecha arriba, titular debajo; la del artículo abierto no se toca. */
+@Composable
+private fun StoryRow(
+    eyebrow: String,
+    title: String,
+    isCurrent: Boolean,
+    onClick: () -> Unit
+) {
+    androidx.compose.material3.HorizontalDivider(
+        thickness = 0.5.dp,
+        color = MaterialTheme.colorScheme.outlineVariant
+    )
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = Fiordo.minTouch)
+            .clickable(enabled = !isCurrent, role = Role.Button, onClick = onClick)
+            .padding(vertical = Fiordo.gap),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(
+            text = eyebrow,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (isCurrent) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/**
+ * «Cómo lo cuentan» (1.15.0): el mismo suceso en varios medios, uno por medio. Solo titulares y
+ * medios para comparar enfoques; la app no dice quién acierta. «Contrastar» pide a la IA el
+ * contraste con citas literales comprobadas (el de Verificar).
+ */
+@Composable
+private fun CoverageCard(
+    articles: List<ArticleEntity>,
+    currentId: String,
+    feedTitlesById: Map<String, String>,
+    onSelect: (ArticleEntity) -> Unit,
+    onAnalyzeContrast: () -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = stringResource(R.string.coverage_title).uppercase(),
+            style = FiordoText.eyebrow,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            text = stringResource(R.string.coverage_note, articles.size),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp, bottom = Fiordo.gapSmall)
+        )
+        articles.forEach { a ->
+            val isCurrent = a.id == currentId
+            val name = storySourceName(a, feedTitlesById)
+            val date = storyDate(a.publishedAt, withTime = true)
+            val eyebrow = listOf(name, date, if (isCurrent) stringResource(R.string.story_you_are_reading) else "")
+                .filter { it.isNotBlank() }.joinToString(" · ")
+            StoryRow(eyebrow = eyebrow, title = a.title, isCurrent = isCurrent, onClick = { onSelect(a) })
+        }
+        TextButton(onClick = onAnalyzeContrast, modifier = Modifier.padding(top = 4.dp)) {
+            Text(stringResource(R.string.coverage_contrast_action), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** Cronología (1.15.0): la noticia día a día, de la más antigua a la más nueva. */
 @Composable
 private fun TimelineCard(
     articles: List<ArticleEntity>,
     currentId: String,
+    feedTitlesById: Map<String, String> = emptyMap(),
     onSelect: (ArticleEntity) -> Unit
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -2106,23 +2316,10 @@ private fun TimelineCard(
         )
         articles.forEach { step ->
             val isCurrent = step.id == currentId
-            androidx.compose.material3.HorizontalDivider(
-                thickness = 0.5.dp,
-                color = MaterialTheme.colorScheme.outlineVariant
-            )
-            Text(
-                text = step.title,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (isCurrent) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = Fiordo.minTouch)
-                    .clickable(enabled = !isCurrent, role = Role.Button) { onSelect(step) }
-                    .padding(vertical = Fiordo.gap)
-            )
+            val date = storyDate(step.publishedAt, withTime = false)
+            val eyebrow = listOf(date, storySourceName(step, feedTitlesById), if (isCurrent) stringResource(R.string.story_you_are_reading) else "")
+                .filter { it.isNotBlank() }.joinToString(" · ")
+            StoryRow(eyebrow = eyebrow, title = step.title, isCurrent = isCurrent, onClick = { onSelect(step) })
         }
     }
 }

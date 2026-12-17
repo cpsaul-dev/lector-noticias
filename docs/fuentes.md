@@ -38,6 +38,14 @@ Fuente en código: [`FeedCatalog.kt`](../app/src/main/java/dev/cpsaul/noticias/d
 
 **Categorías estancas y editables** (Saúl, 2026-12-06): una categoría es el nombre guardado en cada fuente y solo enseña los artículos de sus fuentes. Cada artículo pertenece a una sola fuente: si dos fuentes traen la misma noticia (mismo guid o enlace), la segunda la guarda con el id `<feedId>~<id>` (`ArticleOwnership`) en vez de quitársela a la primera, y la sincronización ya no reescribe nombre ni categoría de la fuente. En Perfil › Fuentes y categorías se edita cada fuente (nombre, dirección, categoría) y cada categoría (nombre, fuentes, orden de la fila de Artículos, borrar). Las fuentes que se quitan de una categoría pasan a «General».
 
+**Medios por país** (Saúl, 2026-12-17, 1.15.0): en Perfil › Fuentes y categorías, «Medios por país» añade de un toque un paquete de medios en su propia categoría (`FeedPacks`). Solo entran los que faltan; los que ya tenías siguen en su categoría. Varias redacciones con líneas editoriales distintas, para que una misma noticia llegue contada por más de un medio.
+- **Austria · política y actualidad** (categoría Austria): ORF.at News, Der Standard · Inland, Die Presse · Innenpolitik, Kurier · Politik, Falter. Sigue el filtro de deporte.
+- **Alemania · política** (categoría Alemania): tagesschau Inland y Ausland, DER SPIEGEL · Politik, ZEIT · Politik, FAZ · Politik, taz.
+- **España · actualidad** (categoría España): El País, El Mundo, ABC, La Vanguardia · Política, El Confidencial · España, elDiario.es, RTVE Noticias.
+Las direcciones nuevas salen de los directorios FeedSpot y Feeder (diciembre de 2026); el contenedor de desarrollo no puede abrir esos medios, así que se comprueban en el móvil. Una que falle entra en espera como cualquier fuente.
+
+**Opinión aparte** (1.15.0): las columnas, tribunas, editoriales y comentarios (por la sección de la dirección o el titular, sin IA: `PieceKindDetector`) no salen en la Portada ni entre las noticias de su categoría, sino en la sección «Opinión» al final de la fila de Artículos. Llevan «Opinión» delante del medio, en la lista y en el lector.
+
 ## Incidencias detectadas y sustituto propuesto
 - **Agencia SINC** (`https://www.agenciasinc.es/rss/noticias`): devuelve **HTTP 504 (Origin Timeout)** de forma consistente al consultar el feed.
   - **Sustituto propuesto (verificado hoy HTTP 200):** **The Conversation España** (`https://theconversation.com/es/articles.atom`, Atom, 50 entradas, divulgación científica y académica en español) o, como alternativa en el mismo idioma y categoría Ciencia, **Materia / El País Ciencia** (`https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/ciencia/portada`, HTTP 200, 40 entradas).

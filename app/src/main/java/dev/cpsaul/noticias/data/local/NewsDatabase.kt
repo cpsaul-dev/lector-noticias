@@ -204,6 +204,48 @@ data class AudioCacheIndexEntity(
     @ColumnInfo(name = "last_accessed_at") val lastAccessedAt: Long
 )
 
+/**
+ * Lista de lectura del usuario (1.16.0): «Leer luego» ([ReadingLists.READ_LATER], siempre existe) y
+ * las listas por tema que cree. Un artículo en una lista no se recorta nunca, como un guardado.
+ */
+@Entity(tableName = "reading_lists")
+data class ReadingListEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    @ColumnInfo(name = "created_at") val createdAt: Long
+)
+
+@Entity(
+    tableName = "reading_list_items",
+    primaryKeys = ["list_id", "article_id"],
+    foreignKeys = [
+        ForeignKey(
+            entity = ReadingListEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["list_id"],
+            onDelete = ForeignKey.CASCADE
+        ),
+        ForeignKey(
+            entity = ArticleEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["article_id"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index(value = ["article_id"], name = "idx_reading_list_items_article")]
+)
+data class ReadingListItemEntity(
+    @ColumnInfo(name = "list_id") val listId: String,
+    @ColumnInfo(name = "article_id") val articleId: String,
+    @ColumnInfo(name = "added_at") val addedAt: Long
+)
+
+object ReadingLists {
+    /** La lista fija «Leer luego»; su nombre lo pone la interfaz en el idioma del móvil. */
+    const val READ_LATER = "leer-luego"
+    fun readLater(now: Long = 0L) = ReadingListEntity(id = READ_LATER, name = "", createdAt = now)
+}
+
 /** Lo que hace falta para decidir qué artículos se recortan (ver ArticleRetention). */
 data class RetentionRow(
     val id: String,
@@ -248,11 +290,11 @@ interface NewsDao {
     /** Pasa los guardados de [feedId] a [toFeedId]; el medio queda en el autor si no había. */
     @Query(
         "UPDATE articles SET feed_id = :toFeedId, author = COALESCE(NULLIF(author, ''), :sourceName) " +
-            "WHERE feed_id = :feedId AND is_bookmarked = 1"
+            "WHERE feed_id = :feedId AND (is_bookmarked = 1 OR id IN (SELECT article_id FROM reading_list_items))"
     )
     suspend fun moveBookmarkedArticles(feedId: String, toFeedId: String, sourceName: String): Int
 
-    @Query("SELECT id, feed_id, published_at FROM articles WHERE is_bookmarked = 0")
+    @Query("SELECT id, feed_id, published_at FROM articles WHERE is_bookmarked = 0 AND id NOT IN (SELECT article_id FROM reading_list_items)")
     suspend fun getRetentionRows(): List<RetentionRow>
 
     @Query("DELETE FROM articles WHERE id IN (:ids)")
@@ -352,18 +394,20 @@ interface NewsDao {
     @Query("UPDATE articles SET is_bookmarked = :isBookmarked WHERE id = :articleId")
     suspend fun setArticleBookmarked(articleId: String, isBookmarked: Boolean)
 
-    @Query("SELECT COUNT(*) FROM articles WHERE is_bookmarked = 0 AND is_read = 0 AND published_at < :olderThanMs")
+    @Query("SELECT COUNT(*) FROM articles WHERE is_bookmarked = 0 AND is_read = 0 AND published_at < :olderThanMs AND id NOT IN (SELECT article_id FROM reading_list_items)")
     suspend fun countPurgeCandidates(olderThanMs: Long): Int
 
-    @Query("DELETE FROM articles WHERE is_bookmarked = 0 AND is_read = 0 AND published_at < :olderThanMs")
+    @Query("DELETE FROM articles WHERE is_bookmarked = 0 AND is_read = 0 AND published_at < :olderThanMs AND id NOT IN (SELECT article_id FROM reading_list_items)")
     suspend fun purgeOldUnreadArticles(olderThanMs: Long): Int
 
     /** Keeps only the newest [keep] articles that aren't bookmarked; bookmarks are never removed. */
     @Query(
         """
-        DELETE FROM articles WHERE is_bookmarked = 0 AND id NOT IN (
-            SELECT id FROM articles WHERE is_bookmarked = 0 ORDER BY published_at DESC LIMIT :keep
-        )
+        DELETE FROM articles WHERE is_bookmarked = 0
+            AND id NOT IN (SELECT article_id FROM reading_list_items)
+            AND id NOT IN (
+                SELECT id FROM articles WHERE is_bookmarked = 0 ORDER BY published_at DESC LIMIT :keep
+            )
         """
     )
     suspend fun trimArticlesToNewest(keep: Int): Int
@@ -408,7 +452,7 @@ interface NewsDao {
     @Query("DELETE FROM articles WHERE id = :articleId")
     suspend fun deleteArticleById(articleId: String)
 
-    @Query("DELETE FROM articles WHERE feed_id = :feedId AND is_bookmarked = 0")
+    @Query("DELETE FROM articles WHERE feed_id = :feedId AND is_bookmarked = 0 AND id NOT IN (SELECT article_id FROM reading_list_items)")
     suspend fun deleteUnsavedArticlesOfFeed(feedId: String)
 
     /** Carga la tabla entera con el cuerpo: solo para tests. La app usa proyecciones (1.13.5). */
@@ -537,6 +581,39 @@ interface NewsDao {
     suspend fun searchArticleIdsFts(ftsQuery: String, limit: Int = 250): List<String>
 }
 
+/** Listas de lectura (1.16.0). Aparte de [NewsDao] para no tocar sus dobles de test. */
+@Dao
+interface ReadingListDao {
+    @Query("SELECT * FROM reading_lists ORDER BY CASE WHEN id = 'leer-luego' THEN 0 ELSE 1 END, created_at ASC")
+    fun observeReadingLists(): Flow<List<ReadingListEntity>>
+
+    @Query("SELECT * FROM reading_list_items ORDER BY added_at DESC")
+    fun observeReadingListItems(): Flow<List<ReadingListItemEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertReadingList(list: ReadingListEntity)
+
+    @Query("UPDATE reading_lists SET name = :name WHERE id = :listId")
+    suspend fun renameReadingList(listId: String, name: String)
+
+    @Query("DELETE FROM reading_lists WHERE id = :listId AND id != 'leer-luego'")
+    suspend fun deleteReadingList(listId: String)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addReadingListItem(item: ReadingListItemEntity)
+
+    @Query("DELETE FROM reading_list_items WHERE list_id = :listId AND article_id = :articleId")
+    suspend fun removeReadingListItem(listId: String, articleId: String)
+
+    @Query(
+        """
+        SELECT articles.* FROM articles JOIN reading_list_items ON reading_list_items.article_id = articles.id
+        WHERE reading_list_items.list_id = :listId ORDER BY reading_list_items.added_at DESC
+        """
+    )
+    suspend fun getReadingListArticles(listId: String): List<ArticleEntity>
+}
+
 @Database(
     entities = [
         FeedEntity::class,
@@ -548,13 +625,16 @@ interface NewsDao {
         ArticleVariantEntity::class,
         LexicalRequestCacheEntity::class,
         LexicalEntryEntity::class,
-        AudioCacheIndexEntity::class
+        AudioCacheIndexEntity::class,
+        ReadingListEntity::class,
+        ReadingListItemEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = true
 )
 abstract class NewsDatabase : RoomDatabase() {
     abstract fun newsDao(): NewsDao
+    abstract fun readingListDao(): ReadingListDao
 
     companion object {
         const val DATABASE_NAME = "pulso_news.db"
@@ -689,6 +769,21 @@ abstract class NewsDatabase : RoomDatabase() {
             }
         }
 
+        /** Listas de lectura (1.16.0): «Leer luego» y las listas por tema. */
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `reading_lists` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `created_at` INTEGER NOT NULL, PRIMARY KEY(`id`))")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `reading_list_items` (`list_id` TEXT NOT NULL, `article_id` TEXT NOT NULL, `added_at` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`list_id`, `article_id`), " +
+                        "FOREIGN KEY(`list_id`) REFERENCES `reading_lists`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , " +
+                        "FOREIGN KEY(`article_id`) REFERENCES `articles`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `idx_reading_list_items_article` ON `reading_list_items` (`article_id`)")
+                db.execSQL("INSERT OR IGNORE INTO `reading_lists` (`id`, `name`, `created_at`) VALUES ('leer-luego', '', 0)")
+            }
+        }
+
         @Volatile
         private var instance: NewsDatabase? = null
 
@@ -699,7 +794,7 @@ abstract class NewsDatabase : RoomDatabase() {
                     NewsDatabase::class.java,
                     DATABASE_NAME
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                     .build()
                     .also { instance = it }
             }
