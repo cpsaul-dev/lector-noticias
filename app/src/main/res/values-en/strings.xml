@@ -813,4 +813,21 @@
     <string name="grammar_family_endings">endings</string>
     <string name="grammar_family_articles">articles and gender</string>
     <string name="grammar_family_other">other points</string>
+    <!-- 1.24.0: Forms and topic decks -->
+    <string name="forms_title">Forms</string>
+    <string name="forms_subtitle">der, die, das and haben or sein for your words, offline.</string>
+    <string name="forms_empty">No words with a saved article or auxiliary yet. Save nouns and verbs while reading.</string>
+    <string name="forms_question_article">Which article does «%1$s» take?</string>
+    <string name="forms_question_aux">«%1$s» in the Perfekt: with haben or sein?</string>
+    <string name="decks_title">Review by topic</string>
+    <string name="decks_sheet_title">Pick a topic</string>
+    <string name="decks_austrian">Austrian words</string>
+    <plurals name="decks_subtitle">
+        <item quantity="one">%1$d deck with your words</item>
+        <item quantity="other">%1$d decks with your words</item>
+    </plurals>
+    <plurals name="decks_words">
+        <item quantity="one">%1$d word</item>
+        <item quantity="other">%1$d words</item>
+    </plurals>
 </resources>

@@ -31,6 +31,7 @@ class PracticeTimeStore(context: Context) {
         const val GRAMMAR = "gramatica"
         const val WRITING = "escribir"
         const val PRONUNCIATION = "pronunciar"
-        val DEFAULT_MINUTES = mapOf(DICTATION to 2, GRAMMAR to 3, WRITING to 5, PRONUNCIATION to 3)
+        const val FORMS = "formas"
+        val DEFAULT_MINUTES = mapOf(DICTATION to 2, GRAMMAR to 3, WRITING to 5, PRONUNCIATION to 3, FORMS to 2)
     }
 }

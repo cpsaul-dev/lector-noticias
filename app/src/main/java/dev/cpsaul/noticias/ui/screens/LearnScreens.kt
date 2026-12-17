@@ -125,8 +125,24 @@ fun LearnHomeScreen(
     /** Minutos de cada práctica: la mediana de tus sesiones (1.22.0). */
     practiceMinutes: Map<String, Int> = dev.cpsaul.noticias.learning.data.PracticeTimeStore.DEFAULT_MINUTES,
     /** Familia de gramática que más te ha costado (1.23.0); solo el nombre, sin cifras. */
-    grammarToPractise: dev.cpsaul.noticias.learning.engine.GrammarFamily? = null
+    grammarToPractise: dev.cpsaul.noticias.learning.engine.GrammarFamily? = null,
+    /** «Formas»: der/die/das y haben/sein de tus palabras, sin IA (1.24.0). */
+    onStartForms: () -> Unit = {},
+    /** Mazos por tema y de austriacismos (1.24.0). */
+    themeDecks: List<dev.cpsaul.noticias.learning.engine.ThemeDecks.Deck> = emptyList(),
+    onStartDeck: (String) -> Unit = {}
 ) {
+    var showDecks by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    if (showDecks && themeDecks.isNotEmpty()) {
+        ThemeDecksSheet(
+            decks = themeDecks,
+            onPick = { key ->
+                showDecks = false
+                onStartDeck(key)
+            },
+            onDismiss = { showDecks = false }
+        )
+    }
     val focusShowMore = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -316,6 +332,12 @@ fun LearnHomeScreen(
                         onClick = onStartWriting
                     )
                     PracticeRow(
+                        title = stringResource(R.string.forms_title),
+                        subtitle = stringResource(R.string.forms_subtitle),
+                        minutes = practiceMinutes[dev.cpsaul.noticias.learning.data.PracticeTimeStore.FORMS] ?: 2,
+                        onClick = onStartForms
+                    )
+                    PracticeRow(
                         title = stringResource(R.string.pron_title),
                         subtitle = stringResource(R.string.pron_subtitle),
                         minutes = practiceMinutes[dev.cpsaul.noticias.learning.data.PracticeTimeStore.PRONUNCIATION] ?: 3,
@@ -340,6 +362,14 @@ fun LearnHomeScreen(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                if (themeDecks.isNotEmpty()) {
+                    PracticeRow(
+                        title = stringResource(R.string.decks_title),
+                        subtitle = pluralStringResource(R.plurals.decks_subtitle, themeDecks.size, themeDecks.size),
+                        minutes = 3,
+                        onClick = { showDecks = true }
+                    )
+                }
             }
         }
         items(vocabulary.take(RECENT_WORDS_SHOWN), key = { "learn_word_${it.id}" }) { word ->
@@ -1387,12 +1417,15 @@ fun GrammarPracticeScreen(
     onClose: () -> Unit,
     onAnotherRound: () -> Unit = {},
     goal: Int = 0,
-    reviewsToday: Int = 0
+    reviewsToday: Int = 0,
+    /** «Formas» (1.24.0) usa esta misma pantalla con su título y su texto de vacío. */
+    title: String? = null,
+    emptyText: String? = null
 ) {
     Scaffold(
         topBar = {
             SubScreenTopAppBar(
-                title = stringResource(R.string.learn_grammar_title),
+                title = title ?: stringResource(R.string.learn_grammar_title),
                 onBack = onClose,
                 actions = {
                     if (ui != null && !ui.isFinished && ui.sentences.isNotEmpty()) {
@@ -1419,7 +1452,7 @@ fun GrammarPracticeScreen(
             when {
                 ui.isLoading && ui.sentences.isEmpty() -> CircularProgressIndicator()
                 ui.sentences.isEmpty() -> PracticeMessage(
-                    text = stringResource(R.string.learn_grammar_empty),
+                    text = emptyText ?: stringResource(R.string.learn_grammar_empty),
                     onClose = onClose
                 )
                 ui.isFinished -> PracticeFinished(
@@ -1851,4 +1884,55 @@ internal fun grammarFamilyLabel(family: dev.cpsaul.noticias.learning.engine.Gram
     dev.cpsaul.noticias.learning.engine.GrammarFamily.ENDINGS -> R.string.grammar_family_endings
     dev.cpsaul.noticias.learning.engine.GrammarFamily.ARTICLES -> R.string.grammar_family_articles
     dev.cpsaul.noticias.learning.engine.GrammarFamily.OTHER -> R.string.grammar_family_other
+}
+
+/**
+ * Mazos por tema (1.24.0): una hoja, una decisión. Una fila por mazo; tocarla empieza la ronda.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ThemeDecksSheet(
+    decks: List<dev.cpsaul.noticias.learning.engine.ThemeDecks.Deck>,
+    onPick: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 24.dp)) {
+            Text(
+                text = stringResource(R.string.decks_sheet_title),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+            decks.forEach { deck ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .clickable(role = Role.Button) { onPick(deck.key) }
+                        .testTag("deck_${deck.key}"),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (deck.isAustrian) stringResource(R.string.decks_austrian) else deck.label,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = pluralStringResource(R.plurals.decks_words, deck.vocabIds.size, deck.vocabIds.size),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 12.dp)
+                    )
+                    Icon(
+                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
 }

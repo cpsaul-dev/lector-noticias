@@ -300,6 +300,10 @@ data class NewsUiState(
     val learningResume: LearningResume = LearningResume(),
     /** Minutos de cada práctica en la portada de Aprender (tus medianas, 1.22.0). */
     val grammarNotebook: GrammarNotebookUi = GrammarNotebookUi(),
+    /** Práctica «Formas» (der/die/das, haben/sein), sin IA (1.24.0). */
+    val formsPractice: GrammarPracticeUi? = null,
+    /** Mazos por tema y de austriacismos (1.24.0). */
+    val themeDecks: List<dev.cpsaul.noticias.learning.engine.ThemeDecks.Deck> = emptyList(),
     val practiceMinutes: Map<String, Int> = dev.cpsaul.noticias.learning.data.PracticeTimeStore.DEFAULT_MINUTES,
     val grammarPractice: GrammarPracticeUi? = null,
     val writingPractice: WritingPracticeUi? = null,
@@ -1839,10 +1843,18 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             val stats = runCatching { learningRepository.statsSummary(lang) }.getOrNull()
             val newWords = runCatching { learningRepository.newWordsToMark(lang) }.getOrDefault(emptySet())
             publishGrammarNotebook()
+            val decks = runCatching {
+                val categoryOfFeed = database.newsDao().getAllFeeds().associate { it.id to it.category }
+                val categoryOfArticle = database.newsDao().getArticleOwners()
+                    .mapNotNull { o -> categoryOfFeed[o.feedId]?.let { o.id to it } }
+                    .toMap()
+                learningRepository.themeDecks(lang, categoryOfArticle)
+            }.getOrDefault(emptyList())
             val minutes = runCatching { practiceTimes.minutes() }.getOrDefault(dev.cpsaul.noticias.learning.data.PracticeTimeStore.DEFAULT_MINUTES)
             _uiState.update {
                 it.copy(
                     practiceMinutes = minutes,
+                    themeDecks = decks,
                     learningNewWords = newWords,
                     learningStats = stats,
                     learningProgress = summary,
@@ -1882,6 +1894,101 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
         }
+    }
+
+    /** Una ronda con las palabras de un mazo (tema o austriacismos), primero las que tocan antes. */
+    fun startDeckReview(deckKey: String) {
+        val deck = _uiState.value.themeDecks.firstOrNull { it.key == deckKey } ?: return
+        _uiState.update { it.copy(reviewSession = ReviewSessionUi(isLoading = true)) }
+        viewModelScope.launch {
+            val focus = preferences.state.value.learning.focusMode
+            val items = learningRepository.deckReviewItems(
+                deck.vocabIds,
+                limit = if (focus) FOCUS_ROUND_SIZE else dev.cpsaul.noticias.learning.engine.ReviewSessionPlanner.SESSION_SIZE
+            )
+            val session = dev.cpsaul.noticias.learning.engine.ReviewSessionState.start(items.map { it.vocab.id })
+            val cards = items.associateBy { it.vocab.id }
+            _uiState.update {
+                it.copy(
+                    reviewSession = ReviewSessionUi(
+                        isLoading = false,
+                        session = session,
+                        cards = cards,
+                        previews = previewsFor(session.current?.let(cards::get)),
+                        outlook = null
+                    )
+                )
+            }
+        }
+    }
+
+    // --- Sección Aprender: «Formas» (der/die/das y haben/sein, sin IA) ---
+
+    private var formsItems: List<dev.cpsaul.noticias.learning.engine.FormsQuiz.Item> = emptyList()
+
+    private fun formsExercise(index: Int): dev.cpsaul.noticias.learning.engine.GrammarExercise? {
+        val item = formsItems.getOrNull(index) ?: return null
+        val article = item.kind == dev.cpsaul.noticias.learning.engine.FormsQuiz.Kind.ARTICLE
+        return dev.cpsaul.noticias.learning.engine.GrammarExercise(
+            sentence = item.sentence,
+            focus = item.focus,
+            point = if (article) "Artikel" else "Perfekt",
+            question = appContext.getString(if (article) R.string.forms_question_article else R.string.forms_question_aux, item.focus),
+            options = item.options,
+            correctIndex = item.correctIndex,
+            explanation = item.answerLine
+        )
+    }
+
+    fun startFormsPractice() {
+        startPracticeTimer(dev.cpsaul.noticias.learning.data.PracticeTimeStore.FORMS)
+        val lang = preferences.state.value.learning.targetLanguage
+        _uiState.update { it.copy(formsPractice = GrammarPracticeUi(isLoading = true)) }
+        viewModelScope.launch {
+            formsItems = runCatching { learningRepository.formsRound(lang) }.getOrDefault(emptyList())
+            _uiState.update {
+                it.copy(
+                    formsPractice = GrammarPracticeUi(
+                        isLoading = false,
+                        sentences = formsItems.map { item -> item.vocabId to item.sentence },
+                        index = 0,
+                        exercise = formsExercise(0)
+                    )
+                )
+            }
+        }
+    }
+
+    fun selectFormsOption(optionIndex: Int) {
+        var vocabId: String? = null
+        var correct = false
+        _uiState.update { state ->
+            val ui = state.formsPractice ?: return@update state
+            val exercise = ui.exercise ?: return@update state
+            if (ui.selectedIndex != null) return@update state
+            correct = optionIndex == exercise.correctIndex
+            vocabId = ui.sentences.getOrNull(ui.index)?.first
+            state.copy(formsPractice = ui.copy(selectedIndex = optionIndex, correctCount = ui.correctCount + if (correct) 1 else 0))
+        }
+        val id = vocabId ?: return
+        // Cuenta para el objetivo y la racha; el calendario de la tarjeta no cambia
+        viewModelScope.launch {
+            runCatching { learningRepository.recordPracticeResult(id, correct, affectsSchedule = false) }
+            refreshLearningStats()
+        }
+    }
+
+    fun nextFormsExercise() {
+        _uiState.update { state ->
+            val ui = state.formsPractice ?: return@update state
+            val next = ui.index + 1
+            state.copy(formsPractice = ui.copy(index = next, selectedIndex = null, exercise = formsExercise(next)))
+        }
+    }
+
+    fun endFormsPractice() {
+        stopPracticeTimer(dev.cpsaul.noticias.learning.data.PracticeTimeStore.FORMS)
+        _uiState.update { it.copy(formsPractice = null) }
     }
 
     /** «Repasa las palabras que buscaste» al terminar un artículo: una ronda solo con ellas. */

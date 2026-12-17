@@ -106,7 +106,7 @@ private sealed interface AppRoute {
     fun depth(): Int = when (this) {
         Home -> 0
         Profile, Search -> 1
-        Saved, FeedsManage, LearningVocab, Settings, Dictation, Grammar, Writing, Pronunciation, is ReadingList -> 2
+        Saved, FeedsManage, LearningVocab, Settings, Dictation, Grammar, Writing, Pronunciation, Forms, is ReadingList -> 2
         Review, About, is ArticleDetail -> 3
     }
 
@@ -125,6 +125,8 @@ private sealed interface AppRoute {
     data object Grammar : AppRoute
     data object Writing : AppRoute
     data object Pronunciation : AppRoute
+    /** «Formas»: der/die/das y haben/sein, sin IA (1.24.0). */
+    data object Forms : AppRoute
     data object About : AppRoute
 }
 
@@ -221,6 +223,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     AppRoute.Grammar -> "grammar"
                     AppRoute.Writing -> "writing"
                     AppRoute.Pronunciation -> "pronunciation"
+                    AppRoute.Forms -> "forms"
                     AppRoute.About -> "about"
                 }
             },
@@ -239,6 +242,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     saved == "grammar" -> AppRoute.Grammar
                     saved == "writing" -> AppRoute.Writing
                     saved == "pronunciation" -> AppRoute.Pronunciation
+                    saved == "forms" -> AppRoute.Forms
                     saved == "about" -> AppRoute.About
                     else -> AppRoute.Home
                 }
@@ -364,6 +368,10 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                 viewModel.endGrammarPractice()
                 AppRoute.Home
             }
+            AppRoute.Forms -> {
+                viewModel.endFormsPractice()
+                AppRoute.Home
+            }
             AppRoute.Writing -> {
                 viewModel.endWritingPractice()
                 AppRoute.Home
@@ -464,6 +472,14 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                             onStartPronunciation = {
                                 viewModel.startPronunciation()
                                 currentRoute = AppRoute.Pronunciation
+                            },
+                            onStartForms = {
+                                viewModel.startFormsPractice()
+                                currentRoute = AppRoute.Forms
+                            },
+                            onStartDeck = { key ->
+                                viewModel.startDeckReview(key)
+                                currentRoute = AppRoute.Review
                             }
                         )
 
@@ -1110,6 +1126,27 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     )
                 }
 
+                AppRoute.Forms -> {
+                    LaunchedEffect(Unit) {
+                        if (uiState.formsPractice == null) viewModel.startFormsPractice()
+                    }
+                    dev.cpsaul.noticias.ui.screens.GrammarPracticeScreen(
+                        ui = uiState.formsPractice,
+                        onSelect = viewModel::selectFormsOption,
+                        onNext = viewModel::nextFormsExercise,
+                        onRetry = viewModel::startFormsPractice,
+                        onClose = {
+                            viewModel.endFormsPractice()
+                            currentRoute = AppRoute.Home
+                        },
+                        onAnotherRound = viewModel::startFormsPractice,
+                        goal = uiState.settings.learning.dailyReviewGoal.coerceAtLeast(1),
+                        reviewsToday = uiState.learningActivity.reviewsToday,
+                        title = stringResource(R.string.forms_title),
+                        emptyText = stringResource(R.string.forms_empty)
+                    )
+                }
+
                 AppRoute.Writing -> {
                     LaunchedEffect(Unit) {
                         if (uiState.writingPractice == null) viewModel.startWritingPractice()
@@ -1181,7 +1218,9 @@ private class LearnNavigation(
     val onStartDictation: () -> Unit,
     val onStartGrammar: () -> Unit,
     val onStartWriting: () -> Unit,
-    val onStartPronunciation: () -> Unit
+    val onStartPronunciation: () -> Unit,
+    val onStartForms: () -> Unit,
+    val onStartDeck: (String) -> Unit
 )
 
 @Composable
@@ -1372,7 +1411,10 @@ private fun HomeTabScaffold(
                                 onOpenPortada = { onTabChange(0) },
                                 resume = uiState.learningResume,
                                 practiceMinutes = uiState.practiceMinutes,
-                                grammarToPractise = uiState.grammarNotebook.toPractise
+                                grammarToPractise = uiState.grammarNotebook.toPractise,
+                                onStartForms = learnNav.onStartForms,
+                                themeDecks = uiState.themeDecks,
+                                onStartDeck = learnNav.onStartDeck
                             )
                         }
                     }

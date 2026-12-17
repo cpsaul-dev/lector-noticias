@@ -814,4 +814,21 @@
     <string name="grammar_family_endings">terminaciones</string>
     <string name="grammar_family_articles">artículos y género</string>
     <string name="grammar_family_other">otros puntos</string>
+    <!-- 1.24.0: Formas y mazos por tema -->
+    <string name="forms_title">Formas</string>
+    <string name="forms_subtitle">der, die, das y haben o sein de tus palabras, sin conexión.</string>
+    <string name="forms_empty">Aún no hay palabras con artículo o auxiliar guardado. Guarda sustantivos y verbos al leer.</string>
+    <string name="forms_question_article">¿Qué artículo lleva «%1$s»?</string>
+    <string name="forms_question_aux">«%1$s» en Perfekt: ¿con haben o con sein?</string>
+    <string name="decks_title">Repasar por tema</string>
+    <string name="decks_sheet_title">Elige un tema</string>
+    <string name="decks_austrian">Austriacismos</string>
+    <plurals name="decks_subtitle">
+        <item quantity="one">%1$d mazo con tus palabras</item>
+        <item quantity="other">%1$d mazos con tus palabras</item>
+    </plurals>
+    <plurals name="decks_words">
+        <item quantity="one">%1$d palabra</item>
+        <item quantity="other">%1$d palabras</item>
+    </plurals>
 </resources>

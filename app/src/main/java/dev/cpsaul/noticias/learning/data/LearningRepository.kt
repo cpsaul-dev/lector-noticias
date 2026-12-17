@@ -373,6 +373,72 @@ class LearningRepository internal constructor(
         }.take(limit)
     }
 
+    /**
+     * Práctica «Formas» (1.24.0): artículo o auxiliar de tus palabras guardadas, en tu frase. Sin IA.
+     */
+    suspend fun formsRound(
+        targetLang: String,
+        seed: Long = System.currentTimeMillis()
+    ): List<dev.cpsaul.noticias.learning.engine.FormsQuiz.Item> = withContext(Dispatchers.IO) {
+        val words = dao.getVocabulary(targetLang).filter { it.isSaved || it.declaredKnown }.map { v ->
+            val grammar = runCatching {
+                val obj = JSONObject(v.grammarJson)
+                obj.keys().asSequence().associateWith { obj.optString(it) }
+            }.getOrDefault(emptyMap())
+            dev.cpsaul.noticias.learning.engine.FormsQuiz.Word(
+                vocabId = v.id,
+                lemma = v.lemma,
+                surfaceForm = v.surfaceForm,
+                partOfSpeech = v.partOfSpeech,
+                grammar = grammar,
+                sentence = contextSentenceFor(v).takeIf { it.length <= MAX_DICTATION_SENTENCE_CHARS }.orEmpty(),
+                known = v.declaredKnown || v.state == VocabState.CONSOLIDATED.name
+            )
+        }
+        dev.cpsaul.noticias.learning.engine.FormsQuiz.build(words, kotlin.random.Random(seed))
+    }
+
+    /**
+     * Mazos por tema (1.24.0): [categoryOfArticle] dice la categoría de cada artículo que sigue en la
+     * app. Palabras guardadas y aún no conocidas.
+     */
+    suspend fun themeDecks(
+        targetLang: String,
+        categoryOfArticle: Map<String, String>
+    ): List<dev.cpsaul.noticias.learning.engine.ThemeDecks.Deck> = withContext(Dispatchers.IO) {
+        val vocab = dao.getVocabulary(targetLang).filter { it.isSaved && !it.declaredKnown }
+        val withCard = dao.getAllReviewCards(targetLang).map { it.vocabId }.toSet()
+        val articlesByVocab = dao.getVocabArticlePairs().groupBy({ it.vocabId }, { it.articleId })
+        val words = vocab.filter { it.id in withCard }.map { v ->
+            val grammar = runCatching {
+                val obj = JSONObject(v.grammarJson)
+                obj.keys().asSequence().associateWith { obj.optString(it) }
+            }.getOrDefault(emptyMap())
+            dev.cpsaul.noticias.learning.engine.ThemeDecks.Word(
+                vocabId = v.id,
+                articleIds = (articlesByVocab[v.id].orEmpty() + listOfNotNull(v.sourceArticleId)).toSet(),
+                austrian = dev.cpsaul.noticias.learning.engine.ThemeDecks.isAustrian(grammar)
+            )
+        }
+        dev.cpsaul.noticias.learning.engine.ThemeDecks.build(words, categoryOfArticle)
+    }
+
+    /** Una ronda de un mazo: primero las que tocan antes. */
+    suspend fun deckReviewItems(
+        vocabIds: List<String>,
+        limit: Int = ReviewSessionPlanner.SESSION_SIZE
+    ): List<ReviewCardItem> = withContext(Dispatchers.IO) {
+        vocabIds.mapNotNull { id ->
+            val vocab = dao.getVocabularyById(id) ?: return@mapNotNull null
+            if (!vocab.isSaved || vocab.declaredKnown) return@mapNotNull null
+            val card = dao.getReviewCard(id) ?: return@mapNotNull null
+            vocab to card
+        }
+            .sortedBy { it.second.nextReviewMillis }
+            .take(limit)
+            .map { (vocab, card) -> reviewCardItem(vocab, card) }
+    }
+
     /** La frase de tus lecturas de cada palabra (la misma que enseña su tarjeta hoy), para «Escribir». */
     suspend fun contextSentences(words: List<VocabularyKnowledgeEntity>): Map<String, String> = withContext(Dispatchers.IO) {
         words.associate { it.id to contextSentenceFor(it) }.filterValues { it.isNotBlank() }
