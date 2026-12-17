@@ -436,6 +436,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                 lists to items.groupBy({ it.listId }, { it.articleId })
             }.collect { (lists, items) ->
                 _uiState.update { it.copy(readingLists = lists, readingListItems = items) }
+                pinOfflineImages()
             }
         }
         ErrorLog.isEnabled = preferences.state.value.saveErrorReports
@@ -507,14 +508,9 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                     .map { it.id }.toSet()
                 // 1.15.0: la opinión va aparte de la noticia (sección «Opinión» en Artículos) y no
                 // entra en la Portada. Se reconoce por la sección de la dirección o el titular, sin IA.
-                val opinionIds = withContext(Dispatchers.Default) {
-                    articles.asSequence()
-                        .filter { it.feedId !in recipeFeedIds }
-                        .filter { dev.cpsaul.noticias.ai.PieceKindDetector.detect(it) == dev.cpsaul.noticias.ai.PieceKind.OPINION }
-                        .map { it.id }
-                        .toSet()
+                val (newsArticles, opinionIds) = withContext(Dispatchers.Default) {
+                    dev.cpsaul.noticias.domain.engine.PortadaSelection.split(articles, recipeFeedIds)
                 }
-                val newsArticles = articles.filterNot { it.feedId in recipeFeedIds || it.id in opinionIds }
                 // Clustering is O(n²); only recent articles matter for story groups.
                 val clusterInput = newsArticles.take(MAX_CLUSTERED_ARTICLES)
                 val clusterKey = clusterInput.map { it.id }
@@ -543,10 +539,22 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 // Sin conexión (1.21.0): las fotos de los guardados se quedan en la caché y las de la
                 // Portada se bajan ya, no al verlas.
-                repository.pinImages(bookmarked.mapNotNull { it.imageLocalPath?.takeIf(String::isNotBlank) }.toSet())
+                pinOfflineImages()
                 prefetchBriefingImages(stories.map { it.lead })
             }
         }
+    }
+
+    /**
+     * Sin conexión (1.21.0): las fotos de los guardados y, desde la 1.21.1, las de las listas de
+     * lectura («Leer luego» sirve justo para leer después, quizá sin red) no se borran de la caché.
+     */
+    private fun pinOfflineImages() {
+        val state = _uiState.value
+        val listed = state.readingListItems.values.flatten().toSet()
+        val keep = state.bookmarkedArticles.asSequence() +
+            state.articles.asSequence().filter { it.id in listed }
+        repository.pinImages(keep.mapNotNull { it.imageLocalPath?.takeIf(String::isNotBlank) }.toSet())
     }
 
     private val briefingPrefetchRunning = java.util.concurrent.atomic.AtomicBoolean(false)

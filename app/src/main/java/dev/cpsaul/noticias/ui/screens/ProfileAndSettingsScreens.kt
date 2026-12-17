@@ -635,7 +635,7 @@ fun SettingsScreen(
                                         FilterChip(
                                             selected = uiState.settings.chatGptModel == modelId,
                                             onClick = { onSelectChatGptModel(modelId) },
-                                            label = { Text(modelId) }
+                                            label = { Text(modelId, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                                         )
                                     }
                                 }
@@ -758,7 +758,7 @@ fun SettingsScreen(
                                     FilterChip(
                                         selected = lp.targetLanguage == code,
                                         onClick = { onUpdateLearning { it.copy(targetLanguage = code) } },
-                                        label = { Text(name) }
+                                        label = { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                                     )
                                 }
                             }
@@ -771,7 +771,7 @@ fun SettingsScreen(
                                     FilterChip(
                                         selected = lp.explanationLanguage == code,
                                         onClick = { onUpdateLearning { it.copy(explanationLanguage = code) } },
-                                        label = { Text(name) }
+                                        label = { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                                     )
                                 }
                             }
@@ -784,7 +784,7 @@ fun SettingsScreen(
                                     FilterChip(
                                         selected = lp.cefrLevel == level,
                                         onClick = { onUpdateLearning { it.copy(cefrLevel = level) } },
-                                        label = { Text(level) }
+                                        label = { Text(level, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                                     )
                                 }
                             }
@@ -802,7 +802,7 @@ fun SettingsScreen(
                                     FilterChip(
                                         selected = lp.dailyReviewGoal == goal,
                                         onClick = { onUpdateLearning { it.copy(dailyReviewGoal = goal) } },
-                                        label = { Text(goal.toString()) }
+                                        label = { Text(goal.toString(), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                                     )
                                 }
                             }

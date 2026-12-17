@@ -17,11 +17,13 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import dev.cpsaul.noticias.MainActivity
 import dev.cpsaul.noticias.R
+import dev.cpsaul.noticias.data.local.ArticleLimits
 import dev.cpsaul.noticias.data.local.NewsDatabase
 import dev.cpsaul.noticias.data.remote.FeedCatalog
 import dev.cpsaul.noticias.diagnostics.ErrorLog
 import dev.cpsaul.noticias.domain.engine.BriefingStory
 import dev.cpsaul.noticias.domain.engine.BriefingStoryBuilder
+import dev.cpsaul.noticias.domain.engine.PortadaSelection
 import dev.cpsaul.noticias.domain.engine.RecipeFeeds
 import dev.cpsaul.noticias.domain.engine.VisualStoryClusterer
 import dev.cpsaul.noticias.learning.data.LearningDatabase
@@ -138,16 +140,25 @@ object DigestCenter {
         }
     }
 
-    /** Las historias de Portada, igual que en la app (sin recetas). */
+    /** Las historias de Portada, igual que en la app (sin recetas ni opinión). */
     suspend fun portadaStories(context: Context): List<BriefingStory> {
         val dao = NewsDatabase.getInstance(context).newsDao()
         val feeds = dao.getAllFeeds()
         val recipeIds = feeds.filter { RecipeFeeds.isRecipeFeed(it.category, it.url, FeedCatalog.recipeSourceUrls) }
             .map { it.id }.toSet()
-        val articles = dao.observeArticles().first().filterNot { it.feedId in recipeIds }
-        if (articles.isEmpty()) return emptyList()
-        val clusters = VisualStoryClusterer.cluster(articles.take(MAX_CLUSTERED))
-        return BriefingStoryBuilder.build(articles, clusters)
+        // Las mismas que la Portada de la app: sin recetas ni opinión (1.21.1).
+        val articles = try {
+            dao.observeArticles().first()
+        } catch (e: Exception) {
+            // Como en la app (1.13.5): una fila demasiado grande se recorta y se vuelve a leer.
+            if (!ArticleLimits.isCursorReadFailure(e)) throw e
+            ArticleLimits.capStoredRows(dao)
+            dao.observeArticles().first()
+        }
+        val news = PortadaSelection.split(articles, recipeIds).news
+        if (news.isEmpty()) return emptyList()
+        val clusters = VisualStoryClusterer.cluster(news.take(MAX_CLUSTERED))
+        return BriefingStoryBuilder.build(news, clusters)
     }
 
     /** El informe de los últimos 7 días, con lo que hay en el móvil. */
