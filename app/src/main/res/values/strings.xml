@@ -649,6 +649,8 @@
     <string name="factcheck_language_gap">Los verificadores que consulta Pulse publican en español e inglés; ninguno en %1$s. Que no salga nada no quiere decir que esté comprobado.</string>
     <!-- Voz natural (Supertonic 3 con sherpa-onnx), Ajustes -->
     <string name="natural_voice_section">Voz de lectura</string>
+    <string name="continuous_listening_title">Lectura continua</string>
+    <string name="continuous_listening_desc">Al acabar un artículo con Escuchar, sigue con el siguiente de la lista.</string>
     <string name="natural_voice_title">Voz natural</string>
     <string name="natural_voice_not_installed">Voz neuronal sin internet en alemán, español y 29 idiomas más. Descarga de unos %1$d MB.</string>
     <string name="natural_voice_downloading">Descargando…</string>

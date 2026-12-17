@@ -544,6 +544,20 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                 viewModel.markArticleRead(current)
                             }
                         }
+                        // «Lectura continua» (1.15.0): al escuchar, el siguiente artículo es el de esta lista
+                        // y, cuando el audio pasa a él, la página pasa también.
+                        LaunchedEffect(pagerArticles) { viewModel.setListenQueue(pagerArticles.map { it.id }) }
+                        val staleListenAdvance = remember { uiState.listenAdvancedTo }
+                        LaunchedEffect(uiState.listenAdvancedTo) {
+                            val target = uiState.listenAdvancedTo ?: return@LaunchedEffect
+                            if (target != staleListenAdvance) {
+                                val idx = pagerArticles.indexOfFirst { it.id == target }
+                                if (idx >= 0 && idx != articlePagerState.currentPage) {
+                                    articlePagerState.animateScrollToPage(idx)
+                                }
+                            }
+                            viewModel.consumeListenAdvance()
+                        }
                         Box(modifier = Modifier.fillMaxSize()) {
                             PagerGestureSlop {
                                 HorizontalPager(
@@ -752,6 +766,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     onSelectTheme = viewModel::setThemeMode,
                     onSelectReaderTextScale = viewModel::setReaderTextScale,
                     onSetSaveErrorReports = viewModel::setSaveErrorReports,
+                    onSetContinuousListening = viewModel::setContinuousListening,
                     onClearErrorReports = viewModel::clearErrorReports,
                     onExportErrorReports = { viewModel.exportErrorReports(::shareErrorReport) },
                     onClearCaches = viewModel::clearCaches,

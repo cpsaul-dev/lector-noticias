@@ -75,6 +75,8 @@ data class AppSettingsState(
     val deepLConsentAccepted: Boolean = false,
     val factCheckConfig: FactCheckConfig = FactCheckConfig(),
     val saveErrorReports: Boolean = true,
+    /** «Lectura continua» (1.15.0): al acabar de escuchar un artículo, sigue con el siguiente de la lista. */
+    val continuousListening: Boolean = true,
     /** Tamaño del texto al leer un artículo (1 = el del sistema). */
     val readerTextScale: Float = 1f,
     /** Últimas búsquedas (la más reciente primero); solo en este móvil. */
@@ -164,6 +166,11 @@ class AppPreferences(context: Context) {
         _state.value = _state.value.copy(recentSearches = emptyList())
     }
 
+    fun setContinuousListening(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_CONTINUOUS_LISTENING, enabled).apply()
+        _state.value = _state.value.copy(continuousListening = enabled)
+    }
+
     fun setSaveErrorReports(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_ERROR_REPORTS, enabled).apply()
         _state.value = _state.value.copy(saveErrorReports = enabled)
@@ -247,6 +254,7 @@ class AppPreferences(context: Context) {
                 claimReviewDumpUrl = prefs.getString(KEY_FC_DUMP_URL, "").orEmpty()
             ),
             saveErrorReports = prefs.getBoolean(KEY_ERROR_REPORTS, true),
+            continuousListening = prefs.getBoolean(KEY_CONTINUOUS_LISTENING, true),
             readerTextScale = prefs.getFloat(KEY_READER_TEXT_SCALE, 1f)
                 .coerceIn(READER_TEXT_SCALE_MIN, READER_TEXT_SCALE_MAX),
             recentSearches = prefs.getString(KEY_RECENT_SEARCHES, "").orEmpty()
@@ -292,6 +300,7 @@ class AppPreferences(context: Context) {
         private const val KEY_DEEPL_KEY = "deepl_api_key"
         private const val KEY_DEEPL_CONSENT = "deepl_consent_accepted"
         private const val KEY_ERROR_REPORTS = "save_error_reports"
+        private const val KEY_CONTINUOUS_LISTENING = "continuous_listening"
         private const val KEY_READER_TEXT_SCALE = "reader_text_scale"
         private const val KEY_RECENT_SEARCHES = "recent_searches"
         private const val KEY_CATEGORY_ORDER = "category_order"
