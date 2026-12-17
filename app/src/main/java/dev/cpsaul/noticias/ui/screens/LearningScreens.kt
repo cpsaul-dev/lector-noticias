@@ -368,7 +368,8 @@ fun WordLookupBottomSheet(
                 Text(
                     text = errorMessage,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error
+                    // Sin rojo (regla de Aprender): el aviso de la IA va en el color secundario del texto
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
@@ -492,7 +493,7 @@ fun SentenceAnalysisBottomSheet(
                 }
             }
             if (!errorMessage.isNullOrBlank()) {
-                Text(errorMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                Text(errorMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (result != null) {
                 Text(

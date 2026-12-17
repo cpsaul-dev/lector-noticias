@@ -43,6 +43,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.platform.testTag
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -120,7 +121,9 @@ fun LearnHomeScreen(
     /** Dictado o gramática a medias de hoy: la fila dice que sigues donde lo dejaste. */
     resume: dev.cpsaul.noticias.ui.viewmodel.LearningResume = dev.cpsaul.noticias.ui.viewmodel.LearningResume(),
     /** Pronunciación con el micrófono (reconocimiento solo en el móvil). */
-    onStartPronunciation: () -> Unit = {}
+    onStartPronunciation: () -> Unit = {},
+    /** Minutos de cada práctica: la mediana de tus sesiones (1.22.0). */
+    practiceMinutes: Map<String, Int> = dev.cpsaul.noticias.learning.data.PracticeTimeStore.DEFAULT_MINUTES
 ) {
     val focusShowMore = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     LazyColumn(
@@ -230,6 +233,24 @@ fun LearnHomeScreen(
                         )
                     }
                 }
+                // Objetivo semanal de constancia (1.22.0): días de esta semana, sin puntos ni fallos
+                val weekly = learningPrefs.weeklyDaysGoal
+                if (weekly > 0) {
+                    Text(
+                        text = if (activity.activeDaysThisWeek >= weekly) {
+                            stringResource(R.string.learn_weekly_met)
+                        } else {
+                            stringResource(R.string.learn_weekly_progress, activity.activeDaysThisWeek, weekly)
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (activity.activeDaysThisWeek >= weekly) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.testTag("learn_weekly_goal")
+                    )
+                }
                 // Días del mes en vez de un cero brusco cuando la racha se corta
                 if (activity.streakDays == 0 && activity.activeDaysThisMonth > 0) {
                     Text(
@@ -270,7 +291,7 @@ fun LearnHomeScreen(
                             } else {
                                 stringResource(R.string.learn_dictation_subtitle)
                             },
-                            minutes = 2,
+                            minutes = practiceMinutes[dev.cpsaul.noticias.learning.data.PracticeTimeStore.DICTATION] ?: 2,
                             onClick = onStartDictation
                         )
                     }
@@ -281,19 +302,19 @@ fun LearnHomeScreen(
                         } else {
                             stringResource(R.string.learn_grammar_subtitle)
                         },
-                        minutes = 3,
+                        minutes = practiceMinutes[dev.cpsaul.noticias.learning.data.PracticeTimeStore.GRAMMAR] ?: 3,
                         onClick = onStartGrammar
                     )
                     PracticeRow(
                         title = stringResource(R.string.learn_writing_title),
                         subtitle = stringResource(R.string.learn_writing_subtitle),
-                        minutes = 5,
+                        minutes = practiceMinutes[dev.cpsaul.noticias.learning.data.PracticeTimeStore.WRITING] ?: 5,
                         onClick = onStartWriting
                     )
                     PracticeRow(
                         title = stringResource(R.string.pron_title),
                         subtitle = stringResource(R.string.pron_subtitle),
-                        minutes = 3,
+                        minutes = practiceMinutes[dev.cpsaul.noticias.learning.data.PracticeTimeStore.PRONUNCIATION] ?: 3,
                         onClick = onStartPronunciation
                     )
                 }
@@ -436,7 +457,9 @@ fun ReviewSessionScreen(
     /** Cuatro notas (con Difícil y Fácil) si se eligió en Ajustes; si no, Otra vez y Bien. */
     fourGrades: Boolean = false,
     /** Deshace la última nota (un toque impulsivo no estropea el calendario). */
-    onUndo: () -> Unit = {}
+    onUndo: () -> Unit = {},
+    /** «Apartar 2 semanas» en una palabra que se resiste (1.22.0). */
+    onSnooze: () -> Unit = {}
 ) {
     Scaffold(
         topBar = {
@@ -486,12 +509,13 @@ fun ReviewSessionScreen(
                 else -> ReviewCardStep(
                     item = current,
                     // La tarjeta se vuelve a mostrar boca arriba tras cada nota, aunque se repita
-                    stepKey = ui.session.reviewed,
+                    stepKey = ui.session.step,
                     previews = ui.previews,
                     gradingEnabled = !ui.isGrading,
                     fourGrades = fourGrades,
                     onGrade = onGrade,
-                    onSpeak = onSpeak
+                    onSpeak = onSpeak,
+                    onSnooze = onSnooze
                 )
             }
         }
@@ -592,7 +616,8 @@ private fun ReviewCardStep(
     gradingEnabled: Boolean,
     fourGrades: Boolean,
     onGrade: (FsrsRating) -> Unit,
-    onSpeak: (String, String) -> Unit
+    onSpeak: (String, String) -> Unit,
+    onSnooze: () -> Unit = {}
 ) {
     var flipped by remember(stepKey) { mutableStateOf(false) }
     // Tras girar, las notas esperan un instante: un doble toque impulsivo no puntúa una tarjeta sin verla
@@ -653,6 +678,65 @@ private fun ReviewCardStep(
             }
         } else {
             GradeButtons(previews = previews, fourGrades = fourGrades, enabled = gradingEnabled && gradesReady, onGrade = onGrade)
+            if (item.isLeech) {
+                LeechNote(item = item, enabled = gradingEnabled, onSpeak = onSpeak, onSnooze = onSnooze)
+            }
+        }
+    }
+}
+
+/**
+ * Palabra que se resiste (1.22.0): sin cifras ni rojo. Otra frase tuya para verla en otro contexto
+ * y la opción de apartarla 2 semanas, que es lo que recomiendan para no frustrarse (TDAH).
+ */
+@Composable
+private fun LeechNote(
+    item: ReviewCardItem,
+    enabled: Boolean,
+    onSpeak: (String, String) -> Unit,
+    onSnooze: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth().testTag("leech_note")
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.review_leech_title),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold
+            )
+            val other = item.otherSentence
+            if (other != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = other,
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            fontFamily = dev.cpsaul.noticias.ui.theme.EditorialSerifFamily
+                        ),
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = { onSpeak(other, item.vocab.targetLang) }) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.VolumeUp,
+                            contentDescription = stringResource(R.string.review_leech_listen)
+                        )
+                    }
+                }
+            } else {
+                Text(
+                    text = stringResource(R.string.review_leech_body),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            TextButton(onClick = onSnooze, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.review_leech_snooze), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }

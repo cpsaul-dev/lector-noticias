@@ -791,4 +791,16 @@
     <string name="reading_list_remove">Quitar de la lista</string>
     <string name="reading_list_empty">Esta lista está vacía. Añade artículos desde el lector con el botón de listas.</string>
     <string name="reading_list_read_later_empty">Nada para luego. Mantén pulsado un artículo o usa el botón de listas del lector.</string>
+    <!-- 1.22.0: palabras que se resisten, objetivo semanal y voz de Austria -->
+    <string name="review_leech_title">Esta palabra se resiste</string>
+    <string name="review_leech_body">Pasa a menudo. Puedes apartarla un tiempo y volver con ella más tarde.</string>
+    <string name="review_leech_listen">Escuchar la otra frase</string>
+    <string name="review_leech_snooze">Apartar 2 semanas</string>
+    <string name="learn_weekly_title">Objetivo semanal</string>
+    <string name="learn_weekly_setting_sub">Días por semana con práctica o lectura</string>
+    <string name="learn_weekly_none">No</string>
+    <string name="learn_weekly_progress">%1$d de %2$d días esta semana</string>
+    <string name="learn_weekly_met">Semana cumplida</string>
+    <string name="learn_austrian_voice_title">Voz de Austria aunque use internet</string>
+    <string name="learn_austrian_voice_sub">Si no, gana una voz de Alemania que funciona sin conexión</string>
 </resources>

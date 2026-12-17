@@ -68,8 +68,14 @@ data class ReviewCardItem(
     val card: ReviewCardEntity,
     val contextSentence: String,
     /** La frase es el ejemplo que escribió la IA, no una frase real de tus lecturas. */
-    val contextIsExample: Boolean = false
+    val contextIsExample: Boolean = false,
+    /** Palabra que se resiste (1.22.0): otra frase real tuya para verla en otro contexto, si la hay. */
+    val otherSentence: String? = null
 ) {
+    /** Se resiste: muchos olvidos. El reverso lo dice sin cifras y deja apartarla 2 semanas. */
+    val isLeech: Boolean
+        get() = dev.cpsaul.noticias.learning.engine.LeechPolicy.isLeech(card.lapses, vocab.declaredKnown)
+
     val grammar: Map<String, String>
         get() = runCatching {
             val obj = JSONObject(vocab.grammarJson)
@@ -184,6 +190,7 @@ class LearningRepository internal constructor(
                 createdAt = nowMillis
             )
         )
+        invalidateKnownCache()
         updated
     }
 
@@ -219,6 +226,7 @@ class LearningRepository internal constructor(
             } else {
                 dao.deleteReviewCard(vocabId)
             }
+            invalidateKnownCache()
         }
 
     suspend fun markDeclaredKnown(vocabId: String, known: Boolean, nowMillis: Long = System.currentTimeMillis()) =
@@ -232,10 +240,12 @@ class LearningRepository internal constructor(
                 else -> VocabState.ENCOUNTERED.name
             }
             dao.setDeclaredKnown(vocabId, known, nextState, nowMillis)
+            invalidateKnownCache()
         }
 
     suspend fun deleteVocabulary(vocabId: String) = withContext(Dispatchers.IO) {
         dao.deleteVocabularyById(vocabId)
+        invalidateKnownCache()
     }
 
     suspend fun getDueReviewItems(
@@ -276,9 +286,32 @@ class LearningRepository internal constructor(
 
     private suspend fun reviewCardItem(vocab: VocabularyKnowledgeEntity, card: ReviewCardEntity): ReviewCardItem {
         val sentence = contextSentenceFor(vocab)
+        val contexts = dao.getContextsForVocab(vocab.id).map { it.sentence }
         val isExample = sentence.isNotBlank() && sentence == vocab.exampleSentence.trim() &&
-            dao.getContextsForVocab(vocab.id).none { it.sentence.trim() == sentence }
-        return ReviewCardItem(vocab = vocab, card = card, contextSentence = sentence, contextIsExample = isExample)
+            contexts.none { it.trim() == sentence }
+        val other = if (dev.cpsaul.noticias.learning.engine.LeechPolicy.isLeech(card.lapses, vocab.declaredKnown)) {
+            dev.cpsaul.noticias.learning.engine.LeechPolicy.otherSentence(contexts, sentence)
+        } else {
+            null
+        }
+        return ReviewCardItem(
+            vocab = vocab,
+            card = card,
+            contextSentence = sentence,
+            contextIsExample = isExample,
+            otherSentence = other
+        )
+    }
+
+    /**
+     * «Apartar 2 semanas» (1.22.0): una palabra que se resiste deja de salir en el repaso durante
+     * [dev.cpsaul.noticias.learning.engine.LeechPolicy.SNOOZE_DAYS] días. No cuenta como repaso ni
+     * cambia su estabilidad: al volver, sigue donde estaba.
+     */
+    suspend fun snoozeCard(vocabId: String, nowMillis: Long = System.currentTimeMillis()) = withContext(Dispatchers.IO) {
+        val card = dao.getReviewCard(vocabId) ?: return@withContext
+        dao.upsertReviewCard(card.copy(nextReviewMillis = dev.cpsaul.noticias.learning.engine.LeechPolicy.snoozedUntil(nowMillis)))
+        invalidateKnownCache()
     }
 
     /** Cuántas tarjetas puedes repasar ahora (con el tope de nuevas) y cuándo vuelve la siguiente. */
@@ -415,6 +448,30 @@ class LearningRepository internal constructor(
         targetLang: String,
         nowMillis: Long = System.currentTimeMillis()
     ): KnownWordSets = withContext(Dispatchers.IO) {
+        // 1.22.0: antes se cargaba todo el vocabulario y todas las tarjetas tras cada respuesta del
+        // dictado y en cada párrafo leído. Ahora se guarda un rato y se olvida al cambiar los datos.
+        // Sin base de datos de verdad (tests con un DAO falso) no se guarda nada.
+        if (db == null) return@withContext computeKnownWordSets(targetLang, nowMillis)
+        knownCache[targetLang]?.takeIf { KnownSetsCache.isFresh(it.first, nowMillis) }?.let { return@withContext it.second }
+        val computed = computeKnownWordSets(targetLang, nowMillis)
+        knownCache[targetLang] = nowMillis to computed
+        computed
+    }
+
+    private val knownCache = ConcurrentHashMap<String, Pair<Long, KnownWordSets>>()
+
+    /** Se llama al escribir vocabulario o tarjetas; Room también lo avisa con su observador. */
+    internal fun invalidateKnownCache() = knownCache.clear()
+
+    init {
+        db?.invalidationTracker?.addObserver(
+            object : androidx.room.InvalidationTracker.Observer(arrayOf("vocabulary_knowledge", "review_cards")) {
+                override fun onInvalidated(tables: Set<String>) = invalidateKnownCache()
+            }
+        )
+    }
+
+    private suspend fun computeKnownWordSets(targetLang: String, nowMillis: Long): KnownWordSets {
         val locale = dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer.localeForLanguage(targetLang)
         val cards = dao.getAllReviewCards(targetLang).associateBy { it.vocabId }
         val vocab = dao.getVocabulary(targetLang)
@@ -435,7 +492,7 @@ class LearningRepository internal constructor(
             .filter { it.isNotBlank() }
             .toSet()
         val known = forms(knownEntries)
-        KnownWordSets(
+        return KnownWordSets(
             known = known,
             learning = forms(learningEntries) - known,
             knownCount = knownEntries.size
@@ -589,6 +646,7 @@ class LearningRepository internal constructor(
                         elapsedDays = PRACTICE_EVENT_ELAPSED_DAYS
                     )
                 )
+                invalidateKnownCache()
             }
         }
         Unit
@@ -646,6 +704,7 @@ class LearningRepository internal constructor(
         dao.upsertReviewCard(previousCard)
         dao.setVocabularyState(previousCard.vocabId, previousVocabState, nowMillis)
         dao.deleteReviewEvent(eventId)
+        invalidateKnownCache()
     }
 
     suspend fun submitReview(
@@ -708,6 +767,7 @@ class LearningRepository internal constructor(
         if (vocab != null) {
             dao.upsertVocabulary(vocab.copy(state = updated.state.name, updatedAt = nowMillis))
         }
+        invalidateKnownCache()
         updated
     }
 
@@ -850,9 +910,11 @@ class LearningRepository internal constructor(
 
     suspend fun deleteLanguageData(targetLang: String) = withContext(Dispatchers.IO) {
         db?.deleteLanguageData(targetLang)
+        invalidateKnownCache()
     }
 
     suspend fun deleteAllData() = withContext(Dispatchers.IO) {
         db?.deleteAllLearningData()
+        invalidateKnownCache()
     }
 }

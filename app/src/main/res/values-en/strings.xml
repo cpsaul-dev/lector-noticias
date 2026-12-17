@@ -790,4 +790,16 @@
     <string name="reading_list_remove">Remove from list</string>
     <string name="reading_list_empty">This list is empty. Add articles from the reader with the lists button.</string>
     <string name="reading_list_read_later_empty">Nothing for later. Long-press an article or use the reader\'s lists button.</string>
+    <!-- 1.22.0: stubborn words, weekly goal and Austrian voice -->
+    <string name="review_leech_title">This word is a tough one</string>
+    <string name="review_leech_body">It happens. You can set it aside for a while and come back to it later.</string>
+    <string name="review_leech_listen">Listen to the other sentence</string>
+    <string name="review_leech_snooze">Set aside 2 weeks</string>
+    <string name="learn_weekly_title">Weekly goal</string>
+    <string name="learn_weekly_setting_sub">Days per week with practice or reading</string>
+    <string name="learn_weekly_none">Off</string>
+    <string name="learn_weekly_progress">%1$d of %2$d days this week</string>
+    <string name="learn_weekly_met">Week done</string>
+    <string name="learn_austrian_voice_title">Austrian voice even if online</string>
+    <string name="learn_austrian_voice_sub">Otherwise a German voice that works offline wins</string>
 </resources>

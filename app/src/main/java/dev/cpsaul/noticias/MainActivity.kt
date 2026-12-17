@@ -1061,7 +1061,8 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                             currentRoute = AppRoute.Home
                         },
                         fourGrades = uiState.settings.learning.fourGrades,
-                        onUndo = viewModel::undoLastReview
+                        onUndo = viewModel::undoLastReview,
+                        onSnooze = viewModel::snoozeReviewCard
                     )
                 }
 
@@ -1367,7 +1368,8 @@ private fun HomeTabScaffold(
                                 modifier = contentModifier,
                                 header = { pageHeader(title) },
                                 onOpenPortada = { onTabChange(0) },
-                                resume = uiState.learningResume
+                                resume = uiState.learningResume,
+                                practiceMinutes = uiState.practiceMinutes
                             )
                         }
                     }

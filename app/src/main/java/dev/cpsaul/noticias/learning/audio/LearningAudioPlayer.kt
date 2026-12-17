@@ -124,6 +124,10 @@ class LearningAudioController(context: Context) {
         }
         .build()
 
+    internal fun forgetChosenVoices() {
+        synchronized(voiceByLang) { voiceByLang.clear() }
+    }
+
     /** País de la última voz puesta con [applyLanguage]. */
     @Volatile
     private var lastVoiceCountry: String? = null
@@ -673,7 +677,12 @@ class LearningAudioController(context: Context) {
                     notInstalled = v.features?.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED) == true
                 )
             }
-            val best = SpeechVoices.chooseVoice(candidates, langCode, SpeechVoices.defaultCountryFor(langCode))
+            val best = SpeechVoices.chooseVoice(
+                candidates,
+                langCode,
+                SpeechVoices.defaultCountryFor(langCode),
+                preferCountryEvenIfOnline = preferRegionalVoice
+            )
             voices.firstOrNull { it.name == best?.name }
         }?.also { found -> synchronized(voiceByLang) { voiceByLang[langCode] = found } }
         if (voice != null && runCatching { engine.setVoice(voice) }.getOrDefault(TextToSpeech.ERROR) == TextToSpeech.SUCCESS) {
@@ -711,6 +720,18 @@ class LearningAudioController(context: Context) {
         private var activeInstance: WeakReference<LearningAudioController>? = null
 
         val SPEECH_RATES = listOf(0.7f, 0.8f, 1.0f, 1.25f, 1.5f)
+
+        /**
+         * Ajustes › «Voz de Austria aunque pida red» (1.22.0). Al cambiarlo se olvida la voz elegida,
+         * para que la próxima frase ya suene con la nueva.
+         */
+        @Volatile
+        var preferRegionalVoice: Boolean = false
+            set(value) {
+                if (field == value) return
+                field = value
+                activeInstance?.get()?.forgetChosenVoices()
+            }
 
         /**
          * Las voces del sistema a 1× van algo deprisa para escuchar prensa (y más en otro idioma):

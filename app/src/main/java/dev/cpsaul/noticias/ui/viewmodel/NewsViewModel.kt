@@ -291,6 +291,8 @@ data class NewsUiState(
     val dictation: DictationUi? = null,
     /** Prácticas que dejaste a medias hoy: cuántas preguntas quedan, para seguir donde lo dejaste. */
     val learningResume: LearningResume = LearningResume(),
+    /** Minutos de cada práctica en la portada de Aprender (tus medianas, 1.22.0). */
+    val practiceMinutes: Map<String, Int> = dev.cpsaul.noticias.learning.data.PracticeTimeStore.DEFAULT_MINUTES,
     val grammarPractice: GrammarPracticeUi? = null,
     val writingPractice: WritingPracticeUi? = null,
     val pronunciation: PronunciationUi? = null,
@@ -363,6 +365,22 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Lo mismo en disco (semilla y posición), por si el sistema cierra la app entre medias. */
     private val resumeStore by lazy { dev.cpsaul.noticias.learning.data.PracticeResumeStore(appContext) }
+    private val practiceTimes by lazy { dev.cpsaul.noticias.learning.data.PracticeTimeStore(appContext) }
+
+    /** Cuándo empezó cada práctica abierta («Otra ronda» sigue contando la misma sesión). */
+    private val practiceStartedAt = mutableMapOf<String, Long>()
+
+    private fun startPracticeTimer(kind: String) {
+        if (kind !in practiceStartedAt) practiceStartedAt[kind] = System.currentTimeMillis()
+    }
+
+    private fun stopPracticeTimer(kind: String) {
+        val started = practiceStartedAt.remove(kind) ?: return
+        runCatching {
+            practiceTimes.record(kind, System.currentTimeMillis() - started)
+            _uiState.update { it.copy(practiceMinutes = practiceTimes.minutes()) }
+        }
+    }
     private var dictationSeed = 0L
     private var grammarSeed = 0L
     private val imageCache = ImageDiskCache(File(appContext.filesDir, "article_images"))
@@ -447,6 +465,8 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             recoverOldImages()
         }
         audioController.onArticleFinished = ::continueListening
+        dev.cpsaul.noticias.learning.audio.LearningAudioController.preferRegionalVoice =
+            preferences.state.value.learning.preferAustrianVoice
         viewModelScope.launch {
             audioController.state.collect { playback ->
                 _uiState.update { it.copy(playbackState = playback) }
@@ -1778,6 +1798,8 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         val prevLang = preferences.state.value.learning.targetLanguage
         val prevBimodal = preferences.state.value.learning.bimodalMode
         preferences.updateLearningPreferences(transform)
+        dev.cpsaul.noticias.learning.audio.LearningAudioController.preferRegionalVoice =
+            preferences.state.value.learning.preferAustrianVoice
         val newLang = preferences.state.value.learning.targetLanguage
         // La traducción al escuchar también se cambia desde Ajustes: el reproductor la aplica en el próximo «Escuchar»
         val newBimodal = preferences.state.value.learning.bimodalMode
@@ -1808,8 +1830,10 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             val marked = learningRepository.wordsToMark(lang)
             val stats = runCatching { learningRepository.statsSummary(lang) }.getOrNull()
             val newWords = runCatching { learningRepository.newWordsToMark(lang) }.getOrDefault(emptySet())
+            val minutes = runCatching { practiceTimes.minutes() }.getOrDefault(dev.cpsaul.noticias.learning.data.PracticeTimeStore.DEFAULT_MINUTES)
             _uiState.update {
                 it.copy(
+                    practiceMinutes = minutes,
                     learningNewWords = newWords,
                     learningStats = stats,
                     learningProgress = summary,
@@ -1924,6 +1948,47 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /**
+     * «Apartar 2 semanas» en una palabra que se resiste: sale de la ronda sin nota y no vuelve hasta
+     * dentro de 14 días. No se puede deshacer con «Deshacer» (no es una nota).
+     */
+    fun snoozeReviewCard() {
+        var vocabId: String? = null
+        var next: dev.cpsaul.noticias.learning.engine.ReviewSessionState? = null
+        _uiState.update { state ->
+            val ui = state.reviewSession ?: return@update state
+            val id = ui.session.current
+            if (ui.isGrading || id == null) return@update state
+            vocabId = id
+            next = ui.session.skipCurrent()
+            state.copy(reviewSession = ui.copy(isGrading = true))
+        }
+        val id = vocabId ?: return
+        val session = next ?: return
+        viewModelScope.launch {
+            val lang = preferences.state.value.learning.targetLanguage
+            try {
+                learningRepository.snoozeCard(id)
+            } catch (e: Exception) {
+                ErrorLog.record(appContext, "Apartar palabra", e)
+            }
+            val outlook = if (session.isFinished) learningRepository.reviewOutlook(lang) else null
+            _uiState.update { state ->
+                val ui = state.reviewSession ?: return@update state
+                state.copy(
+                    reviewSession = ui.copy(
+                        session = session,
+                        previews = previewsFor(session.current?.let(ui.cards::get)),
+                        isGrading = false,
+                        outlook = outlook,
+                        undo = null
+                    )
+                )
+            }
+            refreshLearningStats()
+        }
+    }
+
     /** Deshace la última nota: la tarjeta vuelve a salir como estaba y la nota no cuenta. */
     fun undoLastReview() {
         var undo: ReviewUndo? = null
@@ -2015,6 +2080,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun startDictation() {
+        startPracticeTimer(dev.cpsaul.noticias.learning.data.PracticeTimeStore.DICTATION)
         val lang = preferences.state.value.learning.targetLanguage
         val paused = pausedDictation?.takeIf { it.first == today() }?.second
         val stored = if (paused == null) storedPause(dev.cpsaul.noticias.learning.data.PracticeResumeStore.DICTATION) else null
@@ -2092,6 +2158,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Empieza una ronda de pronunciación con 5 frases de tus lecturas. */
     fun startPronunciation() {
+        startPracticeTimer(dev.cpsaul.noticias.learning.data.PracticeTimeStore.PRONUNCIATION)
         val lang = preferences.state.value.learning.targetLanguage
         _uiState.update { it.copy(pronunciation = PronunciationUi(isLoading = true)) }
         viewModelScope.launch {
@@ -2109,10 +2176,12 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun endPronunciation() {
+        stopPracticeTimer(dev.cpsaul.noticias.learning.data.PracticeTimeStore.PRONUNCIATION)
         _uiState.update { it.copy(pronunciation = null) }
     }
 
     fun endDictation() {
+        stopPracticeTimer(dev.cpsaul.noticias.learning.data.PracticeTimeStore.DICTATION)
         val ui = _uiState.value.dictation
         // Si respondiste la pregunta actual, se sigue por la siguiente
         val resumeAt = ui?.let { if (it.selectedIndex != null) it.copy(index = it.index + 1, selectedIndex = null) else it }
@@ -2128,6 +2197,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     private var practiceJob: Job? = null
 
     fun startGrammarPractice() {
+        startPracticeTimer(dev.cpsaul.noticias.learning.data.PracticeTimeStore.GRAMMAR)
         val lang = preferences.state.value.learning.targetLanguage
         practiceJob?.cancel()
         val paused = pausedGrammar?.takeIf { it.first == today() }?.second
@@ -2241,6 +2311,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun endGrammarPractice() {
+        stopPracticeTimer(dev.cpsaul.noticias.learning.data.PracticeTimeStore.GRAMMAR)
         practiceJob?.cancel()
         val ui = _uiState.value.grammarPractice
         val resumeAt = ui?.let { if (it.selectedIndex != null) it.copy(index = it.index + 1, selectedIndex = null) else it }
@@ -2256,6 +2327,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     // --- Sección Aprender: escribir y corregir ---
 
     fun startWritingPractice() {
+        startPracticeTimer(dev.cpsaul.noticias.learning.data.PracticeTimeStore.WRITING)
         val lang = preferences.state.value.learning.targetLanguage
         practiceJob?.cancel()
         _uiState.update { it.copy(writingPractice = WritingPracticeUi(isLoading = true)) }
@@ -2316,6 +2388,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun endWritingPractice() {
+        stopPracticeTimer(dev.cpsaul.noticias.learning.data.PracticeTimeStore.WRITING)
         practiceJob?.cancel()
         _uiState.update { it.copy(writingPractice = null) }
     }
@@ -2958,6 +3031,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             pausedDictation = null
             pausedGrammar = null
             runCatching { resumeStore.clearAll() }
+            runCatching { practiceTimes.clearAll() }
             publishResume()
             refreshLearningStats()
             _uiState.update { it.copy(snackbarMessage = appContext.getString(R.string.learning_data_deleted)) }
