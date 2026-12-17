@@ -1,0 +1,14 @@
+name: Validar feeds
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ 'claude/project-thread-gws5qj' ]
+    paths: [ 'scripts/validar_feeds.py', '.github/workflows/validar-feeds.yml' ]
+
+jobs:
+  feeds:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/validar_feeds.py
