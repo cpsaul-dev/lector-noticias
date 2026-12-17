@@ -61,7 +61,8 @@ object BackupMerge {
         ) { l, r -> if (r.updatedAt > l.updatedAt) r else l }
 
         // Cada ajuste por separado: cambiar el tema en un móvil no pisa el nivel elegido en el otro.
-        val settings = threeWay(base?.settings, local.settings, remote.settings) { l, _ -> l }
+        // Sin base (restaurar una copia o un móvil que se une), mandan los ajustes de la copia.
+        val settings = threeWay(base?.settings, local.settings, remote.settings) { l, r -> if (base == null) r else l }
 
         return BackupDoc(
             exportedAt = now,

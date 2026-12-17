@@ -100,6 +100,13 @@ class BackupMergeTest {
     }
 
     @Test
+    fun restoringACopyTakesItsSettings() {
+        val local = BackupDoc(settings = mapOf("theme" to "SYSTEM"))
+        val copy = BackupDoc(settings = mapOf("theme" to "DARK"))
+        assertEquals("DARK", BackupMerge.merge(null, local, copy).settings["theme"])
+    }
+
+    @Test
     fun eventsAreUnitedOnce() {
         val e1 = BackupEvent("e1", vocabKey("de", "Haus", ""), "de", 3, 10, 0.0)
         val e2 = BackupEvent("e2", vocabKey("de", "Haus", ""), "de", 1, 20, 1.0)
