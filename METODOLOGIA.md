@@ -132,11 +132,23 @@ Revisado el 8 de diciembre de 2026. «Sin dato» quiere decir que Pulse todavía
 
 Límites: la selección y el orden los decide Google News, no Pulse; «internacional» no quiere decir neutral, solo otro punto de vista.
 
+## 8 bis. Cómo está hecho este texto (sin IA)
+
+En **Verificar › Cómo está hecho** la app cuenta, con reglas y sin IA, lo que se ve en el propio texto. Sigue los indicadores del [Trust Project](https://thetrustproject.org/wp-content/uploads/2024/09/TrustProject_Trust-Indicators_Download.pdf) («¿cuál es su fuente?», «¿noticia, opinión o qué?») y los pasos de los verificadores de la IFCN ([AAP FactCheck](https://www.aap.com.au/factcheck-resources/how-we-check-the-facts/): rastrear el dato hasta su origen, buscar dos fuentes independientes, comprobar la foto):
+
+- Frases con fuente con nombre, citas y frases con fuentes sin nombre («fuentes cercanas», «aus Regierungskreisen»), estas últimas copiadas tal cual.
+- Frases con cifras en las que ni esa frase ni la anterior dicen de dónde sale el dato.
+- Instituciones que publican sus propios datos (INE, Statistik Austria, Eurostat…; lista cerrada en el código) con su web oficial, o el documento si el artículo lo enlaza, y los enlaces del artículo a otras webs.
+- Marcas que cambian cómo leer la pieza: contenido pagado («Entgeltliche Einschaltung», «Patrocinado»), nota de prensa (OTS, «Rückfragehinweis»), texto de agencia (APA, dpa, EFE…), corrección del medio, titular con cifras o nombres que el texto no recoge, titular en pregunta, fechas de hace más de un año y última hora (menos de 2 horas).
+- La foto: enlaces a Google Lens, TinEye y Bing con su dirección. Que no salga nada no demuestra que sea original ([First Draft](https://firstdraftnews.org/articles/verification-as-a-process-tools-and-techniques-to-get-to-the-truth/)).
+
+No hay nota, puntuación ni semáforo, y nada dice si la noticia es verdad. **Esto no es una verificación**: un verificador además va al documento original, pregunta a quien hizo la afirmación y consulta a expertos.
+
 ## 9. Límites conocidos
 
 - No hay verificadores en alemán.
 - Las mediciones de orientación publicadas son pocas y antiguas (2017); muchos medios salen «Sin dato».
-- Imágenes y vídeos quedan fuera: Pulse no los comprueba.
+- Imágenes y vídeos: Pulse no los comprueba; solo abre la búsqueda inversa de la foto.
 - La comprobación automática no detecta una tergiversación bien redactada (ver sección 3).
 - Los modelos de IA tienen sesgos propios; las salidas pueden variar entre AiHub y ChatGPT.
 
@@ -155,6 +167,7 @@ Cada propuesta se contesta en el propio formulario. Un dato nuevo entra en la ta
 
 | Fecha | Cambio | Por qué |
 |---|---|---|
+| 2026-12-17 | Pulse 1.22.0: «Cómo está hecho este texto» (fuentes con y sin nombre, cifras sin origen, fuentes primarias, pagado, nota de prensa, agencia, correcciones, fechas antiguas, última hora, búsqueda inversa de la foto) | Petición del propietario: más validación de fuentes, contrastada con el método de verificadores profesionales |
 | 2026-12-08 | Pulse 1.8.1: cifras con escala, nombres entre idiomas, valoraciones y veredictos, citas del resumen, órdenes escondidas, sátira y opinión, contraste comprobado medio a medio, contexto contra el párrafo de su cita, preguntas de Aprender con prueba | Prueba de plantillas con casos trampa: la 1.8.0 dejaba pasar invenciones que no tenían cifras |
 | 2026-12-08 | Primera versión de la hoja (Pulse 1.8.0): principios P0–P9, comprobación sin IA, puntos discutibles, ficha del medio, contraste en tres ámbitos | Petición del propietario: que la verificación ayude a entender la realidad con varios puntos de vista y que la IA no invente |
 

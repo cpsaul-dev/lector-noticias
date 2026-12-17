@@ -53,6 +53,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Article
 import androidx.compose.material.icons.automirrored.filled.FactCheck
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
@@ -1238,6 +1239,8 @@ fun ArticleDetailScreen(
     factCheckState: ArticleFactCheckState,
     /** La hoja de verificadores pedida desde el botón de IA fijo ya se abrió. */
     onFactCheckSheetShown: () -> Unit = {},
+    /** La hoja «Cómo está hecho» pedida desde el botón de IA fijo ya se abrió. */
+    onTextReportShown: () -> Unit = {},
     cloudAllowed: Boolean,
     showBackButton: Boolean,
     onBack: () -> Unit,
@@ -1335,6 +1338,14 @@ fun ArticleDetailScreen(
     }
     var showFactCheckSheet by remember(article.id) { mutableStateOf(false) }
     var showOutletSheet by remember(article.id) { mutableStateOf(false) }
+    // «Cómo está hecho este texto» (1.22.0): sin IA; el botón de IA fijo lo pide a través del estado.
+    var showTextReportSheet by remember(article.id) { mutableStateOf(false) }
+    LaunchedEffect(factCheckState.textReportRequested) {
+        if (factCheckState.textReportRequested) {
+            showTextReportSheet = true
+            onTextReportShown()
+        }
+    }
     val appContext = androidx.compose.ui.platform.LocalContext.current
     // Ficha de medios (1.8.0): datos escritos a mano, con fuente y año; la IA no los toca.
     val outletProfiles = remember {
@@ -2024,6 +2035,7 @@ fun ArticleDetailScreen(
                         showFactCheckSheet = true
                     },
                     onStopAi = { onStopAi(cancelledText) },
+                    onOpenTextReport = { showTextReportSheet = true },
                     onAsk = { showAskPanel = true },
                     onOpenLearning = if (learningPrefs.enabled) {
                         {
@@ -2213,6 +2225,40 @@ fun ArticleDetailScreen(
                 dev.cpsaul.noticias.ui.components.OutletProfileCard(
                     sourceName = sourceName,
                     profile = dev.cpsaul.noticias.domain.engine.OutletProfiles.forUrl(outletProfiles, article.url),
+                    onOpenUrl = onOpenUrl
+                )
+            }
+        }
+    }
+
+    if (showTextReportSheet) {
+        val reportSheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val report = remember(article.id, article.contentMarkdown) {
+            dev.cpsaul.noticias.domain.engine.TextReports.analyze(
+                title = article.title,
+                body = article.contentMarkdown,
+                url = article.url,
+                author = article.author,
+                publishedAt = article.publishedAt,
+                isTruncated = article.isTruncated,
+                imageUrl = article.imageUrl
+            )
+        }
+        androidx.compose.material3.ModalBottomSheet(
+            onDismissRequest = { showTextReportSheet = false },
+            sheetState = reportSheetState,
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Fiordo.gutter)
+                    .padding(bottom = 28.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                dev.cpsaul.noticias.ui.components.TextReportCard(
+                    report = report,
+                    author = article.author,
                     onOpenUrl = onOpenUrl
                 )
             }
@@ -2944,6 +2990,8 @@ fun FloatingAiActionHub(
     onCheckFactCheckers: () -> Unit,
     onStopAi: () -> Unit,
     modifier: Modifier = Modifier,
+    /** «Cómo está hecho» (1.22.0): señales del propio texto, sin IA. Nulo: no sale. */
+    onOpenTextReport: (() -> Unit)? = null,
     /** Abre la hoja «Aprender» del artículo. Nulo si el modo aprender idiomas está apagado: no sale. */
     onOpenLearning: (() -> Unit)? = null,
     /** «Preguntar» (1.12.0): abre la hoja para preguntar sobre la noticia. Nulo: no sale. */
@@ -2993,6 +3041,11 @@ fun FloatingAiActionHub(
                 } else {
                     AiMenuPill(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.ai_verify_back), muted = true) {
                         verifyOpen = false
+                    }
+                    if (onOpenTextReport != null) {
+                        AiMenuPill(Icons.AutoMirrored.Filled.Article, stringResource(R.string.ai_verify_text_report)) {
+                            act(onOpenTextReport)
+                        }
                     }
                     AiMenuPill(Icons.Default.History, stringResource(R.string.ai_tile_context)) {
                         act { onQuickAction(ActionKind.BACKGROUND_CONTEXT) }

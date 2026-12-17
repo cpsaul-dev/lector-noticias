@@ -125,7 +125,9 @@ data class ArticleFactCheckState(
     val isRechecking: Boolean = false,
     val recheck: dev.cpsaul.noticias.data.factcheck.FactCheckRecheck? = null,
     /** El botón de IA fijo pidió abrir la hoja de verificadores; el lector la abre y lo consume. */
-    val sheetRequested: Boolean = false
+    val sheetRequested: Boolean = false,
+    /** El botón de IA fijo pidió «Cómo está hecho este texto»; el lector la abre y lo consume. */
+    val textReportRequested: Boolean = false
 )
 
 /** Sesión de repaso con tarjetas que se giran (sección Aprender). */
@@ -1379,6 +1381,15 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     fun openFactCheckers(article: ArticleEntity, languageCode: String) {
         updateArticleFactCheck(article.id) { it.copy(sheetRequested = true) }
         recheckWithFactCheckers(article, languageCode)
+    }
+
+    /** «Verificar › Cómo está hecho» desde el botón de IA fijo: sin red ni IA, solo abre la hoja. */
+    fun openTextReport(articleId: String) {
+        updateArticleFactCheck(articleId) { it.copy(textReportRequested = true) }
+    }
+
+    fun consumeTextReportRequest(articleId: String) {
+        updateArticleFactCheck(articleId) { it.copy(textReportRequested = false) }
     }
 
     fun consumeFactCheckSheetRequest(articleId: String) {
