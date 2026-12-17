@@ -182,6 +182,13 @@ data class DictationUi(
 /** Lo que queda de un dictado o de una ronda de gramática que dejaste a medias (0 = nada). */
 data class LearningResume(val dictationLeft: Int = 0, val grammarLeft: Int = 0)
 
+/** Cuaderno de gramática (1.23.0): qué conviene practicar, lo que más practicas y tus ejemplos. */
+data class GrammarNotebookUi(
+    val toPractise: dev.cpsaul.noticias.learning.engine.GrammarFamily? = null,
+    val mostPractised: List<String> = emptyList(),
+    val examples: List<Pair<String, List<dev.cpsaul.noticias.learning.engine.GrammarNote>>> = emptyList()
+)
+
 /** Gramática en contexto: ronda corta de preguntas sobre frases de tus lecturas. */
 data class GrammarPracticeUi(
     val isLoading: Boolean = true,
@@ -292,6 +299,7 @@ data class NewsUiState(
     /** Prácticas que dejaste a medias hoy: cuántas preguntas quedan, para seguir donde lo dejaste. */
     val learningResume: LearningResume = LearningResume(),
     /** Minutos de cada práctica en la portada de Aprender (tus medianas, 1.22.0). */
+    val grammarNotebook: GrammarNotebookUi = GrammarNotebookUi(),
     val practiceMinutes: Map<String, Int> = dev.cpsaul.noticias.learning.data.PracticeTimeStore.DEFAULT_MINUTES,
     val grammarPractice: GrammarPracticeUi? = null,
     val writingPractice: WritingPracticeUi? = null,
@@ -1830,6 +1838,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             val marked = learningRepository.wordsToMark(lang)
             val stats = runCatching { learningRepository.statsSummary(lang) }.getOrNull()
             val newWords = runCatching { learningRepository.newWordsToMark(lang) }.getOrDefault(emptySet())
+            publishGrammarNotebook()
             val minutes = runCatching { practiceTimes.minutes() }.getOrDefault(dev.cpsaul.noticias.learning.data.PracticeTimeStore.DEFAULT_MINUTES)
             _uiState.update {
                 it.copy(
@@ -2205,6 +2214,9 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         pausedGrammar = null
         clearPause(dev.cpsaul.noticias.learning.data.PracticeResumeStore.GRAMMAR)
         publishResume()
+        grammarFocusHint = dev.cpsaul.noticias.learning.engine.GrammarNotebook.promptHint(
+            dev.cpsaul.noticias.learning.engine.GrammarNotebook.toPractise(grammarNotes())
+        )
         if (paused != null && !paused.isFinished) {
             _uiState.update { it.copy(grammarPractice = paused.copy(isLoading = false, selectedIndex = null, exercise = null, errorMessage = null)) }
             loadGrammarExercise()
@@ -2235,7 +2247,8 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                     sentence = sentence,
                     sourceLang = prefs.targetLanguage,
                     explanationLang = prefs.explanationLanguage,
-                    cefrLevel = level
+                    cefrLevel = level,
+                    focusHint = grammarFocusHint
                 )
                 _uiState.update { s -> s.copy(grammarPractice = s.grammarPractice?.copy(isLoading = false, exercise = exercise)) }
                 prefetchNextGrammar()
@@ -2249,6 +2262,27 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private var grammarPrefetchJob: Job? = null
+
+    private val grammarNotebookStore by lazy { dev.cpsaul.noticias.learning.data.GrammarNotebookStore(appContext) }
+
+    /** Familia de gramática que esta ronda pide a la IA (la que más te ha costado); null = sin preferencia. */
+    private var grammarFocusHint: String? = null
+
+    private fun grammarNotes(): List<dev.cpsaul.noticias.learning.engine.GrammarNote> =
+        runCatching { grammarNotebookStore.load(preferences.state.value.learning.targetLanguage) }.getOrDefault(emptyList())
+
+    private fun publishGrammarNotebook() {
+        val notes = grammarNotes()
+        _uiState.update {
+            it.copy(
+                grammarNotebook = GrammarNotebookUi(
+                    toPractise = dev.cpsaul.noticias.learning.engine.GrammarNotebook.toPractise(notes),
+                    mostPractised = dev.cpsaul.noticias.learning.engine.GrammarNotebook.mostPractised(notes),
+                    examples = dev.cpsaul.noticias.learning.engine.GrammarNotebook.examples(notes)
+                )
+            )
+        }
+    }
 
     /**
      * Mientras respondes y lees la explicación, se pide ya la pregunta siguiente: queda guardada y al
@@ -2265,7 +2299,8 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                     sentence = next,
                     sourceLang = prefs.targetLanguage,
                     explanationLang = prefs.explanationLanguage,
-                    cefrLevel = runCatching { CefrLevel.valueOf(prefs.cefrLevel) }.getOrDefault(CefrLevel.B1)
+                    cefrLevel = runCatching { CefrLevel.valueOf(prefs.cefrLevel) }.getOrDefault(CefrLevel.B1),
+                    focusHint = grammarFocusHint
                 )
             } catch (e: CancellationException) {
                 throw e
@@ -2278,18 +2313,38 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     fun selectGrammarOption(optionIndex: Int) {
         var vocabId: String? = null
         var correct = false
+        var answered: dev.cpsaul.noticias.learning.engine.GrammarExercise? = null
         _uiState.update { state ->
             val ui = state.grammarPractice ?: return@update state
             val exercise = ui.exercise ?: return@update state
             if (ui.selectedIndex != null) return@update state
             correct = optionIndex == exercise.correctIndex
             vocabId = ui.sentences.getOrNull(ui.index)?.first
+            answered = exercise
             state.copy(
                 grammarPractice = ui.copy(
                     selectedIndex = optionIndex,
                     correctCount = ui.correctCount + if (correct) 1 else 0
                 )
             )
+        }
+        // Al cuaderno de gramática: el punto con tu frase (para «Tus ejemplos» y la ronda adaptativa)
+        answered?.let { ex ->
+            if (ex.point.isNotBlank()) {
+                runCatching {
+                    grammarNotebookStore.add(
+                        preferences.state.value.learning.targetLanguage,
+                        dev.cpsaul.noticias.learning.engine.GrammarNote(
+                            point = ex.point,
+                            sentence = ex.sentence,
+                            focus = ex.focus,
+                            correct = correct,
+                            atMillis = System.currentTimeMillis()
+                        )
+                    )
+                }
+                publishGrammarNotebook()
+            }
         }
         // Cuenta para el objetivo y la racha; no cambia el calendario de la palabra
         val id = vocabId ?: return
@@ -3032,6 +3087,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             pausedGrammar = null
             runCatching { resumeStore.clearAll() }
             runCatching { practiceTimes.clearAll() }
+            runCatching { grammarNotebookStore.clearAll() }
             publishResume()
             refreshLearningStats()
             _uiState.update { it.copy(snackbarMessage = appContext.getString(R.string.learning_data_deleted)) }

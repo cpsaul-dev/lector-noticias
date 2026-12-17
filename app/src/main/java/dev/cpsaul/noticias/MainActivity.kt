@@ -1000,7 +1000,9 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     onToggleKnown = viewModel::markVocabularyKnown,
                     onDeleteWord = viewModel::deleteVocabulary,
                     onSubmitReview = viewModel::submitReview,
-                    stats = uiState.learningStats
+                    stats = uiState.learningStats,
+                    grammarNotebook = uiState.grammarNotebook,
+                    targetLang = uiState.settings.learning.targetLanguage
                 )
 
                 AppRoute.Search -> {
@@ -1369,7 +1371,8 @@ private fun HomeTabScaffold(
                                 header = { pageHeader(title) },
                                 onOpenPortada = { onTabChange(0) },
                                 resume = uiState.learningResume,
-                                practiceMinutes = uiState.practiceMinutes
+                                practiceMinutes = uiState.practiceMinutes,
+                                grammarToPractise = uiState.grammarNotebook.toPractise
                             )
                         }
                     }

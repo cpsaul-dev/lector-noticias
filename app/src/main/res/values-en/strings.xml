@@ -802,4 +802,15 @@
     <string name="learn_weekly_met">Week done</string>
     <string name="learn_austrian_voice_title">Austrian voice even if online</string>
     <string name="learn_austrian_voice_sub">Otherwise a German voice that works offline wins</string>
+    <!-- 1.23.0: grammar notebook and adaptive grammar -->
+    <string name="grammar_notebook_title">Grammar notebook</string>
+    <string name="grammar_notebook_most">What you practise most: %1$s</string>
+    <string name="grammar_notebook_listen">Listen to the sentence</string>
+    <string name="grammar_to_practise">To practise more: %1$s</string>
+    <string name="grammar_family_cases">cases</string>
+    <string name="grammar_family_verbs">verbs</string>
+    <string name="grammar_family_word_order">word order</string>
+    <string name="grammar_family_endings">endings</string>
+    <string name="grammar_family_articles">articles and gender</string>
+    <string name="grammar_family_other">other points</string>
 </resources>

@@ -123,7 +123,9 @@ fun LearnHomeScreen(
     /** Pronunciación con el micrófono (reconocimiento solo en el móvil). */
     onStartPronunciation: () -> Unit = {},
     /** Minutos de cada práctica: la mediana de tus sesiones (1.22.0). */
-    practiceMinutes: Map<String, Int> = dev.cpsaul.noticias.learning.data.PracticeTimeStore.DEFAULT_MINUTES
+    practiceMinutes: Map<String, Int> = dev.cpsaul.noticias.learning.data.PracticeTimeStore.DEFAULT_MINUTES,
+    /** Familia de gramática que más te ha costado (1.23.0); solo el nombre, sin cifras. */
+    grammarToPractise: dev.cpsaul.noticias.learning.engine.GrammarFamily? = null
 ) {
     val focusShowMore = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     LazyColumn(
@@ -299,6 +301,8 @@ fun LearnHomeScreen(
                         title = stringResource(R.string.learn_grammar_title),
                         subtitle = if (resume.grammarLeft > 0) {
                             pluralStringResource(R.plurals.learn_resume_left, resume.grammarLeft, resume.grammarLeft)
+                        } else if (grammarToPractise != null) {
+                            stringResource(R.string.grammar_to_practise, stringResource(grammarFamilyLabel(grammarToPractise)))
                         } else {
                             stringResource(R.string.learn_grammar_subtitle)
                         },
@@ -1837,4 +1841,14 @@ private fun grammarKeyLabel(key: String): String {
         else -> null
     }
     return if (res != null) stringResource(res) else key.replaceFirstChar { it.titlecase() }
+}
+
+/** Nombre de cada familia de gramática en el idioma de la app. */
+internal fun grammarFamilyLabel(family: dev.cpsaul.noticias.learning.engine.GrammarFamily): Int = when (family) {
+    dev.cpsaul.noticias.learning.engine.GrammarFamily.CASES -> R.string.grammar_family_cases
+    dev.cpsaul.noticias.learning.engine.GrammarFamily.VERBS -> R.string.grammar_family_verbs
+    dev.cpsaul.noticias.learning.engine.GrammarFamily.WORD_ORDER -> R.string.grammar_family_word_order
+    dev.cpsaul.noticias.learning.engine.GrammarFamily.ENDINGS -> R.string.grammar_family_endings
+    dev.cpsaul.noticias.learning.engine.GrammarFamily.ARTICLES -> R.string.grammar_family_articles
+    dev.cpsaul.noticias.learning.engine.GrammarFamily.OTHER -> R.string.grammar_family_other
 }

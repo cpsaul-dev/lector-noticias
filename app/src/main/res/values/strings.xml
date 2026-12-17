@@ -803,4 +803,15 @@
     <string name="learn_weekly_met">Semana cumplida</string>
     <string name="learn_austrian_voice_title">Voz de Austria aunque use internet</string>
     <string name="learn_austrian_voice_sub">Si no, gana una voz de Alemania que funciona sin conexión</string>
+    <!-- 1.23.0: cuaderno de gramática y gramática adaptativa -->
+    <string name="grammar_notebook_title">Cuaderno de gramática</string>
+    <string name="grammar_notebook_most">Lo que más practicas: %1$s</string>
+    <string name="grammar_notebook_listen">Escuchar la frase</string>
+    <string name="grammar_to_practise">Para practicar más: %1$s</string>
+    <string name="grammar_family_cases">casos</string>
+    <string name="grammar_family_verbs">verbos</string>
+    <string name="grammar_family_word_order">orden de la frase</string>
+    <string name="grammar_family_endings">terminaciones</string>
+    <string name="grammar_family_articles">artículos y género</string>
+    <string name="grammar_family_other">otros puntos</string>
 </resources>
