@@ -19,6 +19,13 @@ class ImageDiskCache(
         }
     }
 
+    /**
+     * Fotos que no se borran ni al hacer sitio ni al vaciar la caché: las de los artículos guardados,
+     * para leerlos sin conexión con su foto (1.21.0). Rutas absolutas.
+     */
+    @Volatile
+    var pinnedPaths: Set<String> = emptySet()
+
     fun fileForUrl(url: String): File {
         val hash = sha256(url).take(32)
         return File(cacheDir, "$hash.img")
@@ -51,8 +58,9 @@ class ImageDiskCache(
     }
 
     fun clear() = synchronized(lock) {
+        val keep = pinnedPaths
         cacheDir.listFiles()?.forEach { file ->
-            if (file.isFile) file.delete()
+            if (file.isFile && file.absolutePath !in keep) file.delete()
         }
     }
 
@@ -62,8 +70,10 @@ class ImageDiskCache(
             ?.sortedBy { it.lastModified() }
             ?: return
         var currentSize = files.sumOf { it.length() }
+        val keep = pinnedPaths
         for (file in files) {
             if (currentSize <= maxSizeBytes) break
+            if (file.absolutePath in keep) continue
             val len = file.length()
             if (file.delete()) {
                 currentSize -= len

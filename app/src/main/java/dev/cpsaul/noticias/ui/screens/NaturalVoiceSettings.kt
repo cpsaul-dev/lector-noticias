@@ -2,7 +2,10 @@ package dev.cpsaul.noticias.ui.screens
 
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.RecordVoiceOver
@@ -25,16 +28,24 @@ import dev.cpsaul.noticias.ui.components.SettingsGroup
 import dev.cpsaul.noticias.ui.components.SettingsRow
 import dev.cpsaul.noticias.ui.components.SettingsSectionLabel
 
+const val CONTINUOUS_LISTENING_TAG = "continuous_listening"
+
 /** Frase de prueba de la voz: alemán de Austria, que es lo que más se escucha en Pulse. */
 private const val PREVIEW_DE = "Guten Morgen aus Wien. So klingt die neue Stimme beim Vorlesen der Nachrichten."
 
 /** Sección «Voz de lectura» de Ajustes: bajar, activar, elegir y borrar la voz natural. */
-fun LazyListScope.naturalVoiceSettingsItem() {
-    item(key = "voz-natural") { NaturalVoiceSettings() }
+fun LazyListScope.naturalVoiceSettingsItem(
+    continuousListening: Boolean = true,
+    onSetContinuousListening: ((Boolean) -> Unit)? = null
+) {
+    item(key = "voz-natural") { NaturalVoiceSettings(continuousListening, onSetContinuousListening) }
 }
 
 @Composable
-fun NaturalVoiceSettings() {
+fun NaturalVoiceSettings(
+    continuousListening: Boolean = true,
+    onSetContinuousListening: ((Boolean) -> Unit)? = null
+) {
     val context = LocalContext.current
     val voice = remember { NaturalVoice.get(context) }
     val state by voice.state.collectAsState()
@@ -42,6 +53,25 @@ fun NaturalVoiceSettings() {
 
     SettingsSectionLabel(stringResource(R.string.natural_voice_section))
     SettingsGroup {
+        // «Lectura continua» (1.21.0): al acabar un artículo con «Escuchar», sigue el siguiente de la lista.
+        if (onSetContinuousListening != null) {
+            SettingsRow(
+                icon = Icons.AutoMirrored.Filled.PlaylistPlay,
+                iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                title = stringResource(R.string.continuous_listening_title),
+                subtitle = stringResource(R.string.continuous_listening_desc),
+                onClick = { onSetContinuousListening(!continuousListening) },
+                trailing = {
+                    Switch(
+                        checked = continuousListening,
+                        onCheckedChange = onSetContinuousListening,
+                        modifier = Modifier.testTag(CONTINUOUS_LISTENING_TAG)
+                    )
+                }
+            )
+            SettingsDivider()
+        }
         val subtitle = when (status) {
             NaturalVoiceStatus.NotInstalled -> stringResource(R.string.natural_voice_not_installed, NaturalVoicePlan.APPROX_DOWNLOAD_MB)
             is NaturalVoiceStatus.Downloading -> status.percent?.let { stringResource(R.string.natural_voice_downloading_percent, it) }

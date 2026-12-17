@@ -295,6 +295,8 @@ data class NewsUiState(
     val writingPractice: WritingPracticeUi? = null,
     val pronunciation: PronunciationUi? = null,
     val playbackState: PlaybackUiState = PlaybackUiState(),
+    /** «Lectura continua»: artículo al que pasó solo el audio; el lector pasa la página a él. */
+    val listenAdvancedTo: String? = null,
     val ftsMatchedIds: Set<String>? = null,
     val visibleFeedLimit: Int = 80
 ) {
@@ -444,6 +446,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             kotlinx.coroutines.delay(OLD_IMAGES_START_DELAY_MS)
             recoverOldImages()
         }
+        audioController.onArticleFinished = ::continueListening
         viewModelScope.launch {
             audioController.state.collect { playback ->
                 _uiState.update { it.copy(playbackState = playback) }
@@ -538,6 +541,31 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                         chatGptSession = session
                     )
                 }
+                // Sin conexión (1.21.0): las fotos de los guardados se quedan en la caché y las de la
+                // Portada se bajan ya, no al verlas.
+                repository.pinImages(bookmarked.mapNotNull { it.imageLocalPath?.takeIf(String::isNotBlank) }.toSet())
+                prefetchBriefingImages(stories.map { it.lead })
+            }
+        }
+    }
+
+    private val briefingPrefetchRunning = java.util.concurrent.atomic.AtomicBoolean(false)
+    private var lastBriefingPrefetchKey: List<String> = emptyList()
+
+    /** Precarga de Portada: una tanda cada vez que cambian sus noticias, nunca dos a la vez. */
+    private fun prefetchBriefingImages(leads: List<ArticleEntity>) {
+        val key = leads.map { it.id }
+        if (key.isEmpty() || key == lastBriefingPrefetchKey) return
+        if (!briefingPrefetchRunning.compareAndSet(false, true)) return
+        lastBriefingPrefetchKey = key
+        viewModelScope.launch {
+            try {
+                repository.prefetchImages(leads.mapNotNull { it.imageLocalPath })
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                ErrorLog.record(appContext, "Precargar fotos de Portada", e)
+            } finally {
+                briefingPrefetchRunning.set(false)
             }
         }
     }
@@ -1606,6 +1634,33 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
 
     fun updateFactCheckConfig(transform: (FactCheckConfig) -> FactCheckConfig) {
         preferences.updateFactCheckConfig(transform)
+    }
+
+    fun setContinuousListening(enabled: Boolean) = preferences.setContinuousListening(enabled)
+
+    /** La lista que recorres en el lector, en su orden: de ahí sale el siguiente al escuchar. */
+    @Volatile
+    private var listenQueue: List<String> = emptyList()
+
+    fun setListenQueue(ids: List<String>) {
+        listenQueue = ids
+    }
+
+    fun consumeListenAdvance() = _uiState.update { it.copy(listenAdvancedTo = null) }
+
+    /**
+     * «Lectura continua» (1.21.0): al acabar el artículo que escuchabas con «Escuchar», suena el
+     * siguiente de la lista. Solo con «Escuchar» (pódcast): con karaoke o traducción se para.
+     */
+    private fun continueListening(finished: PlaybackUiState): Boolean {
+        if (!preferences.state.value.continuousListening || finished.sourceKey != "podcast") return false
+        val nextId = dev.cpsaul.noticias.learning.engine.ListenQueue.next(listenQueue, finished.articleId) ?: return false
+        val next = _uiState.value.articles.firstOrNull { it.id == nextId } ?: return false
+        viewModelScope.launch {
+            _uiState.update { it.copy(listenAdvancedTo = next.id) }
+            playArticleAudio(next, podcast = true)
+        }
+        return true
     }
 
     fun setSaveErrorReports(enabled: Boolean) {

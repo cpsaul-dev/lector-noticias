@@ -127,6 +127,17 @@
     <string name="settings_reader_text_size">Reading text size</string>
     <string name="settings_reader_text_size_desc">Only changes the text of articles.</string>
     <string name="settings_reader_text_size_percent">%1$d\u00A0%%</string>
+    <string name="reader_find">Find in article</string>
+    <string name="reader_find_hint">Search the text</string>
+    <string name="reader_find_count">%1$d of %2$d</string>
+    <string name="reader_find_none">No matches</string>
+    <string name="reader_find_next">Next match</string>
+    <string name="reader_find_prev">Previous match</string>
+    <string name="reader_find_close">Close search</string>
+    <string name="reader_display">Text and theme</string>
+    <string name="reader_display_title">Reading</string>
+    <string name="reader_next_article">Next article</string>
+    <string name="reader_previous_article">Previous article</string>
     <string name="settings_theme_system">System</string>
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_dark">Dark</string>
@@ -639,6 +650,8 @@
     <string name="factcheck_language_gap">The fact-checkers Pulse consults publish in Spanish and English; none in %1$s. Finding nothing does not mean it has been checked.</string>
     <!-- Natural voice (Supertonic 3 with sherpa-onnx), Settings -->
     <string name="natural_voice_section">Reading voice</string>
+    <string name="continuous_listening_title">Continuous listening</string>
+    <string name="continuous_listening_desc">When an article ends in Listen, the next one in the list plays.</string>
     <string name="natural_voice_title">Natural voice</string>
     <string name="natural_voice_not_installed">Offline neural voice in German, Spanish and 29 more languages. About a %1$d MB download.</string>
     <string name="natural_voice_downloading">Downloading…</string>

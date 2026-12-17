@@ -86,6 +86,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingToolbarDefaults
@@ -132,6 +133,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -1291,6 +1297,10 @@ fun ArticleDetailScreen(
     onAskPanelRequestHandled: () -> Unit = {},
     /** «Preguntar» se abrió o cerró: el botón de IA fijo oculta «Escuchar» mientras está abierto. */
     onAskPanelVisibilityChanged: (Boolean) -> Unit = {},
+    /** «Aa» (1.21.0): tamaño del texto y tema desde el propio lector; null oculta el botón. */
+    onSetTextScale: ((Float) -> Unit)? = null,
+    themeMode: dev.cpsaul.noticias.data.local.ThemeMode = dev.cpsaul.noticias.data.local.ThemeMode.SYSTEM,
+    onSetThemeMode: ((dev.cpsaul.noticias.data.local.ThemeMode) -> Unit)? = null,
     /** Listas de lectura (1.16.0) y en cuáles está este artículo. */
     readingLists: List<dev.cpsaul.noticias.data.local.ReadingListEntity> = emptyList(),
     listsWithArticle: Set<String> = emptySet(),
@@ -1379,6 +1389,12 @@ fun ArticleDetailScreen(
     }
     var tappedSentenceContext by remember(article.id) { mutableStateOf("") }
     var isZenMode by remember(article.id) { mutableStateOf(false) }
+    // «Buscar en el artículo» (1.21.0): mientras está abierto se ve solo el titular y el texto, con lo buscado resaltado.
+    var findOpen by remember(article.id) { mutableStateOf(false) }
+    var findQuery by remember(article.id) { mutableStateOf("") }
+    var findIndex by remember(article.id) { mutableStateOf(0) }
+    var showDisplaySheet by remember(article.id) { mutableStateOf(false) }
+    androidx.activity.compose.BackHandler(enabled = findOpen) { findOpen = false }
     // Píldora del reproductor (1.14.0): mientras suena este artículo ocupa el sitio del botón de
     // auriculares, a la izquierda del de IA. En pausa sigue visible para poder reanudar; con
     // «Preguntar» abierto se aparta (el audio sigue) para no quedar debajo del cuadro.
@@ -1419,28 +1435,68 @@ fun ArticleDetailScreen(
 
     val scrollBehavior = androidx.compose.material3.TopAppBarDefaults.enterAlwaysScrollBehavior()
 
+    // Lo que se busca es el texto que estás leyendo: la traducción si está abierta, la versión de
+    // «Aprender» si hay una activa o, si no, el artículo.
+    val findMarkdown = when {
+        !aiState.translatedBody.isNullOrBlank() && aiState.showTranslation -> aiState.translatedBody
+        learningPrefs.enabled && learningState.variant != null &&
+            learningState.activeVersion != dev.cpsaul.noticias.learning.model.ArticleVersionType.ORIGINAL ->
+            learningState.variant?.paragraphs.orEmpty().joinToString("\n\n") { it.text }
+        else -> stripRepeatedTitle(article.contentMarkdown, article.title)
+    }
+    val findHits = remember(findMarkdown, findQuery, findOpen) {
+        if (!findOpen) emptyList()
+        else dev.cpsaul.noticias.domain.engine.ReaderFind.hits(
+            dev.cpsaul.noticias.ai.ArticleNotesBuilder.blocks(findMarkdown), findQuery
+        )
+    }
+    val findHitsCount = findHits.size
+    val activeFindHit = findHits.getOrNull(findIndex.coerceAtMost(findHits.lastIndex))
+
     Scaffold(
         modifier = modifier
             .fillMaxSize()
             .nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            AnimatedVisibility(visible = showBackButton && !isZenMode, enter = fadeIn(), exit = fadeOut()) {
-                SubScreenTopAppBar(
-                    title = "",
-                    onBack = onBack,
-                    scrollBehavior = scrollBehavior,
-                    actions = {
-                        ReaderTopActions(
-                            isBookmarked = article.isBookmarked,
-                            canOpenOriginal = article.url.startsWith("http"),
-                            inReadingList = listsWithArticle.isNotEmpty(),
-                            onOpenReadingLists = { showListPicker = true },
-                            onToggleBookmark = onToggleBookmark,
-                            onShare = { onShareArticle(article) },
-                            onOpenOriginal = { onOpenUrl(article.url) }
-                        )
-                    }
+            if (findOpen) {
+                ReaderFindBar(
+                    query = findQuery,
+                    onQueryChange = {
+                        findQuery = it
+                        findIndex = 0
+                    },
+                    total = findHitsCount,
+                    current = findIndex,
+                    onStep = { step -> findIndex = dev.cpsaul.noticias.domain.engine.ReaderFind.step(findIndex, findHitsCount, step) },
+                    onClose = { findOpen = false }
                 )
+            } else {
+                AnimatedVisibility(visible = showBackButton && !isZenMode, enter = fadeIn(), exit = fadeOut()) {
+                    SubScreenTopAppBar(
+                        title = "",
+                        onBack = onBack,
+                        scrollBehavior = scrollBehavior,
+                        actions = {
+                            ReaderTopActions(
+                                isBookmarked = article.isBookmarked,
+                                canOpenOriginal = article.url.startsWith("http"),
+                                inReadingList = listsWithArticle.isNotEmpty(),
+                                onOpenReadingLists = { showListPicker = true },
+                                onToggleBookmark = onToggleBookmark,
+                                onShare = { onShareArticle(article) },
+                                onOpenOriginal = { onOpenUrl(article.url) },
+                                onFind = {
+                                    showAiMenu = false
+                                    showAskPanel = false
+                                    findOpen = true
+                                },
+                                onDisplay = if (onSetTextScale != null || onSetThemeMode != null) {
+                                    { showDisplaySheet = true }
+                                } else null
+                            )
+                        }
+                    )
+                }
             }
         }
     ) { innerPadding ->
@@ -1510,6 +1566,19 @@ fun ArticleDetailScreen(
                 )
             }
             val notesByBlock = remember(articleNotes) { articleNotes.groupBy { it.blockIndex } }
+            // «Buscar en el artículo»: al cambiar de coincidencia, se lleva a la vista una sola vez
+            // (si luego mueves el texto con el dedo, no te devuelve a ella).
+            var listBounds by remember { mutableStateOf(0f to 0f) }
+            var pendingFindScroll by remember(article.id) { mutableStateOf(false) }
+            val readerScope = rememberCoroutineScope()
+            val findScrollMarginPx = with(LocalDensity.current) { 96.dp.toPx() }
+            LaunchedEffect(findOpen, activeFindHit) {
+                if (!findOpen || activeFindHit == null) return@LaunchedEffect
+                pendingFindScroll = true
+                if (articleListState.layoutInfo.visibleItemsInfo.none { it.key == READER_FIND_BODY_KEY }) {
+                    articleListState.scrollToItem(1)
+                }
+            }
             val baseDensity = LocalDensity.current
             val readerDensity = remember(baseDensity, textScale) {
                 androidx.compose.ui.unit.Density(baseDensity.density, baseDensity.fontScale * textScale)
@@ -1519,7 +1588,11 @@ fun ArticleDetailScreen(
                 state = articleListState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .widthIn(max = 680.dp),
+                    .widthIn(max = 680.dp)
+                    .onGloballyPositioned { coords ->
+                        val top = coords.positionInRoot().y
+                        listBounds = top to top + coords.size.height
+                    },
                 // Abajo: botón de IA (60 dp + 14 dp de margen), un hueco de 34 dp y la barra de gestos del
                 // sistema, que el botón ya respeta; así la última tarjeta nunca queda debajo del botón.
                 contentPadding = PaddingValues(
@@ -1544,10 +1617,33 @@ fun ArticleDetailScreen(
                     Text(
                         text = aiState.translatedTitle?.takeIf { aiState.showTranslation && it.isNotBlank() } ?: article.title,
                         style = FiordoText.articleTitle,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.semantics { heading() }
                     )
                 }
 
+                if (findOpen) {
+                    // Buscando: solo el texto, sin tarjetas ni karaoke, con cada coincidencia resaltada.
+                    item(key = READER_FIND_BODY_KEY) {
+                        MarkdownArticleBody(
+                            markdown = findMarkdown,
+                            imageLocalPath = article.imageLocalPath,
+                            findQuery = findQuery,
+                            activeFindHit = activeFindHit,
+                            onActiveFindTop = { y ->
+                                if (pendingFindScroll) {
+                                    pendingFindScroll = false
+                                    val (top, bottom) = listBounds
+                                    val margin = findScrollMarginPx
+                                    // Solo se mueve si la coincidencia no se ve bien (arriba o tapada abajo).
+                                    if (y < top + margin || y > bottom - 2 * margin) {
+                                        readerScope.launch { articleListState.animateScrollBy(y - top - margin) }
+                                    }
+                                }
+                            }
+                        )
+                    }
+                } else {
                 // Resumen IA solo si el usuario ya lo ha generado (sin duplicar el primer párrafo por defecto)
                 if (hasAiSummary) {
                     item {
@@ -1857,6 +1953,7 @@ fun ArticleDetailScreen(
                         )
                     }
                 }
+                }
             }
 
             }
@@ -1899,7 +1996,7 @@ fun ArticleDetailScreen(
 
             // Botón único de IA (Resumen, Traducir, Verificar, Preguntar y Aprender) y, a su izquierda, «Escuchar» (1.12.3).
             AnimatedVisibility(
-                visible = showFloatingAiButton && !isZenMode,
+                visible = showFloatingAiButton && !isZenMode && !findOpen,
                 enter = fadeIn(),
                 exit = fadeOut(),
                 modifier = Modifier
@@ -1968,7 +2065,7 @@ fun ArticleDetailScreen(
             // El minirreproductor sigue visible en pausa para poder reanudar; la X detiene la lectura.
             // Con «Preguntar» abierto se aparta (el audio sigue) para no quedar encima del cuadro.
             // Con el menú de IA abierto se aparta para no quedar debajo de sus opciones.
-            if (playerShown && !showAiMenu) {
+            if (playerShown && !showAiMenu && !findOpen) {
                 BimodalMiniPlayerStrip(
                     playback = playbackState,
                     onTogglePlayPause = {
@@ -2089,6 +2186,16 @@ fun ArticleDetailScreen(
         )
     }
 
+    if (showDisplaySheet) {
+        ReaderDisplaySheet(
+            textScale = textScale,
+            themeMode = themeMode,
+            onSetTextScale = onSetTextScale,
+            onSetThemeMode = onSetThemeMode,
+            onDismiss = { showDisplaySheet = false }
+        )
+    }
+
     if (showOutletSheet) {
         val outletSheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
         androidx.compose.material3.ModalBottomSheet(
@@ -2150,8 +2257,19 @@ private fun ReaderTopActions(
     onOpenReadingLists: () -> Unit = {},
     onToggleBookmark: () -> Unit,
     onShare: () -> Unit,
-    onOpenOriginal: () -> Unit
+    onOpenOriginal: () -> Unit,
+    onFind: () -> Unit = {},
+    onDisplay: (() -> Unit)? = null
 ) {
+    // «Aa»: tamaño del texto y tema; la lupa busca dentro del artículo (1.21.0).
+    if (onDisplay != null) {
+        IconButton(onClick = onDisplay, modifier = Modifier.testTag(READER_DISPLAY_TAG)) {
+            Icon(imageVector = Icons.Default.FormatSize, contentDescription = stringResource(R.string.reader_display))
+        }
+    }
+    IconButton(onClick = onFind, modifier = Modifier.testTag(READER_FIND_TAG)) {
+        Icon(imageVector = Icons.Default.Search, contentDescription = stringResource(R.string.reader_find))
+    }
     IconButton(onClick = onToggleBookmark) {
         Icon(
             imageVector = if (isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
@@ -3314,4 +3432,183 @@ internal fun stripRepeatedTitle(rawMarkdown: String, title: String): String {
     // Con el titular se va también la línea vacía que lo separaba del párrafo siguiente.
     val next = if (i + 1 < lines.size && lines[i + 1].isBlank()) i + 2 else i + 1
     return (lines.subList(0, i) + lines.subList(next, lines.size)).joinToString("\n").trimStart('\n')
+}
+
+/** Etiquetas de test de «Buscar en el artículo» y del botón «Aa» del lector. */
+const val READER_FIND_TAG = "reader_find"
+const val READER_FIND_FIELD_TAG = "reader_find_field"
+const val READER_FIND_COUNT_TAG = "reader_find_count"
+const val READER_DISPLAY_TAG = "reader_display"
+internal const val READER_FIND_BODY_KEY = "reader_find_body"
+
+/**
+ * Barra de «Buscar en el artículo» (1.21.0): ocupa el sitio de la barra del lector. Cerrar, el campo,
+ * «3 de 12» y anterior y siguiente; «Buscar» en el teclado salta a la siguiente coincidencia.
+ */
+@Composable
+private fun ReaderFindBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    total: Int,
+    current: Int,
+    onStep: (Int) -> Unit,
+    onClose: () -> Unit
+) {
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    val searching = query.trim().length >= dev.cpsaul.noticias.domain.engine.ReaderFind.MIN_QUERY
+    Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(horizontal = 4.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onClose) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = stringResource(R.string.reader_find_close)
+                )
+            }
+            androidx.compose.foundation.text.BasicTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                    imeAction = androidx.compose.ui.text.input.ImeAction.Search
+                ),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { onStep(1) }),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = Fiordo.minTouch)
+                    .focusRequester(focus)
+                    .testTag(READER_FIND_FIELD_TAG),
+                decorationBox = { inner ->
+                    Box(contentAlignment = Alignment.CenterStart, modifier = Modifier.heightIn(min = Fiordo.minTouch)) {
+                        if (query.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.reader_find_hint),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        inner()
+                    }
+                }
+            )
+            if (searching) {
+                Text(
+                    text = if (total > 0) {
+                        stringResource(R.string.reader_find_count, current + 1, total)
+                    } else {
+                        stringResource(R.string.reader_find_none)
+                    },
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .padding(horizontal = 6.dp)
+                        .testTag(READER_FIND_COUNT_TAG)
+                        // TalkBack dice «3 de 12» o «Sin resultados» al cambiar, sin tener que buscarlo.
+                        .semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }
+                )
+            }
+            IconButton(onClick = { onStep(-1) }, enabled = total > 1) {
+                Icon(
+                    imageVector = Icons.Default.KeyboardArrowUp,
+                    contentDescription = stringResource(R.string.reader_find_prev)
+                )
+            }
+            IconButton(onClick = { onStep(1) }, enabled = total > 1) {
+                Icon(
+                    imageVector = Icons.Default.KeyboardArrowDown,
+                    contentDescription = stringResource(R.string.reader_find_next)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * «Aa» del lector (1.21.0): el tamaño del texto y el tema (Sistema, Claro u Oscuro) sin salir del
+ * artículo. Son los mismos ajustes que en Ajustes › Apariencia; aquí no hay nada más.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ReaderDisplaySheet(
+    textScale: Float,
+    themeMode: dev.cpsaul.noticias.data.local.ThemeMode,
+    onSetTextScale: ((Float) -> Unit)?,
+    onSetThemeMode: ((dev.cpsaul.noticias.data.local.ThemeMode) -> Unit)?,
+    onDismiss: () -> Unit
+) {
+    val sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    androidx.compose.material3.ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = Fiordo.gutter)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(Fiordo.gap)
+        ) {
+            Text(
+                text = stringResource(R.string.reader_display_title),
+                style = FiordoText.screenTitle,
+                modifier = Modifier.semantics { heading() }
+            )
+            if (onSetTextScale != null) {
+                Text(
+                    text = stringResource(R.string.settings_reader_text_size),
+                    style = FiordoText.sectionLabel,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                androidx.compose.material3.SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    val scales = dev.cpsaul.noticias.data.local.AppPreferences.READER_TEXT_SCALES
+                    scales.forEachIndexed { idx, scale ->
+                        SegmentedButton(
+                            selected = kotlin.math.abs(textScale - scale) < 0.01f,
+                            onClick = { onSetTextScale(scale) },
+                            shape = androidx.compose.material3.SegmentedButtonDefaults.itemShape(idx, scales.size),
+                            icon = {}
+                        ) {
+                            Text(stringResource(R.string.settings_reader_text_size_percent, (scale * 100).toInt()), maxLines = 1)
+                        }
+                    }
+                }
+            }
+            if (onSetThemeMode != null) {
+                Text(
+                    text = stringResource(R.string.settings_theme),
+                    style = FiordoText.sectionLabel,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                androidx.compose.material3.SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    val modes = listOf(
+                        dev.cpsaul.noticias.data.local.ThemeMode.SYSTEM to R.string.settings_theme_system,
+                        dev.cpsaul.noticias.data.local.ThemeMode.LIGHT to R.string.settings_theme_light,
+                        dev.cpsaul.noticias.data.local.ThemeMode.DARK to R.string.settings_theme_dark
+                    )
+                    modes.forEachIndexed { idx, (mode, label) ->
+                        SegmentedButton(
+                            selected = themeMode == mode,
+                            onClick = { onSetThemeMode(mode) },
+                            shape = androidx.compose.material3.SegmentedButtonDefaults.itemShape(idx, modes.size),
+                            icon = {}
+                        ) {
+                            Text(stringResource(label), maxLines = 1)
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

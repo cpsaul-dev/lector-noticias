@@ -70,7 +70,9 @@ data class PlaybackUiState(
     /** Modo karaoke del modo aprender (bucle, escucha y repite, voz silenciada o huecos). */
     val karaokeMode: KaraokeMode = KaraokeMode.OFF,
     /** true durante el silencio de «Escucha y repite»: es tu turno de leer la frase. */
-    val isRepeatGap: Boolean = false
+    val isRepeatGap: Boolean = false,
+    /** Cuántas veces se ha leído un artículo hasta el final (sube en 1 al acabar): «Lectura continua». */
+    val finishedCount: Int = 0
 )
 
 /**
@@ -592,12 +594,22 @@ class LearningAudioController(context: Context) {
                     activeL2Text = first?.l2Text.orEmpty(),
                     activeL1Subtitle = subtitleForMode(it.bimodalMode, first),
                     spokenWordStart = -1,
-                    spokenWordEnd = -1
+                    spokenWordEnd = -1,
+                    finishedCount = it.finishedCount + 1
                 )
             }
-            onPlaybackStopped()
+            // «Lectura continua»: si viene otro artículo, el servicio y el foco de audio siguen
+            // (con la pantalla apagada Android no deja volver a arrancar el servicio).
+            if (onArticleFinished?.invoke(st) != true) onPlaybackStopped()
         }
     }
+
+    /**
+     * Se llama al acabar de leer un artículo entero. Devuelve true si se va a cargar otro a
+     * continuación («Lectura continua», 1.21.0).
+     */
+    @Volatile
+    var onArticleFinished: ((PlaybackUiState) -> Boolean)? = null
 
     /**
      * «Escucha y repite»: silencio del largo de la frase (de 4 a 12 s) para leerla en voz alta.

@@ -29,4 +29,11 @@ class ReaderTextSizeRobolectricTest {
         prefs.setReaderTextScale(0.2f)
         assertEquals(AppPreferences.READER_TEXT_SCALE_MIN, prefs.state.value.readerTextScale, 0.001f)
     }
+
+    @Test
+    fun continuousListeningIsOnByDefaultAndRemembered() {
+        assertEquals(true, AppPreferences(RobolectricDb.context()).state.value.continuousListening)
+        AppPreferences(RobolectricDb.context()).setContinuousListening(false)
+        assertEquals(false, AppPreferences(RobolectricDb.context()).state.value.continuousListening)
+    }
 }

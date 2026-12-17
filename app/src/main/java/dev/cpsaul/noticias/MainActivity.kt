@@ -80,6 +80,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.customActions
 import dev.cpsaul.noticias.diagnostics.ErrorLog
 import dev.cpsaul.noticias.sync.PeriodicSyncWorker
 import dev.cpsaul.noticias.ui.components.MainHeader
@@ -501,6 +503,9 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                             article = wideArticle,
                                             sourceName = feedTitlesById[wideArticle.feedId] ?: wideArticle.author.orEmpty(),
                                             textScale = uiState.settings.readerTextScale,
+                                            onSetTextScale = viewModel::setReaderTextScale,
+                                            themeMode = uiState.settings.themeMode,
+                                            onSetThemeMode = viewModel::setThemeMode,
                                             timelineArticles = story.chronology,
                                             coverageArticles = story.coverage,
                                             feedTitlesById = feedTitlesById,
@@ -623,6 +628,20 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                 viewModel.markArticleRead(current)
                             }
                         }
+                        // «Lectura continua» (1.21.0): al escuchar, el siguiente artículo es el de esta lista
+                        // y, cuando el audio pasa a él, la página pasa también.
+                        LaunchedEffect(pagerArticles) { viewModel.setListenQueue(pagerArticles.map { it.id }) }
+                        val staleListenAdvance = remember { uiState.listenAdvancedTo }
+                        LaunchedEffect(uiState.listenAdvancedTo) {
+                            val target = uiState.listenAdvancedTo ?: return@LaunchedEffect
+                            if (target != staleListenAdvance) {
+                                val idx = pagerArticles.indexOfFirst { it.id == target }
+                                if (idx >= 0 && idx != articlePagerState.currentPage) {
+                                    articlePagerState.animateScrollToPage(idx)
+                                }
+                            }
+                            viewModel.consumeListenAdvance()
+                        }
                         Box(modifier = Modifier.fillMaxSize()) {
                             PagerGestureSlop {
                                 HorizontalPager(
@@ -631,12 +650,34 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                     modifier = Modifier.fillMaxSize()
                                 ) { page ->
                                     val article = pagerArticles.getOrNull(page) ?: return@HorizontalPager
+                                    // TalkBack (1.21.0): deslizar entre artículos también como acciones del lector.
+                                    val nextArticleLabel = stringResource(R.string.reader_next_article)
+                                    val prevArticleLabel = stringResource(R.string.reader_previous_article)
+                                    val readerPagerScope = androidx.compose.runtime.rememberCoroutineScope()
+                                    val pageActions = buildList {
+                                        if (page < pagerArticles.lastIndex) add(
+                                            androidx.compose.ui.semantics.CustomAccessibilityAction(nextArticleLabel) {
+                                                readerPagerScope.launch { articlePagerState.animateScrollToPage(page + 1) }
+                                                true
+                                            }
+                                        )
+                                        if (page > 0) add(
+                                            androidx.compose.ui.semantics.CustomAccessibilityAction(prevArticleLabel) {
+                                                readerPagerScope.launch { articlePagerState.animateScrollToPage(page - 1) }
+                                                true
+                                            }
+                                        )
+                                    }
                                     PageContentSlop {
                                         val story = rememberStoryContext(viewModel, article, uiState.articles)
                                         ArticleDetailScreen(
+                                            modifier = Modifier.semantics { customActions = pageActions },
                                             article = article,
                                             sourceName = feedTitlesById[article.feedId] ?: article.author.orEmpty(),
                                             textScale = uiState.settings.readerTextScale,
+                                            onSetTextScale = viewModel::setReaderTextScale,
+                                            themeMode = uiState.settings.themeMode,
+                                            onSetThemeMode = viewModel::setThemeMode,
                                             timelineArticles = story.chronology,
                                             coverageArticles = story.coverage,
                                             feedTitlesById = feedTitlesById,
@@ -919,6 +960,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     onSelectTheme = viewModel::setThemeMode,
                     onSelectReaderTextScale = viewModel::setReaderTextScale,
                     onSetSaveErrorReports = viewModel::setSaveErrorReports,
+                    onSetContinuousListening = viewModel::setContinuousListening,
                     onClearErrorReports = viewModel::clearErrorReports,
                     onExportErrorReports = { viewModel.exportErrorReports(::shareErrorReport) },
                     onClearCaches = viewModel::clearCaches,

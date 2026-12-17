@@ -506,14 +506,15 @@ class NewsRepository(
      * Sin clave o sin el permiso de enviar el texto a DeepL, no se llama a nada.
      */
     suspend fun translateBlockWithDeepL(articleId: String, block: String): DeepLResult<String> {
-        val key = deepLApiKey().trim()
-        if (key.isEmpty()) return DeepLResult.Failure(DeepLError.NO_KEY)
-        if (!deepLConsent()) return DeepLResult.Failure(DeepLError.NO_CONSENT)
         val lang = aiOutputLanguage()
         val inputHash = sha256("deepl|$lang|$block").take(16)
+        // Lo ya traducido sale del móvil, sin red ni clave (lectura sin conexión, 1.21.0).
         dao.getQuickActionCache(articleId, TRANSLATE_DEEPL_ACTION, inputHash)?.let {
             return DeepLResult.Success(it.outputResult)
         }
+        val key = deepLApiKey().trim()
+        if (key.isEmpty()) return DeepLResult.Failure(DeepLError.NO_KEY)
+        if (!deepLConsent()) return DeepLResult.Failure(DeepLError.NO_CONSENT)
         val lines = DeepLMarkdown.lines(block)
         val texts = DeepLMarkdown.textsToTranslate(lines)
         if (texts.isEmpty()) return DeepLResult.Success(block)
@@ -662,6 +663,27 @@ class NewsRepository(
         true
     }
 
+    /** Las fotos de los artículos guardados no se borran de la caché (lectura sin conexión, 1.21.0). */
+    fun pinImages(paths: Set<String>) {
+        imageDiskCache.pinnedPaths = paths
+    }
+
+    /**
+     * Precarga de Portada (1.21.0): baja ya las fotos que falten de estas noticias, para que la
+     * Portada se vea entera aunque luego no haya red. Devuelve cuántas se bajaron.
+     */
+    suspend fun prefetchImages(imageLocalPaths: List<String>): Int = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val missing = imageLocalPaths
+            .filter { it.isNotBlank() && !java.io.File(it).exists() }
+            .distinct()
+            .take(PREFETCH_IMAGES_MAX)
+        var fetched = 0
+        for (path in missing) {
+            if (recoverImage(path)) fetched++
+        }
+        fetched
+    }
+
     suspend fun clearCaches() {
         imageDiskCache.clear()
         dao.clearQuickActionCache()
@@ -673,6 +695,9 @@ class NewsRepository(
     }
 
     companion object {
+        /** Fotos que baja como mucho cada precarga de Portada. */
+        const val PREFETCH_IMAGES_MAX = 20
+
         /** Non-bookmarked articles kept on the device (newest first). */
         /** Tope total de artículos no guardados (antes 600, todas las fuentes juntas). */
         const val MAX_STORED_ARTICLES = ArticleRetention.TOTAL

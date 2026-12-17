@@ -33,6 +33,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -305,7 +308,13 @@ fun MarkdownArticleBody(
     modifier: Modifier = Modifier,
     imageContentDescription: String? = null,
     /** Lo que va debajo de cada bloque (p. ej. las notas de «Puntos discutibles»), por su índice. */
-    afterBlock: (@Composable (Int) -> Unit)? = null
+    afterBlock: (@Composable (Int) -> Unit)? = null,
+    /** «Buscar en el artículo» (1.21.0): lo buscado se resalta en todo el texto. */
+    findQuery: String = "",
+    /** La coincidencia en la que estás, resaltada con más fuerza. */
+    activeFindHit: dev.cpsaul.noticias.domain.engine.ReaderFind.Hit? = null,
+    /** Altura en pantalla (px, desde arriba) de la coincidencia activa, para llevarla a la vista. */
+    onActiveFindTop: ((Float) -> Unit)? = null
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -331,7 +340,35 @@ fun MarkdownArticleBody(
         val linkColor = MaterialTheme.colorScheme.primary
         val codeBg = MaterialTheme.colorScheme.surfaceContainerHighest
         val orderedListRegex = Regex("""^\d+\.\s+""")
+        val findAll = androidx.compose.ui.text.SpanStyle(
+            background = MaterialTheme.colorScheme.tertiaryContainer,
+            color = MaterialTheme.colorScheme.onTertiaryContainer
+        )
+        val findActive = androidx.compose.ui.text.SpanStyle(
+            background = MaterialTheme.colorScheme.primary,
+            color = MaterialTheme.colorScheme.onPrimary
+        )
         blocks.forEachIndexed { blockIndex, block ->
+            // Trozo visible dentro del bloque (las listas tienen uno por línea), como en ReaderFind.segments.
+            @Composable
+            fun Findable(
+                segment: Int,
+                inline: androidx.compose.ui.text.AnnotatedString,
+                style: androidx.compose.ui.text.TextStyle,
+                modifier: Modifier = Modifier,
+                color: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color.Unspecified,
+                prefix: String = ""
+            ) {
+                val active = activeFindHit?.takeIf { it.block == blockIndex && it.segment == segment }
+                FindableText(
+                    text = withFindHighlights(inline, prefix, findQuery, active, findAll, findActive),
+                    activeOffset = active?.let { it.start + prefix.length },
+                    onActiveTop = onActiveFindTop,
+                    style = style,
+                    color = color,
+                    modifier = modifier
+                )
+            }
             when {
                 block == "---" || block == "***" -> androidx.compose.material3.HorizontalDivider(
                     modifier = Modifier.padding(vertical = 4.dp),
@@ -358,17 +395,23 @@ fun MarkdownArticleBody(
                         )
                     }
                 }
-                block.startsWith("### ") -> Text(
-                    text = parseInlineMarkdown(block.removePrefix("### "), linkColor, codeBg),
-                    style = FiordoText.bodyHeading3
+                block.startsWith("### ") -> Findable(
+                    segment = 0,
+                    inline = parseInlineMarkdown(block.removePrefix("### "), linkColor, codeBg),
+                    style = FiordoText.bodyHeading3,
+                    modifier = Modifier.semantics { heading() }
                 )
-                block.startsWith("## ") -> Text(
-                    text = parseInlineMarkdown(block.removePrefix("## "), linkColor, codeBg),
-                    style = FiordoText.bodyHeading2
+                block.startsWith("## ") -> Findable(
+                    segment = 0,
+                    inline = parseInlineMarkdown(block.removePrefix("## "), linkColor, codeBg),
+                    style = FiordoText.bodyHeading2,
+                    modifier = Modifier.semantics { heading() }
                 )
-                block.startsWith("# ") -> Text(
-                    text = parseInlineMarkdown(block.removePrefix("# "), linkColor, codeBg),
-                    style = FiordoText.bodyHeading1
+                block.startsWith("# ") -> Findable(
+                    segment = 0,
+                    inline = parseInlineMarkdown(block.removePrefix("# "), linkColor, codeBg),
+                    style = FiordoText.bodyHeading1,
+                    modifier = Modifier.semantics { heading() }
                 )
                 block.startsWith("> ") -> Row(
                     modifier = Modifier
@@ -382,8 +425,9 @@ fun MarkdownArticleBody(
                             .width(3.dp)
                             .heightIn(min = 36.dp)
                     ) {}
-                    Text(
-                        text = parseInlineMarkdown(block.removePrefix("> "), linkColor, codeBg),
+                    Findable(
+                        segment = 0,
+                        inline = parseInlineMarkdown(block.removePrefix("> "), linkColor, codeBg),
                         style = bodyStyle.copy(
                             fontFamily = dev.cpsaul.noticias.ui.theme.EditorialSerifFamily,
                             fontStyle = FontStyle.Italic
@@ -395,12 +439,11 @@ fun MarkdownArticleBody(
                 block.startsWith("- ") -> {
                     val lines = block.lines().map { it.trim().removePrefix("- ").trim() }
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        lines.forEach { line ->
-                            Text(
-                                text = androidx.compose.ui.text.buildAnnotatedString {
-                                    append("• ")
-                                    append(parseInlineMarkdown(line, linkColor, codeBg))
-                                },
+                        lines.forEachIndexed { idx, line ->
+                            Findable(
+                                segment = idx,
+                                inline = parseInlineMarkdown(line, linkColor, codeBg),
+                                prefix = "• ",
                                 style = bodyStyle,
                                 modifier = Modifier.padding(start = 8.dp)
                             )
@@ -412,25 +455,77 @@ fun MarkdownArticleBody(
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         lines.forEachIndexed { idx, line ->
                             val clean = line.replaceFirst(orderedListRegex, "")
-                            Text(
-                                text = androidx.compose.ui.text.buildAnnotatedString {
-                                    append("${idx + 1}. ")
-                                    append(parseInlineMarkdown(clean, linkColor, codeBg))
-                                },
+                            Findable(
+                                segment = idx,
+                                inline = parseInlineMarkdown(clean, linkColor, codeBg),
+                                prefix = "${idx + 1}. ",
                                 style = bodyStyle,
                                 modifier = Modifier.padding(start = 8.dp)
                             )
                         }
                     }
                 }
-                else -> Text(
-                    text = parseInlineMarkdown(block, linkColor, codeBg),
+                else -> Findable(
+                    segment = 0,
+                    inline = parseInlineMarkdown(block, linkColor, codeBg),
                     style = bodyStyle
                 )
             }
             afterBlock?.invoke(blockIndex)
         }
     }
+}
+
+/** Añade [prefix] (viñeta o número) y resalta cada coincidencia de [query]; la activa, más fuerte. */
+private fun withFindHighlights(
+    inline: androidx.compose.ui.text.AnnotatedString,
+    prefix: String,
+    query: String,
+    active: dev.cpsaul.noticias.domain.engine.ReaderFind.Hit?,
+    all: androidx.compose.ui.text.SpanStyle,
+    strong: androidx.compose.ui.text.SpanStyle
+): androidx.compose.ui.text.AnnotatedString {
+    val ranges = dev.cpsaul.noticias.domain.engine.ReaderFind.rangesIn(inline.text, query)
+    if (prefix.isEmpty() && ranges.isEmpty()) return inline
+    return androidx.compose.ui.text.buildAnnotatedString {
+        append(prefix)
+        append(inline)
+        ranges.forEach { r ->
+            val isActive = active != null && active.start == r.first && active.end == r.last + 1
+            addStyle(if (isActive) strong else all, prefix.length + r.first, prefix.length + r.last + 1)
+        }
+    }
+}
+
+/** Texto del cuerpo que, si lleva la coincidencia activa, dice a qué altura de la pantalla está. */
+@Composable
+private fun FindableText(
+    text: androidx.compose.ui.text.AnnotatedString,
+    activeOffset: Int?,
+    onActiveTop: ((Float) -> Unit)?,
+    style: androidx.compose.ui.text.TextStyle,
+    color: androidx.compose.ui.graphics.Color,
+    modifier: Modifier
+) {
+    var layout by remember { androidx.compose.runtime.mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
+    val reports = activeOffset != null && onActiveTop != null
+    Text(
+        text = text,
+        style = style,
+        color = color,
+        onTextLayout = { layout = it },
+        modifier = modifier.then(
+            if (reports) {
+                Modifier.onGloballyPositioned { coords ->
+                    val l = layout ?: return@onGloballyPositioned
+                    val length = l.layoutInput.text.length
+                    if (length == 0) return@onGloballyPositioned
+                    val top = l.getBoundingBox(activeOffset!!.coerceIn(0, length - 1)).top
+                    onActiveTop!!(coords.localToRoot(androidx.compose.ui.geometry.Offset(0f, top)).y)
+                }
+            } else Modifier
+        )
+    )
 }
 
 private fun parseInlineMarkdown(

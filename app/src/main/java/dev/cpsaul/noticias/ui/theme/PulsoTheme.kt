@@ -21,7 +21,7 @@ val EditorialSerifFamily: FontFamily = FontFamily.Serif
  * Paleta Escandinava Clara (Papel y Fiordo):
  * papel cálido #F7F6F2, piedra suave #EFECE6, carbón #1C1E21, azul fiordo #2E5A78 y terracota #B86B4B.
  */
-private val NordicLightScheme = lightColorScheme(
+internal val NordicLightScheme = lightColorScheme(
     primary = Color(0xFF2E5A78),
     onPrimary = Color(0xFFFFFFFF),
     primaryContainer = Color(0xFFD6E4EE),
@@ -30,7 +30,7 @@ private val NordicLightScheme = lightColorScheme(
     onSecondary = Color(0xFFFFFFFF),
     secondaryContainer = Color(0xFFDFE6EA),
     onSecondaryContainer = Color(0xFF192730),
-    tertiary = Color(0xFFB86B4B),
+    tertiary = Color(0xFFA05838),
     onTertiary = Color(0xFFFFFFFF),
     tertiaryContainer = Color(0xFFF3DFD6),
     onTertiaryContainer = Color(0xFF3E1C0E),
@@ -39,7 +39,8 @@ private val NordicLightScheme = lightColorScheme(
     surface = Color(0xFFF7F6F2),
     onSurface = Color(0xFF1C1E21),
     surfaceVariant = Color(0xFFEAE6DE),
-    onSurfaceVariant = Color(0xFF5C626B),
+    // 1.21.0: algo más oscuros para pasar de 4,5:1 (WCAG AA) también sobre las tarjetas más oscuras.
+    onSurfaceVariant = Color(0xFF565C64),
     surfaceContainerLowest = Color(0xFFFFFFFF),
     surfaceContainerLow = Color(0xFFF2F0EA),
     surfaceContainer = Color(0xFFEFECE6),
@@ -55,7 +56,7 @@ private val NordicLightScheme = lightColorScheme(
  * Paleta Escandinava Oscura (Pizarra Nórdica):
  * pizarra profunda #141619, piedra oscura #1E2126, papel #ECEAE4, azul hielo #8AB4D0 y arena #D99578.
  */
-private val NordicDarkScheme = darkColorScheme(
+internal val NordicDarkScheme = darkColorScheme(
     primary = Color(0xFF8AB4D0),
     onPrimary = Color(0xFF0E293A),
     primaryContainer = Color(0xFF1F3E54),

@@ -446,6 +446,7 @@ fun SettingsScreen(
     onSelectTheme: (ThemeMode) -> Unit,
     onSelectReaderTextScale: (Float) -> Unit = {},
     onSetSaveErrorReports: (Boolean) -> Unit,
+    onSetContinuousListening: (Boolean) -> Unit = {},
     onClearErrorReports: () -> Unit,
     onExportErrorReports: () -> Unit = {},
     onClearCaches: () -> Unit,
@@ -908,7 +909,10 @@ fun SettingsScreen(
             }
 
             // 3c. VOZ DE LECTURA: voz natural dentro de la app (Supertonic, sin red)
-            naturalVoiceSettingsItem()
+            naturalVoiceSettingsItem(
+                continuousListening = uiState.settings.continuousListening,
+                onSetContinuousListening = onSetContinuousListening
+            )
 
             // 4. APARIENCIA (Tema segmentado a ancho completo + Idioma ES/EN)
             item {
