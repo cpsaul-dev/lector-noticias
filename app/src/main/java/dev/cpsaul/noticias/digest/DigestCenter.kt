@@ -185,7 +185,7 @@ object DigestCenter {
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
-        return runCatching { NotificationManagerCompat.from(context).notify(ID_DAILY, notification) }.isSuccess
+        return notifySafely(context, ID_DAILY, notification)
     }
 
     private fun postWeekly(context: Context, report: WeeklyReport): Boolean {
@@ -201,7 +201,18 @@ object DigestCenter {
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
-        return runCatching { NotificationManagerCompat.from(context).notify(ID_WEEKLY, notification) }.isSuccess
+        return notifySafely(context, ID_WEEKLY, notification)
+    }
+
+    private fun notifySafely(context: Context, id: Int, notification: android.app.Notification): Boolean {
+        if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return false
+        return try {
+            NotificationManagerCompat.from(context).notify(id, notification)
+            true
+        } catch (_: SecurityException) {
+            // Permiso quitado entre medias.
+            false
+        }
     }
 
     private fun openApp(context: Context): PendingIntent = PendingIntent.getActivity(
