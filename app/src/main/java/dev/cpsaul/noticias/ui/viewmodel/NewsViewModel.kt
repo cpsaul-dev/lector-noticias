@@ -739,6 +739,8 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
 
     fun markArticleRead(article: ArticleEntity) {
         if (article.isRead) return
+        // 1.17.0: para el informe semanal (la tabla de artículos no guarda cuándo se leyó).
+        dev.cpsaul.noticias.digest.ReadingLog.record(appContext, article.id, article.feedId)
         viewModelScope.launch {
             repository.markRead(article.id, true)
         }

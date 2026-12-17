@@ -132,6 +132,8 @@ class MainActivity : AppCompatActivity() {
         PeriodicSyncWorker.schedule(applicationContext)
         // 1.16.0: bloqueos y cierres nativos de la vez anterior, arranque y bases de datos.
         dev.cpsaul.noticias.diagnostics.StabilityMonitor.onLaunch(applicationContext)
+        // 1.17.0: resumen diario e informe semanal, si están activados.
+        dev.cpsaul.noticias.digest.DigestCenter.schedule(applicationContext)
 
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()

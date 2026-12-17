@@ -975,6 +975,9 @@ fun SettingsScreen(
                 }
             }
 
+            // 5a. RESÚMENES (1.17.0): diario, semanal y «Ver mi semana»
+            item { DigestSettingsSection() }
+
             // 5b. COPIA Y SINCRONIZACIÓN (1.15.0)
             item { BackupAndSyncSection() }
 
