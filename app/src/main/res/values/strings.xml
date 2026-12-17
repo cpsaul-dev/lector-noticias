@@ -721,4 +721,28 @@
     <string name="karaoke_chunks">Repite por bloques</string>
     <string name="karaoke_chunks_desc">Frase en trozos cortos, y al final entera.</string>
     <string name="karaoke_chunks_hint">Cada frase suena en bloques de sentido con tu turno tras cada uno; al final, la frase entera. Sigue sola.</string>
+    <!-- Aprender 1.18.0: pronunciación con el micrófono (reconocimiento solo en el móvil) -->
+    <string name="pron_title">Pronunciar</string>
+    <string name="pron_subtitle">Di una frase de tus lecturas y mira qué palabras entiende el móvil</string>
+    <string name="pron_progress">Frase %1$d de %2$d</string>
+    <string name="pron_listen">Escuchar</string>
+    <string name="pron_speak">Hablar</string>
+    <string name="pron_stop">Listo</string>
+    <string name="pron_next">Siguiente</string>
+    <string name="pron_again">Otra vez</string>
+    <string name="pron_skip">Saltar esta frase</string>
+    <string name="pron_all_understood">El móvil entendió todas las palabras</string>
+    <string name="pron_understood">El móvil entendió %1$d de %2$d palabras</string>
+    <string name="pron_model_at">Reconocimiento en alemán de Austria</string>
+    <string name="pron_model_other">Reconocimiento en alemán estándar (el móvil no tiene el de Austria)</string>
+    <string name="pron_privacy">Tu voz se reconoce en el móvil: no sale a internet y no se guarda. No es una nota de acento.</string>
+    <string name="pron_empty">Aún no hay frases para practicar. Busca algunas palabras al leer y vuelve.</string>
+    <string name="pron_round_done">Ronda hecha</string>
+    <string name="pron_round_done_body">Has dicho todas las frases de esta ronda.</string>
+    <string name="pron_unavailable">Este móvil no tiene reconocimiento de voz sin conexión. Pulse no manda tu voz a internet, así que esta práctica no está disponible.</string>
+    <string name="pron_no_match">No se oyó bien. Prueba otra vez, un poco más cerca del móvil.</string>
+    <string name="pron_language_missing">Falta el alemán en el reconocimiento de voz sin conexión del móvil.</string>
+    <string name="pron_download_model">Descargar alemán</string>
+    <string name="pron_other_error">El reconocimiento de voz no respondió. Prueba otra vez.</string>
+    <string name="pron_permission_denied">Para practicar hace falta el permiso del micrófono.</string>
 </resources>

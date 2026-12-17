@@ -118,6 +118,7 @@ private sealed interface AppRoute {
     data object Dictation : AppRoute
     data object Grammar : AppRoute
     data object Writing : AppRoute
+    data object Pronunciation : AppRoute
     data object About : AppRoute
 }
 
@@ -175,6 +176,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     AppRoute.Dictation -> "dictation"
                     AppRoute.Grammar -> "grammar"
                     AppRoute.Writing -> "writing"
+                    AppRoute.Pronunciation -> "pronunciation"
                     AppRoute.About -> "about"
                 }
             },
@@ -191,6 +193,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     saved == "dictation" -> AppRoute.Dictation
                     saved == "grammar" -> AppRoute.Grammar
                     saved == "writing" -> AppRoute.Writing
+                    saved == "pronunciation" -> AppRoute.Pronunciation
                     saved == "about" -> AppRoute.About
                     else -> AppRoute.Home
                 }
@@ -302,6 +305,10 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                 viewModel.endWritingPractice()
                 AppRoute.Home
             }
+            AppRoute.Pronunciation -> {
+                viewModel.endPronunciation()
+                AppRoute.Home
+            }
             is AppRoute.ArticleDetail -> detailReturnRoute
             else -> AppRoute.Home
         }
@@ -390,6 +397,10 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                             onStartWriting = {
                                 viewModel.startWritingPractice()
                                 currentRoute = AppRoute.Writing
+                            },
+                            onStartPronunciation = {
+                                viewModel.startPronunciation()
+                                currentRoute = AppRoute.Pronunciation
                             }
                         )
 
@@ -915,6 +926,23 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     )
                 }
 
+                AppRoute.Pronunciation -> {
+                    LaunchedEffect(Unit) {
+                        if (uiState.pronunciation == null) viewModel.startPronunciation()
+                    }
+                    dev.cpsaul.noticias.ui.screens.PronunciationScreen(
+                        ui = uiState.pronunciation,
+                        targetLang = uiState.settings.learning.targetLanguage,
+                        onListen = { viewModel.speakWord(it, uiState.settings.learning.targetLanguage) },
+                        onNext = viewModel::nextPronunciation,
+                        onAnotherRound = viewModel::startPronunciation,
+                        onClose = {
+                            viewModel.endPronunciation()
+                            currentRoute = AppRoute.Home
+                        }
+                    )
+                }
+
                 AppRoute.FeedsManage -> FeedsManageScreen(
                     feeds = uiState.feeds,
                     categories = uiState.categories,
@@ -948,7 +976,8 @@ private class LearnNavigation(
     val onStartReview: () -> Unit,
     val onStartDictation: () -> Unit,
     val onStartGrammar: () -> Unit,
-    val onStartWriting: () -> Unit
+    val onStartWriting: () -> Unit,
+    val onStartPronunciation: () -> Unit
 )
 
 @Composable
@@ -1107,6 +1136,7 @@ private fun HomeTabScaffold(
                                 onStartDictation = learnNav.onStartDictation,
                                 onStartGrammar = learnNav.onStartGrammar,
                                 onStartWriting = learnNav.onStartWriting,
+                                onStartPronunciation = learnNav.onStartPronunciation,
                                 onOpenVocabulary = learnNav.onOpenVocabulary,
                                 onOpenSettings = learnNav.onOpenSettings,
                                 onSpeakWord = viewModel::speakWord,

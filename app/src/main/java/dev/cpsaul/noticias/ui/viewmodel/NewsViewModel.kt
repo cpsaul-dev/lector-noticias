@@ -154,6 +154,19 @@ data class ReviewSessionUi(
         get() = session.current?.let { cards[it] }
 }
 
+/**
+ * Pronunciación (1.18.0): frases de tus lecturas que dices en voz alta; el reconocimiento del propio
+ * móvil marca cada palabra como entendida o no. No toca tarjetas ni racha.
+ */
+data class PronunciationUi(
+    val isLoading: Boolean = true,
+    val sentences: List<String> = emptyList(),
+    val index: Int = 0
+) {
+    val current: String? get() = sentences.getOrNull(index)
+    val isFinished: Boolean get() = !isLoading && index >= sentences.size
+}
+
 /** Dictado con opciones: oyes la frase y eliges la palabra que falta. */
 data class DictationUi(
     val isLoading: Boolean = true,
@@ -274,6 +287,7 @@ data class NewsUiState(
     val learningResume: LearningResume = LearningResume(),
     val grammarPractice: GrammarPracticeUi? = null,
     val writingPractice: WritingPracticeUi? = null,
+    val pronunciation: PronunciationUi? = null,
     val playbackState: PlaybackUiState = PlaybackUiState(),
     val ftsMatchedIds: Set<String>? = null,
     val visibleFeedLimit: Int = 80
@@ -1877,6 +1891,28 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             preferences.state.value.learning.targetLanguage,
             rateOverride = LearningAudioController.SLOW_RATE
         )
+    }
+
+    /** Empieza una ronda de pronunciación con 5 frases de tus lecturas. */
+    fun startPronunciation() {
+        val lang = preferences.state.value.learning.targetLanguage
+        _uiState.update { it.copy(pronunciation = PronunciationUi(isLoading = true)) }
+        viewModelScope.launch {
+            val locale = dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer.localeForLanguage(lang)
+            val sentences = runCatching {
+                learningRepository.buildDictationExercises(lang, count = 20).map { it.fullSentence }
+            }.getOrDefault(emptyList())
+            val picked = dev.cpsaul.noticias.learning.engine.PronunciationSentences.pick(sentences, locale)
+            _uiState.update { it.copy(pronunciation = PronunciationUi(isLoading = false, sentences = picked)) }
+        }
+    }
+
+    fun nextPronunciation() {
+        _uiState.update { st -> st.copy(pronunciation = st.pronunciation?.let { it.copy(index = it.index + 1) }) }
+    }
+
+    fun endPronunciation() {
+        _uiState.update { it.copy(pronunciation = null) }
     }
 
     fun endDictation() {

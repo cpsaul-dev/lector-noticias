@@ -118,7 +118,9 @@ fun LearnHomeScreen(
     /** Sin palabras todavía: el único paso útil es ir a leer. */
     onOpenPortada: () -> Unit = {},
     /** Dictado o gramática a medias de hoy: la fila dice que sigues donde lo dejaste. */
-    resume: dev.cpsaul.noticias.ui.viewmodel.LearningResume = dev.cpsaul.noticias.ui.viewmodel.LearningResume()
+    resume: dev.cpsaul.noticias.ui.viewmodel.LearningResume = dev.cpsaul.noticias.ui.viewmodel.LearningResume(),
+    /** Pronunciación con el micrófono (reconocimiento solo en el móvil). */
+    onStartPronunciation: () -> Unit = {}
 ) {
     val focusShowMore = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     LazyColumn(
@@ -287,6 +289,12 @@ fun LearnHomeScreen(
                         subtitle = stringResource(R.string.learn_writing_subtitle),
                         minutes = 5,
                         onClick = onStartWriting
+                    )
+                    PracticeRow(
+                        title = stringResource(R.string.pron_title),
+                        subtitle = stringResource(R.string.pron_subtitle),
+                        minutes = 3,
+                        onClick = onStartPronunciation
                     )
                 }
             }

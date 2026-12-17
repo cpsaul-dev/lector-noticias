@@ -119,7 +119,9 @@ class AprenderUiRobolectricTest {
         compose.onNodeWithText("Gramática en contexto").performClick()
         compose.onNodeWithText("Escribir").performClick()
         assertEquals(listOf(1, 1, 1), listOf(dictation, grammar, writing))
-        compose.onAllNodesWithText("≈ ", substring = true).assertCountEquals(3)
+        // 1.18.0: cuarta fila, Pronunciar (micrófono con reconocimiento solo en el móvil)
+        compose.onNodeWithText("Pronunciar").assertExists()
+        compose.onAllNodesWithText("≈ ", substring = true).assertCountEquals(4)
     }
 
     @Test
