@@ -1035,7 +1035,7 @@ private fun HomeTabScaffold(
     }
 
     @Composable
-    fun pageHeader(title: String, showBrand: Boolean = false) {
+    fun pageHeader(title: String, showBrand: Boolean = false, listenPortada: Boolean = false) {
         MainHeader(
             title = title,
             showBrand = showBrand,
@@ -1044,6 +1044,13 @@ private fun HomeTabScaffold(
             applyStatusBarsPadding = false,
             // Buscar: botón discreto junto al perfil (se usa poco, no ocupa la píldora)
             actions = {
+                // 1.18.0: en Portada, escuchar el resumen hablado (tipo pódcast).
+                if (listenPortada) {
+                    dev.cpsaul.noticias.ui.components.PortadaListenButton(
+                        playback = uiState.playbackState,
+                        onToggle = viewModel::togglePortadaAudio
+                    )
+                }
                 IconButton(onClick = learnNav.onSearch) {
                     Icon(
                         imageVector = Icons.Default.Search,
@@ -1086,7 +1093,17 @@ private fun HomeTabScaffold(
                                 onAddFeed = viewModel::addFeed,
                                 bottomPadding = bottomPadding,
                                 modifier = contentModifier,
-                                header = { pageHeader(title, showBrand = true) },
+                                header = {
+                                    androidx.compose.foundation.layout.Column {
+                                        pageHeader(title, showBrand = true, listenPortada = true)
+                                        dev.cpsaul.noticias.ui.components.PortadaAudioStrip(
+                                            playback = uiState.playbackState,
+                                            onToggle = viewModel::togglePortadaAudio,
+                                            onNext = viewModel::nextPortadaStory,
+                                            onStop = viewModel::stopPortadaAudio
+                                        )
+                                    }
+                                },
                                 onDeleteArticle = viewModel::deleteArticle,
                                 stories = uiState.briefingStories,
                                 storySummaries = uiState.storySummaries,

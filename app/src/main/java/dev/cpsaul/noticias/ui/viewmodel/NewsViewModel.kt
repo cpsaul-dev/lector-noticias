@@ -2582,6 +2582,79 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     fun setAudioSpeed(rate: Float) = audioController.setSpeechRate(rate)
     fun speakWord(word: String, lang: String) = audioController.speakSingleWord(word, lang)
 
+    /** 1.18.0: guion del resumen hablado de Portada que está cargado (para «Siguiente historia»). */
+    private var portadaAudioLines: List<dev.cpsaul.noticias.domain.engine.PodcastLine> = emptyList()
+
+    /**
+     * 1.18.0: resumen hablado de Portada, tipo pódcast. Primer toque: arma el guion con las historias
+     * de Portada y lo lee con la voz del lector; luego pausa y sigue. Sin IA.
+     */
+    fun togglePortadaAudio() {
+        val playback = _uiState.value.playbackState
+        if (playback.articleId == dev.cpsaul.noticias.domain.engine.PortadaPodcast.AUDIO_ID && playback.totalItems > 0) {
+            if (playback.isPlaying) audioController.pause() else audioController.play()
+            return
+        }
+        val titles = _uiState.value.feeds.associate { it.id to it.title }
+        val stories = _uiState.value.briefingStories.map { story ->
+            dev.cpsaul.noticias.domain.engine.PodcastStory(
+                title = story.lead.title,
+                text = story.lead.summary?.takeIf { it.length >= 60 } ?: story.lead.contentMarkdown.take(2_000),
+                source = titles[story.lead.feedId].orEmpty()
+            )
+        }
+        val appLang = java.util.Locale.getDefault().language.ifBlank { "es" }
+        val locale = java.util.Locale.getDefault()
+        val date = runCatching {
+            java.time.LocalDate.now().format(
+                java.time.format.DateTimeFormatter.ofPattern(appContext.getString(R.string.fecha_cabecera), locale)
+            )
+        }.getOrDefault("")
+        val count = stories.count { it.title.isNotBlank() }.coerceAtMost(dev.cpsaul.noticias.domain.engine.PortadaPodcast.MAX_STORIES)
+        val lines = dev.cpsaul.noticias.domain.engine.PortadaPodcast.build(
+            stories = stories,
+            appLang = appLang,
+            phrases = dev.cpsaul.noticias.domain.engine.PodcastPhrases(
+                intro = appContext.resources.getQuantityString(R.plurals.portada_audio_intro, count, date, count),
+                storyHeader = appContext.getString(R.string.portada_audio_story),
+                storyHeaderNoSource = appContext.getString(R.string.portada_audio_story_no_source),
+                outro = appContext.getString(R.string.portada_audio_outro)
+            ),
+            detectLang = { dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer.detectLanguage(it) }
+        )
+        if (lines.isEmpty()) {
+            _uiState.update { it.copy(snackbarMessage = appContext.getString(R.string.portada_audio_empty)) }
+            return
+        }
+        portadaAudioLines = lines
+        audioController.setKaraokeMode(dev.cpsaul.noticias.learning.engine.KaraokeMode.OFF)
+        audioController.loadPlaylist(
+            items = lines.map { dev.cpsaul.noticias.learning.audio.BilingualPlaylistItem(sentenceId = it.id, l2Text = it.text, lang = it.lang) },
+            l2Lang = appLang,
+            l1Lang = appLang,
+            bimodalMode = BimodalMode.OFF,
+            variantHash = dev.cpsaul.noticias.domain.engine.PortadaPodcast.AUDIO_ID,
+            articleId = dev.cpsaul.noticias.domain.engine.PortadaPodcast.AUDIO_ID,
+            sourceKey = dev.cpsaul.noticias.domain.engine.PortadaPodcast.AUDIO_ID
+        )
+        audioController.play()
+    }
+
+    /** 1.18.0: salta a la historia siguiente del resumen hablado (en la última, para). */
+    fun nextPortadaStory() {
+        val next = dev.cpsaul.noticias.domain.engine.PortadaPodcast.nextStoryStart(
+            portadaAudioLines, _uiState.value.playbackState.currentIndex
+        )
+        if (next == null) stopPortadaAudio() else audioController.seekTo(next)
+    }
+
+    fun stopPortadaAudio() {
+        if (_uiState.value.playbackState.articleId == dev.cpsaul.noticias.domain.engine.PortadaPodcast.AUDIO_ID) {
+            audioController.stop()
+        }
+        portadaAudioLines = emptyList()
+    }
+
     fun exportLearningData(asJson: Boolean, onShare: (String) -> Unit) {
         viewModelScope.launch {
             val data = if (asJson) learningRepository.exportJson() else learningRepository.exportCsv()
