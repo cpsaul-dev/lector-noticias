@@ -231,6 +231,10 @@ data class NewsUiState(
     val briefingStories: List<BriefingStory> = emptyList(),
     val storySummaries: Map<String, StorySummaryState> = emptyMap(),
     val bookmarkedArticles: List<ArticleEntity> = emptyList(),
+    /** Listas de lectura (1.16.0): «Leer luego» primero y luego las del usuario por fecha. */
+    val readingLists: List<dev.cpsaul.noticias.data.local.ReadingListEntity> = emptyList(),
+    /** Id de lista → ids de sus artículos, el último añadido primero. */
+    val readingListItems: Map<String, List<String>> = emptyMap(),
     /** Artículos de opinión (columna, tribuna, editorial…): van en su sección, fuera de la Portada. */
     val opinionArticleIds: Set<String> = emptySet(),
     val clusters: List<StoryCluster> = emptyList(),
@@ -307,6 +311,18 @@ data class NewsUiState(
         }
     }
 
+    /** Artículos de una lista de lectura, en su orden (los que ya no existen no salen). */
+    fun readingListArticles(listId: String): List<ArticleEntity> {
+        val ids = readingListItems[listId].orEmpty()
+        if (ids.isEmpty()) return emptyList()
+        val byId = articles.associateBy { it.id }
+        return ids.mapNotNull { byId[it] }
+    }
+
+    /** Listas en las que está [articleId]. */
+    fun listsContaining(articleId: String): Set<String> =
+        readingListItems.filterValues { articleId in it }.keys
+
     fun timelineFor(article: ArticleEntity): List<ArticleEntity> {
         val tid = article.timelineId ?: return emptyList()
         return TimelineReconstructor.buildChronology(articles, tid)
@@ -347,6 +363,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         activeSourceProvider = { preferences.state.value.aiSourceMode },
         aiHubUnavailableReason = { aiHubConnector.unavailableReason() }
     )
+    private val readingListDao = database.readingListDao()
     private val factCheckRepo = FactCheckRepository(database.newsDao())
     private val repository = NewsRepository(
         dao = database.newsDao(),
@@ -390,6 +407,15 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     private var variantJob: Job? = null
 
     init {
+        // Listas de lectura (1.16.0): «Leer luego» existe siempre.
+        viewModelScope.launch {
+            runCatching { readingListDao.insertReadingList(dev.cpsaul.noticias.data.local.ReadingLists.readLater()) }
+            combine(readingListDao.observeReadingLists(), readingListDao.observeReadingListItems()) { lists, items ->
+                lists to items.groupBy({ it.listId }, { it.articleId })
+            }.collect { (lists, items) ->
+                _uiState.update { it.copy(readingLists = lists, readingListItems = items) }
+            }
+        }
         ErrorLog.isEnabled = preferences.state.value.saveErrorReports
         // Las fotos que falten en disco se vuelven a bajar al mostrarlas (lista y lector).
         dev.cpsaul.noticias.ui.components.ImageRecovery.recover = { path -> repository.recoverImage(path) }
@@ -795,6 +821,54 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             repository.toggleBookmark(article)
         }
+    }
+
+    /** Mete o saca [article] de la lista [listId]. */
+    fun toggleInReadingList(listId: String, article: ArticleEntity) {
+        val inList = article.id in _uiState.value.readingListItems[listId].orEmpty()
+        viewModelScope.launch {
+            if (inList) {
+                readingListDao.removeReadingListItem(listId, article.id)
+            } else {
+                if (listId == dev.cpsaul.noticias.data.local.ReadingLists.READ_LATER) {
+                    readingListDao.insertReadingList(dev.cpsaul.noticias.data.local.ReadingLists.readLater())
+                }
+                readingListDao.addReadingListItem(
+                    dev.cpsaul.noticias.data.local.ReadingListItemEntity(listId, article.id, System.currentTimeMillis())
+                )
+            }
+        }
+    }
+
+    /** Lista nueva por tema; si llega [article], entra en ella. */
+    fun createReadingList(name: String, article: ArticleEntity? = null) {
+        val clean = dev.cpsaul.noticias.domain.engine.FeedCategories.clean(name).take(40)
+        if (clean.isBlank()) return
+        viewModelScope.launch {
+            val existing = _uiState.value.readingLists.firstOrNull { it.name.equals(clean, ignoreCase = true) }
+            val id = existing?.id ?: "lista-" + java.util.UUID.randomUUID().toString().take(8)
+            if (existing == null) {
+                readingListDao.insertReadingList(
+                    dev.cpsaul.noticias.data.local.ReadingListEntity(id, clean, System.currentTimeMillis())
+                )
+            }
+            if (article != null) {
+                readingListDao.addReadingListItem(
+                    dev.cpsaul.noticias.data.local.ReadingListItemEntity(id, article.id, System.currentTimeMillis())
+                )
+            }
+        }
+    }
+
+    fun renameReadingList(listId: String, name: String) {
+        val clean = dev.cpsaul.noticias.domain.engine.FeedCategories.clean(name).take(40)
+        if (clean.isBlank() || listId == dev.cpsaul.noticias.data.local.ReadingLists.READ_LATER) return
+        viewModelScope.launch { readingListDao.renameReadingList(listId, clean) }
+    }
+
+    /** Borra la lista (no sus artículos). «Leer luego» no se borra. */
+    fun deleteReadingList(listId: String) {
+        viewModelScope.launch { readingListDao.deleteReadingList(listId) }
     }
 
     fun deleteArticle(article: ArticleEntity) {

@@ -709,4 +709,19 @@
     <string name="coverage_note">The same story in %d outlets these days. Compare headlines and angles: nobody is neutral and Pulse gives no verdict.</string>
     <string name="coverage_contrast_action">Contrast angles</string>
     <string name="story_you_are_reading">you are reading it</string>
+    <!-- 1.16.0: reading lists -->
+    <string name="reading_lists_title">Reading lists</string>
+    <string name="reading_list_read_later">Read later</string>
+    <string name="reading_list_remove_read_later">Remove from Read later</string>
+    <string name="reading_list_add_title">Add to a list</string>
+    <string name="reading_list_in_lists">In your lists</string>
+    <string name="reading_list_new">New list</string>
+    <string name="reading_list_name_label">Name</string>
+    <string name="reading_list_name_placeholder">For example: Elections, Climate</string>
+    <string name="reading_list_rename">Rename</string>
+    <string name="reading_list_delete">Delete list</string>
+    <string name="reading_list_delete_body">The list “%1$s” will be deleted. Its articles stay in Pulse.</string>
+    <string name="reading_list_remove">Remove from list</string>
+    <string name="reading_list_empty">This list is empty. Add articles from the reader with the lists button.</string>
+    <string name="reading_list_read_later_empty">Nothing for later. Long-press an article or use the reader\'s lists button.</string>
 </resources>

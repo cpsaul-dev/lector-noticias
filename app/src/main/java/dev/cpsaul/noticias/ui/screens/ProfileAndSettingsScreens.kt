@@ -28,6 +28,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.automirrored.filled.FactCheck
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Add
@@ -128,9 +130,15 @@ fun ProfileScreen(
     savedArticles: List<dev.cpsaul.noticias.data.local.ArticleEntity> = emptyList(),
     feedTitlesById: Map<String, String> = emptyMap(),
     onOpenSavedArticle: (dev.cpsaul.noticias.data.local.ArticleEntity) -> Unit = {},
-    onOpenAllSaved: () -> Unit = {}
+    onOpenAllSaved: () -> Unit = {},
+    /** Listas de lectura (1.16.0): «Leer luego» y las listas por tema, con cuántos artículos tienen. */
+    readingLists: List<dev.cpsaul.noticias.data.local.ReadingListEntity> = emptyList(),
+    readingListCounts: Map<String, Int> = emptyMap(),
+    onOpenReadingList: (listId: String) -> Unit = {},
+    onCreateReadingList: (name: String) -> Unit = {}
 ) {
     var showNameDialog by remember { mutableStateOf(false) }
+    var showNewList by remember { mutableStateOf(false) }
     var showPhotoDialog by remember { mutableStateOf(false) }
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
 
@@ -288,6 +296,36 @@ fun ProfileScreen(
                 }
             }
 
+            // Listas de lectura (1.16.0)
+            item {
+                SettingsSectionLabel(stringResource(R.string.reading_lists_title))
+                SettingsGroup {
+                    readingLists.forEach { list ->
+                        SettingsRow(
+                            icon = if (list.id == dev.cpsaul.noticias.data.local.ReadingLists.READ_LATER) {
+                                Icons.Default.Schedule
+                            } else {
+                                Icons.AutoMirrored.Filled.List
+                            },
+                            iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                            iconContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                            title = dev.cpsaul.noticias.ui.components.readingListName(list),
+                            value = (readingListCounts[list.id] ?: 0).toString(),
+                            showChevron = true,
+                            onClick = { onOpenReadingList(list.id) }
+                        )
+                        SettingsDivider()
+                    }
+                    SettingsRow(
+                        icon = Icons.Default.Add,
+                        iconContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        iconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        title = stringResource(R.string.reading_list_new),
+                        onClick = { showNewList = true }
+                    )
+                }
+            }
+
             item {
                 SettingsSectionLabel(stringResource(R.string.profile_section_reading))
                 SettingsGroup {
@@ -323,6 +361,18 @@ fun ProfileScreen(
                 }
             }
         }
+    }
+
+    if (showNewList) {
+        dev.cpsaul.noticias.ui.components.ReadingListNameDialog(
+            title = stringResource(R.string.reading_list_new),
+            initial = "",
+            onConfirm = { name ->
+                onCreateReadingList(name)
+                showNewList = false
+            },
+            onDismiss = { showNewList = false }
+        )
     }
 
     if (showNameDialog) {

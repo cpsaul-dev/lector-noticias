@@ -710,4 +710,19 @@
     <string name="coverage_note">El mismo suceso en %d medios estos días. Compara titulares y enfoques: nadie es neutral y Pulse no da un veredicto.</string>
     <string name="coverage_contrast_action">Contrastar enfoques</string>
     <string name="story_you_are_reading">lo estás leyendo</string>
+    <!-- 1.16.0: listas de lectura -->
+    <string name="reading_lists_title">Listas de lectura</string>
+    <string name="reading_list_read_later">Leer luego</string>
+    <string name="reading_list_remove_read_later">Quitar de Leer luego</string>
+    <string name="reading_list_add_title">Añadir a una lista</string>
+    <string name="reading_list_in_lists">En tus listas</string>
+    <string name="reading_list_new">Lista nueva</string>
+    <string name="reading_list_name_label">Nombre</string>
+    <string name="reading_list_name_placeholder">Por ejemplo: Elecciones, Clima</string>
+    <string name="reading_list_rename">Cambiar nombre</string>
+    <string name="reading_list_delete">Borrar lista</string>
+    <string name="reading_list_delete_body">Se borra la lista «%1$s». Sus artículos siguen en Pulse.</string>
+    <string name="reading_list_remove">Quitar de la lista</string>
+    <string name="reading_list_empty">Esta lista está vacía. Añade artículos desde el lector con el botón de listas.</string>
+    <string name="reading_list_read_later_empty">Nada para luego. Mantén pulsado un artículo o usa el botón de listas del lector.</string>
 </resources>

@@ -56,6 +56,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FactCheck
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
+import androidx.compose.material.icons.automirrored.filled.PlaylistAddCheck
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -457,7 +459,12 @@ internal fun ArticleListItem(
     onToggleRead: () -> Unit,
     onDelete: () -> Unit,
     onShare: () -> Unit,
-    onOpenOriginal: () -> Unit
+    onOpenOriginal: () -> Unit,
+    /** Texto de la acción de quitar: «Borrar» en las listas de noticias, «Quitar de la lista» en una lista. */
+    deleteLabel: Int = R.string.action_delete_article,
+    /** «Leer luego» en el menú (1.16.0); null si no se ofrece aquí. */
+    onToggleReadLater: (() -> Unit)? = null,
+    isInReadLater: Boolean = false
 ) {
     SwipeableArticleWrapper(
         article = article,
@@ -467,7 +474,10 @@ internal fun ArticleListItem(
         onToggleRead = onToggleRead,
         onDelete = onDelete,
         onShare = onShare,
-        onOpenOriginal = onOpenOriginal
+        onOpenOriginal = onOpenOriginal,
+        deleteLabel = deleteLabel,
+        onToggleReadLater = onToggleReadLater,
+        isInReadLater = isInReadLater
     ) { cardModifier ->
         if (style == ArticleItemStyle.LEAD) {
             HeroArticleCard(article = article, sourceName = sourceName, modifier = cardModifier)
@@ -493,6 +503,9 @@ private fun SwipeableArticleWrapper(
     onDelete: () -> Unit = {},
     onShare: () -> Unit,
     onOpenOriginal: () -> Unit,
+    deleteLabel: Int = R.string.action_delete_article,
+    onToggleReadLater: (() -> Unit)? = null,
+    isInReadLater: Boolean = false,
     content: @Composable (Modifier) -> Unit
 ) {
     val haptics = LocalHapticFeedback.current
@@ -559,8 +572,29 @@ private fun SwipeableArticleWrapper(
                     onToggleBookmark()
                 }
             )
+            if (onToggleReadLater != null) {
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            stringResource(if (isInReadLater) R.string.reading_list_remove_read_later else R.string.reading_list_read_later),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            if (isInReadLater) Icons.AutoMirrored.Filled.PlaylistAddCheck else Icons.AutoMirrored.Filled.PlaylistAdd,
+                            contentDescription = null
+                        )
+                    },
+                    onClick = {
+                        showMenu = false
+                        onToggleReadLater()
+                    }
+                )
+            }
             DropdownMenuItem(
-                text = { Text(stringResource(R.string.action_delete_article), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                text = { Text(stringResource(deleteLabel), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
                 onClick = {
                     showMenu = false
@@ -753,7 +787,10 @@ fun FeedScreen(
     feedCategoriesById: Map<String, String> = emptyMap(),
     onDeleteArticle: (ArticleEntity) -> Unit = {},
     /** Artículos de opinión: salen solo en la sección «Opinión», al final de la fila (1.15.0). */
-    opinionIds: Set<String> = emptySet()
+    opinionIds: Set<String> = emptySet(),
+    /** «Leer luego» desde el menú de cada artículo (1.16.0). */
+    readLaterIds: Set<String> = emptySet(),
+    onToggleReadLater: ((ArticleEntity) -> Unit)? = null
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
     val hasOpinion = opinionIds.isNotEmpty()
@@ -920,7 +957,9 @@ fun FeedScreen(
                                             onToggleRead = { onToggleRead(article) },
                                             onDelete = { onDeleteArticle(article) },
                                             onShare = { onShareArticle(article) },
-                                            onOpenOriginal = { onOpenUrl(article.url) }
+                                            onOpenOriginal = { onOpenUrl(article.url) },
+                                            onToggleReadLater = onToggleReadLater?.let { toggle -> { toggle(article) } },
+                                            isInReadLater = article.id in readLaterIds
                                         )
                                     }
                                 }
@@ -956,7 +995,10 @@ fun SavedScreen(
     bottomPadding: PaddingValues,
     modifier: Modifier = Modifier,
     header: @Composable () -> Unit = {},
-    onDeleteArticle: (ArticleEntity) -> Unit = {}
+    onDeleteArticle: (ArticleEntity) -> Unit = {},
+    /** Para una lista de lectura (1.16.0): su texto vacío y «Quitar de la lista» en vez de «Borrar». */
+    emptyText: Int = R.string.saved_empty,
+    deleteLabel: Int = R.string.action_delete_article
 ) {
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -984,7 +1026,7 @@ fun SavedScreen(
                         modifier = Modifier.size(36.dp)
                     )
                     Text(
-                        text = stringResource(R.string.saved_empty),
+                        text = stringResource(emptyText),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center
@@ -1003,7 +1045,8 @@ fun SavedScreen(
                         onToggleRead = { onToggleRead(article) },
                         onDelete = { onDeleteArticle(article) },
                         onShare = { onShareArticle(article) },
-                        onOpenOriginal = { onOpenUrl(article.url) }
+                        onOpenOriginal = { onOpenUrl(article.url) },
+                        deleteLabel = deleteLabel
                     )
                 }
             }
@@ -1243,9 +1286,24 @@ fun ArticleDetailScreen(
     /** El lector abrió o cerró «Preguntar» como pidió el botón de IA fijo. */
     onAskPanelRequestHandled: () -> Unit = {},
     /** «Preguntar» se abrió o cerró: el botón de IA fijo oculta «Escuchar» mientras está abierto. */
-    onAskPanelVisibilityChanged: (Boolean) -> Unit = {}
+    onAskPanelVisibilityChanged: (Boolean) -> Unit = {},
+    /** Listas de lectura (1.16.0) y en cuáles está este artículo. */
+    readingLists: List<dev.cpsaul.noticias.data.local.ReadingListEntity> = emptyList(),
+    listsWithArticle: Set<String> = emptySet(),
+    onToggleInReadingList: (listId: String) -> Unit = {},
+    onCreateReadingList: (name: String) -> Unit = {}
 ) {
     var showAiMenu by remember(article.id) { mutableStateOf(false) }
+    var showListPicker by remember(article.id) { mutableStateOf(false) }
+    if (showListPicker) {
+        dev.cpsaul.noticias.ui.components.ReadingListPickerSheet(
+            lists = readingLists,
+            selected = listsWithArticle,
+            onToggle = onToggleInReadingList,
+            onCreate = onCreateReadingList,
+            onDismiss = { showListPicker = false }
+        )
+    }
     // «Preguntar» (1.12.4): cuadro flotante a la izquierda del botón de IA.
     var showAskPanel by remember(article.id) { mutableStateOf(false) }
     // El botón de IA fijo (fuera del lector) abre o cierra «Preguntar» a través del estado.
@@ -1371,6 +1429,8 @@ fun ArticleDetailScreen(
                         ReaderTopActions(
                             isBookmarked = article.isBookmarked,
                             canOpenOriginal = article.url.startsWith("http"),
+                            inReadingList = listsWithArticle.isNotEmpty(),
+                            onOpenReadingLists = { showListPicker = true },
                             onToggleBookmark = onToggleBookmark,
                             onShare = { onShareArticle(article) },
                             onOpenOriginal = { onOpenUrl(article.url) }
@@ -2077,6 +2137,8 @@ fun ArticleDetailScreen(
 private fun ReaderTopActions(
     isBookmarked: Boolean,
     canOpenOriginal: Boolean,
+    inReadingList: Boolean = false,
+    onOpenReadingLists: () -> Unit = {},
     onToggleBookmark: () -> Unit,
     onShare: () -> Unit,
     onOpenOriginal: () -> Unit
@@ -2085,6 +2147,13 @@ private fun ReaderTopActions(
         Icon(
             imageVector = if (isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
             contentDescription = stringResource(if (isBookmarked) R.string.article_bookmarked else R.string.article_bookmark)
+        )
+    }
+    // Listas de lectura (1.16.0): «Leer luego» y las listas por tema
+    IconButton(onClick = onOpenReadingLists) {
+        Icon(
+            imageVector = if (inReadingList) Icons.AutoMirrored.Filled.PlaylistAddCheck else Icons.AutoMirrored.Filled.PlaylistAdd,
+            contentDescription = stringResource(if (inReadingList) R.string.reading_list_in_lists else R.string.reading_list_add_title)
         )
     }
     IconButton(onClick = onShare) {
