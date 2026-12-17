@@ -617,6 +617,8 @@ fun SettingsScreen(
                         showChevron = true,
                         onClick = { showDeepLDialog = true }
                     )
+                    // 1.15.0: cuánto queda del cupo gratis de este mes, a la vista.
+                    if (hasDeepLKey && usage != null) DeepLUsageBar(usage)
                 }
             }
 
@@ -973,6 +975,12 @@ fun SettingsScreen(
                 }
             }
 
+            // 5a. RESÚMENES (1.17.0): diario, semanal y «Ver mi semana»
+            item { DigestSettingsSection() }
+
+            // 5b. COPIA Y SINCRONIZACIÓN (1.15.0)
+            item { BackupAndSyncSection() }
+
             // 6. DATOS
             item {
                 Spacer(modifier = Modifier.height(10.dp))
@@ -1029,6 +1037,9 @@ fun SettingsScreen(
                             }
                         }
                     )
+                    SettingsDivider()
+                    // 1.16.0: arranque y cierres recientes (bloqueos y cierres nativos incluidos).
+                    StabilityRow()
                 }
             }
 

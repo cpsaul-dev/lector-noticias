@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="resumen_section">Summaries</string>
+    <string name="resumen_daily_row">Daily summary</string>
+    <string name="resumen_daily_sub">Every day at %1$s, the front page headlines in a notification.</string>
+    <string name="resumen_daily_title">Today\'s front page</string>
+    <string name="resumen_hour_action">Time</string>
+    <string name="resumen_weekly_row">Weekly report</string>
+    <string name="resumen_weekly_sub">On Mondays, what you read and learned during the week.</string>
+    <string name="resumen_weekly_title">Your week in Pulse</string>
+    <string name="resumen_weekly_view">See my week</string>
+    <string name="resumen_weekly_view_sub">The last 7 days, using only this phone\'s data.</string>
+    <string name="resumen_weekly_view_action">See</string>
+    <string name="resumen_weekly_empty">You haven\'t read or reviewed anything this week yet.</string>
+    <string name="resumen_channel_daily">Daily summary</string>
+    <string name="resumen_channel_weekly">Weekly report</string>
+    <string name="resumen_notifications_off">Pulse isn\'t allowed to notify you. Turn it on in Android settings.</string>
+    <plurals name="resumen_read">
+        <item quantity="one">You read %1$d article (previous week: %2$d).</item>
+        <item quantity="other">You read %1$d articles (previous week: %2$d).</item>
+    </plurals>
+    <string name="resumen_top_categories">Most read: %1$s.</string>
+    <string name="resumen_top_sources">Outlets: %1$s.</string>
+    <string name="resumen_active_days">Active days: %1$d of 7.</string>
+    <string name="resumen_learning">Learn: %1$d reviews, %2$d exercises and %3$d new words.</string>
+    <plurals name="resumen_streak">
+        <item quantity="one">Streak: %1$d day in a row reviewing.</item>
+        <item quantity="other">Streak: %1$d days in a row reviewing.</item>
+    </plurals>
+    <string name="resumen_minutes">Time in Learn: %1$d min (listening: %2$d min).</string>
+    <string name="resumen_item_count">%1$s (%2$d)</string>
+</resources>
