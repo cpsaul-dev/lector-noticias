@@ -102,7 +102,7 @@ private sealed interface AppRoute {
     fun depth(): Int = when (this) {
         Home -> 0
         Profile, Search -> 1
-        Saved, FeedsManage, LearningVocab, Settings, Dictation, Grammar, Writing -> 2
+        Saved, FeedsManage, LearningVocab, Settings, Dictation, Grammar, Writing, Pronunciation -> 2
         Review, About, is ArticleDetail -> 3
     }
 
