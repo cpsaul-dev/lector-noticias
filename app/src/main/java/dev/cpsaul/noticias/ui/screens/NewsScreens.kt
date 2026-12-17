@@ -1241,6 +1241,8 @@ fun ArticleDetailScreen(
     onFactCheckSheetShown: () -> Unit = {},
     /** La hoja «Cómo está hecho» pedida desde el botón de IA fijo ya se abrió. */
     onTextReportShown: () -> Unit = {},
+    /** «Comprobar la página original» (1.22.0): pide la página del medio ahora. */
+    onCheckOriginalPage: () -> Unit = {},
     cloudAllowed: Boolean,
     showBackButton: Boolean,
     onBack: () -> Unit,
@@ -1943,8 +1945,12 @@ fun ArticleDetailScreen(
                 // Cómo lo cuentan otros medios (1.15.0): titulares y medios, sin IA y sin veredicto.
                 if (coverageArticles.size > 1) {
                     item {
+                        val coverageSignals = remember(coverageArticles) {
+                            dev.cpsaul.noticias.domain.engine.CoverageSignalsEngine.analyze(coverageArticles, outletProfiles)
+                        }
                         CoverageCard(
                             articles = coverageArticles,
+                            signals = coverageSignals,
                             currentId = article.id,
                             feedTitlesById = feedTitlesById,
                             onSelect = onSelectRelatedArticle,
@@ -2259,7 +2265,10 @@ fun ArticleDetailScreen(
                 dev.cpsaul.noticias.ui.components.TextReportCard(
                     report = report,
                     author = article.author,
-                    onOpenUrl = onOpenUrl
+                    onOpenUrl = onOpenUrl,
+                    onCheckPage = if (article.url.startsWith("http")) onCheckOriginalPage else null,
+                    isCheckingPage = factCheckState.isCheckingPage,
+                    pageCheck = factCheckState.pageCheck
                 )
             }
         }
@@ -2432,6 +2441,7 @@ private fun StoryRow(
 @Composable
 private fun CoverageCard(
     articles: List<ArticleEntity>,
+    signals: dev.cpsaul.noticias.domain.engine.CoverageSignals = dev.cpsaul.noticias.domain.engine.CoverageSignals.EMPTY,
     currentId: String,
     feedTitlesById: Map<String, String>,
     onSelect: (ArticleEntity) -> Unit,
@@ -2453,12 +2463,76 @@ private fun CoverageCard(
             val isCurrent = a.id == currentId
             val name = storySourceName(a, feedTitlesById)
             val date = storyDate(a.publishedAt, withTime = true)
-            val eyebrow = listOf(name, date, if (isCurrent) stringResource(R.string.story_you_are_reading) else "")
+            // País e idioma de cada medio (1.22.0, V3.11): «AT · de». Sin dato, no se pone nada.
+            val origin = signals.origins[a.id]?.let { o -> listOfNotNull(o.country, o.language).joinToString(" · ") }.orEmpty()
+            val eyebrow = listOf(name, origin, date, if (isCurrent) stringResource(R.string.story_you_are_reading) else "")
                 .filter { it.isNotBlank() }.joinToString(" · ")
             StoryRow(eyebrow = eyebrow, title = a.title, isCurrent = isCurrent, onClick = { onSelect(a) })
         }
+        CoverageSignalsNotes(signals = signals, articles = articles, feedTitlesById = feedTitlesById)
         TextButton(onClick = onAnalyzeContrast, modifier = Modifier.padding(top = 4.dp)) {
             Text(stringResource(R.string.coverage_contrast_action), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/**
+ * Lo que se ve al poner juntos los medios (1.22.0), sin IA y sin veredicto: el mismo texto en varios
+ * medios (no son fuentes independientes), cifras que no coinciden con la frase de cada uno, y si todos
+ * los medios son de un mismo país.
+ */
+@Composable
+private fun CoverageSignalsNotes(
+    signals: dev.cpsaul.noticias.domain.engine.CoverageSignals,
+    articles: List<ArticleEntity>,
+    feedTitlesById: Map<String, String>
+) {
+    if (signals.sameText.isEmpty() && signals.figureDifferences.isEmpty() && signals.singleCountry == null) return
+    val byId = remember(articles) { articles.associateBy { it.id } }
+    fun nameOf(id: String): String = byId[id]?.let { storySourceName(it, feedTitlesById) } ?: id
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(top = Fiordo.gapSmall),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        signals.sameText.forEach { group ->
+            val names = group.articleIds.map(::nameOf).distinct().joinToString(", ")
+            Text(
+                text = if (group.agency != null) stringResource(R.string.coverage_same_text_agency, names, group.agency)
+                else stringResource(R.string.coverage_same_text, names),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        signals.figureDifferences.forEach { diff ->
+            Text(
+                text = stringResource(R.string.coverage_figures_differ, diff.noun),
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold
+            )
+            diff.mentions.forEach { m ->
+                val when_ = storyDate(m.publishedAt, withTime = true)
+                Text(
+                    text = "${nameOf(m.articleId)} · $when_: «${m.sentence}»",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        if (signals.figureDifferences.isNotEmpty()) {
+            Text(
+                text = stringResource(R.string.coverage_figures_differ_note),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        signals.singleCountry?.let { country ->
+            Text(
+                text = stringResource(R.string.coverage_single_country, java.util.Locale.Builder().setRegion(country).build().displayCountry),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

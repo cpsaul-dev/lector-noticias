@@ -271,6 +271,17 @@ class NewsRepository(
         }
     }
 
+    /** ¿Sigue publicada la página original, cambió el titular, dice el medio que la corrigió? (1.22.0, sin IA) */
+    suspend fun checkOriginalPage(article: ArticleEntity): dev.cpsaul.noticias.domain.engine.PageCheckResult =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            dev.cpsaul.noticias.domain.engine.PageChecks.evaluate(
+                articleUrl = article.url,
+                storedTitle = article.title,
+                publishedAt = article.publishedAt,
+                page = fetcher.fetchPageForCheck(article.url)
+            )
+        }
+
     private suspend fun loadOwners(): MutableMap<String, String> =
         dao.getArticleOwners().associateTo(HashMap()) { it.id to it.feedId }
 

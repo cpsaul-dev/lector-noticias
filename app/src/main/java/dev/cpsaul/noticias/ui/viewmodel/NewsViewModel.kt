@@ -127,7 +127,10 @@ data class ArticleFactCheckState(
     /** El botón de IA fijo pidió abrir la hoja de verificadores; el lector la abre y lo consume. */
     val sheetRequested: Boolean = false,
     /** El botón de IA fijo pidió «Cómo está hecho este texto»; el lector la abre y lo consume. */
-    val textReportRequested: Boolean = false
+    val textReportRequested: Boolean = false,
+    /** «Comprobar la página original» (1.22.0): en curso y su último resultado en esta sesión. */
+    val isCheckingPage: Boolean = false,
+    val pageCheck: dev.cpsaul.noticias.domain.engine.PageCheckResult? = null
 )
 
 /** Sesión de repaso con tarjetas que se giran (sección Aprender). */
@@ -1376,7 +1379,6 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** Recontrasta la noticia con los verificadores ahora mismo; un segundo toque mientras busca no hace nada. */
     /** «Verificar › Verificadores» desde el botón de IA fijo: consulta y pide al lector abrir la hoja. */
     fun openFactCheckers(article: ArticleEntity, languageCode: String) {
         updateArticleFactCheck(article.id) { it.copy(sheetRequested = true) }
@@ -1388,6 +1390,24 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         updateArticleFactCheck(articleId) { it.copy(textReportRequested = true) }
     }
 
+    /** Pide la página del medio ahora; un segundo toque mientras comprueba no hace nada. */
+    fun checkOriginalPage(article: ArticleEntity) {
+        if (_uiState.value.articleFactCheckStates[article.id]?.isCheckingPage == true) return
+        updateArticleFactCheck(article.id) { it.copy(isCheckingPage = true) }
+        viewModelScope.launch {
+            try {
+                val result = repository.checkOriginalPage(article)
+                updateArticleFactCheck(article.id) { it.copy(isCheckingPage = false, pageCheck = result) }
+            } catch (e: CancellationException) {
+                updateArticleFactCheck(article.id) { it.copy(isCheckingPage = false) }
+                throw e
+            } catch (e: Exception) {
+                ErrorLog.record(appContext, "Comprobar la página original", e)
+                updateArticleFactCheck(article.id) { it.copy(isCheckingPage = false) }
+            }
+        }
+    }
+
     fun consumeTextReportRequest(articleId: String) {
         updateArticleFactCheck(articleId) { it.copy(textReportRequested = false) }
     }
@@ -1396,6 +1416,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         updateArticleFactCheck(articleId) { it.copy(sheetRequested = false) }
     }
 
+    /** Recontrasta la noticia con los verificadores ahora mismo; un segundo toque mientras busca no hace nada. */
     fun recheckWithFactCheckers(article: ArticleEntity, languageCode: String) {
         if (_uiState.value.articleFactCheckStates[article.id]?.isRechecking == true) return
         updateArticleFactCheck(article.id) { it.copy(isRechecking = true) }

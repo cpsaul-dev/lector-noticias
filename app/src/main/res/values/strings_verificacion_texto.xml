@@ -48,4 +48,25 @@
     <string name="text_report_section_photo">La foto</string>
     <string name="text_report_photo_note">Busca dónde más apareció la foto. Se abre el buscador con su dirección; Pulse no la sube. Si no sale nada, eso no demuestra que sea original.</string>
     <string name="text_report_footer">Esto no es una verificación. Un verificador además va al documento original, pregunta a quien hizo la afirmación y consulta a expertos.</string>
+
+    <!-- Cómo lo cuentan (1.22.0): señales al poner juntos los medios, sin veredicto -->
+    <string name="coverage_same_text">%1$s publican casi el mismo texto: no son fuentes independientes.</string>
+    <string name="coverage_same_text_agency">%1$s publican casi el mismo texto de %2$s: no son fuentes independientes.</string>
+    <string name="coverage_figures_differ">Las cifras no coinciden («%1$s»):</string>
+    <string name="coverage_figures_differ_note">Pulse no dice cuál es la buena. Suele deberse a la hora: los primeros datos cambian.</string>
+    <string name="coverage_single_country">Todos los medios son de %1$s. Contrastar enfoques busca también fuera.</string>
+
+    <!-- Comprobar la página original (1.22.0), sin IA -->
+    <string name="page_check_section">La página original</string>
+    <string name="page_check_note">Pide la página al medio ahora y la compara con lo guardado: si sigue publicada, si cambió el titular y si dice que la corrigió.</string>
+    <string name="page_check_action">Comprobar la página</string>
+    <string name="page_check_running">Comprobando la página…</string>
+    <string name="page_check_published">Sigue publicada (comprobado a las %1$s).</string>
+    <string name="page_check_gone">El medio ya no la publica: la página no existe (comprobado a las %1$s).</string>
+    <string name="page_check_redirected">La dirección lleva ahora a otra página del medio: puede haberse retirado (comprobado a las %1$s).</string>
+    <string name="page_check_blocked">El medio no deja leer la página desde la app; no se sabe (comprobado a las %1$s).</string>
+    <string name="page_check_unreachable">No se pudo comprobar (¿sin red?) a las %1$s.</string>
+    <string name="page_check_new_title">El titular cambió. Ahora: «%1$s»</string>
+    <string name="page_check_modified">La página dice que se modificó el %1$s.</string>
+    <string name="page_check_archive">Copias en Internet Archive</string>
 </resources>

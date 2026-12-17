@@ -10,6 +10,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -20,6 +21,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.cpsaul.noticias.R
+import dev.cpsaul.noticias.domain.engine.PageCheckResult
+import dev.cpsaul.noticias.domain.engine.PageStatus
 import dev.cpsaul.noticias.domain.engine.PaidKind
 import dev.cpsaul.noticias.domain.engine.TextReport
 
@@ -35,7 +38,11 @@ fun TextReportCard(
     report: TextReport,
     author: String?,
     onOpenUrl: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** «Comprobar la página original» (1.22.0): null oculta la sección. */
+    onCheckPage: (() -> Unit)? = null,
+    isCheckingPage: Boolean = false,
+    pageCheck: PageCheckResult? = null
 ) {
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
@@ -155,8 +162,44 @@ fun TextReportCard(
             }
         }
 
+        if (onCheckPage != null) {
+            Label(stringResource(R.string.page_check_section))
+            Note(stringResource(R.string.page_check_note))
+            when {
+                isCheckingPage -> Text(text = stringResource(R.string.page_check_running), style = MaterialTheme.typography.bodyMedium)
+                pageCheck != null -> PageCheckLines(pageCheck, onOpenUrl)
+            }
+            TextButton(onClick = onCheckPage, enabled = !isCheckingPage, contentPadding = PaddingValues(0.dp)) {
+                Text(text = stringResource(R.string.page_check_action), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+
         Note(stringResource(R.string.text_report_footer))
     }
+}
+
+@Composable
+private fun PageCheckLines(result: PageCheckResult, onOpenUrl: (String) -> Unit) {
+    val time = remember(result.checkedAt) {
+        java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(result.checkedAt))
+    }
+    val statusText = when (result.status) {
+        PageStatus.PUBLISHED -> stringResource(R.string.page_check_published, time)
+        PageStatus.GONE -> stringResource(R.string.page_check_gone, time)
+        PageStatus.REDIRECTED_AWAY -> stringResource(R.string.page_check_redirected, time)
+        PageStatus.BLOCKED -> stringResource(R.string.page_check_blocked, time)
+        PageStatus.UNREACHABLE -> stringResource(R.string.page_check_unreachable, time)
+    }
+    Text(text = statusText, style = MaterialTheme.typography.bodyMedium)
+    result.newTitle?.let { Text(text = stringResource(R.string.page_check_new_title, it), style = MaterialTheme.typography.bodyMedium) }
+    result.correctionNote?.let { Quote(it) }
+    result.modifiedAt?.let { at ->
+        val date = remember(at) {
+            java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(at))
+        }
+        Text(text = stringResource(R.string.page_check_modified, date), style = MaterialTheme.typography.bodyMedium)
+    }
+    LinkRow(text = stringResource(R.string.page_check_archive), url = result.archiveUrl, onOpenUrl = onOpenUrl)
 }
 
 /** Horas que cuentan como última hora (lo mismo que [dev.cpsaul.noticias.domain.engine.TextReports.BREAKING_HOURS]). */

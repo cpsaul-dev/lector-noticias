@@ -142,6 +142,10 @@ En **Verificar › Cómo está hecho** la app cuenta, con reglas y sin IA, lo qu
 - Marcas que cambian cómo leer la pieza: contenido pagado («Entgeltliche Einschaltung», «Patrocinado»), nota de prensa (OTS, «Rückfragehinweis»), texto de agencia (APA, dpa, EFE…), corrección del medio, titular con cifras o nombres que el texto no recoge, titular en pregunta, fechas de hace más de un año y última hora (menos de 2 horas).
 - La foto: enlaces a Google Lens, TinEye y Bing con su dirección. Que no salga nada no demuestra que sea original ([First Draft](https://firstdraftnews.org/articles/verification-as-a-process-tools-and-techniques-to-get-to-the-truth/)).
 
+- **La página original**, a petición: si sigue publicada (404/410 o redirección a la portada = puede haberse retirado), si cambió el titular, si el medio dice que la corrigió o actualizó, y un enlace a sus copias en el Internet Archive.
+
+En **Cómo lo cuentan**, al poner juntos los medios: cuáles publican casi el mismo texto (normalmente un teletipo de agencia; no son fuentes independientes), qué cifras no coinciden entre medios (con la frase y la hora de cada uno, sin decir cuál es la buena) y el país e idioma de cada medio, con aviso si todos son del mismo país.
+
 No hay nota, puntuación ni semáforo, y nada dice si la noticia es verdad. **Esto no es una verificación**: un verificador además va al documento original, pregunta a quien hizo la afirmación y consulta a expertos.
 
 ## 9. Límites conocidos
@@ -167,7 +171,7 @@ Cada propuesta se contesta en el propio formulario. Un dato nuevo entra en la ta
 
 | Fecha | Cambio | Por qué |
 |---|---|---|
-| 2026-12-17 | Pulse 1.22.0: «Cómo está hecho este texto» (fuentes con y sin nombre, cifras sin origen, fuentes primarias, pagado, nota de prensa, agencia, correcciones, fechas antiguas, última hora, búsqueda inversa de la foto) | Petición del propietario: más validación de fuentes, contrastada con el método de verificadores profesionales |
+| 2026-12-17 | Pulse 1.22.0: «Cómo está hecho este texto» (fuentes con y sin nombre, cifras sin origen, fuentes primarias, pagado, nota de prensa, agencia, correcciones, fechas antiguas, última hora, búsqueda inversa de la foto, página original, mismo texto en varios medios, cifras que no coinciden) | Petición del propietario: más validación de fuentes, contrastada con el método de verificadores profesionales |
 | 2026-12-08 | Pulse 1.8.1: cifras con escala, nombres entre idiomas, valoraciones y veredictos, citas del resumen, órdenes escondidas, sátira y opinión, contraste comprobado medio a medio, contexto contra el párrafo de su cita, preguntas de Aprender con prueba | Prueba de plantillas con casos trampa: la 1.8.0 dejaba pasar invenciones que no tenían cifras |
 | 2026-12-08 | Primera versión de la hoja (Pulse 1.8.0): principios P0–P9, comprobación sin IA, puntos discutibles, ficha del medio, contraste en tres ámbitos | Petición del propietario: que la verificación ayude a entender la realidad con varios puntos de vista y que la IA no invente |
 

@@ -404,6 +404,9 @@ object TextReports {
             "this (?:article|story) (?:has been|was) (?:updated|corrected|amended)|an earlier version of this)"
     )
 
+    /** Frase de [plain] en la que el medio dice que corrigió o actualizó la pieza. */
+    fun correctionNoteIn(plain: String): String? = correctionNoteIn(sentencesOf(plain))
+
     private fun correctionNoteIn(sentences: List<String>): String? =
         sentences.firstOrNull { correctionMarker.containsMatchIn(it) }?.take(280)
 

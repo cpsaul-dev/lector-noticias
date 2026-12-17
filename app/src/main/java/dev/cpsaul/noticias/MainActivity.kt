@@ -689,6 +689,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                             factCheckState = uiState.articleFactCheckStates[article.id] ?: ArticleFactCheckState(),
                                             onFactCheckSheetShown = { viewModel.consumeFactCheckSheetRequest(article.id) },
                                             onTextReportShown = { viewModel.consumeTextReportRequest(article.id) },
+                                            onCheckOriginalPage = { viewModel.checkOriginalPage(article) },
                                             cloudAllowed = uiState.cloudAllowedInAiHub || uiState.chatGptSession?.hasPlanUsagePermission == true,
                                             showBackButton = true,
                                             onBack = { currentRoute = detailReturnRoute },
