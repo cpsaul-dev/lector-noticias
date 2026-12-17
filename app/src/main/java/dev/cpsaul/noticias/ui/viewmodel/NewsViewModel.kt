@@ -477,6 +477,31 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                         chatGptSession = session
                     )
                 }
+                // Sin conexión (1.15.0): las fotos de los guardados se quedan en la caché y las de la
+                // Portada se bajan ya, no al verlas.
+                repository.pinImages(bookmarked.mapNotNull { it.imageLocalPath?.takeIf(String::isNotBlank) }.toSet())
+                prefetchBriefingImages(stories.map { it.lead })
+            }
+        }
+    }
+
+    private val briefingPrefetchRunning = java.util.concurrent.atomic.AtomicBoolean(false)
+    private var lastBriefingPrefetchKey: List<String> = emptyList()
+
+    /** Precarga de Portada: una tanda cada vez que cambian sus noticias, nunca dos a la vez. */
+    private fun prefetchBriefingImages(leads: List<ArticleEntity>) {
+        val key = leads.map { it.id }
+        if (key.isEmpty() || key == lastBriefingPrefetchKey) return
+        if (!briefingPrefetchRunning.compareAndSet(false, true)) return
+        lastBriefingPrefetchKey = key
+        viewModelScope.launch {
+            try {
+                repository.prefetchImages(leads.mapNotNull { it.imageLocalPath })
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                ErrorLog.record(appContext, "Precargar fotos de Portada", e)
+            } finally {
+                briefingPrefetchRunning.set(false)
             }
         }
     }
