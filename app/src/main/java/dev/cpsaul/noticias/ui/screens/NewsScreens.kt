@@ -84,6 +84,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingToolbarDefaults
@@ -3367,7 +3368,7 @@ private fun ReaderDisplaySheet(
                 androidx.compose.material3.SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                     val scales = dev.cpsaul.noticias.data.local.AppPreferences.READER_TEXT_SCALES
                     scales.forEachIndexed { idx, scale ->
-                        androidx.compose.material3.SegmentedButton(
+                        SegmentedButton(
                             selected = kotlin.math.abs(textScale - scale) < 0.01f,
                             onClick = { onSetTextScale(scale) },
                             shape = androidx.compose.material3.SegmentedButtonDefaults.itemShape(idx, scales.size),
@@ -3391,7 +3392,7 @@ private fun ReaderDisplaySheet(
                         dev.cpsaul.noticias.data.local.ThemeMode.DARK to R.string.settings_theme_dark
                     )
                     modes.forEachIndexed { idx, (mode, label) ->
-                        androidx.compose.material3.SegmentedButton(
+                        SegmentedButton(
                             selected = themeMode == mode,
                             onClick = { onSetThemeMode(mode) },
                             shape = androidx.compose.material3.SegmentedButtonDefaults.itemShape(idx, modes.size),
