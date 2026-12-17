@@ -80,6 +80,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.SpaceBar
+import androidx.compose.material.icons.filled.ViewWeek
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import dev.cpsaul.noticias.ui.theme.Fiordo
 import androidx.compose.ui.draw.clip
@@ -679,6 +680,7 @@ fun LearningOptionsBottomSheet(
 private val SHEET_KARAOKE = listOf(
     KaraokeMode.OFF,
     KaraokeMode.LISTEN_REPEAT,
+    KaraokeMode.CHUNKS,
     KaraokeMode.LOOP,
     KaraokeMode.SILENT_NARRATOR,
     KaraokeMode.CLOZE
@@ -788,6 +790,7 @@ private fun karaokeIcon(mode: KaraokeMode): androidx.compose.ui.graphics.vector.
     KaraokeMode.LOOP -> Icons.Default.Repeat
     KaraokeMode.SILENT_NARRATOR -> Icons.AutoMirrored.Filled.VolumeOff
     KaraokeMode.CLOZE -> Icons.Default.SpaceBar
+    KaraokeMode.CHUNKS -> Icons.Default.ViewWeek
     else -> Icons.Default.GraphicEq
 }
 
@@ -795,6 +798,7 @@ private fun karaokeIcon(mode: KaraokeMode): androidx.compose.ui.graphics.vector.
 internal fun karaokeDescription(mode: KaraokeMode): Int = when (mode) {
     KaraokeMode.LISTEN_REPEAT -> R.string.karaoke_listen_repeat_desc
     KaraokeMode.CLOZE -> R.string.karaoke_cloze_desc
+    KaraokeMode.CHUNKS -> R.string.karaoke_chunks_desc
     KaraokeMode.LOOP -> R.string.karaoke_loop_desc
     KaraokeMode.SILENT_NARRATOR -> R.string.karaoke_silent_desc
     else -> R.string.karaoke_off_desc
@@ -1486,6 +1490,7 @@ internal fun karaokeLabel(mode: KaraokeMode): Int = when (mode) {
     KaraokeMode.LISTEN_REPEAT -> R.string.karaoke_listen_repeat
     KaraokeMode.SILENT_NARRATOR -> R.string.karaoke_silent
     KaraokeMode.CLOZE -> R.string.karaoke_cloze
+    KaraokeMode.CHUNKS -> R.string.karaoke_chunks
 }
 
 internal fun karaokeHint(mode: KaraokeMode): Int = when (mode) {
@@ -1494,6 +1499,7 @@ internal fun karaokeHint(mode: KaraokeMode): Int = when (mode) {
     KaraokeMode.LISTEN_REPEAT -> R.string.karaoke_listen_repeat_hint
     KaraokeMode.SILENT_NARRATOR -> R.string.karaoke_silent_hint
     KaraokeMode.CLOZE -> R.string.karaoke_cloze_hint
+    KaraokeMode.CHUNKS -> R.string.karaoke_chunks_hint
 }
 
 /**
@@ -1510,7 +1516,8 @@ fun KaraokeStatusCard(
     onPickCloze: (String) -> Unit
 ) {
     val status = when {
-        playback.karaokeMode == KaraokeMode.LISTEN_REPEAT && playback.isRepeatGap -> R.string.karaoke_your_turn
+        (playback.karaokeMode == KaraokeMode.LISTEN_REPEAT || playback.karaokeMode == KaraokeMode.CHUNKS) &&
+            playback.isRepeatGap -> R.string.karaoke_your_turn
         playback.karaokeMode == KaraokeMode.LOOP -> R.string.karaoke_loop_status
         playback.karaokeMode == KaraokeMode.SILENT_NARRATOR && playback.isPlaying -> R.string.karaoke_silent_status
         playback.karaokeMode == KaraokeMode.CLOZE && clozeOptions.isNotEmpty() -> R.string.karaoke_cloze_question

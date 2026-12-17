@@ -18,6 +18,7 @@ import dev.cpsaul.noticias.R
 import dev.cpsaul.noticias.learning.engine.KaraokeMode
 import dev.cpsaul.noticias.learning.engine.KaraokeTiming
 import dev.cpsaul.noticias.learning.engine.ReadAlong
+import dev.cpsaul.noticias.learning.engine.SenseChunker
 import dev.cpsaul.noticias.learning.engine.SpeechPart
 import dev.cpsaul.noticias.learning.engine.SpeechText
 import dev.cpsaul.noticias.learning.engine.VariantChunker
@@ -99,6 +100,12 @@ class LearningAudioController(context: Context) {
     /** Lo que tardó la última frase en sonar, o null si no se sabe. */
     @Volatile
     private var lastSpokenMillis: Long? = null
+    /** «Repite por bloques»: qué bloque de la frase suena (== número de bloques: la frase entera). */
+    @Volatile
+    private var chunkStep: Int = 0
+    /** Dónde empieza, dentro de la frase que se ve, el texto que suena (un bloque o la frase entera). */
+    @Volatile
+    private var spokenOffset: Int = 0
     private val voiceByLang = mutableMapOf<String, android.speech.tts.Voice?>()
     private val audioManager = appContext.getSystemService(AudioManager::class.java)
     private val audioAttributes = AudioAttributes.Builder()
@@ -212,7 +219,8 @@ class LearningAudioController(context: Context) {
     /** Palabra que suena, en posiciones del trozo preparado; se pasan a posiciones de la frase que se ve. */
     private fun handleRange(utteranceId: String, start: Int, end: Int) {
         val part = partFor(utteranceId) ?: return
-        val range = part.sourceRange(start, end) ?: return
+        val local = part.sourceRange(start, end) ?: return
+        val range = (local.first + spokenOffset)..(local.last + spokenOffset)
         _state.update { st ->
             if (!st.isSpeakingL2 || range.last + 1 > st.activeL2Text.length) st
             else st.copy(spokenWordStart = range.first, spokenWordEnd = range.last + 1)
@@ -298,6 +306,7 @@ class LearningAudioController(context: Context) {
     /** Cambia el modo karaoke. El bucle empieza a 0,8×, que es más fácil de imitar. */
     fun setKaraokeMode(mode: KaraokeMode) {
         if (_state.value.karaokeMode == mode) return
+        chunkStep = 0
         _state.update { it.copy(karaokeMode = mode, isRepeatGap = false) }
         if (mode == KaraokeMode.LOOP && _state.value.speechRate > 1.0f) setSpeechRate(0.8f)
         if (_state.value.isPlaying) {
@@ -371,6 +380,7 @@ class LearningAudioController(context: Context) {
     fun play() {
         if (playlist.isEmpty() || !(_state.value.isTtsReady || naturalVoice.canSpeak(l2Lang))) return
         alternatingStep = 0
+        chunkStep = 0
         runCatching { audioManager?.requestAudioFocus(focusRequest) }
         startBackgroundService()
         _state.update { it.copy(isPlaying = true) }
@@ -422,6 +432,7 @@ class LearningAudioController(context: Context) {
 
     private fun jumpTo(index: Int) {
         val item = playlist.getOrNull(index) ?: return
+        chunkStep = 0
         val mode = _state.value.bimodalMode
         _state.update {
             it.copy(
@@ -442,8 +453,16 @@ class LearningAudioController(context: Context) {
     private fun speakCurrent() {
         val st = _state.value
         val item = playlist.getOrNull(st.currentIndex) ?: return
-        val (textToSpeak, lang) = utteranceFor(st.bimodalMode, item, alternatingStep, l1Lang, l2Lang)
-        val speakingL2 = textToSpeak == item.l2Text && lang == l2Lang
+        val (fullText, lang) = utteranceFor(st.bimodalMode, item, alternatingStep, l1Lang, l2Lang)
+        val speakingL2 = fullText == item.l2Text && lang == l2Lang
+        // «Repite por bloques»: suena solo el bloque de ahora; tras el último, la frase entera
+        val block = if (st.karaokeMode == KaraokeMode.CHUNKS && speakingL2) {
+            chunksFor(item).getOrNull(chunkStep)
+        } else {
+            null
+        }
+        val textToSpeak = block?.let { fullText.substring(it) } ?: fullText
+        spokenOffset = block?.first ?: 0
         val base = "sent_${st.currentIndex}_${alternatingStep}_${System.nanoTime()}"
         val parts = SpeechText.prepare(textToSpeak, lang)
         currentParts = parts
@@ -534,6 +553,18 @@ class LearningAudioController(context: Context) {
                 return
             }
             KaraokeMode.LISTEN_REPEAT -> if (!st.isRepeatGap && startRepeatGap(st, item)) return
+            KaraokeMode.CHUNKS -> {
+                // Bloque → tu turno → siguiente bloque… → frase entera → tu turno → siguiente frase
+                val blocks = item?.let { chunksFor(it) }.orEmpty()
+                val spoken = blocks.getOrNull(chunkStep)?.let { item?.l2Text?.substring(it) } ?: item?.l2Text.orEmpty()
+                if (!st.isRepeatGap && startRepeatGap(st, item, spoken)) return
+                if (blocks.size > 1 && chunkStep < blocks.size) {
+                    chunkStep++
+                    speakCurrent()
+                    return
+                }
+                chunkStep = 0
+            }
             // Lectura normal: un respiro corto entre frases para procesar la que acaba de sonar
             KaraokeMode.OFF -> if (!st.isRepeatGap && st.currentIndex + 1 < playlist.size && startSentencePause(st, item)) return
             else -> Unit
@@ -563,15 +594,23 @@ class LearningAudioController(context: Context) {
      * «Escucha y repite»: silencio del largo de la frase (de 4 a 12 s) para leerla en voz alta.
      * Al acabar, [advanceAfterUtterance] pasa a la siguiente. Devuelve false si no se pudo.
      */
-    private fun startRepeatGap(st: PlaybackUiState, item: BilingualPlaylistItem?): Boolean {
+    private fun startRepeatGap(
+        st: PlaybackUiState,
+        item: BilingualPlaylistItem?,
+        spokenText: String = item?.l2Text.orEmpty()
+    ): Boolean {
         val engine = tts ?: return false
-        val pause = KaraokeTiming.repeatPauseMillis(lastSpokenMillis, item?.l2Text.orEmpty(), st.speechRate)
+        val pause = KaraokeTiming.repeatPauseMillis(lastSpokenMillis, spokenText, st.speechRate)
         val gapId = "gap_${st.currentIndex}_${System.nanoTime()}"
         currentUtteranceId = gapId
         currentPartsBase = null
         _state.update { it.copy(isRepeatGap = true, spokenWordStart = -1, spokenWordEnd = -1) }
         return engine.playSilentUtterance(pause, TextToSpeech.QUEUE_FLUSH, gapId) == TextToSpeech.SUCCESS
     }
+
+    /** Bloques de sentido de la frase (posiciones en su texto); 0 o 1 bloque = se dice entera. */
+    private fun chunksFor(item: BilingualPlaylistItem): List<IntRange> =
+        SenseChunker.chunks(item.l2Text, java.util.Locale.forLanguageTag(l2Lang)).takeIf { it.size > 1 }.orEmpty()
 
     /**
      * Silencio entre frases en la lectura normal: según cómo acaba la frase (punto, pregunta, puntos

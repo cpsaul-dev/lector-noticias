@@ -717,4 +717,8 @@
     <string name="learn_marked_legend_with_new">Subrayadas: palabras que aprendes; en otro color, las nuevas que aún no has repasado</string>
     <string name="learning_from_glossary">De tu glosario</string>
     <string name="learning_lookup_in_sentence">Buscar en esta frase</string>
+    <!-- Aprender 1.17.0: karaoke fase 2 -->
+    <string name="karaoke_chunks">Repite por bloques</string>
+    <string name="karaoke_chunks_desc">Frase en trozos cortos, y al final entera.</string>
+    <string name="karaoke_chunks_hint">Cada frase suena en bloques de sentido con tu turno tras cada uno; al final, la frase entera. Sigue sola.</string>
 </resources>

@@ -716,4 +716,8 @@
     <string name="learn_marked_legend_with_new">Underlined: words you are learning; in another colour, new ones you have not reviewed yet</string>
     <string name="learning_from_glossary">From your glossary</string>
     <string name="learning_lookup_in_sentence">Look up in this sentence</string>
+    <!-- Learn 1.17.0: karaoke phase 2 -->
+    <string name="karaoke_chunks">Repeat in chunks</string>
+    <string name="karaoke_chunks_desc">Sentence in short chunks, then whole.</string>
+    <string name="karaoke_chunks_hint">Each sentence plays in meaningful chunks with your turn after each; then the whole sentence. It carries on by itself.</string>
 </resources>
