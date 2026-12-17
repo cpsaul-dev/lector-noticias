@@ -11,4 +11,4 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: python3 scripts/validar_feeds.py https://www.agenciasinc.es/rss https://www.agenciasinc.es/feed https://www.agenciasinc.es/rss/noticias.xml https://www.agenciasinc.es/Noticias/rss https://www.agenciasinc.es/rss/Noticias https://www.agenciasinc.es/var/ezwebin_site/storage/rss/noticias.xml
+      - run: python3 scripts/validar_feeds.py https://www.agenciasinc.es/feed/Noticias https://www.agenciasinc.es/feed/Noticia https://www.agenciasinc.es/feed https://www.agenciasinc.es/feed/Reportajes https://www.agenciasinc.es/en/feed/News

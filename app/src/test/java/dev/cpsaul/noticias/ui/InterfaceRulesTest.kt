@@ -24,7 +24,7 @@ class InterfaceRulesTest {
 
     private val files: List<File> = uiDir.walkTopDown()
         .filter { it.isFile && it.extension == "kt" && it.name !in excluded }
-        .toList()
+        .toList() + File(uiDir.parentFile, "MainActivity.kt")
 
     @Test
     fun buttonAndMenuLabelsStayOnOneLine() {
@@ -48,6 +48,27 @@ class InterfaceRulesTest {
             }
         }
         assertTrue("Botones u opciones de menú sin maxLines = 1: $offenders", offenders.isEmpty())
+    }
+
+    /** 1.21.1: las etiquetas de los chips (categorías, idiomas, modelos) tampoco ocupan dos líneas. */
+    @Test
+    fun chipLabelsStayOnOneLine() {
+        val offenders = mutableListOf<String>()
+        val chip = Regex("""(?<!\w)(FilterChip|AssistChip|SuggestionChip|InputChip)\(""")
+        files.forEach { file ->
+            val src = file.readText()
+            chip.findAll(src).forEach { match ->
+                val argsEnd = closingParen(src, match.range.last)
+                if (argsEnd < 0) return@forEach
+                val args = src.substring(match.range.last, argsEnd + 1)
+                val labelAt = args.indexOf("label = {")
+                if (labelAt < 0) return@forEach
+                val braceAt = match.range.last + labelAt + "label = ".length
+                val body = src.substring(braceAt, closingBrace(src, braceAt) + 1)
+                offenders += textCallsWithoutOneLine(body).map { "${file.name}:${lineOf(src, braceAt + it)}" }
+            }
+        }
+        assertTrue("Chips sin maxLines = 1: $offenders", offenders.isEmpty())
     }
 
     @Test
