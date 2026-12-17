@@ -130,9 +130,15 @@ class MainActivity : AppCompatActivity() {
         enableEdgeToEdge()
         ErrorLog.installUncaughtHandler(applicationContext)
         PeriodicSyncWorker.schedule(applicationContext)
+        // 1.16.0: bloqueos y cierres nativos de la vez anterior, arranque y bases de datos.
+        dev.cpsaul.noticias.diagnostics.StabilityMonitor.onLaunch(applicationContext)
 
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            LaunchedEffect(Unit) {
+                androidx.compose.runtime.withFrameNanos { }
+                dev.cpsaul.noticias.diagnostics.StabilityMonitor.onFirstFrame(applicationContext)
+            }
             PulsoTheme(themeMode = uiState.settings.themeMode) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     PulsoAppShell(viewModel = viewModel)
@@ -286,6 +292,22 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                 putExtra(Intent.EXTRA_TEXT, opmlXml)
             }
             context.startActivity(Intent.createChooser(sendIntent, null))
+        }
+    }
+
+    // 1.16.0: si Pulse se cerró por un error la última vez, se ofrece mandar el informe una vez.
+    val crashNotice by dev.cpsaul.noticias.diagnostics.StabilityMonitor.crashNotice.collectAsStateWithLifecycle()
+    LaunchedEffect(crashNotice) {
+        if (!crashNotice) return@LaunchedEffect
+        dev.cpsaul.noticias.diagnostics.StabilityMonitor.dismissCrashNotice()
+        val result = snackbarHostState.showSnackbar(
+            message = context.getString(R.string.estabilidad_crash_notice),
+            actionLabel = context.getString(R.string.estabilidad_crash_action),
+            withDismissAction = true,
+            duration = androidx.compose.material3.SnackbarDuration.Long
+        )
+        if (result == androidx.compose.material3.SnackbarResult.ActionPerformed) {
+            viewModel.exportErrorReports(::shareErrorReport)
         }
     }
 

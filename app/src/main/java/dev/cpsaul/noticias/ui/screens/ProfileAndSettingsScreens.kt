@@ -1034,6 +1034,9 @@ fun SettingsScreen(
                             }
                         }
                     )
+                    SettingsDivider()
+                    // 1.16.0: arranque y cierres recientes (bloqueos y cierres nativos incluidos).
+                    StabilityRow()
                 }
             }
 
