@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.18.0: resumen hablado de Portada. Archivo aparte para no chocar con otros cambios. -->
+<resources>
+    <plurals name="portada_audio_intro">
+        <item quantity="one">Portada de Pulse, %1$s. Hoy, %2$d historia.</item>
+        <item quantity="other">Portada de Pulse, %1$s. Hoy, %2$d historias.</item>
+    </plurals>
+    <string name="portada_audio_story">Historia %1$d de %2$d, de %3$s.</string>
+    <string name="portada_audio_story_no_source">Historia %1$d de %2$d.</string>
+    <string name="portada_audio_outro">Eso es todo por ahora.</string>
+    <string name="portada_audio_empty">Aún no hay historias en Portada para escuchar.</string>
+    <string name="portada_audio_listen">Escuchar Portada</string>
+    <string name="portada_audio_pause">Pausar Portada</string>
+    <string name="portada_audio_title">Portada en audio</string>
+    <string name="portada_audio_next">Siguiente historia</string>
+    <string name="portada_audio_stop">Dejar de escuchar</string>
+</resources>

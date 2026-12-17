@@ -38,7 +38,9 @@ import java.util.Locale
 data class BilingualPlaylistItem(
     val sentenceId: String,
     val l2Text: String,
-    val l1Text: String? = null
+    val l1Text: String? = null,
+    /** 1.18.0: idioma propio de esta frase (resumen hablado de Portada); null = el de la lista. */
+    val lang: String? = null
 )
 
 data class PlaybackUiState(
@@ -424,6 +426,13 @@ class LearningAudioController(context: Context) {
         jumpTo(next)
     }
 
+    /** 1.18.0: salta a la frase [index] (p. ej. la historia siguiente del resumen de Portada). */
+    fun seekTo(index: Int) {
+        if (index !in playlist.indices) return
+        alternatingStep = 0
+        jumpTo(index)
+    }
+
     fun previousSentence() {
         val prev = (_state.value.currentIndex - 1).coerceAtLeast(0)
         alternatingStep = 0
@@ -731,12 +740,12 @@ class LearningAudioController(context: Context) {
                 BimodalMode.M3_REVERSED -> (item.l1Text ?: item.l2Text) to (if (item.l1Text != null) l1Lang else l2Lang)
                 BimodalMode.M5_ALTERNATING -> {
                     if (step == 0 || item.l1Text.isNullOrBlank()) {
-                        item.l2Text to l2Lang
+                        item.l2Text to (item.lang ?: l2Lang)
                     } else {
                         item.l1Text to l1Lang
                     }
                 }
-                else -> item.l2Text to l2Lang
+                else -> item.l2Text to (item.lang ?: l2Lang)
             }
         }
 

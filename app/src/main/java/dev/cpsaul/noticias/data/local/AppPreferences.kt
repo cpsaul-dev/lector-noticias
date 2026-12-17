@@ -223,6 +223,77 @@ class AppPreferences(context: Context) {
         )
     }
 
+    /**
+     * 1.15.0: los ajustes que viajan en la copia de seguridad y la sincronización, como texto.
+     * Nunca claves, tokens ni avisos aceptados: cada móvil los acepta por su cuenta.
+     */
+    fun exportPortable(): Map<String, String> {
+        val st = _state.value
+        val l = st.learning
+        val fc = st.factCheckConfig
+        return mapOf(
+            "theme" to st.themeMode.name,
+            "ai_source" to st.aiSourceMode.name,
+            "chatgpt_model" to st.chatGptModel,
+            "reader_text_scale" to st.readerTextScale.toString(),
+            "category_order" to st.categoryOrder.joinToString("\n"),
+            "display_name" to st.userProfile.displayName,
+            "learn_enabled" to l.enabled.toString(),
+            "learn_target_lang" to l.targetLanguage,
+            "learn_explain_lang" to l.explanationLanguage,
+            "learn_cefr" to l.cefrLevel,
+            "learn_bimodal" to l.bimodalMode,
+            "learn_recs" to l.learningAwareRecommendations.toString(),
+            "learn_retention" to l.desiredRetention.toString(),
+            "learn_daily_goal" to l.dailyReviewGoal.toString(),
+            "learn_four_grades" to l.fourGrades.toString(),
+            "learn_karaoke" to l.karaokeMode,
+            "fc_offline" to fc.offlineCatalogEnabled.toString(),
+            "fc_google" to fc.googleFactCheckEnabled.toString(),
+            "fc_fullfact" to fc.fullFactEnabled.toString(),
+            "fc_dump_url" to fc.claimReviewDumpUrl
+        )
+    }
+
+    /** Aplica los ajustes de una copia (ver [exportPortable]); lo que falte o no se entienda se deja. */
+    fun importPortable(values: Map<String, String>) {
+        val current = exportPortable()
+        fun changed(key: String): String? = values[key]?.takeIf { it != current[key] }
+        changed("theme")?.let { v -> runCatching { ThemeMode.valueOf(v) }.getOrNull()?.let(::setThemeMode) }
+        changed("ai_source")?.let { v -> runCatching { AiSourceMode.valueOf(v) }.getOrNull()?.let(::setAiSourceMode) }
+        changed("chatgpt_model")?.let(::setChatGptModel)
+        changed("reader_text_scale")?.toFloatOrNull()?.let(::setReaderTextScale)
+        changed("category_order")?.let { v -> setCategoryOrder(v.split('\n')) }
+        changed("display_name")?.let(::setDisplayName)
+        val learnKeys = current.keys.filter { it.startsWith("learn_") }
+        if (learnKeys.any { changed(it) != null }) {
+            updateLearningPreferences { l ->
+                l.copy(
+                    enabled = values["learn_enabled"]?.toBooleanStrictOrNull() ?: l.enabled,
+                    targetLanguage = values["learn_target_lang"]?.ifBlank { null } ?: l.targetLanguage,
+                    explanationLanguage = values["learn_explain_lang"]?.ifBlank { null } ?: l.explanationLanguage,
+                    cefrLevel = values["learn_cefr"]?.ifBlank { null } ?: l.cefrLevel,
+                    bimodalMode = values["learn_bimodal"]?.ifBlank { null } ?: l.bimodalMode,
+                    learningAwareRecommendations = values["learn_recs"]?.toBooleanStrictOrNull() ?: l.learningAwareRecommendations,
+                    desiredRetention = values["learn_retention"]?.toDoubleOrNull()?.coerceIn(0.75, 0.97) ?: l.desiredRetention,
+                    dailyReviewGoal = values["learn_daily_goal"]?.toIntOrNull()?.coerceIn(1, 200) ?: l.dailyReviewGoal,
+                    fourGrades = values["learn_four_grades"]?.toBooleanStrictOrNull() ?: l.fourGrades,
+                    karaokeMode = values["learn_karaoke"]?.ifBlank { null } ?: l.karaokeMode
+                )
+            }
+        }
+        if (listOf("fc_offline", "fc_google", "fc_fullfact", "fc_dump_url").any { changed(it) != null }) {
+            updateFactCheckConfig { fc ->
+                fc.copy(
+                    offlineCatalogEnabled = values["fc_offline"]?.toBooleanStrictOrNull() ?: fc.offlineCatalogEnabled,
+                    googleFactCheckEnabled = values["fc_google"]?.toBooleanStrictOrNull() ?: fc.googleFactCheckEnabled,
+                    fullFactEnabled = values["fc_fullfact"]?.toBooleanStrictOrNull() ?: fc.fullFactEnabled,
+                    claimReviewDumpUrl = values["fc_dump_url"] ?: fc.claimReviewDumpUrl
+                )
+            }
+        }
+    }
+
     private fun loadState(): AppSettingsState {
         val theme = prefs.getString(KEY_THEME, ThemeMode.SYSTEM.name)
             ?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
@@ -284,6 +355,22 @@ class AppPreferences(context: Context) {
         secretStore.decryptString(stored, ENC_PREFIX)
 
     companion object {
+        @Volatile
+        private var shared: AppPreferences? = null
+
+        /**
+         * 1.15.0: una sola instancia para la app, así lo que cambia una copia restaurada o la
+         * sincronización se ve al momento en las pantallas.
+         */
+        fun get(context: Context): AppPreferences {
+            val app = context.applicationContext
+            shared?.takeIf { it.appContext === app }?.let { return it }
+            return synchronized(this) {
+                // Otro contexto de aplicación (los tests crean uno nuevo cada vez): instancia nueva.
+                shared?.takeIf { it.appContext === app } ?: AppPreferences(app).also { shared = it }
+            }
+        }
+
         private const val PREFS_NAME = "pulso_app_prefs"
         private const val AVATAR_FILE_NAME = "profile_avatar.jpg"
         private const val KEYSTORE_ALIAS = "pulso_app_secrets_aes"
