@@ -137,6 +137,8 @@ fun InteractiveLearningParagraph(
     text: String,
     targetLang: String,
     markedWords: Set<String> = emptySet(),
+    /** Vocabulario nuevo (guardado y aún sin repasar): subrayado en otro color. */
+    newWords: Set<String> = emptySet(),
     isActiveAudioSentence: Boolean = false,
     spokenSentence: String? = null,
     spokenWordStart: Int = -1,
@@ -161,7 +163,7 @@ fun InteractiveLearningParagraph(
     }
     val annotatedText = rememberReadAlongText(
         displayText, spokenSentence, spokenWordStart, spokenWordEnd,
-        markedWords = markedWords, locale = locale, hidden = hiddenRanges
+        markedWords = markedWords, locale = locale, hidden = hiddenRanges, newWords = newWords
     )
     val bringIntoViewRequester = remember { BringIntoViewRequester() }
     LaunchedEffect(isActiveAudioSentence) {
@@ -261,7 +263,11 @@ fun WordLookupBottomSheet(
     onExplainSentence: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     /** «Ya la conozco»: no entra en el repaso y cuenta como conocida. */
-    onMarkKnown: ((String) -> Unit)? = null
+    onMarkKnown: ((String) -> Unit)? = null,
+    /** La ficha salió de tu glosario personal (sin IA). */
+    fromGlossary: Boolean = false,
+    /** «Buscar en esta frase»: pregunta a la IA aunque la palabra esté en tu glosario. */
+    onLookupWithAi: (() -> Unit)? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var showMore by remember { mutableStateOf(false) }
@@ -375,6 +381,24 @@ fun WordLookupBottomSheet(
                         modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        if (fromGlossary) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.learning_from_glossary),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (onLookupWithAi != null) {
+                                    TextButton(onClick = onLookupWithAi) {
+                                        Text(stringResource(R.string.learning_lookup_in_sentence), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                            }
+                        }
                         Text(
                             text = result.contextualTranslation,
                             style = MaterialTheme.typography.titleMedium,
@@ -1038,7 +1062,9 @@ internal fun rememberReadAlongText(
     markedWords: Set<String> = emptySet(),
     locale: java.util.Locale = java.util.Locale.ROOT,
     /** Palabras ocultas del karaoke «Huecos»: se ven como una caja vacía del mismo ancho. */
-    hidden: List<IntRange> = emptyList()
+    hidden: List<IntRange> = emptyList(),
+    /** Vocabulario nuevo (aún sin repasar): subrayado en el color terciario, distinto del que ya repasas. */
+    newWords: Set<String> = emptySet()
 ): androidx.compose.ui.text.AnnotatedString {
     val highlight = remember(displayText, spokenSentence, spokenWordStart, spokenWordEnd) {
         spokenSentence?.let { ReadAlong.locate(displayText, it, spokenWordStart, spokenWordEnd) }
@@ -1051,15 +1077,23 @@ internal fun rememberReadAlongText(
     // Palabras que aún no dominas: subrayado discreto en el azul de la app
     val markColor = MaterialTheme.colorScheme.primary
     val hiddenBackground = MaterialTheme.colorScheme.surfaceContainerHighest
+    val newMarkColor = MaterialTheme.colorScheme.tertiary
     return remember(
         displayText, highlight, sentenceBackground, sentenceText, wordBackground, wordText, markedWords, locale, markColor,
-        hidden, hiddenBackground
+        hidden, hiddenBackground, newWords, newMarkColor
     ) {
         buildAnnotatedString {
             append(displayText)
             dev.cpsaul.noticias.learning.engine.UnknownWordMarker.spansToMark(displayText, markedWords, locale).forEach { range ->
                 addStyle(
                     SpanStyle(color = markColor, textDecoration = TextDecoration.Underline),
+                    range.first,
+                    range.last + 1
+                )
+            }
+            dev.cpsaul.noticias.learning.engine.UnknownWordMarker.spansToMark(displayText, newWords, locale).forEach { range ->
+                addStyle(
+                    SpanStyle(color = newMarkColor, textDecoration = TextDecoration.Underline, fontWeight = FontWeight.Medium),
                     range.first,
                     range.last + 1
                 )

@@ -442,6 +442,48 @@ class LearningRepository internal constructor(
         )
     }
 
+    /**
+     * Vocabulario nuevo (1.16.0): palabras guardadas que aún no has repasado nunca. En el artículo se
+     * subrayan en otro color que las que ya repasas.
+     */
+    suspend fun newWordsToMark(targetLang: String): Set<String> = withContext(Dispatchers.IO) {
+        val locale = dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer.localeForLanguage(targetLang)
+        val started = dao.getAllReviewCards(targetLang).filter { it.reps > 0 }.map { it.vocabId }.toSet()
+        dao.getVocabulary(targetLang)
+            .filter { it.isSaved && !it.declaredKnown && it.id !in started }
+            .flatMap { listOf(it.surfaceForm, it.lemma) }
+            .map { it.trim().lowercase(locale) }
+            .filter { it.isNotBlank() }
+            .toSet()
+    }
+
+    /**
+     * Glosario personal: la palabra tocada si ya está en tu vocabulario y no hay duda del sentido
+     * (ver [dev.cpsaul.noticias.learning.engine.PersonalGlossary]). null = hay que preguntar a la IA.
+     */
+    suspend fun glossaryEntry(targetLang: String, tapped: String, sentence: String): VocabularyKnowledgeEntity? =
+        withContext(Dispatchers.IO) {
+            val locale = dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer.localeForLanguage(targetLang)
+            val form = tapped.trim().lowercase(locale)
+            if (form.isBlank()) return@withContext null
+            val vocab = dao.getVocabulary(targetLang).filter {
+                it.contextualMeaning.isNotBlank() &&
+                    (it.surfaceForm.trim().lowercase(locale) == form || it.lemma.trim().lowercase(locale) == form)
+            }
+            if (vocab.isEmpty()) return@withContext null
+            val entries = vocab.map { v ->
+                dev.cpsaul.noticias.learning.engine.PersonalGlossary.Entry(
+                    id = v.id,
+                    lemma = v.lemma,
+                    surfaceForm = v.surfaceForm,
+                    declaredKnown = v.declaredKnown,
+                    contexts = dao.getContextsForVocab(v.id).map { it.sentence }
+                )
+            }
+            val hit = dev.cpsaul.noticias.learning.engine.PersonalGlossary.match(tapped, sentence, entries, locale)
+            hit?.let { h -> vocab.firstOrNull { it.id == h.id } }
+        }
+
     /** Palabras guardadas que aún estás aprendiendo, para subrayarlas en el artículo. */
     suspend fun wordsToMark(targetLang: String, nowMillis: Long = System.currentTimeMillis()): Set<String> =
         knownWordSets(targetLang, nowMillis).learning
@@ -452,13 +494,14 @@ class LearningRepository internal constructor(
         nowMillis: Long = System.currentTimeMillis()
     ): ArticleWordStats = withContext(Dispatchers.IO) {
         val sets = knownWordSets(targetLang, nowMillis)
+        val locale = dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer.localeForLanguage(targetLang)
         ArticleWordCounter.compute(
             text = text,
-            locale = dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer.localeForLanguage(targetLang),
+            locale = locale,
             knownForms = sets.known,
             learningForms = sets.learning,
             knownVocabularySize = sets.knownCount
-        )
+        ).copy(estimatedLevel = dev.cpsaul.noticias.learning.engine.ArticleLevelEstimator.estimate(text, locale))
     }
 
     /**

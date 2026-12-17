@@ -478,7 +478,9 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                             onLearningSheetShown = { viewModel.consumeLearningSheetRequest(wideArticle.id) },
                                             onSelectKaraoke = viewModel::setKaraokeMode,
                                             onPlaySentence = { viewModel.playSentenceInArticle(wideArticle, it) },
-                                            learningMarkedWords = uiState.learningMarkedWords
+                                            learningMarkedWords = uiState.learningMarkedWords,
+                                            learningNewWords = uiState.learningNewWords,
+                                            onLookupWithAi = viewModel::lookupLastWordWithAi
                                         )
                                     }
                                 }
@@ -603,6 +605,8 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                             onShowTranslation = { viewModel.translateArticle(article) },
                                             onLearningSheetShown = { viewModel.consumeLearningSheetRequest(article.id) },
                                             learningMarkedWords = uiState.learningMarkedWords,
+                                            learningNewWords = uiState.learningNewWords,
+                                            onLookupWithAi = viewModel::lookupLastWordWithAi,
                                             onSelectKaraoke = viewModel::setKaraokeMode,
                                             onPlaySentence = { viewModel.playSentenceInArticle(article, it) },
                                             showFloatingAiButton = false

@@ -712,4 +712,9 @@
     <string name="learn_focus_more">Más prácticas</string>
     <string name="review_share">Compartir tarjeta</string>
     <string name="review_share_footer">Aprendido leyendo con Pulse</string>
+    <!-- Aprender 1.16.0: nivel del artículo, vocabulario nuevo y glosario personal -->
+    <string name="learn_article_level">Nivel %1$s aprox.</string>
+    <string name="learn_marked_legend_with_new">Subrayadas: palabras que aprendes; en otro color, las nuevas que aún no has repasado</string>
+    <string name="learning_from_glossary">De tu glosario</string>
+    <string name="learning_lookup_in_sentence">Buscar en esta frase</string>
 </resources>

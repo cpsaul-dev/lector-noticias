@@ -204,6 +204,8 @@ data class ArticleLearningState(
     val activeLookup: LexicalLookupResult? = null,
     val activeLookupVocabId: String? = null,
     val activeLookupSaved: Boolean = false,
+    /** La ficha salió de tu glosario personal (tus datos, sin IA); se puede pedir a la IA en esta frase. */
+    val activeLookupFromGlossary: Boolean = false,
     val isSentenceLoading: Boolean = false,
     val activeSentenceAnalysis: SentenceAnalysisResult? = null,
     /** Palabras del artículo que conoces o estás aprendiendo, según tus datos. */
@@ -262,6 +264,8 @@ data class NewsUiState(
         dev.cpsaul.noticias.learning.engine.LearningDailyActivity(reviewsToday = 0, streakDays = 0),
     /** Palabras que aún no dominas, en minúscula, para marcarlas al leer. */
     val learningMarkedWords: Set<String> = emptySet(),
+    /** Vocabulario nuevo (guardado y aún sin repasar), en minúscula: otro color de subrayado. */
+    val learningNewWords: Set<String> = emptySet(),
     /** Racha, palabras dominadas y carga de los próximos días (Tus palabras). */
     val learningStats: dev.cpsaul.noticias.learning.engine.LearningStatsSummary? = null,
     val reviewSession: ReviewSessionUi? = null,
@@ -1592,8 +1596,10 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             val activity = learningRepository.getDailyActivity(lang)
             val marked = learningRepository.wordsToMark(lang)
             val stats = runCatching { learningRepository.statsSummary(lang) }.getOrNull()
+            val newWords = runCatching { learningRepository.newWordsToMark(lang) }.getOrDefault(emptySet())
             _uiState.update {
                 it.copy(
+                    learningNewWords = newWords,
                     learningStats = stats,
                     learningProgress = summary,
                     dueReviewItems = due,
@@ -2145,21 +2151,65 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Última palabra tocada, para «Buscar en esta frase» cuando la ficha salió del glosario. */
+    private var lastWordLookup: (() -> Unit)? = null
+
+    /** Pregunta a la IA por la última palabra tocada aunque esté en tu glosario (otro sentido en esta frase). */
+    fun lookupLastWordWithAi() {
+        lastWordLookup?.invoke()
+    }
+
     fun lookupWordInArticle(
         article: ArticleEntity,
         selectedText: String,
         spanStart: Int,
         spanEnd: Int,
-        sentence: String
+        sentence: String,
+        /** true = sin mirar el glosario personal: siempre pregunta a la IA. */
+        forceAi: Boolean = false
     ) {
         val learnPrefs = preferences.state.value.learning
         val sourceLang = shownTextLanguage(article, learnPrefs.targetLanguage)
+        lastWordLookup = { lookupWordInArticle(article, selectedText, spanStart, spanEnd, sentence, forceAi = true) }
         activeLearningJob?.cancel()
         updateArticleLearning(article.id) {
-            it.copy(isLookupLoading = true, activeLookup = null, errorMessage = null, lookupError = null)
+            it.copy(
+                isLookupLoading = true, activeLookup = null, errorMessage = null, lookupError = null,
+                activeLookupFromGlossary = false
+            )
         }
         activeLearningJob = viewModelScope.launch {
             try {
+                // Glosario personal: si ya la tienes y no hay duda del sentido, al momento y sin IA
+                val own = if (forceAi) null else runCatching {
+                    learningRepository.glossaryEntry(sourceLang, selectedText, sentence)
+                }.getOrNull()?.takeIf { it.explanationLang == learnPrefs.explanationLanguage }
+                if (own != null) {
+                    val grammar = runCatching {
+                        val obj = org.json.JSONObject(own.grammarJson)
+                        obj.keys().asSequence().associateWith { k -> obj.optString(k) }.filterValues { it.isNotBlank() }
+                    }.getOrDefault(emptyMap())
+                    updateArticleLearning(article.id) {
+                        it.copy(
+                            isLookupLoading = false,
+                            activeLookup = LexicalLookupResult(
+                                selectedText = selectedText,
+                                spanStart = spanStart,
+                                spanEnd = spanEnd,
+                                lemma = own.lemma,
+                                contextualTranslation = own.contextualMeaning,
+                                partOfSpeech = own.partOfSpeech,
+                                grammarFeatures = grammar,
+                                exampleSentence = own.exampleSentence,
+                                senseKey = own.senseKey
+                            ),
+                            activeLookupVocabId = own.id,
+                            activeLookupSaved = own.isSaved,
+                            activeLookupFromGlossary = true
+                        )
+                    }
+                    return@launch
+                }
                 val level = runCatching { CefrLevel.valueOf(learnPrefs.cefrLevel) }.getOrDefault(CefrLevel.B1)
                 val res = linguisticService.lookupWord(
                     selectedText = selectedText,

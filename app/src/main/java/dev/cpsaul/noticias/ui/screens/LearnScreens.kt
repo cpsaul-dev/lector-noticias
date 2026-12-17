@@ -1235,26 +1235,44 @@ fun articleWordStatsText(stats: ArticleWordStats): String {
 
 /** En el artículo (modo aprender): palabras que ya conoces y que estás aprendiendo, y qué significa el subrayado. */
 @Composable
-fun KnownWordsChip(stats: ArticleWordStats?, showMarkedLegend: Boolean) {
-    val hasStats = stats != null && !stats.isEmpty
+fun KnownWordsChip(stats: ArticleWordStats?, showMarkedLegend: Boolean, showNewLegend: Boolean = false) {
+    val hasStats = stats != null && (!stats.isEmpty || stats.estimatedLevel != null)
     if (!hasStats && !showMarkedLegend) return
     Column(
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         if (stats != null && hasStats) {
-            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
-                Text(
-                    text = articleWordStatsText(stats),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                // Nivel aproximado del texto (A2–C1), calculado en el móvil sin IA
+                stats.estimatedLevel?.let { level ->
+                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.tertiaryContainer) {
+                        Text(
+                            text = stringResource(R.string.learn_article_level, level.label),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+                if (!stats.isEmpty) {
+                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
+                        Text(
+                            text = articleWordStatsText(stats),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
+                }
             }
         }
         if (showMarkedLegend) {
             Text(
-                text = stringResource(R.string.learn_marked_legend),
+                text = stringResource(if (showNewLegend) R.string.learn_marked_legend_with_new else R.string.learn_marked_legend),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
