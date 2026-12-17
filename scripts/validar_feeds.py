@@ -2,7 +2,7 @@
 """Abre cada feed de FeedCatalog, FeedPacks y AustriaFeedPolicy y dice si responde con RSS/Atom
 y cuántas entradas trae. Solo para CI o un equipo con red abierta (el contenedor de desarrollo no
 llega a los medios). Uso: python3 scripts/validar_feeds.py"""
-import re, sys, urllib.request, xml.etree.ElementTree as ET
+import re, sys, urllib.request
 from pathlib import Path
 
 SRC = Path(__file__).resolve().parent.parent / "app/src/main/java/dev/cpsaul/noticias/data/remote"
@@ -22,10 +22,11 @@ def check(url):
     with urllib.request.urlopen(req, timeout=20) as r:
         body = r.read()
         final = r.geturl()
-    root = ET.fromstring(body)
-    items = root.findall(".//item") or root.findall(".//{http://www.w3.org/2005/Atom}entry")
-    links = [ (i.findtext("link") or "") for i in items ]
-    sport = sum(1 for l in links if SPORT.search(l))
+    # Como la app (Jsoup en modo XML): tolera XML algo roto y RSS 1.0 (RDF), así que se cuenta a mano.
+    text = body.decode("utf-8", "replace")
+    items = re.findall(r"<(?:\w+:)?(?:item|entry)[\s>]", text)
+    links = re.findall(r"<link[^>]*?(?:href=\"([^\"]+)\"[^>]*)?>([^<]*)</link>|<link[^>]*href=\"([^\"]+)\"", text)
+    sport = sum(1 for l in links if SPORT.search("".join(l)))
     return len(items), sport, final
 
 bad = 0
@@ -40,3 +41,10 @@ for name, url, f in urls():
         bad += 1
         print(f"FALLA {type(e).__name__}: {e} | {f} | {name} | {url}")
 print(f"\n{bad} feeds con problemas")
+# Candidatos para sustituir un feed roto (argumentos: direcciones a probar).
+for url in sys.argv[1:]:
+    try:
+        n, sport, final = check(url)
+        print(f"CANDIDATO {n:3d} entradas | {url} -> {final}")
+    except Exception as e:
+        print(f"CANDIDATO FALLA {type(e).__name__}: {e} | {url}")

@@ -507,14 +507,9 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                     .map { it.id }.toSet()
                 // 1.15.0: la opinión va aparte de la noticia (sección «Opinión» en Artículos) y no
                 // entra en la Portada. Se reconoce por la sección de la dirección o el titular, sin IA.
-                val opinionIds = withContext(Dispatchers.Default) {
-                    articles.asSequence()
-                        .filter { it.feedId !in recipeFeedIds }
-                        .filter { dev.cpsaul.noticias.ai.PieceKindDetector.detect(it) == dev.cpsaul.noticias.ai.PieceKind.OPINION }
-                        .map { it.id }
-                        .toSet()
+                val (newsArticles, opinionIds) = withContext(Dispatchers.Default) {
+                    dev.cpsaul.noticias.domain.engine.PortadaSelection.split(articles, recipeFeedIds)
                 }
-                val newsArticles = articles.filterNot { it.feedId in recipeFeedIds || it.id in opinionIds }
                 // Clustering is O(n²); only recent articles matter for story groups.
                 val clusterInput = newsArticles.take(MAX_CLUSTERED_ARTICLES)
                 val clusterKey = clusterInput.map { it.id }
