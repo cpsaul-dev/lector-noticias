@@ -27,7 +27,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * Lector 1.15.0: la lupa busca dentro del texto (sin mayúsculas ni tildes, «2 de 3» y saltos) y
+ * Lector 1.19.0: la lupa busca dentro del texto (sin mayúsculas ni tildes, «2 de 3» y saltos) y
  * «Aa» cambia el tamaño del texto y el tema sin salir del artículo.
  */
 @RunWith(RobolectricTestRunner::class)

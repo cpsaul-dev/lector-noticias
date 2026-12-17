@@ -39,7 +39,7 @@ internal val NordicLightScheme = lightColorScheme(
     surface = Color(0xFFF7F6F2),
     onSurface = Color(0xFF1C1E21),
     surfaceVariant = Color(0xFFEAE6DE),
-    // 1.15.0: algo más oscuros para pasar de 4,5:1 (WCAG AA) también sobre las tarjetas más oscuras.
+    // 1.19.0: algo más oscuros para pasar de 4,5:1 (WCAG AA) también sobre las tarjetas más oscuras.
     onSurfaceVariant = Color(0xFF565C64),
     surfaceContainerLowest = Color(0xFFFFFFFF),
     surfaceContainerLow = Color(0xFFF2F0EA),

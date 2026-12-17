@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.17.0: resumen diario e informe semanal. Archivo aparte para no chocar con otros cambios. -->
+<resources>
+    <string name="resumen_section">Resúmenes</string>
+    <string name="resumen_daily_row">Resumen diario</string>
+    <string name="resumen_daily_sub">Cada día a las %1$s, los titulares de Portada en una notificación.</string>
+    <string name="resumen_daily_title">Portada de hoy</string>
+    <string name="resumen_hour_action">Hora</string>
+    <string name="resumen_weekly_row">Informe semanal</string>
+    <string name="resumen_weekly_sub">Los lunes, lo que leíste y aprendiste en la semana.</string>
+    <string name="resumen_weekly_title">Tu semana en Pulse</string>
+    <string name="resumen_weekly_view">Ver mi semana</string>
+    <string name="resumen_weekly_view_sub">Los últimos 7 días, solo con datos de este móvil.</string>
+    <string name="resumen_weekly_view_action">Ver</string>
+    <string name="resumen_weekly_empty">Esta semana aún no has leído ni repasado nada.</string>
+    <string name="resumen_channel_daily">Resumen diario</string>
+    <string name="resumen_channel_weekly">Informe semanal</string>
+    <string name="resumen_notifications_off">Pulse no tiene permiso para avisar. Actívalo en los ajustes de Android.</string>
+    <plurals name="resumen_read">
+        <item quantity="one">Leíste %1$d artículo (la semana anterior, %2$d).</item>
+        <item quantity="other">Leíste %1$d artículos (la semana anterior, %2$d).</item>
+    </plurals>
+    <string name="resumen_top_categories">Lo que más: %1$s.</string>
+    <string name="resumen_top_sources">Medios: %1$s.</string>
+    <string name="resumen_active_days">Días activos: %1$d de 7.</string>
+    <string name="resumen_learning">Aprender: %1$d repasos, %2$d ejercicios y %3$d palabras nuevas.</string>
+    <plurals name="resumen_streak">
+        <item quantity="one">Racha: %1$d día seguido repasando.</item>
+        <item quantity="other">Racha: %1$d días seguidos repasando.</item>
+    </plurals>
+    <string name="resumen_minutes">Tiempo en Aprender: %1$d min (escuchando, %2$d min).</string>
+    <string name="resumen_item_count">%1$s (%2$d)</string>
+</resources>

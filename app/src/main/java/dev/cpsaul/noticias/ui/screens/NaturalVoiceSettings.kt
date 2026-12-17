@@ -53,7 +53,7 @@ fun NaturalVoiceSettings(
 
     SettingsSectionLabel(stringResource(R.string.natural_voice_section))
     SettingsGroup {
-        // «Lectura continua» (1.15.0): al acabar un artículo con «Escuchar», sigue el siguiente de la lista.
+        // «Lectura continua» (1.19.0): al acabar un artículo con «Escuchar», sigue el siguiente de la lista.
         if (onSetContinuousListening != null) {
             SettingsRow(
                 icon = Icons.AutoMirrored.Filled.PlaylistPlay,

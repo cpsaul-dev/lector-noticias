@@ -6,7 +6,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
-/** Sin conexión (1.15.0): las fotos de los artículos guardados no salen de la caché. */
+/** Sin conexión (1.19.0): las fotos de los artículos guardados no salen de la caché. */
 class ImageDiskCachePinTest {
 
     @get:Rule

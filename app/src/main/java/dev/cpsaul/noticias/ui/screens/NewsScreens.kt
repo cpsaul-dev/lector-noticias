@@ -1218,7 +1218,7 @@ fun ArticleDetailScreen(
     onAskPanelRequestHandled: () -> Unit = {},
     /** «Preguntar» se abrió o cerró: el botón de IA fijo oculta «Escuchar» mientras está abierto. */
     onAskPanelVisibilityChanged: (Boolean) -> Unit = {},
-    /** «Aa» (1.15.0): tamaño del texto y tema desde el propio lector; null oculta el botón. */
+    /** «Aa» (1.19.0): tamaño del texto y tema desde el propio lector; null oculta el botón. */
     onSetTextScale: ((Float) -> Unit)? = null,
     themeMode: dev.cpsaul.noticias.data.local.ThemeMode = dev.cpsaul.noticias.data.local.ThemeMode.SYSTEM,
     onSetThemeMode: ((dev.cpsaul.noticias.data.local.ThemeMode) -> Unit)? = null
@@ -1295,7 +1295,7 @@ fun ArticleDetailScreen(
     }
     var tappedSentenceContext by remember(article.id) { mutableStateOf("") }
     var isZenMode by remember(article.id) { mutableStateOf(false) }
-    // «Buscar en el artículo» (1.15.0): mientras está abierto se ve solo el titular y el texto, con lo buscado resaltado.
+    // «Buscar en el artículo» (1.19.0): mientras está abierto se ve solo el titular y el texto, con lo buscado resaltado.
     var findOpen by remember(article.id) { mutableStateOf(false) }
     var findQuery by remember(article.id) { mutableStateOf("") }
     var findIndex by remember(article.id) { mutableStateOf(0) }
@@ -2143,7 +2143,7 @@ private fun ReaderTopActions(
     onFind: () -> Unit = {},
     onDisplay: (() -> Unit)? = null
 ) {
-    // «Aa»: tamaño del texto y tema; la lupa busca dentro del artículo (1.15.0).
+    // «Aa»: tamaño del texto y tema; la lupa busca dentro del artículo (1.19.0).
     if (onDisplay != null) {
         IconButton(onClick = onDisplay, modifier = Modifier.testTag(READER_DISPLAY_TAG)) {
             Icon(imageVector = Icons.Default.FormatSize, contentDescription = stringResource(R.string.reader_display))
@@ -3236,7 +3236,7 @@ const val READER_DISPLAY_TAG = "reader_display"
 internal const val READER_FIND_BODY_KEY = "reader_find_body"
 
 /**
- * Barra de «Buscar en el artículo» (1.15.0): ocupa el sitio de la barra del lector. Cerrar, el campo,
+ * Barra de «Buscar en el artículo» (1.19.0): ocupa el sitio de la barra del lector. Cerrar, el campo,
  * «3 de 12» y anterior y siguiente; «Buscar» en el teclado salta a la siguiente coincidencia.
  */
 @Composable
@@ -3329,7 +3329,7 @@ private fun ReaderFindBar(
 }
 
 /**
- * «Aa» del lector (1.15.0): el tamaño del texto y el tema (Sistema, Claro u Oscuro) sin salir del
+ * «Aa» del lector (1.19.0): el tamaño del texto y el tema (Sistema, Claro u Oscuro) sin salir del
  * artículo. Son los mismos ajustes que en Ajustes › Apariencia; aquí no hay nada más.
  */
 @OptIn(ExperimentalMaterial3Api::class)

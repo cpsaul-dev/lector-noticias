@@ -132,9 +132,17 @@ class MainActivity : AppCompatActivity() {
         enableEdgeToEdge()
         ErrorLog.installUncaughtHandler(applicationContext)
         PeriodicSyncWorker.schedule(applicationContext)
+        // 1.16.0: bloqueos y cierres nativos de la vez anterior, arranque y bases de datos.
+        dev.cpsaul.noticias.diagnostics.StabilityMonitor.onLaunch(applicationContext)
+        // 1.17.0: resumen diario e informe semanal, si están activados.
+        dev.cpsaul.noticias.digest.DigestCenter.schedule(applicationContext)
 
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            LaunchedEffect(Unit) {
+                androidx.compose.runtime.withFrameNanos { }
+                dev.cpsaul.noticias.diagnostics.StabilityMonitor.onFirstFrame(applicationContext)
+            }
             PulsoTheme(themeMode = uiState.settings.themeMode) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     PulsoAppShell(viewModel = viewModel)
@@ -147,6 +155,14 @@ class MainActivity : AppCompatActivity() {
         super.onStart()
         // Al abrir o volver a la app: noticias al día si llevan más de 30 minutos sin actualizarse.
         viewModel.syncIfStale()
+        // 1.15.0: trae lo que hiciste en otro móvil (si la sincronización está activada).
+        dev.cpsaul.noticias.backup.BackupManager.onAppForeground(applicationContext)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // 1.15.0: sube lo que hiciste aquí, para el otro móvil.
+        if (!isChangingConfigurations) dev.cpsaul.noticias.backup.BackupManager.onAppBackground(applicationContext)
     }
 }
 
@@ -280,6 +296,23 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                 putExtra(Intent.EXTRA_TEXT, opmlXml)
             }
             context.startActivity(Intent.createChooser(sendIntent, null))
+        }
+    }
+
+    // 1.16.0: si Pulse se cerró por un error la última vez, se ofrece mandar el informe una vez.
+    val crashNotice by dev.cpsaul.noticias.diagnostics.StabilityMonitor.crashNotice.collectAsStateWithLifecycle()
+    val crashRes = androidx.compose.ui.platform.LocalResources.current
+    LaunchedEffect(crashNotice) {
+        if (!crashNotice) return@LaunchedEffect
+        dev.cpsaul.noticias.diagnostics.StabilityMonitor.dismissCrashNotice()
+        val result = snackbarHostState.showSnackbar(
+            message = crashRes.getString(R.string.estabilidad_crash_notice),
+            actionLabel = crashRes.getString(R.string.estabilidad_crash_action),
+            withDismissAction = true,
+            duration = androidx.compose.material3.SnackbarDuration.Long
+        )
+        if (result == androidx.compose.material3.SnackbarResult.ActionPerformed) {
+            viewModel.exportErrorReports(::shareErrorReport)
         }
     }
 
@@ -546,7 +579,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                 viewModel.markArticleRead(current)
                             }
                         }
-                        // «Lectura continua» (1.15.0): al escuchar, el siguiente artículo es el de esta lista
+                        // «Lectura continua» (1.19.0): al escuchar, el siguiente artículo es el de esta lista
                         // y, cuando el audio pasa a él, la página pasa también.
                         LaunchedEffect(pagerArticles) { viewModel.setListenQueue(pagerArticles.map { it.id }) }
                         val staleListenAdvance = remember { uiState.listenAdvancedTo }
@@ -568,7 +601,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                     modifier = Modifier.fillMaxSize()
                                 ) { page ->
                                     val article = pagerArticles.getOrNull(page) ?: return@HorizontalPager
-                                    // TalkBack (1.15.0): deslizar entre artículos también como acciones del lector.
+                                    // TalkBack (1.19.0): deslizar entre artículos también como acciones del lector.
                                     val nextArticleLabel = stringResource(R.string.reader_next_article)
                                     val prevArticleLabel = stringResource(R.string.reader_previous_article)
                                     val readerPagerScope = androidx.compose.runtime.rememberCoroutineScope()
@@ -1045,7 +1078,7 @@ private fun HomeTabScaffold(
     }
 
     @Composable
-    fun pageHeader(title: String, showBrand: Boolean = false) {
+    fun pageHeader(title: String, showBrand: Boolean = false, listenPortada: Boolean = false) {
         MainHeader(
             title = title,
             showBrand = showBrand,
@@ -1054,6 +1087,13 @@ private fun HomeTabScaffold(
             applyStatusBarsPadding = false,
             // Buscar: botón discreto junto al perfil (se usa poco, no ocupa la píldora)
             actions = {
+                // 1.18.0: en Portada, escuchar el resumen hablado (tipo pódcast).
+                if (listenPortada) {
+                    dev.cpsaul.noticias.ui.components.PortadaListenButton(
+                        playback = uiState.playbackState,
+                        onToggle = viewModel::togglePortadaAudio
+                    )
+                }
                 IconButton(onClick = learnNav.onSearch) {
                     Icon(
                         imageVector = Icons.Default.Search,
@@ -1096,7 +1136,17 @@ private fun HomeTabScaffold(
                                 onAddFeed = viewModel::addFeed,
                                 bottomPadding = bottomPadding,
                                 modifier = contentModifier,
-                                header = { pageHeader(title, showBrand = true) },
+                                header = {
+                                    androidx.compose.foundation.layout.Column {
+                                        pageHeader(title, showBrand = true, listenPortada = true)
+                                        dev.cpsaul.noticias.ui.components.PortadaAudioStrip(
+                                            playback = uiState.playbackState,
+                                            onToggle = viewModel::togglePortadaAudio,
+                                            onNext = viewModel::nextPortadaStory,
+                                            onStop = viewModel::stopPortadaAudio
+                                        )
+                                    }
+                                },
                                 onDeleteArticle = viewModel::deleteArticle,
                                 stories = uiState.briefingStories,
                                 storySummaries = uiState.storySummaries,

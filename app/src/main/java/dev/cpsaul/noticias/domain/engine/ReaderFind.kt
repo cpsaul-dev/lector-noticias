@@ -3,7 +3,7 @@ package dev.cpsaul.noticias.domain.engine
 import java.text.Normalizer
 
 /**
- * «Buscar en el artículo» (1.15.0): encuentra un texto dentro del cuerpo que pinta el lector.
+ * «Buscar en el artículo» (1.19.0): encuentra un texto dentro del cuerpo que pinta el lector.
  *
  * Trabaja sobre los mismos trozos que dibuja `MarkdownArticleBody`: cada bloque (párrafo, título,
  * cita o lista) se parte en los textos que se ven (sin `**`, `*`, `` ` `` ni enlaces en Markdown),

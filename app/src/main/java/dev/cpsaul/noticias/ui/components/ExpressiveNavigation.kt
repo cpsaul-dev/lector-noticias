@@ -309,7 +309,7 @@ fun MarkdownArticleBody(
     imageContentDescription: String? = null,
     /** Lo que va debajo de cada bloque (p. ej. las notas de «Puntos discutibles»), por su índice. */
     afterBlock: (@Composable (Int) -> Unit)? = null,
-    /** «Buscar en el artículo» (1.15.0): lo buscado se resalta en todo el texto. */
+    /** «Buscar en el artículo» (1.19.0): lo buscado se resalta en todo el texto. */
     findQuery: String = "",
     /** La coincidencia en la que estás, resaltada con más fuerza. */
     activeFindHit: dev.cpsaul.noticias.domain.engine.ReaderFind.Hit? = null,

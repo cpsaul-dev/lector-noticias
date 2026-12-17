@@ -487,7 +487,7 @@ class NewsRepository(
     suspend fun translateBlockWithDeepL(articleId: String, block: String): DeepLResult<String> {
         val lang = aiOutputLanguage()
         val inputHash = sha256("deepl|$lang|$block").take(16)
-        // Lo ya traducido sale del móvil, sin red ni clave (lectura sin conexión, 1.15.0).
+        // Lo ya traducido sale del móvil, sin red ni clave (lectura sin conexión, 1.19.0).
         dao.getQuickActionCache(articleId, TRANSLATE_DEEPL_ACTION, inputHash)?.let {
             return DeepLResult.Success(it.outputResult)
         }
@@ -642,13 +642,13 @@ class NewsRepository(
         true
     }
 
-    /** Las fotos de los artículos guardados no se borran de la caché (lectura sin conexión, 1.15.0). */
+    /** Las fotos de los artículos guardados no se borran de la caché (lectura sin conexión, 1.19.0). */
     fun pinImages(paths: Set<String>) {
         imageDiskCache.pinnedPaths = paths
     }
 
     /**
-     * Precarga de Portada (1.15.0): baja ya las fotos que falten de estas noticias, para que la
+     * Precarga de Portada (1.19.0): baja ya las fotos que falten de estas noticias, para que la
      * Portada se vea entera aunque luego no haya red. Devuelve cuántas se bajaron.
      */
     suspend fun prefetchImages(imageLocalPaths: List<String>): Int = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {

@@ -21,7 +21,7 @@ class ImageDiskCache(
 
     /**
      * Fotos que no se borran ni al hacer sitio ni al vaciar la caché: las de los artículos guardados,
-     * para leerlos sin conexión con su foto (1.15.0). Rutas absolutas.
+     * para leerlos sin conexión con su foto (1.19.0). Rutas absolutas.
      */
     @Volatile
     var pinnedPaths: Set<String> = emptySet()
