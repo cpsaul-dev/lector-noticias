@@ -740,7 +740,7 @@
     <string name="pron_round_done_body">You said every sentence in this round.</string>
     <string name="pron_unavailable">This phone has no offline speech recognition. Pulse does not send your voice online, so this practice is not available.</string>
     <string name="pron_no_match">That was hard to hear. Try again, a little closer to the phone.</string>
-    <string name="pron_language_missing">The phone's offline speech recognition is missing German.</string>
+    <string name="pron_language_missing">The phone\'s offline speech recognition is missing German.</string>
     <string name="pron_download_model">Download German</string>
     <string name="pron_other_error">Speech recognition did not respond. Try again.</string>
     <string name="pron_permission_denied">Practising needs the microphone permission.</string>
