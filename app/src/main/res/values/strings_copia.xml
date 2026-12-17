@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.15.0: copia de seguridad, sincronización entre móviles y consumo de DeepL. Archivo aparte para no chocar con otros cambios. -->
+<resources>
+    <string name="copia_section">Copia y sincronización</string>
+    <string name="copia_sync_title">Sincronizar entre móviles</string>
+    <string name="copia_sync_off">Usa un archivo de tu nube (Google Drive u otra). Sin cuenta nueva ni coste.</string>
+    <string name="copia_sync_on">%1$s · %2$s</string>
+    <string name="copia_sync_never">aún sin sincronizar</string>
+    <string name="copia_sync_running">Sincronizando…</string>
+    <string name="copia_sync_failed">%1$s · el último intento falló</string>
+    <string name="copia_sync_action_on">Activar</string>
+    <string name="copia_sync_action_now">Sincronizar</string>
+    <string name="copia_sync_dialog_title">Sincronizar entre móviles</string>
+    <string name="copia_sync_dialog_body">Pulse guarda tus palabras, repasos, guardados, fuentes y ajustes en un archivo de tu nube. Cada móvil lo lee al abrir Pulse y lo actualiza al salir, así todos quedan iguales.\n\nEn el primer móvil crea el archivo (por ejemplo en Google Drive). En los demás, elige ese mismo archivo.\n\nNo viajan la clave de DeepL ni las sesiones de IA.</string>
+    <string name="copia_sync_create">Crear archivo</string>
+    <string name="copia_sync_pick">Elegir uno</string>
+    <string name="copia_sync_manage_title">Sincronización</string>
+    <string name="copia_sync_manage_body">Archivo: %1$s</string>
+    <string name="copia_sync_stop">Dejar de sincronizar</string>
+    <string name="copia_sync_done">Sincronizado. %1$s</string>
+    <string name="copia_sync_error">No se pudo sincronizar. Mira la conexión o vuelve a elegir el archivo.</string>
+    <string name="copia_export_title">Guardar copia</string>
+    <string name="copia_export_sub">Palabras, repasos, guardados, fuentes y ajustes en un archivo. Sin claves.</string>
+    <string name="copia_export_action">Guardar</string>
+    <string name="copia_export_done">Copia guardada.</string>
+    <string name="copia_export_error">No se pudo guardar la copia.</string>
+    <string name="copia_import_title">Restaurar copia</string>
+    <string name="copia_import_sub">Junta una copia con lo que ya tienes. No borra nada.</string>
+    <string name="copia_import_action">Elegir</string>
+    <string name="copia_import_error">Ese archivo no es una copia de Pulse o no se pudo leer.</string>
+    <string name="copia_changes">%1$d palabras, %2$d guardados y %3$d fuentes nuevas.</string>
+    <string name="copia_no_changes">Ya estaba todo al día.</string>
+    <string name="copia_file_name">pulse-copia</string>
+    <string name="copia_sync_file_name">pulse-sincronizacion.json</string>
+    <string name="deepl_usage_left">Quedan %1$s caracteres este mes (%2$d %%)</string>
+</resources>

@@ -308,7 +308,7 @@ data class NewsUiState(
 class NewsViewModel(application: Application) : AndroidViewModel(application) {
 
     private val appContext = application.applicationContext
-    private val preferences = AppPreferences(appContext)
+    private val preferences = AppPreferences.get(appContext)
     private val database = NewsDatabase.getInstance(appContext)
 
     /** Dictado o gramática a medias de hoy (declarado arriba: `init` ya lo puede leer). */

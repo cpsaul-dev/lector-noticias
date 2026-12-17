@@ -145,6 +145,14 @@ class MainActivity : AppCompatActivity() {
         super.onStart()
         // Al abrir o volver a la app: noticias al día si llevan más de 30 minutos sin actualizarse.
         viewModel.syncIfStale()
+        // 1.15.0: trae lo que hiciste en otro móvil (si la sincronización está activada).
+        dev.cpsaul.noticias.backup.BackupManager.onAppForeground(applicationContext)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // 1.15.0: sube lo que hiciste aquí, para el otro móvil.
+        if (!isChangingConfigurations) dev.cpsaul.noticias.backup.BackupManager.onAppBackground(applicationContext)
     }
 }
 
