@@ -1,0 +1,20 @@
+name: Validar feeds
+
+# A mano (Actions › Validar feeds › Run workflow): abre cada feed del catálogo y de los paquetes por
+# país y dice cuáles fallan. El contenedor de desarrollo no llega a los medios; GitHub sí.
+on:
+  workflow_dispatch:
+    inputs:
+      candidatos:
+        description: 'Direcciones extra que probar, separadas por espacios (opcional)'
+        required: false
+        default: ''
+
+jobs:
+  feeds:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          CANDIDATOS: ${{ inputs.candidatos }}
+        run: python3 scripts/validar_feeds.py $CANDIDATOS

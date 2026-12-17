@@ -14,7 +14,7 @@ Fuente en código: [`FeedCatalog.kt`](../app/src/main/java/dev/cpsaul/noticias/d
 | **RTVE Noticias** | España | `es` | Actualidad | `https://api2.rtve.es/rss/temas_noticias.xml` | ✅ Sí (HTTP 200, 40 entradas) | **Solo resumen** (`description` ~243 car.) |
 | **Xataka** ★ | España | `es` | Tecnología | `https://www.xataka.com/feedburner.xml` | ✅ Sí (HTTP 200, 30 entradas) | **Texto completo** (`description` ~4948 car.) |
 | **Genbeta** | España | `es` | Tecnología | `https://www.genbeta.com/feedburner.xml` | ✅ Sí (HTTP 200, 16 entradas) | **Texto completo** (`description` ~3332 car.) |
-| **Agencia SINC** | España | `es` | Ciencia | `https://www.agenciasinc.es/rss/noticias` | ❌ **FALLA** (HTTP 504: Origin Timeout) | No disponible (error de origen) |
+| **Agencia SINC** | España | `es` | Ciencia | `https://www.agenciasinc.es/feed/Noticias` | ✅ OK (150 entradas, CI 2026-12-17) | La dirección vieja `/rss/noticias` da 404; la app la cambia sola (1.21.1) |
 | **Maldita.es** | España | `es` | Verificación | `https://maldita.es/feed/` | ✅ Sí (HTTP 200, 50 entradas) | **Texto completo** (`description` ~10268 car.) |
 | **Full Fact** | Reino Unido | `en` | Verificación | `https://fullfact.org/feed/all/` | ✅ Sí (HTTP 200, 10 entradas) | **Solo resumen** (`description` ~156 car.) |
 | **Ars Technica** | Estados Unidos | `en` | Tecnología | `https://feeds.arstechnica.com/arstechnica/index` | ✅ Sí (HTTP 200, 20 entradas) | **Resumen / extracto** (`content:encoded` ~1013 car., `description` ~75 car.) |
@@ -47,6 +47,6 @@ Las direcciones nuevas salen de los directorios FeedSpot y Feeder (diciembre de 
 **Opinión aparte** (1.15.0): las columnas, tribunas, editoriales y comentarios (por la sección de la dirección o el titular, sin IA: `PieceKindDetector`) no salen en la Portada ni entre las noticias de su categoría, sino en la sección «Opinión» al final de la fila de Artículos. Llevan «Opinión» delante del medio, en la lista y en el lector.
 
 ## Incidencias detectadas y sustituto propuesto
-- **Agencia SINC** (`https://www.agenciasinc.es/rss/noticias`): devuelve **HTTP 504 (Origin Timeout)** de forma consistente al consultar el feed.
+- **Agencia SINC**: `/rss/noticias` dejó de existir (404). Desde la 1.21.1 se usa `https://www.agenciasinc.es/feed/Noticias`, comprobado con el workflow «Validar feeds».
   - **Sustituto propuesto (verificado hoy HTTP 200):** **The Conversation España** (`https://theconversation.com/es/articles.atom`, Atom, 50 entradas, divulgación científica y académica en español) o, como alternativa en el mismo idioma y categoría Ciencia, **Materia / El País Ciencia** (`https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/ciencia/portada`, HTTP 200, 40 entradas).
 - **ORF.at News** (`https://rss.orf.at/news.xml`): responde en formato **RSS 1.0 (`rdf:RDF`)** en lugar de RSS 2.0 o Atom, lo cual conviene tener en cuenta en el parser de feeds.
