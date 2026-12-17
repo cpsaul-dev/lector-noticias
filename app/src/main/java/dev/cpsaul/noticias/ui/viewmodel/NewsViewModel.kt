@@ -262,6 +262,8 @@ data class NewsUiState(
         dev.cpsaul.noticias.learning.engine.LearningDailyActivity(reviewsToday = 0, streakDays = 0),
     /** Palabras que aún no dominas, en minúscula, para marcarlas al leer. */
     val learningMarkedWords: Set<String> = emptySet(),
+    /** Racha, palabras dominadas y carga de los próximos días (Tus palabras). */
+    val learningStats: dev.cpsaul.noticias.learning.engine.LearningStatsSummary? = null,
     val reviewSession: ReviewSessionUi? = null,
     val dictation: DictationUi? = null,
     /** Prácticas que dejaste a medias hoy: cuántas preguntas quedan, para seguir donde lo dejaste. */
@@ -1589,8 +1591,10 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             val due = learningRepository.getDueReviewItems(lang, limit = 5)
             val activity = learningRepository.getDailyActivity(lang)
             val marked = learningRepository.wordsToMark(lang)
+            val stats = runCatching { learningRepository.statsSummary(lang) }.getOrNull()
             _uiState.update {
                 it.copy(
+                    learningStats = stats,
                     learningProgress = summary,
                     dueReviewItems = due,
                     learningActivity = activity,
@@ -1607,7 +1611,12 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         val lang = preferences.state.value.learning.targetLanguage
         _uiState.update { it.copy(reviewSession = ReviewSessionUi(isLoading = true)) }
         viewModelScope.launch {
-            val items = learningRepository.getReviewSessionItems(lang)
+            // Modo foco: rondas de 5 tarjetas en vez de 10
+            val focus = preferences.state.value.learning.focusMode
+            val items = learningRepository.getReviewSessionItems(
+                lang,
+                sessionSize = if (focus) FOCUS_ROUND_SIZE else dev.cpsaul.noticias.learning.engine.ReviewSessionPlanner.SESSION_SIZE
+            )
             val session = dev.cpsaul.noticias.learning.engine.ReviewSessionState.start(items.map { it.vocab.id })
             val cards = items.associateBy { it.vocab.id }
             val outlook = if (items.isEmpty()) learningRepository.reviewOutlook(lang) else null
@@ -2624,6 +2633,9 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         const val OLD_IMAGES_START_DELAY_MS = 20_000L
 
         const val MAX_CLUSTERED_ARTICLES = 250
+
+        /** Tarjetas por ronda en el modo foco. */
+        const val FOCUS_ROUND_SIZE = 5
         const val MAX_WRITING_CHARS = 600
     }
 

@@ -27,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -89,6 +90,9 @@ import dev.cpsaul.noticias.ui.viewmodel.ReviewSessionUi
 
 /** Opciones del objetivo diario (se elige en Ajustes). */
 val DAILY_GOAL_OPTIONS = listOf(5, 10, 20, 30)
+
+/** Objetivo diario al activar el modo foco: pequeño y alcanzable. */
+const val FOCUS_DAILY_GOAL = 5
 private const val RECENT_WORDS_SHOWN = 3
 
 /**
@@ -116,6 +120,7 @@ fun LearnHomeScreen(
     /** Dictado o gramática a medias de hoy: la fila dice que sigues donde lo dejaste. */
     resume: dev.cpsaul.noticias.ui.viewmodel.LearningResume = dev.cpsaul.noticias.ui.viewmodel.LearningResume()
 ) {
+    val focusShowMore = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = bottomPadding.calculateBottomPadding() + 96.dp)
@@ -236,6 +241,18 @@ fun LearnHomeScreen(
                     )
                 }
             }
+        }
+
+        // Modo foco (TDAH): solo el paso de hoy; el resto, tras «Más prácticas»
+        if (learningPrefs.focusMode && !focusShowMore.value) {
+            item(key = "learn_focus_more") {
+                Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+                    TextButton(onClick = { focusShowMore.value = true }) {
+                        Text(stringResource(R.string.learn_focus_more), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+            return@LazyColumn
         }
 
         // Practicar: siempre las mismas tres filas y en el mismo orden (comité TDAH, 1.6.0): antes el
@@ -811,6 +828,27 @@ private fun CardBack(item: ReviewCardItem, onSpeak: (String, String) -> Unit) {
             )
             IconButton(onClick = { onSpeak(vocab.lemma.ifBlank { vocab.surfaceForm }, vocab.targetLang) }) {
                 Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = stringResource(R.string.review_listen))
+            }
+            // Compartir la tarjeta: solo lo que se ve en el reverso (palabra, traducción y frase)
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val footer = stringResource(R.string.review_share_footer)
+            val chooserTitle = stringResource(R.string.review_share)
+            val regional = grammar.regionalNote
+            IconButton(onClick = {
+                val text = dev.cpsaul.noticias.learning.engine.CardShareText.build(
+                    headline = grammar.headline,
+                    meaning = vocab.contextualMeaning,
+                    sentence = item.contextSentence.takeUnless { item.contextIsExample }.orEmpty(),
+                    regionalNote = regional,
+                    footer = footer
+                )
+                val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(android.content.Intent.EXTRA_TEXT, text)
+                }
+                runCatching { context.startActivity(android.content.Intent.createChooser(send, chooserTitle)) }
+            }) {
+                Icon(Icons.Default.Share, contentDescription = chooserTitle)
             }
         }
         if (!vocab.lemma.equals(vocab.surfaceForm, ignoreCase = true) && vocab.surfaceForm.isNotBlank()) {

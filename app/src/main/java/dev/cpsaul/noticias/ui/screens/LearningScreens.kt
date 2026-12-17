@@ -1298,7 +1298,9 @@ fun VocabularyAndProgressScreen(
     onSpeakWord: (String, String) -> Unit,
     onToggleKnown: (String, Boolean) -> Unit,
     onDeleteWord: (String) -> Unit,
-    onSubmitReview: (String, FsrsRating) -> Unit
+    onSubmitReview: (String, FsrsRating) -> Unit,
+    /** Racha, mejor racha, palabras dominadas y carga de los próximos 7 días. */
+    stats: dev.cpsaul.noticias.learning.engine.LearningStatsSummary? = null
 ) {
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
     var query by remember { mutableStateOf("") }
@@ -1359,6 +1361,10 @@ fun VocabularyAndProgressScreen(
                         }
                     }
                 }
+            }
+
+            if (stats != null && stats.hasData) {
+                item(key = "learn_stats") { LearningStatsCard(stats = stats) }
             }
 
             item {

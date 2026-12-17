@@ -784,7 +784,8 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     onSpeakWord = viewModel::speakWord,
                     onToggleKnown = viewModel::markVocabularyKnown,
                     onDeleteWord = viewModel::deleteVocabulary,
-                    onSubmitReview = viewModel::submitReview
+                    onSubmitReview = viewModel::submitReview,
+                    stats = uiState.learningStats
                 )
 
                 AppRoute.Search -> {

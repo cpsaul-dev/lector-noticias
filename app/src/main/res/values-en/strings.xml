@@ -691,4 +691,24 @@
     <string name="deepl_err_network">Could not reach DeepL. Check the connection and try again.</string>
     <string name="deepl_err_server">DeepL could not translate right now. Try again later.</string>
     <string name="deepl_near_limit">DeepL: you have used %1$d %% of this month\'s quota (%2$s characters).</string>
+    <!-- Learn 1.15.0: stats, focus mode and sharing a card -->
+    <string name="learn_stats_streak">Day streak</string>
+    <string name="learn_stats_best_streak">Best streak</string>
+    <string name="learn_stats_mastered">Mastered of %1$d</string>
+    <string name="learn_stats_load_title">Reviews in the next 7 days</string>
+    <string name="learn_stats_today">Today</string>
+    <string name="learn_stats_load_a11y">Reviews per day: %1$s</string>
+    <plurals name="learn_stats_new_waiting">
+        <item quantity="one">%1$d new word is waiting for its first review (10 a day come in)</item>
+        <item quantity="other">%1$d new words are waiting for their first review (10 a day come in)</item>
+    </plurals>
+    <plurals name="learn_stats_active_30">
+        <item quantity="one">%1$d day practised in the last 30</item>
+        <item quantity="other">%1$d days practised in the last 30</item>
+    </plurals>
+    <string name="learn_focus_title">Focus mode</string>
+    <string name="learn_focus_sub">One thing at a time: rounds of 5 cards, a goal of 5 and Learn without lists</string>
+    <string name="learn_focus_more">More practice</string>
+    <string name="review_share">Share card</string>
+    <string name="review_share_footer">Learned while reading with Pulse</string>
 </resources>

@@ -380,6 +380,30 @@ class LearningRepository internal constructor(
         )
     }
 
+    /** Estadísticas de Aprender: racha, mejor racha, palabras dominadas y carga de los próximos 7 días. */
+    suspend fun statsSummary(
+        targetLang: String,
+        nowMillis: Long = System.currentTimeMillis(),
+        zone: java.time.ZoneId = java.time.ZoneId.systemDefault()
+    ): dev.cpsaul.noticias.learning.engine.LearningStatsSummary = withContext(Dispatchers.IO) {
+        val since = nowMillis - STREAK_LOOKBACK_DAYS * 86_400_000L
+        val reading = dao.getReadingSessions(targetLang).map { it.startedAtMillis }.filter { it >= since }
+        val activity = dao.getReviewTimestampsSince(targetLang, since) + reading
+        val vocab = dao.getVocabulary(targetLang)
+        val knownIds = vocab.filter { it.declaredKnown }.map { it.id }.toSet()
+        val cards = dao.getAllReviewCards(targetLang)
+            .filter { it.vocabId !in knownIds }
+            .map { dev.cpsaul.noticias.learning.engine.LearningStatsCalculator.ScheduledCard(it.nextReviewMillis, it.reps > 0) }
+        dev.cpsaul.noticias.learning.engine.LearningStatsCalculator.compute(
+            activityTimestamps = activity,
+            cards = cards,
+            masteredWords = knownWordSets(targetLang, nowMillis).knownCount,
+            totalWords = vocab.size,
+            nowMillis = nowMillis,
+            zone = zone
+        )
+    }
+
     /**
      * Qué palabras conoces de verdad, solo con tus datos:
      * - conocidas: marcadas «Ya la conozco», consolidadas en los repasos, o acertadas al menos dos

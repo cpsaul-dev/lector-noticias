@@ -692,4 +692,24 @@
     <string name="deepl_err_network">No se pudo conectar con DeepL. Mira la conexión y prueba otra vez.</string>
     <string name="deepl_err_server">DeepL no pudo traducir ahora. Prueba otra vez en un rato.</string>
     <string name="deepl_near_limit">DeepL: llevas el %1$d %% del cupo de este mes (%2$s caracteres).</string>
+    <!-- Aprender 1.15.0: estadísticas, modo foco y compartir tarjeta -->
+    <string name="learn_stats_streak">Días de racha</string>
+    <string name="learn_stats_best_streak">Mejor racha</string>
+    <string name="learn_stats_mastered">Dominadas de %1$d</string>
+    <string name="learn_stats_load_title">Repasos de los próximos 7 días</string>
+    <string name="learn_stats_today">Hoy</string>
+    <string name="learn_stats_load_a11y">Repasos por día: %1$s</string>
+    <plurals name="learn_stats_new_waiting">
+        <item quantity="one">%1$d palabra nueva espera su primer repaso (entran 10 al día)</item>
+        <item quantity="other">%1$d palabras nuevas esperan su primer repaso (entran 10 al día)</item>
+    </plurals>
+    <plurals name="learn_stats_active_30">
+        <item quantity="one">%1$d día con práctica en los últimos 30</item>
+        <item quantity="other">%1$d días con práctica en los últimos 30</item>
+    </plurals>
+    <string name="learn_focus_title">Modo foco</string>
+    <string name="learn_focus_sub">Una cosa cada vez: rondas de 5 tarjetas, objetivo de 5 y Aprender sin listas</string>
+    <string name="learn_focus_more">Más prácticas</string>
+    <string name="review_share">Compartir tarjeta</string>
+    <string name="review_share_footer">Aprendido leyendo con Pulse</string>
 </resources>
