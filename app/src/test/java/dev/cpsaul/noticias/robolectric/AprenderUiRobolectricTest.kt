@@ -119,7 +119,9 @@ class AprenderUiRobolectricTest {
         compose.onNodeWithText("Gramática en contexto").performClick()
         compose.onNodeWithText("Escribir").performClick()
         assertEquals(listOf(1, 1, 1), listOf(dictation, grammar, writing))
-        compose.onAllNodesWithText("≈ ", substring = true).assertCountEquals(3)
+        // 1.18.0: cuarta fila, Pronunciar (micrófono con reconocimiento solo en el móvil)
+        compose.onNodeWithText("Pronunciar").assertExists()
+        compose.onAllNodesWithText("≈ ", substring = true).assertCountEquals(4)
     }
 
     @Test
@@ -217,7 +219,7 @@ class AprenderUiRobolectricTest {
         runCatching { capture("08-hoja-articulo", root = -1) }
         // Una decisión: Texto y Cómo escuchar (cada modo con lo que hace), y Escuchar (G1, variante B de 1.9.0)
         listOf("TEXTO", "CÓMO ESCUCHAR").forEach { compose.onNodeWithText(it).assertExists() }
-        listOf("Original", "Adaptado", "Traducido", "Normal", "Escucha y repite", "Huecos").forEach { compose.onNodeWithText(it).assertExists() }
+        listOf("Original", "Adaptado", "Traducido", "Normal", "Escucha y repite", "Repite por bloques", "Huecos").forEach { compose.onNodeWithText(it).assertExists() }
         listOf("La voz lee frase a frase.", "Pausa tras cada frase para repetirla.", "Elige la palabra que falta mientras suena.")
             .forEach { compose.onNodeWithText(it).assertExists() }
         compose.onNodeWithText("Escuchar").assertExists()

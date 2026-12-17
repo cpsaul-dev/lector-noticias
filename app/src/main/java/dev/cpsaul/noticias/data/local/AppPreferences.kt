@@ -60,7 +60,9 @@ data class LearningPreferences(
     /** Repaso con cuatro notas (Otra vez, Difícil, Bien, Fácil); por defecto solo Otra vez y Bien. */
     val fourGrades: Boolean = false,
     /** Último modo de escucha elegido en la hoja Aprender (Normal, Escucha y repite, Huecos…): se recuerda. */
-    val karaokeMode: String = "OFF"
+    val karaokeMode: String = "OFF",
+    /** Modo foco (TDAH): rondas de 5 tarjetas y Aprender con un solo paso a la vista. */
+    val focusMode: Boolean = false
 )
 
 data class AppSettingsState(
@@ -75,7 +77,7 @@ data class AppSettingsState(
     val deepLConsentAccepted: Boolean = false,
     val factCheckConfig: FactCheckConfig = FactCheckConfig(),
     val saveErrorReports: Boolean = true,
-    /** «Lectura continua» (1.19.0): al acabar de escuchar un artículo, sigue con el siguiente de la lista. */
+    /** «Lectura continua» (1.21.0): al acabar de escuchar un artículo, sigue con el siguiente de la lista. */
     val continuousListening: Boolean = true,
     /** Tamaño del texto al leer un artículo (1 = el del sistema). */
     val readerTextScale: Float = 1f,
@@ -190,6 +192,7 @@ class AppPreferences(context: Context) {
             .putInt(KEY_LEARN_DAILY_GOAL, updated.dailyReviewGoal)
             .putBoolean(KEY_LEARN_FOUR_GRADES, updated.fourGrades)
             .putString(KEY_LEARN_KARAOKE, updated.karaokeMode)
+            .putBoolean(KEY_LEARN_FOCUS, updated.focusMode)
             .apply()
         _state.value = _state.value.copy(learning = updated)
     }
@@ -347,7 +350,8 @@ class AppPreferences(context: Context) {
                 desiredRetention = prefs.getFloat(KEY_LEARN_RETENTION, 0.90f).toDouble().coerceIn(0.75, 0.97),
                 dailyReviewGoal = prefs.getInt(KEY_LEARN_DAILY_GOAL, 10).coerceIn(1, 200),
                 fourGrades = prefs.getBoolean(KEY_LEARN_FOUR_GRADES, false),
-                karaokeMode = prefs.getString(KEY_LEARN_KARAOKE, "OFF").orEmpty().ifBlank { "OFF" }
+                karaokeMode = prefs.getString(KEY_LEARN_KARAOKE, "OFF").orEmpty().ifBlank { "OFF" },
+                focusMode = prefs.getBoolean(KEY_LEARN_FOCUS, false)
             )
         )
     }
@@ -417,6 +421,7 @@ class AppPreferences(context: Context) {
         private const val KEY_LEARN_DAILY_GOAL = "learn_daily_review_goal"
         private const val KEY_LEARN_FOUR_GRADES = "learn_four_grades"
         private const val KEY_LEARN_KARAOKE = "learn_karaoke_mode"
+        private const val KEY_LEARN_FOCUS = "learn_focus_mode"
     }
 }
 

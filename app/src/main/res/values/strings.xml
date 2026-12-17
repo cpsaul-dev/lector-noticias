@@ -52,7 +52,7 @@
 
     <!-- Sucesos y cronología -->
     <string name="clusters_subtitle">Agrupación visual local sin síntesis cruzada.</string>
-    <string name="timeline_title">Cronología del suceso</string>
+    <string name="timeline_title">Cronología</string>
     <string name="sources_count">%d fuentes</string>
 
     <!-- Lector de artículos y acciones rápidas -->
@@ -705,4 +705,90 @@
     <string name="deepl_err_network">No se pudo conectar con DeepL. Mira la conexión y prueba otra vez.</string>
     <string name="deepl_err_server">DeepL no pudo traducir ahora. Prueba otra vez en un rato.</string>
     <string name="deepl_near_limit">DeepL: llevas el %1$d %% del cupo de este mes (%2$s caracteres).</string>
+    <!-- Aprender 1.15.0: estadísticas, modo foco y compartir tarjeta -->
+    <string name="learn_stats_streak">Días de racha</string>
+    <string name="learn_stats_best_streak">Mejor racha</string>
+    <string name="learn_stats_mastered">Dominadas de %1$d</string>
+    <string name="learn_stats_load_title">Repasos de los próximos 7 días</string>
+    <string name="learn_stats_today">Hoy</string>
+    <string name="learn_stats_load_a11y">Repasos por día: %1$s</string>
+    <plurals name="learn_stats_new_waiting">
+        <item quantity="one">%1$d palabra nueva espera su primer repaso (entran 10 al día)</item>
+        <item quantity="other">%1$d palabras nuevas esperan su primer repaso (entran 10 al día)</item>
+    </plurals>
+    <plurals name="learn_stats_active_30">
+        <item quantity="one">%1$d día con práctica en los últimos 30</item>
+        <item quantity="other">%1$d días con práctica en los últimos 30</item>
+    </plurals>
+    <string name="learn_focus_title">Modo foco</string>
+    <string name="learn_focus_sub">Una cosa cada vez: rondas de 5 tarjetas, objetivo de 5 y Aprender sin listas</string>
+    <string name="learn_focus_more">Más prácticas</string>
+    <string name="review_share">Compartir tarjeta</string>
+    <string name="review_share_footer">Aprendido leyendo con Pulse</string>
+    <!-- Aprender 1.16.0: nivel del artículo, vocabulario nuevo y glosario personal -->
+    <string name="learn_article_level">Nivel %1$s aprox.</string>
+    <string name="learn_marked_legend_with_new">Subrayadas: palabras que aprendes; en otro color, las nuevas que aún no has repasado</string>
+    <string name="learning_from_glossary">De tu glosario</string>
+    <string name="learning_lookup_in_sentence">Buscar en esta frase</string>
+    <!-- Aprender 1.17.0: karaoke fase 2 -->
+    <string name="karaoke_chunks">Repite por bloques</string>
+    <string name="karaoke_chunks_desc">Frase en trozos cortos, y al final entera.</string>
+    <string name="karaoke_chunks_hint">Cada frase suena en bloques de sentido con tu turno tras cada uno; al final, la frase entera. Sigue sola.</string>
+    <!-- Aprender 1.18.0: pronunciación con el micrófono (reconocimiento solo en el móvil) -->
+    <string name="pron_title">Pronunciar</string>
+    <string name="pron_subtitle">Di una frase de tus lecturas y mira qué palabras entiende el móvil</string>
+    <string name="pron_progress">Frase %1$d de %2$d</string>
+    <string name="pron_listen">Escuchar</string>
+    <string name="pron_speak">Hablar</string>
+    <string name="pron_stop">Listo</string>
+    <string name="pron_next">Siguiente</string>
+    <string name="pron_again">Otra vez</string>
+    <string name="pron_skip">Saltar esta frase</string>
+    <string name="pron_all_understood">El móvil entendió todas las palabras</string>
+    <string name="pron_understood">El móvil entendió %1$d de %2$d palabras</string>
+    <string name="pron_model_at">Reconocimiento en alemán de Austria</string>
+    <string name="pron_model_other">Reconocimiento en alemán estándar (el móvil no tiene el de Austria)</string>
+    <string name="pron_privacy">Tu voz se reconoce en el móvil: no sale a internet y no se guarda. No es una nota de acento.</string>
+    <string name="pron_empty">Aún no hay frases para practicar. Busca algunas palabras al leer y vuelve.</string>
+    <string name="pron_round_done">Ronda hecha</string>
+    <string name="pron_round_done_body">Has dicho todas las frases de esta ronda.</string>
+    <string name="pron_unavailable">Este móvil no tiene reconocimiento de voz sin conexión. Pulse no manda tu voz a internet, así que esta práctica no está disponible.</string>
+    <string name="pron_no_match">No se oyó bien. Prueba otra vez, un poco más cerca del móvil.</string>
+    <string name="pron_language_missing">Falta el alemán en el reconocimiento de voz sin conexión del móvil.</string>
+    <string name="pron_download_model">Descargar alemán</string>
+    <string name="pron_other_error">El reconocimiento de voz no respondió. Prueba otra vez.</string>
+    <string name="pron_permission_denied">Para practicar hace falta el permiso del micrófono.</string>
+    <!-- 1.15.0: paquetes de medios, opinión aparte, cronología y cobertura -->
+    <string name="feed_packs_title">Medios por país</string>
+    <string name="feed_pack_austria">Austria · política y actualidad</string>
+    <string name="feed_pack_germany">Alemania · política</string>
+    <string name="feed_pack_spain">España · actualidad</string>
+    <string name="feed_pack_add">Añadir %d</string>
+    <string name="feed_pack_nothing_new">Ya tienes todos los medios de este paquete.</string>
+    <plurals name="feed_pack_added">
+        <item quantity="one">%1$d medio nuevo en %2$s</item>
+        <item quantity="other">%1$d medios nuevos en %2$s</item>
+    </plurals>
+    <string name="feed_opinion_section">Opinión</string>
+    <string name="piece_kind_opinion">Opinión</string>
+    <string name="piece_kind_satire">Sátira</string>
+    <string name="coverage_title">Cómo lo cuentan</string>
+    <string name="coverage_note">El mismo suceso en %d medios estos días. Compara titulares y enfoques: nadie es neutral y Pulse no da un veredicto.</string>
+    <string name="coverage_contrast_action">Contrastar enfoques</string>
+    <string name="story_you_are_reading">lo estás leyendo</string>
+    <!-- 1.16.0: listas de lectura -->
+    <string name="reading_lists_title">Listas de lectura</string>
+    <string name="reading_list_read_later">Leer luego</string>
+    <string name="reading_list_remove_read_later">Quitar de Leer luego</string>
+    <string name="reading_list_add_title">Añadir a una lista</string>
+    <string name="reading_list_in_lists">En tus listas</string>
+    <string name="reading_list_new">Lista nueva</string>
+    <string name="reading_list_name_label">Nombre</string>
+    <string name="reading_list_name_placeholder">Por ejemplo: Elecciones, Clima</string>
+    <string name="reading_list_rename">Cambiar nombre</string>
+    <string name="reading_list_delete">Borrar lista</string>
+    <string name="reading_list_delete_body">Se borra la lista «%1$s». Sus artículos siguen en Pulse.</string>
+    <string name="reading_list_remove">Quitar de la lista</string>
+    <string name="reading_list_empty">Esta lista está vacía. Añade artículos desde el lector con el botón de listas.</string>
+    <string name="reading_list_read_later_empty">Nada para luego. Mantén pulsado un artículo o usa el botón de listas del lector.</string>
 </resources>

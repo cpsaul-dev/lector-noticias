@@ -27,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -89,6 +90,9 @@ import dev.cpsaul.noticias.ui.viewmodel.ReviewSessionUi
 
 /** Opciones del objetivo diario (se elige en Ajustes). */
 val DAILY_GOAL_OPTIONS = listOf(5, 10, 20, 30)
+
+/** Objetivo diario al activar el modo foco: pequeño y alcanzable. */
+const val FOCUS_DAILY_GOAL = 5
 private const val RECENT_WORDS_SHOWN = 3
 
 /**
@@ -114,8 +118,11 @@ fun LearnHomeScreen(
     /** Sin palabras todavía: el único paso útil es ir a leer. */
     onOpenPortada: () -> Unit = {},
     /** Dictado o gramática a medias de hoy: la fila dice que sigues donde lo dejaste. */
-    resume: dev.cpsaul.noticias.ui.viewmodel.LearningResume = dev.cpsaul.noticias.ui.viewmodel.LearningResume()
+    resume: dev.cpsaul.noticias.ui.viewmodel.LearningResume = dev.cpsaul.noticias.ui.viewmodel.LearningResume(),
+    /** Pronunciación con el micrófono (reconocimiento solo en el móvil). */
+    onStartPronunciation: () -> Unit = {}
 ) {
+    val focusShowMore = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = bottomPadding.calculateBottomPadding() + 96.dp)
@@ -238,6 +245,18 @@ fun LearnHomeScreen(
             }
         }
 
+        // Modo foco (TDAH): solo el paso de hoy; el resto, tras «Más prácticas»
+        if (learningPrefs.focusMode && !focusShowMore.value) {
+            item(key = "learn_focus_more") {
+                Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+                    TextButton(onClick = { focusShowMore.value = true }) {
+                        Text(stringResource(R.string.learn_focus_more), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+            return@LazyColumn
+        }
+
         // Practicar: siempre las mismas tres filas y en el mismo orden (comité TDAH, 1.6.0): antes el
         // dictado desaparecía los días sin tarjetas y la lista cambiaba de un día a otro.
         item(key = "learn_practice") {
@@ -270,6 +289,12 @@ fun LearnHomeScreen(
                         subtitle = stringResource(R.string.learn_writing_subtitle),
                         minutes = 5,
                         onClick = onStartWriting
+                    )
+                    PracticeRow(
+                        title = stringResource(R.string.pron_title),
+                        subtitle = stringResource(R.string.pron_subtitle),
+                        minutes = 3,
+                        onClick = onStartPronunciation
                     )
                 }
             }
@@ -812,6 +837,27 @@ private fun CardBack(item: ReviewCardItem, onSpeak: (String, String) -> Unit) {
             IconButton(onClick = { onSpeak(vocab.lemma.ifBlank { vocab.surfaceForm }, vocab.targetLang) }) {
                 Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = stringResource(R.string.review_listen))
             }
+            // Compartir la tarjeta: solo lo que se ve en el reverso (palabra, traducción y frase)
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val footer = stringResource(R.string.review_share_footer)
+            val chooserTitle = stringResource(R.string.review_share)
+            val regional = grammar.regionalNote
+            IconButton(onClick = {
+                val text = dev.cpsaul.noticias.learning.engine.CardShareText.build(
+                    headline = grammar.headline,
+                    meaning = vocab.contextualMeaning,
+                    sentence = item.contextSentence.takeUnless { item.contextIsExample }.orEmpty(),
+                    regionalNote = regional,
+                    footer = footer
+                )
+                val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(android.content.Intent.EXTRA_TEXT, text)
+                }
+                runCatching { context.startActivity(android.content.Intent.createChooser(send, chooserTitle)) }
+            }) {
+                Icon(Icons.Default.Share, contentDescription = chooserTitle)
+            }
         }
         if (!vocab.lemma.equals(vocab.surfaceForm, ignoreCase = true) && vocab.surfaceForm.isNotBlank()) {
             Text(
@@ -1197,26 +1243,44 @@ fun articleWordStatsText(stats: ArticleWordStats): String {
 
 /** En el artículo (modo aprender): palabras que ya conoces y que estás aprendiendo, y qué significa el subrayado. */
 @Composable
-fun KnownWordsChip(stats: ArticleWordStats?, showMarkedLegend: Boolean) {
-    val hasStats = stats != null && !stats.isEmpty
+fun KnownWordsChip(stats: ArticleWordStats?, showMarkedLegend: Boolean, showNewLegend: Boolean = false) {
+    val hasStats = stats != null && (!stats.isEmpty || stats.estimatedLevel != null)
     if (!hasStats && !showMarkedLegend) return
     Column(
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         if (stats != null && hasStats) {
-            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
-                Text(
-                    text = articleWordStatsText(stats),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                // Nivel aproximado del texto (A2–C1), calculado en el móvil sin IA
+                stats.estimatedLevel?.let { level ->
+                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.tertiaryContainer) {
+                        Text(
+                            text = stringResource(R.string.learn_article_level, level.label),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+                if (!stats.isEmpty) {
+                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
+                        Text(
+                            text = articleWordStatsText(stats),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
+                }
             }
         }
         if (showMarkedLegend) {
             Text(
-                text = stringResource(R.string.learn_marked_legend),
+                text = stringResource(if (showNewLegend) R.string.learn_marked_legend_with_new else R.string.learn_marked_legend),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

@@ -70,3 +70,27 @@ class KaraokeTest {
         assertTrue("mismas mayúsculas que la respuesta", o1.all { it.first().isUpperCase() })
     }
 }
+
+class SenseChunkerTest {
+    private val de = java.util.Locale.GERMAN
+
+    private fun texts(s: String) = SenseChunker.chunks(s, de).map { s.substring(it) }
+
+    @org.junit.Test
+    fun shortSentenceIsOneBlock() {
+        org.junit.Assert.assertEquals(listOf("Die Wahl ist im Herbst."), texts("Die Wahl ist im Herbst."))
+    }
+
+    @org.junit.Test
+    fun longSentenceSplitsAtCommasAndConjunctions() {
+        val s = "Die Bundesregierung hat am Dienstag angekündigt, dass die umstrittene Pensionserhöhung nicht wie geplant im Jänner in Kraft treten werde."
+        val blocks = texts(s)
+        org.junit.Assert.assertTrue(blocks.toString(), blocks.size >= 3)
+        org.junit.Assert.assertEquals(s, blocks.joinToString(" "))
+        blocks.forEach { b ->
+            val n = b.split(" ").size
+            org.junit.Assert.assertTrue(b, n in 2..(SenseChunker.MAX_WORDS + 1))
+        }
+        org.junit.Assert.assertTrue(blocks.toString(), blocks.any { it.startsWith("dass") })
+    }
+}

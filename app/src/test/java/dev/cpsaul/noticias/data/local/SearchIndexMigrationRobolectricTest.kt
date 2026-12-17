@@ -86,7 +86,8 @@ class SearchIndexMigrationRobolectricTest {
                 NewsDatabase.MIGRATION_3_4,
                 NewsDatabase.MIGRATION_4_5,
                 NewsDatabase.MIGRATION_5_6,
-                NewsDatabase.MIGRATION_6_7
+                NewsDatabase.MIGRATION_6_7,
+                NewsDatabase.MIGRATION_7_8
             )
             .allowMainThreadQueries()
             .build()

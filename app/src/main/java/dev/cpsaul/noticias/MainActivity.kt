@@ -39,6 +39,8 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DynamicFeed
 import androidx.compose.material.icons.filled.Newspaper
@@ -104,7 +106,7 @@ private sealed interface AppRoute {
     fun depth(): Int = when (this) {
         Home -> 0
         Profile, Search -> 1
-        Saved, FeedsManage, LearningVocab, Settings, Dictation, Grammar, Writing -> 2
+        Saved, FeedsManage, LearningVocab, Settings, Dictation, Grammar, Writing, Pronunciation, is ReadingList -> 2
         Review, About, is ArticleDetail -> 3
     }
 
@@ -112,6 +114,8 @@ private sealed interface AppRoute {
     data class ArticleDetail(val articleId: String) : AppRoute
     data object Profile : AppRoute
     data object Saved : AppRoute
+    /** Una lista de lectura del Perfil (1.16.0). */
+    data class ReadingList(val listId: String) : AppRoute
     data object Settings : AppRoute
     data object FeedsManage : AppRoute
     data object LearningVocab : AppRoute
@@ -120,6 +124,7 @@ private sealed interface AppRoute {
     data object Dictation : AppRoute
     data object Grammar : AppRoute
     data object Writing : AppRoute
+    data object Pronunciation : AppRoute
     data object About : AppRoute
 }
 
@@ -169,6 +174,27 @@ class MainActivity : AppCompatActivity() {
 /** Clave del estado guardado de las pestañas de inicio (ver SaveableStateProvider en PulsoAppShell). */
 private const val HOME_STATE_KEY = "home_tabs"
 
+/**
+ * Cronología y «cómo lo cuentan» del artículo (1.15.0). Se calcula fuera del hilo de la interfaz
+ * y se rehace cuando cambian los artículos guardados.
+ */
+@Composable
+private fun rememberStoryContext(
+    viewModel: NewsViewModel,
+    article: dev.cpsaul.noticias.data.local.ArticleEntity,
+    articles: List<dev.cpsaul.noticias.data.local.ArticleEntity>
+): dev.cpsaul.noticias.domain.engine.StoryContext {
+    val context by androidx.compose.runtime.produceState(
+        dev.cpsaul.noticias.domain.engine.StoryContext.EMPTY,
+        article.id,
+        articles
+    ) {
+        value = runCatching { viewModel.storyContextFor(article) }
+            .getOrDefault(dev.cpsaul.noticias.domain.engine.StoryContext.EMPTY)
+    }
+    return context
+}
+
 @Composable
 private fun PulsoAppShell(viewModel: NewsViewModel) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -185,6 +211,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     is AppRoute.ArticleDetail -> "detail:${route.articleId}"
                     AppRoute.Profile -> "profile"
                     AppRoute.Saved -> "saved"
+                    is AppRoute.ReadingList -> "list:${route.listId}"
                     AppRoute.Settings -> "settings"
                     AppRoute.FeedsManage -> "feeds"
                     AppRoute.LearningVocab -> "learning_vocab"
@@ -193,6 +220,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     AppRoute.Dictation -> "dictation"
                     AppRoute.Grammar -> "grammar"
                     AppRoute.Writing -> "writing"
+                    AppRoute.Pronunciation -> "pronunciation"
                     AppRoute.About -> "about"
                 }
             },
@@ -201,6 +229,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     saved.startsWith("detail:") -> AppRoute.ArticleDetail(saved.removePrefix("detail:"))
                     saved == "profile" -> AppRoute.Profile
                     saved == "saved" -> AppRoute.Saved
+                    saved.startsWith("list:") -> AppRoute.ReadingList(saved.removePrefix("list:"))
                     saved == "settings" -> AppRoute.Settings
                     saved == "feeds" -> AppRoute.FeedsManage
                     saved == "learning_vocab" -> AppRoute.LearningVocab
@@ -209,6 +238,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     saved == "dictation" -> AppRoute.Dictation
                     saved == "grammar" -> AppRoute.Grammar
                     saved == "writing" -> AppRoute.Writing
+                    saved == "pronunciation" -> AppRoute.Pronunciation
                     saved == "about" -> AppRoute.About
                     else -> AppRoute.Home
                 }
@@ -218,10 +248,11 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
     val homeStateHolder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     // Desde dónde se abrió el artículo: "home", "profile" o "saved" (los Guardados viven en el Perfil)
     var detailOrigin by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("home") }
-    val detailReturnRoute: AppRoute = when (detailOrigin) {
-        "profile" -> AppRoute.Profile
-        "saved" -> AppRoute.Saved
-        "search" -> AppRoute.Search
+    val detailReturnRoute: AppRoute = when {
+        detailOrigin == "profile" -> AppRoute.Profile
+        detailOrigin == "saved" -> AppRoute.Saved
+        detailOrigin == "search" -> AppRoute.Search
+        detailOrigin.startsWith("list:") -> AppRoute.ReadingList(detailOrigin.removePrefix("list:"))
         else -> AppRoute.Home
     }
     // Vocabulario se abre desde Aprender o desde el Perfil y vuelve a donde estabas
@@ -320,7 +351,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
         currentRoute = when (currentRoute) {
             AppRoute.About -> AppRoute.Settings
             AppRoute.LearningVocab -> AppRoute.Home
-            AppRoute.Settings, AppRoute.FeedsManage, AppRoute.Saved -> AppRoute.Profile
+            AppRoute.Settings, AppRoute.FeedsManage, AppRoute.Saved, is AppRoute.ReadingList -> AppRoute.Profile
             AppRoute.Review -> {
                 viewModel.endReviewSession()
                 AppRoute.Home
@@ -335,6 +366,10 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
             }
             AppRoute.Writing -> {
                 viewModel.endWritingPractice()
+                AppRoute.Home
+            }
+            AppRoute.Pronunciation -> {
+                viewModel.endPronunciation()
                 AppRoute.Home
             }
             is AppRoute.ArticleDetail -> detailReturnRoute
@@ -425,6 +460,10 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                             onStartWriting = {
                                 viewModel.startWritingPractice()
                                 currentRoute = AppRoute.Writing
+                            },
+                            onStartPronunciation = {
+                                viewModel.startPronunciation()
+                                currentRoute = AppRoute.Pronunciation
                             }
                         )
 
@@ -459,6 +498,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                     ?: uiState.briefingArticles.firstOrNull()
                                 if (wideArticle != null) {
                                     Box(modifier = Modifier.weight(0.55f).fillMaxHeight()) {
+                                        val story = rememberStoryContext(viewModel, wideArticle, uiState.articles)
                                         ArticleDetailScreen(
                                             article = wideArticle,
                                             sourceName = feedTitlesById[wideArticle.feedId] ?: wideArticle.author.orEmpty(),
@@ -466,7 +506,13 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                             onSetTextScale = viewModel::setReaderTextScale,
                                             themeMode = uiState.settings.themeMode,
                                             onSetThemeMode = viewModel::setThemeMode,
-                                            timelineArticles = uiState.timelineFor(wideArticle),
+                                            timelineArticles = story.chronology,
+                                            coverageArticles = story.coverage,
+                                            feedTitlesById = feedTitlesById,
+                                            readingLists = uiState.readingLists,
+                                            listsWithArticle = uiState.listsContaining(wideArticle.id),
+                                            onToggleInReadingList = { viewModel.toggleInReadingList(it, wideArticle) },
+                                            onCreateReadingList = { viewModel.createReadingList(it, wideArticle) },
                                             aiState = uiState.articleAiStates[wideArticle.id] ?: ArticleAiState(),
                                             factCheckState = uiState.articleFactCheckStates[wideArticle.id] ?: ArticleFactCheckState(),
                                             cloudAllowed = uiState.cloudAllowedInAiHub || uiState.chatGptSession?.hasPlanUsagePermission == true,
@@ -516,7 +562,9 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                             onLearningSheetShown = { viewModel.consumeLearningSheetRequest(wideArticle.id) },
                                             onSelectKaraoke = viewModel::setKaraokeMode,
                                             onPlaySentence = { viewModel.playSentenceInArticle(wideArticle, it) },
-                                            learningMarkedWords = uiState.learningMarkedWords
+                                            learningMarkedWords = uiState.learningMarkedWords,
+                                            learningNewWords = uiState.learningNewWords,
+                                            onLookupWithAi = viewModel::lookupLastWordWithAi
                                         )
                                     }
                                 }
@@ -554,6 +602,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                 is AppRoute.ArticleDetail -> {
                     val activeList = when {
                         detailOrigin == "search" -> uiState.articlesMatchingSearch()
+                        detailOrigin.startsWith("list:") -> uiState.readingListArticles(detailOrigin.removePrefix("list:"))
                         detailOrigin != "home" -> uiState.bookmarkedArticles
                         selectedTab == 0 -> uiState.briefingArticles
                         else -> uiState.filteredArticles()
@@ -579,7 +628,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                 viewModel.markArticleRead(current)
                             }
                         }
-                        // «Lectura continua» (1.19.0): al escuchar, el siguiente artículo es el de esta lista
+                        // «Lectura continua» (1.21.0): al escuchar, el siguiente artículo es el de esta lista
                         // y, cuando el audio pasa a él, la página pasa también.
                         LaunchedEffect(pagerArticles) { viewModel.setListenQueue(pagerArticles.map { it.id }) }
                         val staleListenAdvance = remember { uiState.listenAdvancedTo }
@@ -601,7 +650,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                     modifier = Modifier.fillMaxSize()
                                 ) { page ->
                                     val article = pagerArticles.getOrNull(page) ?: return@HorizontalPager
-                                    // TalkBack (1.19.0): deslizar entre artículos también como acciones del lector.
+                                    // TalkBack (1.21.0): deslizar entre artículos también como acciones del lector.
                                     val nextArticleLabel = stringResource(R.string.reader_next_article)
                                     val prevArticleLabel = stringResource(R.string.reader_previous_article)
                                     val readerPagerScope = androidx.compose.runtime.rememberCoroutineScope()
@@ -620,6 +669,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                         )
                                     }
                                     PageContentSlop {
+                                        val story = rememberStoryContext(viewModel, article, uiState.articles)
                                         ArticleDetailScreen(
                                             modifier = Modifier.semantics { customActions = pageActions },
                                             article = article,
@@ -628,7 +678,13 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                             onSetTextScale = viewModel::setReaderTextScale,
                                             themeMode = uiState.settings.themeMode,
                                             onSetThemeMode = viewModel::setThemeMode,
-                                            timelineArticles = uiState.timelineFor(article),
+                                            timelineArticles = story.chronology,
+                                            coverageArticles = story.coverage,
+                                            feedTitlesById = feedTitlesById,
+                                            readingLists = uiState.readingLists,
+                                            listsWithArticle = uiState.listsContaining(article.id),
+                                            onToggleInReadingList = { viewModel.toggleInReadingList(it, article) },
+                                            onCreateReadingList = { viewModel.createReadingList(it, article) },
                                             aiState = uiState.articleAiStates[article.id] ?: ArticleAiState(),
                                             factCheckState = uiState.articleFactCheckStates[article.id] ?: ArticleFactCheckState(),
                                             onFactCheckSheetShown = { viewModel.consumeFactCheckSheetRequest(article.id) },
@@ -677,6 +733,8 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                             onShowTranslation = { viewModel.translateArticle(article) },
                                             onLearningSheetShown = { viewModel.consumeLearningSheetRequest(article.id) },
                                             learningMarkedWords = uiState.learningMarkedWords,
+                                            learningNewWords = uiState.learningNewWords,
+                                            onLookupWithAi = viewModel::lookupLastWordWithAi,
                                             onSelectKaraoke = viewModel::setKaraokeMode,
                                             onPlaySentence = { viewModel.playSentenceInArticle(article, it) },
                                             showFloatingAiButton = false
@@ -767,8 +825,90 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                         detailOrigin = "profile"
                         currentRoute = AppRoute.ArticleDetail(article.id)
                     },
-                    onOpenAllSaved = { currentRoute = AppRoute.Saved }
+                    onOpenAllSaved = { currentRoute = AppRoute.Saved },
+                    readingLists = uiState.readingLists,
+                    readingListCounts = remember(uiState.readingListItems, uiState.articles) {
+                        uiState.readingLists.associate { it.id to uiState.readingListArticles(it.id).size }
+                    },
+                    onOpenReadingList = { currentRoute = AppRoute.ReadingList(it) },
+                    onCreateReadingList = { viewModel.createReadingList(it) }
                 )
+
+                is AppRoute.ReadingList -> {
+                    val listId = route.listId
+                    val list = uiState.readingLists.firstOrNull { it.id == listId }
+                    val listTitles = remember(uiState.feeds) { uiState.feeds.associate { it.id to it.title } }
+                    val isReadLater = listId == dev.cpsaul.noticias.data.local.ReadingLists.READ_LATER
+                    var showRename by remember(listId) { mutableStateOf(false) }
+                    var showDelete by remember(listId) { mutableStateOf(false) }
+                    Scaffold { innerPadding ->
+                        SavedScreen(
+                            articles = uiState.readingListArticles(listId),
+                            feedTitlesById = listTitles,
+                            onSelectArticle = { article ->
+                                viewModel.markArticleRead(article)
+                                detailOrigin = "list:$listId"
+                                currentRoute = AppRoute.ArticleDetail(article.id)
+                            },
+                            onToggleBookmark = viewModel::toggleBookmark,
+                            onToggleRead = viewModel::toggleArticleRead,
+                            onShareArticle = ::shareArticle,
+                            onOpenUrl = ::openUrl,
+                            bottomPadding = innerPadding,
+                            header = {
+                                dev.cpsaul.noticias.ui.components.SubScreenTopAppBar(
+                                    title = list?.let { dev.cpsaul.noticias.ui.components.readingListName(it) }.orEmpty(),
+                                    onBack = { currentRoute = AppRoute.Profile },
+                                    actions = {
+                                        if (!isReadLater && list != null) {
+                                            IconButton(onClick = { showRename = true }) {
+                                                Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.reading_list_rename))
+                                            }
+                                            IconButton(onClick = { showDelete = true }) {
+                                                Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.reading_list_delete))
+                                            }
+                                        }
+                                    }
+                                )
+                            },
+                            onDeleteArticle = { viewModel.toggleInReadingList(listId, it) },
+                            emptyText = if (isReadLater) R.string.reading_list_read_later_empty else R.string.reading_list_empty,
+                            deleteLabel = R.string.reading_list_remove
+                        )
+                    }
+                    if (showRename && list != null) {
+                        dev.cpsaul.noticias.ui.components.ReadingListNameDialog(
+                            title = stringResource(R.string.reading_list_rename),
+                            initial = list.name,
+                            onConfirm = { name ->
+                                viewModel.renameReadingList(listId, name)
+                                showRename = false
+                            },
+                            onDismiss = { showRename = false }
+                        )
+                    }
+                    if (showDelete && list != null) {
+                        androidx.compose.material3.AlertDialog(
+                            onDismissRequest = { showDelete = false },
+                            title = { Text(stringResource(R.string.reading_list_delete)) },
+                            text = { Text(stringResource(R.string.reading_list_delete_body, list.name)) },
+                            confirmButton = {
+                                androidx.compose.material3.TextButton(onClick = {
+                                    showDelete = false
+                                    viewModel.deleteReadingList(listId)
+                                    currentRoute = AppRoute.Profile
+                                }) {
+                                    Text(stringResource(R.string.reading_list_delete), maxLines = 1)
+                                }
+                            },
+                            dismissButton = {
+                                androidx.compose.material3.TextButton(onClick = { showDelete = false }) {
+                                    Text(stringResource(R.string.action_cancel), maxLines = 1)
+                                }
+                            }
+                        )
+                    }
+                }
 
                 AppRoute.Saved -> {
                     val savedTitles = remember(uiState.feeds) { uiState.feeds.associate { it.id to it.title } }
@@ -859,7 +999,8 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     onSpeakWord = viewModel::speakWord,
                     onToggleKnown = viewModel::markVocabularyKnown,
                     onDeleteWord = viewModel::deleteVocabulary,
-                    onSubmitReview = viewModel::submitReview
+                    onSubmitReview = viewModel::submitReview,
+                    stats = uiState.learningStats
                 )
 
                 AppRoute.Search -> {
@@ -985,6 +1126,23 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     )
                 }
 
+                AppRoute.Pronunciation -> {
+                    LaunchedEffect(Unit) {
+                        if (uiState.pronunciation == null) viewModel.startPronunciation()
+                    }
+                    dev.cpsaul.noticias.ui.screens.PronunciationScreen(
+                        ui = uiState.pronunciation,
+                        targetLang = uiState.settings.learning.targetLanguage,
+                        onListen = { viewModel.speakWord(it, uiState.settings.learning.targetLanguage) },
+                        onNext = viewModel::nextPronunciation,
+                        onAnotherRound = viewModel::startPronunciation,
+                        onClose = {
+                            viewModel.endPronunciation()
+                            currentRoute = AppRoute.Home
+                        }
+                    )
+                }
+
                 AppRoute.FeedsManage -> FeedsManageScreen(
                     feeds = uiState.feeds,
                     categories = uiState.categories,
@@ -992,6 +1150,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     onSaveCategory = viewModel::saveCategory,
                     onDeleteCategory = viewModel::deleteCategory,
                     onMoveCategory = viewModel::moveCategory,
+                    onAddFeedPack = viewModel::addFeedPack,
                     isAddingFeed = uiState.isAddingFeed,
                     onBack = { currentRoute = AppRoute.Profile },
                     onAddFeed = viewModel::addFeed,
@@ -1018,7 +1177,8 @@ private class LearnNavigation(
     val onStartReview: () -> Unit,
     val onStartDictation: () -> Unit,
     val onStartGrammar: () -> Unit,
-    val onStartWriting: () -> Unit
+    val onStartWriting: () -> Unit,
+    val onStartPronunciation: () -> Unit
 )
 
 @Composable
@@ -1180,7 +1340,12 @@ private fun HomeTabScaffold(
                                 modifier = contentModifier,
                                 header = { pageHeader(title, showBrand = true) },
                                 feedCategoriesById = feedCategoriesById,
-                                onDeleteArticle = viewModel::deleteArticle
+                                onDeleteArticle = viewModel::deleteArticle,
+                                opinionIds = uiState.opinionArticleIds,
+                                readLaterIds = remember(uiState.readingListItems) {
+                                    uiState.readingListItems[dev.cpsaul.noticias.data.local.ReadingLists.READ_LATER].orEmpty().toSet()
+                                },
+                                onToggleReadLater = { viewModel.toggleInReadingList(dev.cpsaul.noticias.data.local.ReadingLists.READ_LATER, it) }
                             )
                         }
                         else -> {
@@ -1194,6 +1359,7 @@ private fun HomeTabScaffold(
                                 onStartDictation = learnNav.onStartDictation,
                                 onStartGrammar = learnNav.onStartGrammar,
                                 onStartWriting = learnNav.onStartWriting,
+                                onStartPronunciation = learnNav.onStartPronunciation,
                                 onOpenVocabulary = learnNav.onOpenVocabulary,
                                 onOpenSettings = learnNav.onOpenSettings,
                                 onSpeakWord = viewModel::speakWord,

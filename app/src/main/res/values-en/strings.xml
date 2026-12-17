@@ -51,7 +51,7 @@
 
     <!-- Stories and timeline -->
     <string name="clusters_subtitle">Local visual grouping without cross-source synthesis.</string>
-    <string name="timeline_title">Event timeline</string>
+    <string name="timeline_title">Timeline</string>
     <string name="sources_count">%d sources</string>
 
     <!-- Article reader and quick actions -->
@@ -704,4 +704,90 @@
     <string name="deepl_err_network">Could not reach DeepL. Check the connection and try again.</string>
     <string name="deepl_err_server">DeepL could not translate right now. Try again later.</string>
     <string name="deepl_near_limit">DeepL: you have used %1$d %% of this month\'s quota (%2$s characters).</string>
+    <!-- Learn 1.15.0: stats, focus mode and sharing a card -->
+    <string name="learn_stats_streak">Day streak</string>
+    <string name="learn_stats_best_streak">Best streak</string>
+    <string name="learn_stats_mastered">Mastered of %1$d</string>
+    <string name="learn_stats_load_title">Reviews in the next 7 days</string>
+    <string name="learn_stats_today">Today</string>
+    <string name="learn_stats_load_a11y">Reviews per day: %1$s</string>
+    <plurals name="learn_stats_new_waiting">
+        <item quantity="one">%1$d new word is waiting for its first review (10 a day come in)</item>
+        <item quantity="other">%1$d new words are waiting for their first review (10 a day come in)</item>
+    </plurals>
+    <plurals name="learn_stats_active_30">
+        <item quantity="one">%1$d day practised in the last 30</item>
+        <item quantity="other">%1$d days practised in the last 30</item>
+    </plurals>
+    <string name="learn_focus_title">Focus mode</string>
+    <string name="learn_focus_sub">One thing at a time: rounds of 5 cards, a goal of 5 and Learn without lists</string>
+    <string name="learn_focus_more">More practice</string>
+    <string name="review_share">Share card</string>
+    <string name="review_share_footer">Learned while reading with Pulse</string>
+    <!-- Learn 1.16.0: article level, new vocabulary and personal glossary -->
+    <string name="learn_article_level">About level %1$s</string>
+    <string name="learn_marked_legend_with_new">Underlined: words you are learning; in another colour, new ones you have not reviewed yet</string>
+    <string name="learning_from_glossary">From your glossary</string>
+    <string name="learning_lookup_in_sentence">Look up in this sentence</string>
+    <!-- Learn 1.17.0: karaoke phase 2 -->
+    <string name="karaoke_chunks">Repeat in chunks</string>
+    <string name="karaoke_chunks_desc">Sentence in short chunks, then whole.</string>
+    <string name="karaoke_chunks_hint">Each sentence plays in meaningful chunks with your turn after each; then the whole sentence. It carries on by itself.</string>
+    <!-- Learn 1.18.0: pronunciation with the microphone (on-device recognition only) -->
+    <string name="pron_title">Pronounce</string>
+    <string name="pron_subtitle">Say a sentence from your reading and see which words the phone understands</string>
+    <string name="pron_progress">Sentence %1$d of %2$d</string>
+    <string name="pron_listen">Listen</string>
+    <string name="pron_speak">Speak</string>
+    <string name="pron_stop">Done</string>
+    <string name="pron_next">Next</string>
+    <string name="pron_again">Again</string>
+    <string name="pron_skip">Skip this sentence</string>
+    <string name="pron_all_understood">The phone understood every word</string>
+    <string name="pron_understood">The phone understood %1$d of %2$d words</string>
+    <string name="pron_model_at">Recognition in Austrian German</string>
+    <string name="pron_model_other">Recognition in standard German (the phone has no Austrian model)</string>
+    <string name="pron_privacy">Your voice is recognised on the phone: it does not go online and is not stored. This is not an accent score.</string>
+    <string name="pron_empty">No sentences to practise yet. Look up some words while reading and come back.</string>
+    <string name="pron_round_done">Round done</string>
+    <string name="pron_round_done_body">You said every sentence in this round.</string>
+    <string name="pron_unavailable">This phone has no offline speech recognition. Pulse does not send your voice online, so this practice is not available.</string>
+    <string name="pron_no_match">That was hard to hear. Try again, a little closer to the phone.</string>
+    <string name="pron_language_missing">The phone\'s offline speech recognition is missing German.</string>
+    <string name="pron_download_model">Download German</string>
+    <string name="pron_other_error">Speech recognition did not respond. Try again.</string>
+    <string name="pron_permission_denied">Practising needs the microphone permission.</string>
+    <!-- 1.15.0: outlet packs, opinion apart, timeline and coverage -->
+    <string name="feed_packs_title">Outlets by country</string>
+    <string name="feed_pack_austria">Austria · politics and current affairs</string>
+    <string name="feed_pack_germany">Germany · politics</string>
+    <string name="feed_pack_spain">Spain · current affairs</string>
+    <string name="feed_pack_add">Add %d</string>
+    <string name="feed_pack_nothing_new">You already have every outlet in this pack.</string>
+    <plurals name="feed_pack_added">
+        <item quantity="one">%1$d new outlet in %2$s</item>
+        <item quantity="other">%1$d new outlets in %2$s</item>
+    </plurals>
+    <string name="feed_opinion_section">Opinion</string>
+    <string name="piece_kind_opinion">Opinion</string>
+    <string name="piece_kind_satire">Satire</string>
+    <string name="coverage_title">How they tell it</string>
+    <string name="coverage_note">The same story in %d outlets these days. Compare headlines and angles: nobody is neutral and Pulse gives no verdict.</string>
+    <string name="coverage_contrast_action">Contrast angles</string>
+    <string name="story_you_are_reading">you are reading it</string>
+    <!-- 1.16.0: reading lists -->
+    <string name="reading_lists_title">Reading lists</string>
+    <string name="reading_list_read_later">Read later</string>
+    <string name="reading_list_remove_read_later">Remove from Read later</string>
+    <string name="reading_list_add_title">Add to a list</string>
+    <string name="reading_list_in_lists">In your lists</string>
+    <string name="reading_list_new">New list</string>
+    <string name="reading_list_name_label">Name</string>
+    <string name="reading_list_name_placeholder">For example: Elections, Climate</string>
+    <string name="reading_list_rename">Rename</string>
+    <string name="reading_list_delete">Delete list</string>
+    <string name="reading_list_delete_body">The list “%1$s” will be deleted. Its articles stay in Pulse.</string>
+    <string name="reading_list_remove">Remove from list</string>
+    <string name="reading_list_empty">This list is empty. Add articles from the reader with the lists button.</string>
+    <string name="reading_list_read_later_empty">Nothing for later. Long-press an article or use the reader\'s lists button.</string>
 </resources>

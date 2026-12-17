@@ -154,6 +154,19 @@ data class ReviewSessionUi(
         get() = session.current?.let { cards[it] }
 }
 
+/**
+ * Pronunciación (1.18.0): frases de tus lecturas que dices en voz alta; el reconocimiento del propio
+ * móvil marca cada palabra como entendida o no. No toca tarjetas ni racha.
+ */
+data class PronunciationUi(
+    val isLoading: Boolean = true,
+    val sentences: List<String> = emptyList(),
+    val index: Int = 0
+) {
+    val current: String? get() = sentences.getOrNull(index)
+    val isFinished: Boolean get() = !isLoading && index >= sentences.size
+}
+
 /** Dictado con opciones: oyes la frase y eliges la palabra que falta. */
 data class DictationUi(
     val isLoading: Boolean = true,
@@ -204,6 +217,8 @@ data class ArticleLearningState(
     val activeLookup: LexicalLookupResult? = null,
     val activeLookupVocabId: String? = null,
     val activeLookupSaved: Boolean = false,
+    /** La ficha salió de tu glosario personal (tus datos, sin IA); se puede pedir a la IA en esta frase. */
+    val activeLookupFromGlossary: Boolean = false,
     val isSentenceLoading: Boolean = false,
     val activeSentenceAnalysis: SentenceAnalysisResult? = null,
     /** Palabras del artículo que conoces o estás aprendiendo, según tus datos. */
@@ -231,6 +246,12 @@ data class NewsUiState(
     val briefingStories: List<BriefingStory> = emptyList(),
     val storySummaries: Map<String, StorySummaryState> = emptyMap(),
     val bookmarkedArticles: List<ArticleEntity> = emptyList(),
+    /** Listas de lectura (1.16.0): «Leer luego» primero y luego las del usuario por fecha. */
+    val readingLists: List<dev.cpsaul.noticias.data.local.ReadingListEntity> = emptyList(),
+    /** Id de lista → ids de sus artículos, el último añadido primero. */
+    val readingListItems: Map<String, List<String>> = emptyMap(),
+    /** Artículos de opinión (columna, tribuna, editorial…): van en su sección, fuera de la Portada. */
+    val opinionArticleIds: Set<String> = emptySet(),
     val clusters: List<StoryCluster> = emptyList(),
     val searchQuery: String = "",
     val selectedCategory: String? = null,
@@ -262,12 +283,17 @@ data class NewsUiState(
         dev.cpsaul.noticias.learning.engine.LearningDailyActivity(reviewsToday = 0, streakDays = 0),
     /** Palabras que aún no dominas, en minúscula, para marcarlas al leer. */
     val learningMarkedWords: Set<String> = emptySet(),
+    /** Vocabulario nuevo (guardado y aún sin repasar), en minúscula: otro color de subrayado. */
+    val learningNewWords: Set<String> = emptySet(),
+    /** Racha, palabras dominadas y carga de los próximos días (Tus palabras). */
+    val learningStats: dev.cpsaul.noticias.learning.engine.LearningStatsSummary? = null,
     val reviewSession: ReviewSessionUi? = null,
     val dictation: DictationUi? = null,
     /** Prácticas que dejaste a medias hoy: cuántas preguntas quedan, para seguir donde lo dejaste. */
     val learningResume: LearningResume = LearningResume(),
     val grammarPractice: GrammarPracticeUi? = null,
     val writingPractice: WritingPracticeUi? = null,
+    val pronunciation: PronunciationUi? = null,
     val playbackState: PlaybackUiState = PlaybackUiState(),
     /** «Lectura continua»: artículo al que pasó solo el audio; el lector pasa la página a él. */
     val listenAdvancedTo: String? = null,
@@ -282,7 +308,13 @@ data class NewsUiState(
         val feedCategoryMap = feeds.associate { it.id to it.category }
         val q = searchQuery.trim().lowercase()
         val filtered = articles.filter { article ->
-            val matchesCat = selectedCategory == null || feedCategoryMap[article.feedId] == selectedCategory
+            // 1.15.0: la opinión solo está en su sección, igual que en la lista de Artículos.
+            val isOpinion = article.id in opinionArticleIds
+            val matchesCat = when (selectedCategory) {
+                null -> !isOpinion
+                dev.cpsaul.noticias.ui.screens.OPINION_SECTION -> isOpinion
+                else -> !isOpinion && feedCategoryMap[article.feedId] == selectedCategory
+            }
             val matchesQuery = dev.cpsaul.noticias.domain.engine.ArticleSearch.matches(article, q, ftsMatchedIds)
             matchesCat && matchesQuery
         }
@@ -300,6 +332,18 @@ data class NewsUiState(
             dev.cpsaul.noticias.domain.engine.ArticleSearch.matches(article, q, ftsMatchedIds)
         }
     }
+
+    /** Artículos de una lista de lectura, en su orden (los que ya no existen no salen). */
+    fun readingListArticles(listId: String): List<ArticleEntity> {
+        val ids = readingListItems[listId].orEmpty()
+        if (ids.isEmpty()) return emptyList()
+        val byId = articles.associateBy { it.id }
+        return ids.mapNotNull { byId[it] }
+    }
+
+    /** Listas en las que está [articleId]. */
+    fun listsContaining(articleId: String): Set<String> =
+        readingListItems.filterValues { articleId in it }.keys
 
     fun timelineFor(article: ArticleEntity): List<ArticleEntity> {
         val tid = article.timelineId ?: return emptyList()
@@ -341,6 +385,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         activeSourceProvider = { preferences.state.value.aiSourceMode },
         aiHubUnavailableReason = { aiHubConnector.unavailableReason() }
     )
+    private val readingListDao = database.readingListDao()
     private val factCheckRepo = FactCheckRepository(database.newsDao())
     private val repository = NewsRepository(
         dao = database.newsDao(),
@@ -384,6 +429,15 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     private var variantJob: Job? = null
 
     init {
+        // Listas de lectura (1.16.0): «Leer luego» existe siempre.
+        viewModelScope.launch {
+            runCatching { readingListDao.insertReadingList(dev.cpsaul.noticias.data.local.ReadingLists.readLater()) }
+            combine(readingListDao.observeReadingLists(), readingListDao.observeReadingListItems()) { lists, items ->
+                lists to items.groupBy({ it.listId }, { it.articleId })
+            }.collect { (lists, items) ->
+                _uiState.update { it.copy(readingLists = lists, readingListItems = items) }
+            }
+        }
         ErrorLog.isEnabled = preferences.state.value.saveErrorReports
         // Las fotos que falten en disco se vuelven a bajar al mostrarlas (lista y lector).
         dev.cpsaul.noticias.ui.components.ImageRecovery.recover = { path -> repository.recoverImage(path) }
@@ -451,7 +505,16 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                 val recipeFeedIds = feeds
                     .filter { RecipeFeeds.isRecipeFeed(it.category, it.url, FeedCatalog.recipeSourceUrls) }
                     .map { it.id }.toSet()
-                val newsArticles = if (recipeFeedIds.isEmpty()) articles else articles.filterNot { it.feedId in recipeFeedIds }
+                // 1.15.0: la opinión va aparte de la noticia (sección «Opinión» en Artículos) y no
+                // entra en la Portada. Se reconoce por la sección de la dirección o el titular, sin IA.
+                val opinionIds = withContext(Dispatchers.Default) {
+                    articles.asSequence()
+                        .filter { it.feedId !in recipeFeedIds }
+                        .filter { dev.cpsaul.noticias.ai.PieceKindDetector.detect(it) == dev.cpsaul.noticias.ai.PieceKind.OPINION }
+                        .map { it.id }
+                        .toSet()
+                }
+                val newsArticles = articles.filterNot { it.feedId in recipeFeedIds || it.id in opinionIds }
                 // Clustering is O(n²); only recent articles matter for story groups.
                 val clusterInput = newsArticles.take(MAX_CLUSTERED_ARTICLES)
                 val clusterKey = clusterInput.map { it.id }
@@ -472,12 +535,13 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                         briefingArticles = stories.map { it.lead },
                         briefingStories = stories,
                         bookmarkedArticles = bookmarked,
+                        opinionArticleIds = opinionIds,
                         clusters = clusters,
                         settings = settings,
                         chatGptSession = session
                     )
                 }
-                // Sin conexión (1.19.0): las fotos de los guardados se quedan en la caché y las de la
+                // Sin conexión (1.21.0): las fotos de los guardados se quedan en la caché y las de la
                 // Portada se bajan ya, no al verlas.
                 repository.pinImages(bookmarked.mapNotNull { it.imageLocalPath?.takeIf(String::isNotBlank) }.toSet())
                 prefetchBriefingImages(stories.map { it.lead })
@@ -676,6 +740,29 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Paquete de medios de un país (Perfil › Fuentes): añade lo que falta y sincroniza. */
+    fun addFeedPack(packId: String) {
+        val pack = dev.cpsaul.noticias.data.remote.FeedPacks.byId(packId) ?: return
+        if (_uiState.value.isAddingFeed) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isAddingFeed = true) }
+            val added = runCatching { repository.addFeedPack(pack) }
+                .onFailure { ErrorLog.record(appContext, "Añadir paquete de medios", it) }
+                .getOrDefault(-1)
+            _uiState.update {
+                it.copy(
+                    isAddingFeed = false,
+                    snackbarMessage = when {
+                        added < 0 -> appContext.getString(R.string.sync_error)
+                        added == 0 -> appContext.getString(R.string.feed_pack_nothing_new)
+                        else -> appContext.resources.getQuantityString(R.plurals.feed_pack_added, added, added, pack.category)
+                    }
+                )
+            }
+            if (added > 0) syncNow()
+        }
+    }
+
     fun deleteFeed(feedId: String) {
         viewModelScope.launch {
             repository.deleteFeed(feedId)
@@ -784,6 +871,54 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             repository.toggleBookmark(article)
         }
+    }
+
+    /** Mete o saca [article] de la lista [listId]. */
+    fun toggleInReadingList(listId: String, article: ArticleEntity) {
+        val inList = article.id in _uiState.value.readingListItems[listId].orEmpty()
+        viewModelScope.launch {
+            if (inList) {
+                readingListDao.removeReadingListItem(listId, article.id)
+            } else {
+                if (listId == dev.cpsaul.noticias.data.local.ReadingLists.READ_LATER) {
+                    readingListDao.insertReadingList(dev.cpsaul.noticias.data.local.ReadingLists.readLater())
+                }
+                readingListDao.addReadingListItem(
+                    dev.cpsaul.noticias.data.local.ReadingListItemEntity(listId, article.id, System.currentTimeMillis())
+                )
+            }
+        }
+    }
+
+    /** Lista nueva por tema; si llega [article], entra en ella. */
+    fun createReadingList(name: String, article: ArticleEntity? = null) {
+        val clean = dev.cpsaul.noticias.domain.engine.FeedCategories.clean(name).take(40)
+        if (clean.isBlank()) return
+        viewModelScope.launch {
+            val existing = _uiState.value.readingLists.firstOrNull { it.name.equals(clean, ignoreCase = true) }
+            val id = existing?.id ?: "lista-" + java.util.UUID.randomUUID().toString().take(8)
+            if (existing == null) {
+                readingListDao.insertReadingList(
+                    dev.cpsaul.noticias.data.local.ReadingListEntity(id, clean, System.currentTimeMillis())
+                )
+            }
+            if (article != null) {
+                readingListDao.addReadingListItem(
+                    dev.cpsaul.noticias.data.local.ReadingListItemEntity(id, article.id, System.currentTimeMillis())
+                )
+            }
+        }
+    }
+
+    fun renameReadingList(listId: String, name: String) {
+        val clean = dev.cpsaul.noticias.domain.engine.FeedCategories.clean(name).take(40)
+        if (clean.isBlank() || listId == dev.cpsaul.noticias.data.local.ReadingLists.READ_LATER) return
+        viewModelScope.launch { readingListDao.renameReadingList(listId, clean) }
+    }
+
+    /** Borra la lista (no sus artículos). «Leer luego» no se borra. */
+    fun deleteReadingList(listId: String) {
+        viewModelScope.launch { readingListDao.deleteReadingList(listId) }
     }
 
     fun deleteArticle(article: ArticleEntity) {
@@ -1132,12 +1267,37 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
      * buscan en internet en ese momento (Google News; pedido por Saúl el 8 de diciembre). Cada medio
      * es un artículo real con su enlace, y cada cita se comprueba en su texto.
      */
+    /**
+     * Cronología y cobertura del artículo abierto (1.15.0), sin IA. Fuera quedan las recetas y la
+     * opinión (salvo el propio artículo): se compara cómo se cuenta una noticia.
+     */
+    suspend fun storyContextFor(article: ArticleEntity): dev.cpsaul.noticias.domain.engine.StoryContext =
+        withContext(Dispatchers.Default) {
+            val state = _uiState.value
+            val feedTitles = state.feeds.associate { it.id to it.title }
+            val recipeFeedIds = state.feeds
+                .filter { RecipeFeeds.isRecipeFeed(it.category, it.url, FeedCatalog.recipeSourceUrls) }
+                .map { it.id }.toSet()
+            if (article.feedId in recipeFeedIds) return@withContext dev.cpsaul.noticias.domain.engine.StoryContext.EMPTY
+            val pool = state.articles.filter { it.feedId !in recipeFeedIds }
+            dev.cpsaul.noticias.domain.engine.StoryThreads.contextFor(
+                current = article,
+                articles = pool,
+                outletOf = { a ->
+                    dev.cpsaul.noticias.ai.SourceContrastBuilder.outletKey(a, feedTitles[a.feedId] ?: a.author ?: a.feedId)
+                },
+                excludeIds = state.opinionArticleIds - article.id
+            )
+        }
+
     fun analyzeContrast(article: ArticleEntity) {
         val feedTitles = _uiState.value.feeds.associate { it.id to it.title }
         val sourceNameOf: (ArticleEntity) -> String = { feedTitles[it.feedId] ?: it.author ?: it.feedId }
         val cluster = _uiState.value.clusters.firstOrNull { c -> c.articles.any { it.id == article.id } }
-        val local = cluster?.articles.orEmpty()
         launchCancellableAiTask(article.id) {
+            // 1.15.0: también los medios de «Cómo lo cuentan», que miran todo el archivo y no solo
+            // los artículos agrupados de la Portada.
+            val local = (cluster?.articles.orEmpty() + storyContextFor(article).coverage).distinctBy { it.id }
             val saved = dev.cpsaul.noticias.ai.SourceContrastBuilder.selectSources(article, local, sourceNameOf)
             val excluded = saved.map { dev.cpsaul.noticias.ai.SourceContrastBuilder.outletKey(it.article, it.sourceName) }.toSet()
             val web = try {
@@ -1489,7 +1649,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     fun consumeListenAdvance() = _uiState.update { it.copy(listenAdvancedTo = null) }
 
     /**
-     * «Lectura continua» (1.19.0): al acabar el artículo que escuchabas con «Escuchar», suena el
+     * «Lectura continua» (1.21.0): al acabar el artículo que escuchabas con «Escuchar», suena el
      * siguiente de la lista. Solo con «Escuchar» (pódcast): con karaoke o traducción se para.
      */
     private fun continueListening(finished: PlaybackUiState): Boolean {
@@ -1646,8 +1806,12 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             val due = learningRepository.getDueReviewItems(lang, limit = 5)
             val activity = learningRepository.getDailyActivity(lang)
             val marked = learningRepository.wordsToMark(lang)
+            val stats = runCatching { learningRepository.statsSummary(lang) }.getOrNull()
+            val newWords = runCatching { learningRepository.newWordsToMark(lang) }.getOrDefault(emptySet())
             _uiState.update {
                 it.copy(
+                    learningNewWords = newWords,
+                    learningStats = stats,
                     learningProgress = summary,
                     dueReviewItems = due,
                     learningActivity = activity,
@@ -1664,7 +1828,12 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         val lang = preferences.state.value.learning.targetLanguage
         _uiState.update { it.copy(reviewSession = ReviewSessionUi(isLoading = true)) }
         viewModelScope.launch {
-            val items = learningRepository.getReviewSessionItems(lang)
+            // Modo foco: rondas de 5 tarjetas en vez de 10
+            val focus = preferences.state.value.learning.focusMode
+            val items = learningRepository.getReviewSessionItems(
+                lang,
+                sessionSize = if (focus) FOCUS_ROUND_SIZE else dev.cpsaul.noticias.learning.engine.ReviewSessionPlanner.SESSION_SIZE
+            )
             val session = dev.cpsaul.noticias.learning.engine.ReviewSessionState.start(items.map { it.vocab.id })
             val cards = items.associateBy { it.vocab.id }
             val outlook = if (items.isEmpty()) learningRepository.reviewOutlook(lang) else null
@@ -1919,6 +2088,28 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             preferences.state.value.learning.targetLanguage,
             rateOverride = LearningAudioController.SLOW_RATE
         )
+    }
+
+    /** Empieza una ronda de pronunciación con 5 frases de tus lecturas. */
+    fun startPronunciation() {
+        val lang = preferences.state.value.learning.targetLanguage
+        _uiState.update { it.copy(pronunciation = PronunciationUi(isLoading = true)) }
+        viewModelScope.launch {
+            val locale = dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer.localeForLanguage(lang)
+            val sentences = runCatching {
+                learningRepository.buildDictationExercises(lang, count = 20).map { it.fullSentence }
+            }.getOrDefault(emptyList())
+            val picked = dev.cpsaul.noticias.learning.engine.PronunciationSentences.pick(sentences, locale)
+            _uiState.update { it.copy(pronunciation = PronunciationUi(isLoading = false, sentences = picked)) }
+        }
+    }
+
+    fun nextPronunciation() {
+        _uiState.update { st -> st.copy(pronunciation = st.pronunciation?.let { it.copy(index = it.index + 1) }) }
+    }
+
+    fun endPronunciation() {
+        _uiState.update { it.copy(pronunciation = null) }
     }
 
     fun endDictation() {
@@ -2193,21 +2384,65 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Última palabra tocada, para «Buscar en esta frase» cuando la ficha salió del glosario. */
+    private var lastWordLookup: (() -> Unit)? = null
+
+    /** Pregunta a la IA por la última palabra tocada aunque esté en tu glosario (otro sentido en esta frase). */
+    fun lookupLastWordWithAi() {
+        lastWordLookup?.invoke()
+    }
+
     fun lookupWordInArticle(
         article: ArticleEntity,
         selectedText: String,
         spanStart: Int,
         spanEnd: Int,
-        sentence: String
+        sentence: String,
+        /** true = sin mirar el glosario personal: siempre pregunta a la IA. */
+        forceAi: Boolean = false
     ) {
         val learnPrefs = preferences.state.value.learning
         val sourceLang = shownTextLanguage(article, learnPrefs.targetLanguage)
+        lastWordLookup = { lookupWordInArticle(article, selectedText, spanStart, spanEnd, sentence, forceAi = true) }
         activeLearningJob?.cancel()
         updateArticleLearning(article.id) {
-            it.copy(isLookupLoading = true, activeLookup = null, errorMessage = null, lookupError = null)
+            it.copy(
+                isLookupLoading = true, activeLookup = null, errorMessage = null, lookupError = null,
+                activeLookupFromGlossary = false
+            )
         }
         activeLearningJob = viewModelScope.launch {
             try {
+                // Glosario personal: si ya la tienes y no hay duda del sentido, al momento y sin IA
+                val own = if (forceAi) null else runCatching {
+                    learningRepository.glossaryEntry(sourceLang, selectedText, sentence)
+                }.getOrNull()?.takeIf { it.explanationLang == learnPrefs.explanationLanguage }
+                if (own != null) {
+                    val grammar = runCatching {
+                        val obj = org.json.JSONObject(own.grammarJson)
+                        obj.keys().asSequence().associateWith { k -> obj.optString(k) }.filterValues { it.isNotBlank() }
+                    }.getOrDefault(emptyMap())
+                    updateArticleLearning(article.id) {
+                        it.copy(
+                            isLookupLoading = false,
+                            activeLookup = LexicalLookupResult(
+                                selectedText = selectedText,
+                                spanStart = spanStart,
+                                spanEnd = spanEnd,
+                                lemma = own.lemma,
+                                contextualTranslation = own.contextualMeaning,
+                                partOfSpeech = own.partOfSpeech,
+                                grammarFeatures = grammar,
+                                exampleSentence = own.exampleSentence,
+                                senseKey = own.senseKey
+                            ),
+                            activeLookupVocabId = own.id,
+                            activeLookupSaved = own.isSaved,
+                            activeLookupFromGlossary = true
+                        )
+                    }
+                    return@launch
+                }
                 val level = runCatching { CefrLevel.valueOf(learnPrefs.cefrLevel) }.getOrDefault(CefrLevel.B1)
                 val res = linguisticService.lookupWord(
                     selectedText = selectedText,
@@ -2754,6 +2989,9 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         const val OLD_IMAGES_START_DELAY_MS = 20_000L
 
         const val MAX_CLUSTERED_ARTICLES = 250
+
+        /** Tarjetas por ronda en el modo foco. */
+        const val FOCUS_ROUND_SIZE = 5
         const val MAX_WRITING_CHARS = 600
     }
 

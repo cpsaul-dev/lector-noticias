@@ -395,7 +395,9 @@ data class ArticleWordStats(
     /** Palabras distintas del artículo que guardaste y aún estás aprendiendo. */
     val learningWords: Int,
     /** Porcentaje mínimo del texto que conoces; null mientras no haya datos suficientes. */
-    val knownPercentAtLeast: Int?
+    val knownPercentAtLeast: Int?,
+    /** Nivel aproximado del texto original (A2–C1), sin IA; null si es muy corto. */
+    val estimatedLevel: dev.cpsaul.noticias.learning.model.CefrLevel? = null
 ) {
     val isEmpty: Boolean get() = knownWords == 0 && learningWords == 0 && knownPercentAtLeast == null
 }

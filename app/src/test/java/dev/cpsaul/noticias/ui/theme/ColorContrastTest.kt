@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Accesibilidad (1.19.0): el texto de Fiordo, claro y oscuro, se lee con al menos 4,5:1 (WCAG AA)
+ * Accesibilidad (1.21.0): el texto de Fiordo, claro y oscuro, se lee con al menos 4,5:1 (WCAG AA)
  * sobre los fondos donde aparece; los bordes de controles, con al menos 3:1.
  */
 class ColorContrastTest {

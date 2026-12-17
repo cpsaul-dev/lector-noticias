@@ -28,6 +28,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.automirrored.filled.FactCheck
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Add
@@ -128,9 +130,15 @@ fun ProfileScreen(
     savedArticles: List<dev.cpsaul.noticias.data.local.ArticleEntity> = emptyList(),
     feedTitlesById: Map<String, String> = emptyMap(),
     onOpenSavedArticle: (dev.cpsaul.noticias.data.local.ArticleEntity) -> Unit = {},
-    onOpenAllSaved: () -> Unit = {}
+    onOpenAllSaved: () -> Unit = {},
+    /** Listas de lectura (1.16.0): «Leer luego» y las listas por tema, con cuántos artículos tienen. */
+    readingLists: List<dev.cpsaul.noticias.data.local.ReadingListEntity> = emptyList(),
+    readingListCounts: Map<String, Int> = emptyMap(),
+    onOpenReadingList: (listId: String) -> Unit = {},
+    onCreateReadingList: (name: String) -> Unit = {}
 ) {
     var showNameDialog by remember { mutableStateOf(false) }
+    var showNewList by remember { mutableStateOf(false) }
     var showPhotoDialog by remember { mutableStateOf(false) }
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
 
@@ -288,6 +296,36 @@ fun ProfileScreen(
                 }
             }
 
+            // Listas de lectura (1.16.0)
+            item {
+                SettingsSectionLabel(stringResource(R.string.reading_lists_title))
+                SettingsGroup {
+                    readingLists.forEach { list ->
+                        SettingsRow(
+                            icon = if (list.id == dev.cpsaul.noticias.data.local.ReadingLists.READ_LATER) {
+                                Icons.Default.Schedule
+                            } else {
+                                Icons.AutoMirrored.Filled.List
+                            },
+                            iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                            iconContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                            title = dev.cpsaul.noticias.ui.components.readingListName(list),
+                            value = (readingListCounts[list.id] ?: 0).toString(),
+                            showChevron = true,
+                            onClick = { onOpenReadingList(list.id) }
+                        )
+                        SettingsDivider()
+                    }
+                    SettingsRow(
+                        icon = Icons.Default.Add,
+                        iconContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        iconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        title = stringResource(R.string.reading_list_new),
+                        onClick = { showNewList = true }
+                    )
+                }
+            }
+
             item {
                 SettingsSectionLabel(stringResource(R.string.profile_section_reading))
                 SettingsGroup {
@@ -323,6 +361,18 @@ fun ProfileScreen(
                 }
             }
         }
+    }
+
+    if (showNewList) {
+        dev.cpsaul.noticias.ui.components.ReadingListNameDialog(
+            title = stringResource(R.string.reading_list_new),
+            initial = "",
+            onConfirm = { name ->
+                onCreateReadingList(name)
+                showNewList = false
+            },
+            onDismiss = { showNewList = false }
+        )
     }
 
     if (showNameDialog) {
@@ -768,6 +818,28 @@ fun SettingsScreen(
                                 Switch(
                                     checked = lp.fourGrades,
                                     onCheckedChange = { four -> onUpdateLearning { it.copy(fourGrades = four) } }
+                                )
+                            }
+                        )
+                        SettingsDivider()
+                        // Modo foco (TDAH): rondas de 5 y un solo paso a la vista; al activarlo, objetivo de 5
+                        SettingsRow(
+                            icon = Icons.Default.School,
+                            iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                            iconContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                            title = stringResource(R.string.learn_focus_title),
+                            subtitle = stringResource(R.string.learn_focus_sub),
+                            trailing = {
+                                Switch(
+                                    checked = lp.focusMode,
+                                    onCheckedChange = { on ->
+                                        onUpdateLearning {
+                                            it.copy(
+                                                focusMode = on,
+                                                dailyReviewGoal = if (on) minOf(it.dailyReviewGoal, FOCUS_DAILY_GOAL) else it.dailyReviewGoal
+                                            )
+                                        }
+                                    }
                                 )
                             }
                         )
@@ -1265,7 +1337,9 @@ fun FeedsManageScreen(
     onUpdateFeed: (feedId: String, title: String, url: String, category: String) -> Unit = { _, _, _, _ -> },
     onSaveCategory: (original: String?, name: String, feedIds: Set<String>) -> Unit = { _, _, _ -> },
     onDeleteCategory: (name: String, deleteFeeds: Boolean) -> Unit = { _, _ -> },
-    onMoveCategory: (name: String, delta: Int) -> Unit = { _, _ -> }
+    onMoveCategory: (name: String, delta: Int) -> Unit = { _, _ -> },
+    /** Paquete de medios de un país (1.15.0): añade de un toque las fuentes que faltan. */
+    onAddFeedPack: (packId: String) -> Unit = {}
 ) {
     var showImportDialog by remember { mutableStateOf(false) }
     var quickUrl by remember { mutableStateOf("") }
@@ -1476,6 +1550,50 @@ fun FeedsManageScreen(
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+            }
+
+            // PAQUETES POR PAÍS (1.15.0): varios medios de un país, en su propia categoría
+            item {
+                SettingsSectionLabel(stringResource(R.string.feed_packs_title))
+                SettingsGroup {
+                    dev.cpsaul.noticias.data.remote.FeedPacks.all.forEachIndexed { idx, pack ->
+                        if (idx > 0) SettingsDivider()
+                        val missing = dev.cpsaul.noticias.data.remote.FeedPacks.missing(pack, existingUrls).size
+                        val complete = missing == 0
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(enabled = !complete && !isAddingFeed, role = Role.Button) {
+                                    onAddFeedPack(pack.id)
+                                }
+                                .padding(horizontal = Fiordo.gap, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(feedPackTitle(pack.id)),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Text(
+                                    text = pack.sources.map { it.title.substringBefore(" · ") }.distinct().joinToString(", "),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (complete) stringResource(R.string.feed_already_added)
+                                else stringResource(R.string.feed_pack_add, missing),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (complete) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+                                maxLines = 1
+                            )
                         }
                     }
                 }
@@ -1816,4 +1934,11 @@ fun AboutScreen(onBack: () -> Unit) {
             }
         }
     }
+}
+
+/** Nombre visible de cada paquete de medios (el id no se traduce). */
+internal fun feedPackTitle(packId: String): Int = when (packId) {
+    dev.cpsaul.noticias.data.remote.FeedPacks.AUSTRIA -> R.string.feed_pack_austria
+    dev.cpsaul.noticias.data.remote.FeedPacks.GERMANY -> R.string.feed_pack_germany
+    else -> R.string.feed_pack_spain
 }
