@@ -51,7 +51,7 @@
 
     <!-- Stories and timeline -->
     <string name="clusters_subtitle">Local visual grouping without cross-source synthesis.</string>
-    <string name="timeline_title">Event timeline</string>
+    <string name="timeline_title">Timeline</string>
     <string name="sources_count">%d sources</string>
 
     <!-- Article reader and quick actions -->
@@ -691,4 +691,37 @@
     <string name="deepl_err_network">Could not reach DeepL. Check the connection and try again.</string>
     <string name="deepl_err_server">DeepL could not translate right now. Try again later.</string>
     <string name="deepl_near_limit">DeepL: you have used %1$d %% of this month\'s quota (%2$s characters).</string>
+    <!-- 1.15.0: outlet packs, opinion apart, timeline and coverage -->
+    <string name="feed_packs_title">Outlets by country</string>
+    <string name="feed_pack_austria">Austria · politics and current affairs</string>
+    <string name="feed_pack_germany">Germany · politics</string>
+    <string name="feed_pack_spain">Spain · current affairs</string>
+    <string name="feed_pack_add">Add %d</string>
+    <string name="feed_pack_nothing_new">You already have every outlet in this pack.</string>
+    <plurals name="feed_pack_added">
+        <item quantity="one">%1$d new outlet in %2$s</item>
+        <item quantity="other">%1$d new outlets in %2$s</item>
+    </plurals>
+    <string name="feed_opinion_section">Opinion</string>
+    <string name="piece_kind_opinion">Opinion</string>
+    <string name="piece_kind_satire">Satire</string>
+    <string name="coverage_title">How they tell it</string>
+    <string name="coverage_note">The same story in %d outlets these days. Compare headlines and angles: nobody is neutral and Pulse gives no verdict.</string>
+    <string name="coverage_contrast_action">Contrast angles</string>
+    <string name="story_you_are_reading">you are reading it</string>
+    <!-- 1.16.0: reading lists -->
+    <string name="reading_lists_title">Reading lists</string>
+    <string name="reading_list_read_later">Read later</string>
+    <string name="reading_list_remove_read_later">Remove from Read later</string>
+    <string name="reading_list_add_title">Add to a list</string>
+    <string name="reading_list_in_lists">In your lists</string>
+    <string name="reading_list_new">New list</string>
+    <string name="reading_list_name_label">Name</string>
+    <string name="reading_list_name_placeholder">For example: Elections, Climate</string>
+    <string name="reading_list_rename">Rename</string>
+    <string name="reading_list_delete">Delete list</string>
+    <string name="reading_list_delete_body">The list “%1$s” will be deleted. Its articles stay in Pulse.</string>
+    <string name="reading_list_remove">Remove from list</string>
+    <string name="reading_list_empty">This list is empty. Add articles from the reader with the lists button.</string>
+    <string name="reading_list_read_later_empty">Nothing for later. Long-press an article or use the reader\'s lists button.</string>
 </resources>
