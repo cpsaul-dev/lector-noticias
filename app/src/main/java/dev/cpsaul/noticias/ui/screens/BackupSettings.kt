@@ -48,6 +48,7 @@ import java.time.LocalDate
 @Composable
 fun BackupAndSyncSection() {
     val context = LocalContext.current
+    val res = androidx.compose.ui.platform.LocalResources.current
     val scope = rememberCoroutineScope()
     remember { BackupManager.load(context); true }
     val sync by BackupManager.state.collectAsStateWithLifecycle()
@@ -57,16 +58,16 @@ fun BackupAndSyncSection() {
     fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_LONG).show()
     fun describe(changes: BackupChanges): String =
         if (changes.isEmpty) {
-            context.getString(R.string.copia_no_changes)
+            res.getString(R.string.copia_no_changes)
         } else {
-            context.getString(R.string.copia_changes, changes.wordsAdded, changes.bookmarksAdded, changes.feedsAdded)
+            res.getString(R.string.copia_changes, changes.wordsAdded, changes.bookmarksAdded, changes.feedsAdded)
         }
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             val ok = runCatching { BackupManager.exportTo(context, uri) }.isSuccess
-            toast(context.getString(if (ok) R.string.copia_export_done else R.string.copia_export_error))
+            toast(res.getString(if (ok) R.string.copia_export_done else R.string.copia_export_error))
         }
     }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -74,15 +75,15 @@ fun BackupAndSyncSection() {
         scope.launch {
             runCatching { BackupManager.importFrom(context, uri) }
                 .onSuccess { toast(describe(it)) }
-                .onFailure { toast(context.getString(R.string.copia_import_error)) }
+                .onFailure { toast(res.getString(R.string.copia_import_error)) }
         }
     }
 
     fun afterSync(changes: BackupChanges?) {
         if (changes == null) {
-            toast(context.getString(R.string.copia_sync_error))
+            toast(res.getString(R.string.copia_sync_error))
         } else {
-            toast(context.getString(R.string.copia_sync_done, describe(changes)))
+            toast(res.getString(R.string.copia_sync_done, describe(changes)))
         }
     }
 
@@ -147,7 +148,7 @@ fun BackupAndSyncSection() {
                 subtitle = stringResource(R.string.copia_export_sub),
                 trailing = {
                     TextButton(onClick = {
-                        exportLauncher.launch("${context.getString(R.string.copia_file_name)}-${LocalDate.now()}.json")
+                        exportLauncher.launch("${res.getString(R.string.copia_file_name)}-${LocalDate.now()}.json")
                     }) {
                         Text(stringResource(R.string.copia_export_action), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
@@ -177,7 +178,7 @@ fun BackupAndSyncSection() {
             confirmButton = {
                 Button(onClick = {
                     showSyncSetup = false
-                    createSyncLauncher.launch(context.getString(R.string.copia_sync_file_name))
+                    createSyncLauncher.launch(res.getString(R.string.copia_sync_file_name))
                 }) {
                     Text(stringResource(R.string.copia_sync_create), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }

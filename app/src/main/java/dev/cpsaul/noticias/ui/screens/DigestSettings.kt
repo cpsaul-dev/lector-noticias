@@ -48,6 +48,7 @@ import java.time.format.FormatStyle
 @Composable
 fun DigestSettingsSection() {
     val context = LocalContext.current
+    val res = androidx.compose.ui.platform.LocalResources.current
     val scope = rememberCoroutineScope()
     remember { DigestCenter.load(context); true }
     val settings by DigestCenter.settings.collectAsStateWithLifecycle()
@@ -60,7 +61,7 @@ fun DigestSettingsSection() {
         if (granted && change != null) {
             DigestCenter.update(context, change)
         } else if (!granted) {
-            Toast.makeText(context, context.getString(R.string.resumen_notifications_off), Toast.LENGTH_LONG).show()
+            Toast.makeText(context, res.getString(R.string.resumen_notifications_off), Toast.LENGTH_LONG).show()
         }
     }
 

@@ -299,12 +299,13 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
 
     // 1.16.0: si Pulse se cerró por un error la última vez, se ofrece mandar el informe una vez.
     val crashNotice by dev.cpsaul.noticias.diagnostics.StabilityMonitor.crashNotice.collectAsStateWithLifecycle()
+    val crashRes = androidx.compose.ui.platform.LocalResources.current
     LaunchedEffect(crashNotice) {
         if (!crashNotice) return@LaunchedEffect
         dev.cpsaul.noticias.diagnostics.StabilityMonitor.dismissCrashNotice()
         val result = snackbarHostState.showSnackbar(
-            message = context.getString(R.string.estabilidad_crash_notice),
-            actionLabel = context.getString(R.string.estabilidad_crash_action),
+            message = crashRes.getString(R.string.estabilidad_crash_notice),
+            actionLabel = crashRes.getString(R.string.estabilidad_crash_action),
             withDismissAction = true,
             duration = androidx.compose.material3.SnackbarDuration.Long
         )
