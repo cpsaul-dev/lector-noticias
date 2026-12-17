@@ -84,7 +84,7 @@ class FactCheckRepository(
                 googleFactCheckClient.searchClaims(
                     query = article.title,
                     apiKey = config.googleFactCheckApiKey,
-                    languageCode = languageCode
+                    languageCode = queryLanguage(article, languageCode)
                 )
             }.getOrDefault(emptyList())
             remoteFetched += googleMatches
@@ -129,7 +129,7 @@ class FactCheckRepository(
         }
         val useGoogle = config.googleFactCheckEnabled && config.googleFactCheckApiKey.isNotBlank()
         val googleClaims = if (useGoogle) {
-            runCatching { googleFactCheckClient.searchClaims(article.title, config.googleFactCheckApiKey, languageCode) }
+            runCatching { googleFactCheckClient.searchClaims(article.title, config.googleFactCheckApiKey, queryLanguage(article, languageCode)) }
                 .getOrDefault(emptyList())
                 .also { if (it.isNotEmpty()) dao.upsertClaimReviews(it) }
         } else {
@@ -159,6 +159,17 @@ class FactCheckRepository(
     )
 
     companion object {
+        /**
+         * 1.22.0 (arreglo): Google Fact Check filtra por idioma y la búsqueda es el titular, así que el
+         * idioma tiene que ser el del artículo, no el de la app. Antes, con la app en español, un titular
+         * alemán se buscaba solo entre verificaciones en español y nunca salía nada.
+         */
+        fun queryLanguage(article: ArticleEntity, appLanguage: String): String {
+            val detected = dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer
+                .detectLanguage("${article.title}\n${article.contentMarkdown.take(2_000)}")
+            return if (detected.length == 2) detected else appLanguage
+        }
+
         private const val SEED_ASSET_PATH = "factcheck/claim_review_seed.json"
         private const val SEED_ONLY_THRESHOLD = 0
         const val MAX_ITEMS_PER_FEED = 200

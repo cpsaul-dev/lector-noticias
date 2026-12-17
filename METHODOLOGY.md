@@ -71,6 +71,10 @@ Reviewed 8 December 2026. See the table in [METODOLOGIA.md §7](METODOLOGIA.md#7
 
 Outlets the user already follows that cover the story, plus outlets found on **Google News** at that moment (no key; only the headline's keywords are sent) in **three scopes**: the article's country, another country with the same language, and an international one in English. At most 2 per scope, one per domain, close to the story's date. Each shows country and language; if all come from one country, the app says so. Google News decides selection and order; "international" does not mean neutral.
 
+## 8 bis. How this text is built (no AI)
+
+**Verify › How it's built** counts, with rules and no AI, what the text itself shows, following the [Trust Project](https://thetrustproject.org/wp-content/uploads/2024/09/TrustProject_Trust-Indicators_Download.pdf) indicators and IFCN fact-checkers' steps ([AAP FactCheck](https://www.aap.com.au/factcheck-resources/how-we-check-the-facts/)): sentences with named and unnamed sources (quoted verbatim), figures with no source in that sentence or the one before, institutions that publish their own data (closed list) with their official site or the linked document, paid content, press releases, agency copy, corrections, headline figures or names missing from the text, question headlines, dates over a year old, breaking news (under 2 hours), and reverse image search links (no results does not prove a photo is original). On request it also checks the original page (still published, headline changed, correction noted, Internet Archive copies). In "How they tell it" it flags outlets running almost the same text (not independent sources), figures that differ between outlets (each sentence and time, no verdict) and each outlet's country and language. No score, no traffic lights, no verdict. **This is not a fact-check**: a fact-checker also goes to the original document, asks whoever made the claim and consults experts.
+
 ## 9. Known limits
 
 No German fact-checkers; few and old (2017) published leaning measurements; images and video out of scope; automated checks cannot catch well-written distortion; AI models have their own biases.

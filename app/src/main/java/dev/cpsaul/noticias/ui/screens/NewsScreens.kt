@@ -53,6 +53,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Article
 import androidx.compose.material.icons.automirrored.filled.FactCheck
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
@@ -1238,6 +1239,10 @@ fun ArticleDetailScreen(
     factCheckState: ArticleFactCheckState,
     /** La hoja de verificadores pedida desde el botón de IA fijo ya se abrió. */
     onFactCheckSheetShown: () -> Unit = {},
+    /** La hoja «Cómo está hecho» pedida desde el botón de IA fijo ya se abrió. */
+    onTextReportShown: () -> Unit = {},
+    /** «Comprobar la página original» (1.22.0): pide la página del medio ahora. */
+    onCheckOriginalPage: () -> Unit = {},
     cloudAllowed: Boolean,
     showBackButton: Boolean,
     onBack: () -> Unit,
@@ -1335,6 +1340,14 @@ fun ArticleDetailScreen(
     }
     var showFactCheckSheet by remember(article.id) { mutableStateOf(false) }
     var showOutletSheet by remember(article.id) { mutableStateOf(false) }
+    // «Cómo está hecho este texto» (1.22.0): sin IA; el botón de IA fijo lo pide a través del estado.
+    var showTextReportSheet by remember(article.id) { mutableStateOf(false) }
+    LaunchedEffect(factCheckState.textReportRequested) {
+        if (factCheckState.textReportRequested) {
+            showTextReportSheet = true
+            onTextReportShown()
+        }
+    }
     val appContext = androidx.compose.ui.platform.LocalContext.current
     // Ficha de medios (1.8.0): datos escritos a mano, con fuente y año; la IA no los toca.
     val outletProfiles = remember {
@@ -1932,8 +1945,12 @@ fun ArticleDetailScreen(
                 // Cómo lo cuentan otros medios (1.15.0): titulares y medios, sin IA y sin veredicto.
                 if (coverageArticles.size > 1) {
                     item {
+                        val coverageSignals = remember(coverageArticles) {
+                            dev.cpsaul.noticias.domain.engine.CoverageSignalsEngine.analyze(coverageArticles, outletProfiles)
+                        }
                         CoverageCard(
                             articles = coverageArticles,
+                            signals = coverageSignals,
                             currentId = article.id,
                             feedTitlesById = feedTitlesById,
                             onSelect = onSelectRelatedArticle,
@@ -2024,6 +2041,7 @@ fun ArticleDetailScreen(
                         showFactCheckSheet = true
                     },
                     onStopAi = { onStopAi(cancelledText) },
+                    onOpenTextReport = { showTextReportSheet = true },
                     onAsk = { showAskPanel = true },
                     onOpenLearning = if (learningPrefs.enabled) {
                         {
@@ -2219,6 +2237,43 @@ fun ArticleDetailScreen(
         }
     }
 
+    if (showTextReportSheet) {
+        val reportSheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val report = remember(article.id, article.contentMarkdown) {
+            dev.cpsaul.noticias.domain.engine.TextReports.analyze(
+                title = article.title,
+                body = article.contentMarkdown,
+                url = article.url,
+                author = article.author,
+                publishedAt = article.publishedAt,
+                isTruncated = article.isTruncated,
+                imageUrl = article.imageUrl
+            )
+        }
+        androidx.compose.material3.ModalBottomSheet(
+            onDismissRequest = { showTextReportSheet = false },
+            sheetState = reportSheetState,
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Fiordo.gutter)
+                    .padding(bottom = 28.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                dev.cpsaul.noticias.ui.components.TextReportCard(
+                    report = report,
+                    author = article.author,
+                    onOpenUrl = onOpenUrl,
+                    onCheckPage = if (article.url.startsWith("http")) onCheckOriginalPage else null,
+                    isCheckingPage = factCheckState.isCheckingPage,
+                    pageCheck = factCheckState.pageCheck
+                )
+            }
+        }
+    }
+
     if (showFactCheckSheet) {
         val fcSheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
         androidx.compose.material3.ModalBottomSheet(
@@ -2386,6 +2441,7 @@ private fun StoryRow(
 @Composable
 private fun CoverageCard(
     articles: List<ArticleEntity>,
+    signals: dev.cpsaul.noticias.domain.engine.CoverageSignals = dev.cpsaul.noticias.domain.engine.CoverageSignals.EMPTY,
     currentId: String,
     feedTitlesById: Map<String, String>,
     onSelect: (ArticleEntity) -> Unit,
@@ -2407,12 +2463,76 @@ private fun CoverageCard(
             val isCurrent = a.id == currentId
             val name = storySourceName(a, feedTitlesById)
             val date = storyDate(a.publishedAt, withTime = true)
-            val eyebrow = listOf(name, date, if (isCurrent) stringResource(R.string.story_you_are_reading) else "")
+            // País e idioma de cada medio (1.22.0, V3.11): «AT · de». Sin dato, no se pone nada.
+            val origin = signals.origins[a.id]?.let { o -> listOfNotNull(o.country, o.language).joinToString(" · ") }.orEmpty()
+            val eyebrow = listOf(name, origin, date, if (isCurrent) stringResource(R.string.story_you_are_reading) else "")
                 .filter { it.isNotBlank() }.joinToString(" · ")
             StoryRow(eyebrow = eyebrow, title = a.title, isCurrent = isCurrent, onClick = { onSelect(a) })
         }
+        CoverageSignalsNotes(signals = signals, articles = articles, feedTitlesById = feedTitlesById)
         TextButton(onClick = onAnalyzeContrast, modifier = Modifier.padding(top = 4.dp)) {
             Text(stringResource(R.string.coverage_contrast_action), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/**
+ * Lo que se ve al poner juntos los medios (1.22.0), sin IA y sin veredicto: el mismo texto en varios
+ * medios (no son fuentes independientes), cifras que no coinciden con la frase de cada uno, y si todos
+ * los medios son de un mismo país.
+ */
+@Composable
+private fun CoverageSignalsNotes(
+    signals: dev.cpsaul.noticias.domain.engine.CoverageSignals,
+    articles: List<ArticleEntity>,
+    feedTitlesById: Map<String, String>
+) {
+    if (signals.sameText.isEmpty() && signals.figureDifferences.isEmpty() && signals.singleCountry == null) return
+    val byId = remember(articles) { articles.associateBy { it.id } }
+    fun nameOf(id: String): String = byId[id]?.let { storySourceName(it, feedTitlesById) } ?: id
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(top = Fiordo.gapSmall),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        signals.sameText.forEach { group ->
+            val names = group.articleIds.map(::nameOf).distinct().joinToString(", ")
+            Text(
+                text = if (group.agency != null) stringResource(R.string.coverage_same_text_agency, names, group.agency)
+                else stringResource(R.string.coverage_same_text, names),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        signals.figureDifferences.forEach { diff ->
+            Text(
+                text = stringResource(R.string.coverage_figures_differ, diff.noun),
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold
+            )
+            diff.mentions.forEach { m ->
+                val when_ = storyDate(m.publishedAt, withTime = true)
+                Text(
+                    text = "${nameOf(m.articleId)} · $when_: «${m.sentence}»",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        if (signals.figureDifferences.isNotEmpty()) {
+            Text(
+                text = stringResource(R.string.coverage_figures_differ_note),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        signals.singleCountry?.let { country ->
+            Text(
+                text = stringResource(R.string.coverage_single_country, java.util.Locale.Builder().setRegion(country).build().displayCountry),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
@@ -2944,6 +3064,8 @@ fun FloatingAiActionHub(
     onCheckFactCheckers: () -> Unit,
     onStopAi: () -> Unit,
     modifier: Modifier = Modifier,
+    /** «Cómo está hecho» (1.22.0): señales del propio texto, sin IA. Nulo: no sale. */
+    onOpenTextReport: (() -> Unit)? = null,
     /** Abre la hoja «Aprender» del artículo. Nulo si el modo aprender idiomas está apagado: no sale. */
     onOpenLearning: (() -> Unit)? = null,
     /** «Preguntar» (1.12.0): abre la hoja para preguntar sobre la noticia. Nulo: no sale. */
@@ -2993,6 +3115,11 @@ fun FloatingAiActionHub(
                 } else {
                     AiMenuPill(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.ai_verify_back), muted = true) {
                         verifyOpen = false
+                    }
+                    if (onOpenTextReport != null) {
+                        AiMenuPill(Icons.AutoMirrored.Filled.Article, stringResource(R.string.ai_verify_text_report)) {
+                            act(onOpenTextReport)
+                        }
                     }
                     AiMenuPill(Icons.Default.History, stringResource(R.string.ai_tile_context)) {
                         act { onQuickAction(ActionKind.BACKGROUND_CONTEXT) }

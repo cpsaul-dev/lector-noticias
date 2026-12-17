@@ -688,6 +688,8 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                             aiState = uiState.articleAiStates[article.id] ?: ArticleAiState(),
                                             factCheckState = uiState.articleFactCheckStates[article.id] ?: ArticleFactCheckState(),
                                             onFactCheckSheetShown = { viewModel.consumeFactCheckSheetRequest(article.id) },
+                                            onTextReportShown = { viewModel.consumeTextReportRequest(article.id) },
+                                            onCheckOriginalPage = { viewModel.checkOriginalPage(article) },
                                             cloudAllowed = uiState.cloudAllowedInAiHub || uiState.chatGptSession?.hasPlanUsagePermission == true,
                                             showBackButton = true,
                                             onBack = { currentRoute = detailReturnRoute },
@@ -774,6 +776,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                     onCheckFactCheckers = {
                                         viewModel.openFactCheckers(currentArticle, appLocaleLang)
                                     },
+                                    onOpenTextReport = { viewModel.openTextReport(currentArticle.id) },
                                     onStopAi = { viewModel.cancelActiveAiTask(currentArticle.id, cancelledText) },
                                     onAsk = { viewModel.requestAskPanel(currentArticle.id, open = true) },
                                     onOpenLearning = if (uiState.settings.learning.enabled) {
