@@ -127,6 +127,15 @@
     <string name="settings_reader_text_size">Reading text size</string>
     <string name="settings_reader_text_size_desc">Only changes the text of articles.</string>
     <string name="settings_reader_text_size_percent">%1$d\u00A0%%</string>
+    <string name="reader_find">Find in article</string>
+    <string name="reader_find_hint">Search the text</string>
+    <string name="reader_find_count">%1$d of %2$d</string>
+    <string name="reader_find_none">No matches</string>
+    <string name="reader_find_next">Next match</string>
+    <string name="reader_find_prev">Previous match</string>
+    <string name="reader_find_close">Close search</string>
+    <string name="reader_display">Text and theme</string>
+    <string name="reader_display_title">Reading</string>
     <string name="settings_theme_system">System</string>
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_dark">Dark</string>
