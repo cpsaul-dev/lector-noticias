@@ -1250,7 +1250,9 @@ fun FeedsManageScreen(
     onUpdateFeed: (feedId: String, title: String, url: String, category: String) -> Unit = { _, _, _, _ -> },
     onSaveCategory: (original: String?, name: String, feedIds: Set<String>) -> Unit = { _, _, _ -> },
     onDeleteCategory: (name: String, deleteFeeds: Boolean) -> Unit = { _, _ -> },
-    onMoveCategory: (name: String, delta: Int) -> Unit = { _, _ -> }
+    onMoveCategory: (name: String, delta: Int) -> Unit = { _, _ -> },
+    /** Paquete de medios de un país (1.15.0): añade de un toque las fuentes que faltan. */
+    onAddFeedPack: (packId: String) -> Unit = {}
 ) {
     var showImportDialog by remember { mutableStateOf(false) }
     var quickUrl by remember { mutableStateOf("") }
@@ -1461,6 +1463,50 @@ fun FeedsManageScreen(
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+            }
+
+            // PAQUETES POR PAÍS (1.15.0): varios medios de un país, en su propia categoría
+            item {
+                SettingsSectionLabel(stringResource(R.string.feed_packs_title))
+                SettingsGroup {
+                    dev.cpsaul.noticias.data.remote.FeedPacks.all.forEachIndexed { idx, pack ->
+                        if (idx > 0) SettingsDivider()
+                        val missing = dev.cpsaul.noticias.data.remote.FeedPacks.missing(pack, existingUrls).size
+                        val complete = missing == 0
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(enabled = !complete && !isAddingFeed, role = Role.Button) {
+                                    onAddFeedPack(pack.id)
+                                }
+                                .padding(horizontal = Fiordo.gap, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(feedPackTitle(pack.id)),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Text(
+                                    text = pack.sources.map { it.title.substringBefore(" · ") }.distinct().joinToString(", "),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (complete) stringResource(R.string.feed_already_added)
+                                else stringResource(R.string.feed_pack_add, missing),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (complete) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+                                maxLines = 1
+                            )
                         }
                     }
                 }
@@ -1801,4 +1847,11 @@ fun AboutScreen(onBack: () -> Unit) {
             }
         }
     }
+}
+
+/** Nombre visible de cada paquete de medios (el id no se traduce). */
+internal fun feedPackTitle(packId: String): Int = when (packId) {
+    dev.cpsaul.noticias.data.remote.FeedPacks.AUSTRIA -> R.string.feed_pack_austria
+    dev.cpsaul.noticias.data.remote.FeedPacks.GERMANY -> R.string.feed_pack_germany
+    else -> R.string.feed_pack_spain
 }

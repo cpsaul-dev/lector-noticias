@@ -231,6 +231,8 @@ data class NewsUiState(
     val briefingStories: List<BriefingStory> = emptyList(),
     val storySummaries: Map<String, StorySummaryState> = emptyMap(),
     val bookmarkedArticles: List<ArticleEntity> = emptyList(),
+    /** Artículos de opinión (columna, tribuna, editorial…): van en su sección, fuera de la Portada. */
+    val opinionArticleIds: Set<String> = emptySet(),
     val clusters: List<StoryCluster> = emptyList(),
     val searchQuery: String = "",
     val selectedCategory: String? = null,
@@ -280,7 +282,13 @@ data class NewsUiState(
         val feedCategoryMap = feeds.associate { it.id to it.category }
         val q = searchQuery.trim().lowercase()
         val filtered = articles.filter { article ->
-            val matchesCat = selectedCategory == null || feedCategoryMap[article.feedId] == selectedCategory
+            // 1.15.0: la opinión solo está en su sección, igual que en la lista de Artículos.
+            val isOpinion = article.id in opinionArticleIds
+            val matchesCat = when (selectedCategory) {
+                null -> !isOpinion
+                dev.cpsaul.noticias.ui.screens.OPINION_SECTION -> isOpinion
+                else -> !isOpinion && feedCategoryMap[article.feedId] == selectedCategory
+            }
             val matchesQuery = dev.cpsaul.noticias.domain.engine.ArticleSearch.matches(article, q, ftsMatchedIds)
             matchesCat && matchesQuery
         }
@@ -448,7 +456,16 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                 val recipeFeedIds = feeds
                     .filter { RecipeFeeds.isRecipeFeed(it.category, it.url, FeedCatalog.recipeSourceUrls) }
                     .map { it.id }.toSet()
-                val newsArticles = if (recipeFeedIds.isEmpty()) articles else articles.filterNot { it.feedId in recipeFeedIds }
+                // 1.15.0: la opinión va aparte de la noticia (sección «Opinión» en Artículos) y no
+                // entra en la Portada. Se reconoce por la sección de la dirección o el titular, sin IA.
+                val opinionIds = withContext(Dispatchers.Default) {
+                    articles.asSequence()
+                        .filter { it.feedId !in recipeFeedIds }
+                        .filter { dev.cpsaul.noticias.ai.PieceKindDetector.detect(it) == dev.cpsaul.noticias.ai.PieceKind.OPINION }
+                        .map { it.id }
+                        .toSet()
+                }
+                val newsArticles = articles.filterNot { it.feedId in recipeFeedIds || it.id in opinionIds }
                 // Clustering is O(n²); only recent articles matter for story groups.
                 val clusterInput = newsArticles.take(MAX_CLUSTERED_ARTICLES)
                 val clusterKey = clusterInput.map { it.id }
@@ -469,6 +486,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                         briefingArticles = stories.map { it.lead },
                         briefingStories = stories,
                         bookmarkedArticles = bookmarked,
+                        opinionArticleIds = opinionIds,
                         clusters = clusters,
                         settings = settings,
                         chatGptSession = session
@@ -645,6 +663,29 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                     onDone(false)
                 }
             }
+        }
+    }
+
+    /** Paquete de medios de un país (Perfil › Fuentes): añade lo que falta y sincroniza. */
+    fun addFeedPack(packId: String) {
+        val pack = dev.cpsaul.noticias.data.remote.FeedPacks.byId(packId) ?: return
+        if (_uiState.value.isAddingFeed) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isAddingFeed = true) }
+            val added = runCatching { repository.addFeedPack(pack) }
+                .onFailure { ErrorLog.record(appContext, "Añadir paquete de medios", it) }
+                .getOrDefault(-1)
+            _uiState.update {
+                it.copy(
+                    isAddingFeed = false,
+                    snackbarMessage = when {
+                        added < 0 -> appContext.getString(R.string.sync_error)
+                        added == 0 -> appContext.getString(R.string.feed_pack_nothing_new)
+                        else -> appContext.resources.getQuantityString(R.plurals.feed_pack_added, added, added, pack.category)
+                    }
+                )
+            }
+            if (added > 0) syncNow()
         }
     }
 
@@ -1102,12 +1143,37 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
      * buscan en internet en ese momento (Google News; pedido por Saúl el 8 de diciembre). Cada medio
      * es un artículo real con su enlace, y cada cita se comprueba en su texto.
      */
+    /**
+     * Cronología y cobertura del artículo abierto (1.15.0), sin IA. Fuera quedan las recetas y la
+     * opinión (salvo el propio artículo): se compara cómo se cuenta una noticia.
+     */
+    suspend fun storyContextFor(article: ArticleEntity): dev.cpsaul.noticias.domain.engine.StoryContext =
+        withContext(Dispatchers.Default) {
+            val state = _uiState.value
+            val feedTitles = state.feeds.associate { it.id to it.title }
+            val recipeFeedIds = state.feeds
+                .filter { RecipeFeeds.isRecipeFeed(it.category, it.url, FeedCatalog.recipeSourceUrls) }
+                .map { it.id }.toSet()
+            if (article.feedId in recipeFeedIds) return@withContext dev.cpsaul.noticias.domain.engine.StoryContext.EMPTY
+            val pool = state.articles.filter { it.feedId !in recipeFeedIds }
+            dev.cpsaul.noticias.domain.engine.StoryThreads.contextFor(
+                current = article,
+                articles = pool,
+                outletOf = { a ->
+                    dev.cpsaul.noticias.ai.SourceContrastBuilder.outletKey(a, feedTitles[a.feedId] ?: a.author ?: a.feedId)
+                },
+                excludeIds = state.opinionArticleIds - article.id
+            )
+        }
+
     fun analyzeContrast(article: ArticleEntity) {
         val feedTitles = _uiState.value.feeds.associate { it.id to it.title }
         val sourceNameOf: (ArticleEntity) -> String = { feedTitles[it.feedId] ?: it.author ?: it.feedId }
         val cluster = _uiState.value.clusters.firstOrNull { c -> c.articles.any { it.id == article.id } }
-        val local = cluster?.articles.orEmpty()
         launchCancellableAiTask(article.id) {
+            // 1.15.0: también los medios de «Cómo lo cuentan», que miran todo el archivo y no solo
+            // los artículos agrupados de la Portada.
+            val local = (cluster?.articles.orEmpty() + storyContextFor(article).coverage).distinctBy { it.id }
             val saved = dev.cpsaul.noticias.ai.SourceContrastBuilder.selectSources(article, local, sourceNameOf)
             val excluded = saved.map { dev.cpsaul.noticias.ai.SourceContrastBuilder.outletKey(it.article, it.sourceName) }.toSet()
             val web = try {

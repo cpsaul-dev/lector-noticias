@@ -127,6 +127,27 @@ class NewsRepository(
     }
 
     /**
+     * Paquete de medios de un país (1.15.0): añade las fuentes que faltan en la categoría del
+     * paquete, sin tocar las que ya estén (en su categoría de siempre). Devuelve cuántas son nuevas;
+     * se sincronizan después todas juntas.
+     */
+    suspend fun addFeedPack(pack: dev.cpsaul.noticias.data.remote.FeedPack): Int {
+        val stored = dao.getAllFeeds()
+        val category = FeedCategories.resolve(pack.category, stored.map { it.category })
+        val fresh = dev.cpsaul.noticias.data.remote.FeedPacks.missing(pack, stored.map { it.url }).map { src ->
+            FeedEntity(
+                id = OpmlParser.feedIdForUrl(src.url),
+                title = src.title,
+                url = src.url,
+                category = category,
+                lastSyncedAt = 0L
+            )
+        }
+        if (fresh.isNotEmpty()) dao.upsertFeeds(fresh)
+        return fresh.size
+    }
+
+    /**
      * Añade la categoría Recetas con sus fuentes por defecto, sin tocar las que ya estén.
      * Devuelve cuántas fuentes nuevas hay.
      */

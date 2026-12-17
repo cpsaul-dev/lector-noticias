@@ -151,6 +151,27 @@ class MainActivity : AppCompatActivity() {
 /** Clave del estado guardado de las pestañas de inicio (ver SaveableStateProvider en PulsoAppShell). */
 private const val HOME_STATE_KEY = "home_tabs"
 
+/**
+ * Cronología y «cómo lo cuentan» del artículo (1.15.0). Se calcula fuera del hilo de la interfaz
+ * y se rehace cuando cambian los artículos guardados.
+ */
+@Composable
+private fun rememberStoryContext(
+    viewModel: NewsViewModel,
+    article: dev.cpsaul.noticias.data.local.ArticleEntity,
+    articles: List<dev.cpsaul.noticias.data.local.ArticleEntity>
+): dev.cpsaul.noticias.domain.engine.StoryContext {
+    val context by androidx.compose.runtime.produceState(
+        dev.cpsaul.noticias.domain.engine.StoryContext.EMPTY,
+        article.id,
+        articles
+    ) {
+        value = runCatching { viewModel.storyContextFor(article) }
+            .getOrDefault(dev.cpsaul.noticias.domain.engine.StoryContext.EMPTY)
+    }
+    return context
+}
+
 @Composable
 private fun PulsoAppShell(viewModel: NewsViewModel) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -424,11 +445,14 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                     ?: uiState.briefingArticles.firstOrNull()
                                 if (wideArticle != null) {
                                     Box(modifier = Modifier.weight(0.55f).fillMaxHeight()) {
+                                        val story = rememberStoryContext(viewModel, wideArticle, uiState.articles)
                                         ArticleDetailScreen(
                                             article = wideArticle,
                                             sourceName = feedTitlesById[wideArticle.feedId] ?: wideArticle.author.orEmpty(),
                                             textScale = uiState.settings.readerTextScale,
-                                            timelineArticles = uiState.timelineFor(wideArticle),
+                                            timelineArticles = story.chronology,
+                                            coverageArticles = story.coverage,
+                                            feedTitlesById = feedTitlesById,
                                             aiState = uiState.articleAiStates[wideArticle.id] ?: ArticleAiState(),
                                             factCheckState = uiState.articleFactCheckStates[wideArticle.id] ?: ArticleFactCheckState(),
                                             cloudAllowed = uiState.cloudAllowedInAiHub || uiState.chatGptSession?.hasPlanUsagePermission == true,
@@ -550,11 +574,14 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                 ) { page ->
                                     val article = pagerArticles.getOrNull(page) ?: return@HorizontalPager
                                     PageContentSlop {
+                                        val story = rememberStoryContext(viewModel, article, uiState.articles)
                                         ArticleDetailScreen(
                                             article = article,
                                             sourceName = feedTitlesById[article.feedId] ?: article.author.orEmpty(),
                                             textScale = uiState.settings.readerTextScale,
-                                            timelineArticles = uiState.timelineFor(article),
+                                            timelineArticles = story.chronology,
+                                            coverageArticles = story.coverage,
+                                            feedTitlesById = feedTitlesById,
                                             aiState = uiState.articleAiStates[article.id] ?: ArticleAiState(),
                                             factCheckState = uiState.articleFactCheckStates[article.id] ?: ArticleFactCheckState(),
                                             onFactCheckSheetShown = { viewModel.consumeFactCheckSheetRequest(article.id) },
@@ -917,6 +944,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     onSaveCategory = viewModel::saveCategory,
                     onDeleteCategory = viewModel::deleteCategory,
                     onMoveCategory = viewModel::moveCategory,
+                    onAddFeedPack = viewModel::addFeedPack,
                     isAddingFeed = uiState.isAddingFeed,
                     onBack = { currentRoute = AppRoute.Profile },
                     onAddFeed = viewModel::addFeed,
@@ -1088,7 +1116,8 @@ private fun HomeTabScaffold(
                                 modifier = contentModifier,
                                 header = { pageHeader(title, showBrand = true) },
                                 feedCategoriesById = feedCategoriesById,
-                                onDeleteArticle = viewModel::deleteArticle
+                                onDeleteArticle = viewModel::deleteArticle,
+                                opinionIds = uiState.opinionArticleIds
                             )
                         }
                         else -> {
