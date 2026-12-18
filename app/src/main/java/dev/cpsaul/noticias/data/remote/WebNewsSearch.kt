@@ -49,12 +49,12 @@ class WebNewsSearch(
     }
 
     /** Búsqueda en la edición de Google News de un ámbito (país e idioma). */
-    suspend fun search(query: String, scope: Scope): List<Hit> = withContext(Dispatchers.IO) {
+    suspend fun search(query: String, scope: Scope, aroundMillis: Long = 0L): List<Hit> = withContext(Dispatchers.IO) {
         val base = endpoint.toHttpUrlOrNull() ?: return@withContext emptyList()
         val hl = scope.hl
         val gl = scope.gl
         val url = base.newBuilder()
-            .addQueryParameter("q", "$query when:7d")
+            .addQueryParameter("q", "$query ${timeFilter(aroundMillis)}")
             .addQueryParameter("hl", hl)
             .addQueryParameter("gl", gl)
             .addQueryParameter("ceid", "$gl:${hl.substringBefore('-')}")
@@ -87,7 +87,7 @@ class WebNewsSearch(
                 val query = if (scope.foreign) names.takeIf { it.size >= 2 }?.take(5)?.joinToString(" ").orEmpty() else keywordQuery(title)
                 if (query.isBlank()) return@async null
                 runCatching {
-                    val hits = search(query, scope)
+                    val hits = search(query, scope, aroundMillis)
                         .filter { it.domain !in excludedDomains }
                         .filter { aroundMillis <= 0L || it.publishedAt <= 0L || kotlin.math.abs(it.publishedAt - aroundMillis) <= MAX_DISTANCE_MS }
                         .distinctBy { it.domain }
@@ -167,6 +167,17 @@ class WebNewsSearch(
         private const val MAX_PAGE_BYTES = 2L * 1024 * 1024
         private const val MIN_TEXT_CHARS = 600
         private const val MAX_DISTANCE_MS = 4L * 24 * 60 * 60_000L
+
+        /**
+         * 1.22.0 (arreglo): la búsqueda pedía siempre «when:7d», así que al contrastar una noticia guardada
+         * de hace más de una semana Google solo devolvía artículos nuevos y el filtro de ±4 días los quitaba
+         * todos. Para una noticia antigua se pide su ventana de fechas.
+         */
+        fun timeFilter(aroundMillis: Long, nowMillis: Long = System.currentTimeMillis()): String {
+            if (aroundMillis <= 0L || nowMillis - aroundMillis < 5L * 24 * 60 * 60_000L) return "when:7d"
+            val day = java.time.Instant.ofEpochMilli(aroundMillis).atZone(java.time.ZoneOffset.UTC).toLocalDate()
+            return "after:${day.minusDays(4)} before:${day.plusDays(5)}"
+        }
 
         fun isWebArticle(article: ArticleEntity): Boolean = article.id.startsWith(WEB_ID_PREFIX)
 

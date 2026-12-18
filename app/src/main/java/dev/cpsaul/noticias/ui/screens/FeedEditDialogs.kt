@@ -125,7 +125,7 @@ fun EditFeedFields(
                 FilterChip(
                     selected = FeedCategories.clean(category).equals(cat, ignoreCase = true),
                     onClick = { onCategoryChange(cat) },
-                    label = { Text(cat) }
+                    label = { Text(cat, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 )
             }
         }

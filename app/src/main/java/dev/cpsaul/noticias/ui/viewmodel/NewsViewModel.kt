@@ -125,7 +125,12 @@ data class ArticleFactCheckState(
     val isRechecking: Boolean = false,
     val recheck: dev.cpsaul.noticias.data.factcheck.FactCheckRecheck? = null,
     /** El botón de IA fijo pidió abrir la hoja de verificadores; el lector la abre y lo consume. */
-    val sheetRequested: Boolean = false
+    val sheetRequested: Boolean = false,
+    /** El botón de IA fijo pidió «Cómo está hecho este texto»; el lector la abre y lo consume. */
+    val textReportRequested: Boolean = false,
+    /** «Comprobar la página original» (1.22.0): en curso y su último resultado en esta sesión. */
+    val isCheckingPage: Boolean = false,
+    val pageCheck: dev.cpsaul.noticias.domain.engine.PageCheckResult? = null
 )
 
 /** Sesión de repaso con tarjetas que se giran (sección Aprender). */
@@ -466,6 +471,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                 lists to items.groupBy({ it.listId }, { it.articleId })
             }.collect { (lists, items) ->
                 _uiState.update { it.copy(readingLists = lists, readingListItems = items) }
+                pinOfflineImages()
             }
         }
         ErrorLog.isEnabled = preferences.state.value.saveErrorReports
@@ -539,14 +545,9 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                     .map { it.id }.toSet()
                 // 1.15.0: la opinión va aparte de la noticia (sección «Opinión» en Artículos) y no
                 // entra en la Portada. Se reconoce por la sección de la dirección o el titular, sin IA.
-                val opinionIds = withContext(Dispatchers.Default) {
-                    articles.asSequence()
-                        .filter { it.feedId !in recipeFeedIds }
-                        .filter { dev.cpsaul.noticias.ai.PieceKindDetector.detect(it) == dev.cpsaul.noticias.ai.PieceKind.OPINION }
-                        .map { it.id }
-                        .toSet()
+                val (newsArticles, opinionIds) = withContext(Dispatchers.Default) {
+                    dev.cpsaul.noticias.domain.engine.PortadaSelection.split(articles, recipeFeedIds)
                 }
-                val newsArticles = articles.filterNot { it.feedId in recipeFeedIds || it.id in opinionIds }
                 // Clustering is O(n²); only recent articles matter for story groups.
                 val clusterInput = newsArticles.take(MAX_CLUSTERED_ARTICLES)
                 val clusterKey = clusterInput.map { it.id }
@@ -575,10 +576,22 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 // Sin conexión (1.21.0): las fotos de los guardados se quedan en la caché y las de la
                 // Portada se bajan ya, no al verlas.
-                repository.pinImages(bookmarked.mapNotNull { it.imageLocalPath?.takeIf(String::isNotBlank) }.toSet())
+                pinOfflineImages()
                 prefetchBriefingImages(stories.map { it.lead })
             }
         }
+    }
+
+    /**
+     * Sin conexión (1.21.0): las fotos de los guardados y, desde la 1.21.1, las de las listas de
+     * lectura («Leer luego» sirve justo para leer después, quizá sin red) no se borran de la caché.
+     */
+    private fun pinOfflineImages() {
+        val state = _uiState.value
+        val listed = state.readingListItems.values.flatten().toSet()
+        val keep = state.bookmarkedArticles.asSequence() +
+            state.articles.asSequence().filter { it.id in listed }
+        repository.pinImages(keep.mapNotNull { it.imageLocalPath?.takeIf(String::isNotBlank) }.toSet())
     }
 
     private val briefingPrefetchRunning = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -1406,17 +1419,44 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** Recontrasta la noticia con los verificadores ahora mismo; un segundo toque mientras busca no hace nada. */
     /** «Verificar › Verificadores» desde el botón de IA fijo: consulta y pide al lector abrir la hoja. */
     fun openFactCheckers(article: ArticleEntity, languageCode: String) {
         updateArticleFactCheck(article.id) { it.copy(sheetRequested = true) }
         recheckWithFactCheckers(article, languageCode)
     }
 
+    /** «Verificar › Cómo está hecho» desde el botón de IA fijo: sin red ni IA, solo abre la hoja. */
+    fun openTextReport(articleId: String) {
+        updateArticleFactCheck(articleId) { it.copy(textReportRequested = true) }
+    }
+
+    /** Pide la página del medio ahora; un segundo toque mientras comprueba no hace nada. */
+    fun checkOriginalPage(article: ArticleEntity) {
+        if (_uiState.value.articleFactCheckStates[article.id]?.isCheckingPage == true) return
+        updateArticleFactCheck(article.id) { it.copy(isCheckingPage = true) }
+        viewModelScope.launch {
+            try {
+                val result = repository.checkOriginalPage(article)
+                updateArticleFactCheck(article.id) { it.copy(isCheckingPage = false, pageCheck = result) }
+            } catch (e: CancellationException) {
+                updateArticleFactCheck(article.id) { it.copy(isCheckingPage = false) }
+                throw e
+            } catch (e: Exception) {
+                ErrorLog.record(appContext, "Comprobar la página original", e)
+                updateArticleFactCheck(article.id) { it.copy(isCheckingPage = false) }
+            }
+        }
+    }
+
+    fun consumeTextReportRequest(articleId: String) {
+        updateArticleFactCheck(articleId) { it.copy(textReportRequested = false) }
+    }
+
     fun consumeFactCheckSheetRequest(articleId: String) {
         updateArticleFactCheck(articleId) { it.copy(sheetRequested = false) }
     }
 
+    /** Recontrasta la noticia con los verificadores ahora mismo; un segundo toque mientras busca no hace nada. */
     fun recheckWithFactCheckers(article: ArticleEntity, languageCode: String) {
         if (_uiState.value.articleFactCheckStates[article.id]?.isRechecking == true) return
         updateArticleFactCheck(article.id) { it.copy(isRechecking = true) }

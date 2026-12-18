@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- «Cómo está hecho este texto» (1.22.0): señales del propio artículo, sin IA. Describe, no juzga. -->
+<resources>
+    <string name="ai_verify_text_report">Cómo está hecho</string>
+    <string name="text_report_title">Cómo está hecho este texto</string>
+    <string name="text_report_intro">Lo que se ve en el propio texto, contado con reglas y sin IA. No dice si la noticia es verdad.</string>
+    <string name="text_report_section_notes">Para tener en cuenta</string>
+    <string name="text_report_sponsored">El medio lo marca como contenido pagado: «%1$s».</string>
+    <string name="text_report_press_release">Parece una nota de prensa publicada tal cual: «%1$s».</string>
+    <string name="text_report_breaking">Publicada hace menos de %1$d horas: los datos aún pueden cambiar y los verificadores no suelen haber publicado nada.</string>
+    <string name="text_report_correction">El medio indica una corrección o actualización: «%1$s».</string>
+    <string name="text_report_old_dates">Todas las fechas del texto son de %1$d o antes y se publicó en %2$d: puede ser una noticia antigua o un repaso.</string>
+    <string name="text_report_headline_figures">El titular trae cifras que el texto no recoge: %1$s.</string>
+    <string name="text_report_headline_names">El titular nombra algo que el texto no recoge: %1$s.</string>
+    <string name="text_report_headline_question">El titular es una pregunta.</string>
+    <string name="text_report_excerpt">El feed solo trae un extracto: lo que sigue cuenta solo esa parte.</string>
+    <string name="text_report_section_sources">Fuentes</string>
+    <plurals name="text_report_named_sources">
+        <item quantity="one">%1$d frase dice quién lo afirma, con nombre.</item>
+        <item quantity="other">%1$d frases dicen quién lo afirma, con nombre.</item>
+    </plurals>
+    <plurals name="text_report_quotes">
+        <item quantity="one">%1$d cita entre comillas.</item>
+        <item quantity="other">%1$d citas entre comillas.</item>
+    </plurals>
+    <string name="text_report_no_anonymous">Ninguna frase se apoya en fuentes sin nombre.</string>
+    <plurals name="text_report_anonymous_sources">
+        <item quantity="one">%1$d frase se apoya en fuentes sin nombre:</item>
+        <item quantity="other">%1$d frases se apoyan en fuentes sin nombre:</item>
+    </plurals>
+    <string name="text_report_agency">Texto de agencia (%1$s): otros medios pueden publicar el mismo texto, y entonces no son fuentes independientes.</string>
+    <string name="text_report_byline">Firma: %1$s</string>
+    <string name="text_report_no_byline">El feed no trae firma.</string>
+    <string name="text_report_section_figures">Cifras</string>
+    <plurals name="text_report_figures">
+        <item quantity="one">%1$d frase con cifras.</item>
+        <item quantity="other">%1$d frases con cifras.</item>
+    </plurals>
+    <plurals name="text_report_figures_no_source">
+        <item quantity="one">En %1$d, ni esa frase ni la anterior dicen de dónde sale el dato:</item>
+        <item quantity="other">En %1$d, ni esa frase ni la anterior dicen de dónde sale el dato:</item>
+    </plurals>
+    <string name="text_report_section_origin">Dónde está el original</string>
+    <string name="text_report_origin_note">Para comprobar un dato hay que ir a quien lo publicó primero.</string>
+    <string name="text_report_primary_linked">%1$s · documento enlazado</string>
+    <string name="text_report_primary_home">%1$s · web oficial</string>
+    <string name="text_report_linked_site">Enlace del artículo · %1$s</string>
+    <string name="text_report_section_photo">La foto</string>
+    <string name="text_report_photo_note">Busca dónde más apareció la foto. Se abre el buscador con su dirección; Pulse no la sube. Si no sale nada, eso no demuestra que sea original.</string>
+    <string name="text_report_footer">Esto no es una verificación. Un verificador además va al documento original, pregunta a quien hizo la afirmación y consulta a expertos.</string>
+
+    <!-- Cómo lo cuentan (1.22.0): señales al poner juntos los medios, sin veredicto -->
+    <string name="coverage_same_text">%1$s publican casi el mismo texto: no son fuentes independientes.</string>
+    <string name="coverage_same_text_agency">%1$s publican casi el mismo texto de %2$s: no son fuentes independientes.</string>
+    <string name="coverage_figures_differ">Las cifras no coinciden («%1$s»):</string>
+    <string name="coverage_figures_differ_note">Pulse no dice cuál es la buena. Suele deberse a la hora: los primeros datos cambian.</string>
+    <string name="coverage_single_country">Todos los medios son de %1$s. Contrastar enfoques busca también fuera.</string>
+
+    <!-- Comprobar la página original (1.22.0), sin IA -->
+    <string name="page_check_section">La página original</string>
+    <string name="page_check_note">Pide la página al medio ahora y la compara con lo guardado: si sigue publicada, si cambió el titular y si dice que la corrigió.</string>
+    <string name="page_check_action">Comprobar la página</string>
+    <string name="page_check_running">Comprobando la página…</string>
+    <string name="page_check_published">Sigue publicada (comprobado a las %1$s).</string>
+    <string name="page_check_gone">El medio ya no la publica: la página no existe (comprobado a las %1$s).</string>
+    <string name="page_check_redirected">La dirección lleva ahora a otra página del medio: puede haberse retirado (comprobado a las %1$s).</string>
+    <string name="page_check_blocked">El medio no deja leer la página desde la app; no se sabe (comprobado a las %1$s).</string>
+    <string name="page_check_unreachable">No se pudo comprobar (¿sin red?) a las %1$s.</string>
+    <string name="page_check_new_title">El titular cambió. Ahora: «%1$s»</string>
+    <string name="page_check_modified">La página dice que se modificó el %1$s.</string>
+    <string name="page_check_archive">Copias en Internet Archive</string>
+</resources>

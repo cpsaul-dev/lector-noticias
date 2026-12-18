@@ -99,7 +99,16 @@ class ArticlesScrollRobolectricTest {
 
     private fun pill(id: Int) = compose.onAllNodesWithContentDescription(text(id)).onFirst()
 
-    private fun tab(label: String) = compose.onAllNodesWithText(label).onFirst()
+    /**
+     * Las pestañas de categoría salen cuando Room entrega las fuentes, en otro hilo: `waitForIdle` no
+     * lo espera y a veces «Todas» aún no existía (test inestable desde la 1.13.4). Se espera a que esté.
+     */
+    private fun tab(label: String): androidx.compose.ui.test.SemanticsNodeInteraction {
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty()
+        }
+        return compose.onAllNodesWithText(label).onFirst()
+    }
 
     /**
      * Si el texto se ve en pantalla. No basta con que exista: el pager guarda compuesta la página
@@ -112,6 +121,9 @@ class ArticlesScrollRobolectricTest {
 
     private fun openArticles() {
         compose.waitForIdle()
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithContentDescription(text(R.string.nav_feed)).fetchSemanticsNodes().isNotEmpty()
+        }
         pill(R.string.nav_feed).performClick()
         compose.waitForIdle()
         pill(R.string.nav_feed).assertIsSelected()

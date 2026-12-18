@@ -28,6 +28,7 @@ import dev.cpsaul.noticias.data.remote.AustriaFeedPolicy
 import dev.cpsaul.noticias.data.remote.DiscoveredFeedResult
 import dev.cpsaul.noticias.data.remote.FeedCatalog
 import dev.cpsaul.noticias.data.remote.FeedNetworkFetcher
+import dev.cpsaul.noticias.data.remote.FeedPacks
 import dev.cpsaul.noticias.data.remote.OpmlParser
 import dev.cpsaul.noticias.domain.engine.BriefingStory
 import dev.cpsaul.noticias.domain.engine.ClaimReviewEntry
@@ -112,6 +113,7 @@ class NewsRepository(
         val stored = dao.getAllFeeds()
         if (stored.isNotEmpty()) {
             migrateAustrianFeeds(stored)
+            migrateMovedFeeds(stored)
             return
         }
         val initialFeeds = FeedCatalog.defaultInitialSources.map { src ->
@@ -172,6 +174,15 @@ class NewsRepository(
      * Austria = política y actualidad: pasa los feeds generales antiguos a su sección de
      * política y quita las noticias de deporte ya guardadas (nunca las guardadas en favoritos).
      */
+    /** Fuentes cuyo feed cambió de dirección ([FeedCatalog.movedUrls]): se apuntan a la nueva. */
+    suspend fun migrateMovedFeeds(stored: List<FeedEntity>) {
+        val moved = FeedCatalog.movedUrls.mapKeys { FeedPacks.normalize(it.key) }
+        stored.forEach { feed ->
+            val to = moved[FeedPacks.normalize(feed.url)] ?: return@forEach
+            dao.updateFeedDetails(feed.id, feed.title, to, feed.category)
+        }
+    }
+
     suspend fun migrateAustrianFeeds(stored: List<FeedEntity>) {
         val migrated = stored.mapNotNull { AustriaFeedPolicy.migrated(it) }
         if (migrated.isNotEmpty()) {
@@ -270,6 +281,17 @@ class NewsRepository(
             dao.renameCategory(name, FeedCategories.DEFAULT)
         }
     }
+
+    /** ¿Sigue publicada la página original, cambió el titular, dice el medio que la corrigió? (1.22.0, sin IA) */
+    suspend fun checkOriginalPage(article: ArticleEntity): dev.cpsaul.noticias.domain.engine.PageCheckResult =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            dev.cpsaul.noticias.domain.engine.PageChecks.evaluate(
+                articleUrl = article.url,
+                storedTitle = article.title,
+                publishedAt = article.publishedAt,
+                page = fetcher.fetchPageForCheck(article.url)
+            )
+        }
 
     private suspend fun loadOwners(): MutableMap<String, String> =
         dao.getArticleOwners().associateTo(HashMap()) { it.id to it.feedId }

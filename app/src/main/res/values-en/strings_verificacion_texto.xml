@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "How this text is built" (1.22.0): signals from the article itself, no AI. Describes, does not judge. -->
+<resources>
+    <string name="ai_verify_text_report">How it\'s built</string>
+    <string name="text_report_title">How this text is built</string>
+    <string name="text_report_intro">What the text itself shows, counted with rules and no AI. It does not say whether the story is true.</string>
+    <string name="text_report_section_notes">Worth knowing</string>
+    <string name="text_report_sponsored">The outlet marks it as paid content: “%1$s”.</string>
+    <string name="text_report_press_release">Looks like a press release published as is: “%1$s”.</string>
+    <string name="text_report_breaking">Published less than %1$d hours ago: details may still change and fact-checkers rarely have anything yet.</string>
+    <string name="text_report_correction">The outlet notes a correction or update: “%1$s”.</string>
+    <string name="text_report_old_dates">Every date in the text is from %1$d or earlier and it was published in %2$d: it may be an old story or a recap.</string>
+    <string name="text_report_headline_figures">The headline has figures the text does not include: %1$s.</string>
+    <string name="text_report_headline_names">The headline names something the text does not include: %1$s.</string>
+    <string name="text_report_headline_question">The headline is a question.</string>
+    <string name="text_report_excerpt">The feed only has an excerpt: what follows covers only that part.</string>
+    <string name="text_report_section_sources">Sources</string>
+    <plurals name="text_report_named_sources">
+        <item quantity="one">%1$d sentence says who claims it, by name.</item>
+        <item quantity="other">%1$d sentences say who claims it, by name.</item>
+    </plurals>
+    <plurals name="text_report_quotes">
+        <item quantity="one">%1$d quote in quotation marks.</item>
+        <item quantity="other">%1$d quotes in quotation marks.</item>
+    </plurals>
+    <string name="text_report_no_anonymous">No sentence relies on unnamed sources.</string>
+    <plurals name="text_report_anonymous_sources">
+        <item quantity="one">%1$d sentence relies on unnamed sources:</item>
+        <item quantity="other">%1$d sentences rely on unnamed sources:</item>
+    </plurals>
+    <string name="text_report_agency">Agency copy (%1$s): other outlets may run the same text, and then they are not independent sources.</string>
+    <string name="text_report_byline">Byline: %1$s</string>
+    <string name="text_report_no_byline">The feed has no byline.</string>
+    <string name="text_report_section_figures">Figures</string>
+    <plurals name="text_report_figures">
+        <item quantity="one">%1$d sentence with figures.</item>
+        <item quantity="other">%1$d sentences with figures.</item>
+    </plurals>
+    <plurals name="text_report_figures_no_source">
+        <item quantity="one">In %1$d, neither that sentence nor the one before says where the figure comes from:</item>
+        <item quantity="other">In %1$d, neither that sentence nor the one before says where the figure comes from:</item>
+    </plurals>
+    <string name="text_report_section_origin">Where the original is</string>
+    <string name="text_report_origin_note">To check a figure, go to whoever published it first.</string>
+    <string name="text_report_primary_linked">%1$s · linked document</string>
+    <string name="text_report_primary_home">%1$s · official site</string>
+    <string name="text_report_linked_site">Article link · %1$s</string>
+    <string name="text_report_section_photo">The photo</string>
+    <string name="text_report_photo_note">Find where else the photo appeared. The search engine opens with its address; Pulse does not upload it. No results does not prove it is original.</string>
+    <string name="text_report_footer">This is not a fact-check. A fact-checker also goes to the original document, asks whoever made the claim and consults experts.</string>
+
+    <!-- How they tell it (1.22.0): signals from putting outlets side by side, no verdict -->
+    <string name="coverage_same_text">%1$s run almost the same text: they are not independent sources.</string>
+    <string name="coverage_same_text_agency">%1$s run almost the same %2$s text: they are not independent sources.</string>
+    <string name="coverage_figures_differ">The figures differ (“%1$s”):</string>
+    <string name="coverage_figures_differ_note">Pulse does not say which is right. Timing is the usual reason: early figures change.</string>
+    <string name="coverage_single_country">All outlets are from %1$s. Contrast approaches also searches abroad.</string>
+
+    <!-- Check the original page (1.22.0), no AI -->
+    <string name="page_check_section">The original page</string>
+    <string name="page_check_note">Asks the outlet for the page now and compares it with what was saved: whether it is still up, whether the headline changed and whether it notes a correction.</string>
+    <string name="page_check_action">Check the page</string>
+    <string name="page_check_running">Checking the page…</string>
+    <string name="page_check_published">Still published (checked at %1$s).</string>
+    <string name="page_check_gone">The outlet no longer publishes it: the page does not exist (checked at %1$s).</string>
+    <string name="page_check_redirected">The address now leads to another page of the outlet: it may have been taken down (checked at %1$s).</string>
+    <string name="page_check_blocked">The outlet does not let the app read the page; unknown (checked at %1$s).</string>
+    <string name="page_check_unreachable">Could not check (no connection?) at %1$s.</string>
+    <string name="page_check_new_title">The headline changed. Now: “%1$s”</string>
+    <string name="page_check_modified">The page says it was modified on %1$s.</string>
+    <string name="page_check_archive">Copies on Internet Archive</string>
+</resources>

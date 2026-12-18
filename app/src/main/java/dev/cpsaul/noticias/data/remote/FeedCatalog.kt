@@ -22,7 +22,7 @@ object FeedCatalog {
         CuratedFeedSource("RTVE Noticias", "https://api2.rtve.es/rss/temas_noticias.xml", "Actualidad", "es"),
         CuratedFeedSource("Xataka", "https://www.xataka.com/feedburner.xml", "Tecnología", "es"),
         CuratedFeedSource("Genbeta", "https://www.genbeta.com/feedburner.xml", "Tecnología", "es"),
-        CuratedFeedSource("Agencia SINC", "https://www.agenciasinc.es/rss/noticias", "Ciencia", "es"),
+        CuratedFeedSource("Agencia SINC", "https://www.agenciasinc.es/feed/Noticias", "Ciencia", "es"),
         CuratedFeedSource("Maldita.es", "https://maldita.es/feed/", "Verificación", "es"),
         CuratedFeedSource("Full Fact", "https://fullfact.org/feed/all/", "Verificación", "en"),
         CuratedFeedSource("Ars Technica", "https://feeds.arstechnica.com/arstechnica/index", "Tecnología", "en"),
@@ -59,6 +59,15 @@ object FeedCatalog {
         CuratedFeedSource("Recetas de Rechupete", "https://www.recetasderechupete.com/feed/", RECIPES, "es", onlyRecipes = true),
         CuratedFeedSource("ichkoche.at", "https://www.ichkoche.at/rss/rezepte/1", RECIPES, "de"),
         CuratedFeedSource("Cooking Catrin", "https://cookingcatrin.at/feed/", RECIPES, "de")
+    )
+
+    /**
+     * Feeds que cambiaron de dirección (comprobado desde CI con `scripts/validar_feeds.py`). Las
+     * fuentes ya guardadas con la vieja se pasan a la nueva al abrir la app.
+     * - Agencia SINC: `/rss/noticias` da 404 desde diciembre de 2026; ahora es `/feed/Noticias`.
+     */
+    val movedUrls: Map<String, String> = mapOf(
+        "https://www.agenciasinc.es/rss/noticias" to "https://www.agenciasinc.es/feed/Noticias"
     )
 
     val recipeSourceUrls: Set<String> get() = curatedSources.filter { it.category == RECIPES }.map { it.url }.toSet()

@@ -332,6 +332,24 @@ class FeedNetworkFetcher(
         return buffer.readByteArray(bytesToRead.toLong()).toString(Charsets.UTF_8)
     }
 
+    /**
+     * «Comprobar la página original» (1.22.0): pide la página del artículo y devuelve el código, la
+     * dirección final tras redirecciones y el HTML (solo si respondió bien). Null = sin respuesta.
+     */
+    fun fetchPageForCheck(pageUrl: String): dev.cpsaul.noticias.domain.engine.RawPage? {
+        if (!pageUrl.startsWith("http")) return null
+        return runCatching {
+            val req = Request.Builder().url(pageUrl).header("User-Agent", USER_AGENT).build()
+            pageClient.newCall(req).execute().use { res ->
+                dev.cpsaul.noticias.domain.engine.RawPage(
+                    statusCode = res.code,
+                    finalUrl = res.request.url.toString(),
+                    html = if (res.isSuccessful) readLimitedText(res.body) else null
+                )
+            }
+        }.getOrNull()
+    }
+
     /** Resultado de mirar la página: si respondió y la foto de portada (`og:image`…) si la tiene. */
     data class PageImageLookup(val reachable: Boolean, val imageUrl: String?)
 
