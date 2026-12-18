@@ -121,7 +121,9 @@ class AprenderUiRobolectricTest {
         assertEquals(listOf(1, 1, 1), listOf(dictation, grammar, writing))
         // 1.18.0: cuarta fila, Pronunciar (micrófono con reconocimiento solo en el móvil)
         compose.onNodeWithText("Pronunciar").assertExists()
-        compose.onAllNodesWithText("≈ ", substring = true).assertCountEquals(4)
+        // 1.24.0: quinta fila, Formas (der/die/das y haben/sein, sin IA)
+        compose.onNodeWithText("Formas").assertExists()
+        compose.onAllNodesWithText("≈ ", substring = true).assertCountEquals(5)
     }
 
     @Test

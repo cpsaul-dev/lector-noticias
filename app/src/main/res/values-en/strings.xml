@@ -790,4 +790,44 @@
     <string name="reading_list_remove">Remove from list</string>
     <string name="reading_list_empty">This list is empty. Add articles from the reader with the lists button.</string>
     <string name="reading_list_read_later_empty">Nothing for later. Long-press an article or use the reader\'s lists button.</string>
+    <!-- 1.22.0: stubborn words, weekly goal and Austrian voice -->
+    <string name="review_leech_title">This word is a tough one</string>
+    <string name="review_leech_body">It happens. You can set it aside for a while and come back to it later.</string>
+    <string name="review_leech_listen">Listen to the other sentence</string>
+    <string name="review_leech_snooze">Set aside 2 weeks</string>
+    <string name="learn_weekly_title">Weekly goal</string>
+    <string name="learn_weekly_setting_sub">Days per week with practice or reading</string>
+    <string name="learn_weekly_none">Off</string>
+    <string name="learn_weekly_progress">%1$d of %2$d days this week</string>
+    <string name="learn_weekly_met">Week done</string>
+    <string name="learn_austrian_voice_title">Austrian voice even if online</string>
+    <string name="learn_austrian_voice_sub">Otherwise a German voice that works offline wins</string>
+    <!-- 1.23.0: grammar notebook and adaptive grammar -->
+    <string name="grammar_notebook_title">Grammar notebook</string>
+    <string name="grammar_notebook_most">What you practise most: %1$s</string>
+    <string name="grammar_notebook_listen">Listen to the sentence</string>
+    <string name="grammar_to_practise">To practise more: %1$s</string>
+    <string name="grammar_family_cases">cases</string>
+    <string name="grammar_family_verbs">verbs</string>
+    <string name="grammar_family_word_order">word order</string>
+    <string name="grammar_family_endings">endings</string>
+    <string name="grammar_family_articles">articles and gender</string>
+    <string name="grammar_family_other">other points</string>
+    <!-- 1.24.0: Forms and topic decks -->
+    <string name="forms_title">Forms</string>
+    <string name="forms_subtitle">der, die, das and haben or sein for your words, offline.</string>
+    <string name="forms_empty">No words with a saved article or auxiliary yet. Save nouns and verbs while reading.</string>
+    <string name="forms_question_article">Which article does «%1$s» take?</string>
+    <string name="forms_question_aux">«%1$s» in the Perfekt: with haben or sein?</string>
+    <string name="decks_title">Review by topic</string>
+    <string name="decks_sheet_title">Pick a topic</string>
+    <string name="decks_austrian">Austrian words</string>
+    <plurals name="decks_subtitle">
+        <item quantity="one">%1$d deck with your words</item>
+        <item quantity="other">%1$d decks with your words</item>
+    </plurals>
+    <plurals name="decks_words">
+        <item quantity="one">%1$d word</item>
+        <item quantity="other">%1$d words</item>
+    </plurals>
 </resources>

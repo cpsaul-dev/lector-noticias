@@ -43,6 +43,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.platform.testTag
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -120,8 +121,28 @@ fun LearnHomeScreen(
     /** Dictado o gramática a medias de hoy: la fila dice que sigues donde lo dejaste. */
     resume: dev.cpsaul.noticias.ui.viewmodel.LearningResume = dev.cpsaul.noticias.ui.viewmodel.LearningResume(),
     /** Pronunciación con el micrófono (reconocimiento solo en el móvil). */
-    onStartPronunciation: () -> Unit = {}
+    onStartPronunciation: () -> Unit = {},
+    /** Minutos de cada práctica: la mediana de tus sesiones (1.22.0). */
+    practiceMinutes: Map<String, Int> = dev.cpsaul.noticias.learning.data.PracticeTimeStore.DEFAULT_MINUTES,
+    /** Familia de gramática que más te ha costado (1.23.0); solo el nombre, sin cifras. */
+    grammarToPractise: dev.cpsaul.noticias.learning.engine.GrammarFamily? = null,
+    /** «Formas»: der/die/das y haben/sein de tus palabras, sin IA (1.24.0). */
+    onStartForms: () -> Unit = {},
+    /** Mazos por tema y de austriacismos (1.24.0). */
+    themeDecks: List<dev.cpsaul.noticias.learning.engine.ThemeDecks.Deck> = emptyList(),
+    onStartDeck: (String) -> Unit = {}
 ) {
+    var showDecks by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    if (showDecks && themeDecks.isNotEmpty()) {
+        ThemeDecksSheet(
+            decks = themeDecks,
+            onPick = { key ->
+                showDecks = false
+                onStartDeck(key)
+            },
+            onDismiss = { showDecks = false }
+        )
+    }
     val focusShowMore = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -230,6 +251,24 @@ fun LearnHomeScreen(
                         )
                     }
                 }
+                // Objetivo semanal de constancia (1.22.0): días de esta semana, sin puntos ni fallos
+                val weekly = learningPrefs.weeklyDaysGoal
+                if (weekly > 0) {
+                    Text(
+                        text = if (activity.activeDaysThisWeek >= weekly) {
+                            stringResource(R.string.learn_weekly_met)
+                        } else {
+                            stringResource(R.string.learn_weekly_progress, activity.activeDaysThisWeek, weekly)
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (activity.activeDaysThisWeek >= weekly) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.testTag("learn_weekly_goal")
+                    )
+                }
                 // Días del mes en vez de un cero brusco cuando la racha se corta
                 if (activity.streakDays == 0 && activity.activeDaysThisMonth > 0) {
                     Text(
@@ -270,7 +309,7 @@ fun LearnHomeScreen(
                             } else {
                                 stringResource(R.string.learn_dictation_subtitle)
                             },
-                            minutes = 2,
+                            minutes = practiceMinutes[dev.cpsaul.noticias.learning.data.PracticeTimeStore.DICTATION] ?: 2,
                             onClick = onStartDictation
                         )
                     }
@@ -278,22 +317,30 @@ fun LearnHomeScreen(
                         title = stringResource(R.string.learn_grammar_title),
                         subtitle = if (resume.grammarLeft > 0) {
                             pluralStringResource(R.plurals.learn_resume_left, resume.grammarLeft, resume.grammarLeft)
+                        } else if (grammarToPractise != null) {
+                            stringResource(R.string.grammar_to_practise, stringResource(grammarFamilyLabel(grammarToPractise)))
                         } else {
                             stringResource(R.string.learn_grammar_subtitle)
                         },
-                        minutes = 3,
+                        minutes = practiceMinutes[dev.cpsaul.noticias.learning.data.PracticeTimeStore.GRAMMAR] ?: 3,
                         onClick = onStartGrammar
                     )
                     PracticeRow(
                         title = stringResource(R.string.learn_writing_title),
                         subtitle = stringResource(R.string.learn_writing_subtitle),
-                        minutes = 5,
+                        minutes = practiceMinutes[dev.cpsaul.noticias.learning.data.PracticeTimeStore.WRITING] ?: 5,
                         onClick = onStartWriting
+                    )
+                    PracticeRow(
+                        title = stringResource(R.string.forms_title),
+                        subtitle = stringResource(R.string.forms_subtitle),
+                        minutes = practiceMinutes[dev.cpsaul.noticias.learning.data.PracticeTimeStore.FORMS] ?: 2,
+                        onClick = onStartForms
                     )
                     PracticeRow(
                         title = stringResource(R.string.pron_title),
                         subtitle = stringResource(R.string.pron_subtitle),
-                        minutes = 3,
+                        minutes = practiceMinutes[dev.cpsaul.noticias.learning.data.PracticeTimeStore.PRONUNCIATION] ?: 3,
                         onClick = onStartPronunciation
                     )
                 }
@@ -315,6 +362,14 @@ fun LearnHomeScreen(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                if (themeDecks.isNotEmpty()) {
+                    PracticeRow(
+                        title = stringResource(R.string.decks_title),
+                        subtitle = pluralStringResource(R.plurals.decks_subtitle, themeDecks.size, themeDecks.size),
+                        minutes = 3,
+                        onClick = { showDecks = true }
+                    )
+                }
             }
         }
         items(vocabulary.take(RECENT_WORDS_SHOWN), key = { "learn_word_${it.id}" }) { word ->
@@ -436,7 +491,9 @@ fun ReviewSessionScreen(
     /** Cuatro notas (con Difícil y Fácil) si se eligió en Ajustes; si no, Otra vez y Bien. */
     fourGrades: Boolean = false,
     /** Deshace la última nota (un toque impulsivo no estropea el calendario). */
-    onUndo: () -> Unit = {}
+    onUndo: () -> Unit = {},
+    /** «Apartar 2 semanas» en una palabra que se resiste (1.22.0). */
+    onSnooze: () -> Unit = {}
 ) {
     Scaffold(
         topBar = {
@@ -486,12 +543,13 @@ fun ReviewSessionScreen(
                 else -> ReviewCardStep(
                     item = current,
                     // La tarjeta se vuelve a mostrar boca arriba tras cada nota, aunque se repita
-                    stepKey = ui.session.reviewed,
+                    stepKey = ui.session.step,
                     previews = ui.previews,
                     gradingEnabled = !ui.isGrading,
                     fourGrades = fourGrades,
                     onGrade = onGrade,
-                    onSpeak = onSpeak
+                    onSpeak = onSpeak,
+                    onSnooze = onSnooze
                 )
             }
         }
@@ -592,7 +650,8 @@ private fun ReviewCardStep(
     gradingEnabled: Boolean,
     fourGrades: Boolean,
     onGrade: (FsrsRating) -> Unit,
-    onSpeak: (String, String) -> Unit
+    onSpeak: (String, String) -> Unit,
+    onSnooze: () -> Unit = {}
 ) {
     var flipped by remember(stepKey) { mutableStateOf(false) }
     // Tras girar, las notas esperan un instante: un doble toque impulsivo no puntúa una tarjeta sin verla
@@ -653,6 +712,65 @@ private fun ReviewCardStep(
             }
         } else {
             GradeButtons(previews = previews, fourGrades = fourGrades, enabled = gradingEnabled && gradesReady, onGrade = onGrade)
+            if (item.isLeech) {
+                LeechNote(item = item, enabled = gradingEnabled, onSpeak = onSpeak, onSnooze = onSnooze)
+            }
+        }
+    }
+}
+
+/**
+ * Palabra que se resiste (1.22.0): sin cifras ni rojo. Otra frase tuya para verla en otro contexto
+ * y la opción de apartarla 2 semanas, que es lo que recomiendan para no frustrarse (TDAH).
+ */
+@Composable
+private fun LeechNote(
+    item: ReviewCardItem,
+    enabled: Boolean,
+    onSpeak: (String, String) -> Unit,
+    onSnooze: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth().testTag("leech_note")
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.review_leech_title),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold
+            )
+            val other = item.otherSentence
+            if (other != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = other,
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            fontFamily = dev.cpsaul.noticias.ui.theme.EditorialSerifFamily
+                        ),
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = { onSpeak(other, item.vocab.targetLang) }) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.VolumeUp,
+                            contentDescription = stringResource(R.string.review_leech_listen)
+                        )
+                    }
+                }
+            } else {
+                Text(
+                    text = stringResource(R.string.review_leech_body),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            TextButton(onClick = onSnooze, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.review_leech_snooze), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }
@@ -1299,12 +1417,15 @@ fun GrammarPracticeScreen(
     onClose: () -> Unit,
     onAnotherRound: () -> Unit = {},
     goal: Int = 0,
-    reviewsToday: Int = 0
+    reviewsToday: Int = 0,
+    /** «Formas» (1.24.0) usa esta misma pantalla con su título y su texto de vacío. */
+    title: String? = null,
+    emptyText: String? = null
 ) {
     Scaffold(
         topBar = {
             SubScreenTopAppBar(
-                title = stringResource(R.string.learn_grammar_title),
+                title = title ?: stringResource(R.string.learn_grammar_title),
                 onBack = onClose,
                 actions = {
                     if (ui != null && !ui.isFinished && ui.sentences.isNotEmpty()) {
@@ -1331,7 +1452,7 @@ fun GrammarPracticeScreen(
             when {
                 ui.isLoading && ui.sentences.isEmpty() -> CircularProgressIndicator()
                 ui.sentences.isEmpty() -> PracticeMessage(
-                    text = stringResource(R.string.learn_grammar_empty),
+                    text = emptyText ?: stringResource(R.string.learn_grammar_empty),
                     onClose = onClose
                 )
                 ui.isFinished -> PracticeFinished(
@@ -1753,4 +1874,65 @@ private fun grammarKeyLabel(key: String): String {
         else -> null
     }
     return if (res != null) stringResource(res) else key.replaceFirstChar { it.titlecase() }
+}
+
+/** Nombre de cada familia de gramática en el idioma de la app. */
+internal fun grammarFamilyLabel(family: dev.cpsaul.noticias.learning.engine.GrammarFamily): Int = when (family) {
+    dev.cpsaul.noticias.learning.engine.GrammarFamily.CASES -> R.string.grammar_family_cases
+    dev.cpsaul.noticias.learning.engine.GrammarFamily.VERBS -> R.string.grammar_family_verbs
+    dev.cpsaul.noticias.learning.engine.GrammarFamily.WORD_ORDER -> R.string.grammar_family_word_order
+    dev.cpsaul.noticias.learning.engine.GrammarFamily.ENDINGS -> R.string.grammar_family_endings
+    dev.cpsaul.noticias.learning.engine.GrammarFamily.ARTICLES -> R.string.grammar_family_articles
+    dev.cpsaul.noticias.learning.engine.GrammarFamily.OTHER -> R.string.grammar_family_other
+}
+
+/**
+ * Mazos por tema (1.24.0): una hoja, una decisión. Una fila por mazo; tocarla empieza la ronda.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ThemeDecksSheet(
+    decks: List<dev.cpsaul.noticias.learning.engine.ThemeDecks.Deck>,
+    onPick: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 24.dp)) {
+            Text(
+                text = stringResource(R.string.decks_sheet_title),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+            decks.forEach { deck ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .clickable(role = Role.Button) { onPick(deck.key) }
+                        .testTag("deck_${deck.key}"),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (deck.isAustrian) stringResource(R.string.decks_austrian) else deck.label,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = pluralStringResource(R.plurals.decks_words, deck.vocabIds.size, deck.vocabIds.size),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 12.dp)
+                    )
+                    Icon(
+                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
 }

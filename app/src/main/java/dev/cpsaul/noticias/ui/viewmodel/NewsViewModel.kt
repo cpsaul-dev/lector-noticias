@@ -187,6 +187,13 @@ data class DictationUi(
 /** Lo que queda de un dictado o de una ronda de gramática que dejaste a medias (0 = nada). */
 data class LearningResume(val dictationLeft: Int = 0, val grammarLeft: Int = 0)
 
+/** Cuaderno de gramática (1.23.0): qué conviene practicar, lo que más practicas y tus ejemplos. */
+data class GrammarNotebookUi(
+    val toPractise: dev.cpsaul.noticias.learning.engine.GrammarFamily? = null,
+    val mostPractised: List<String> = emptyList(),
+    val examples: List<Pair<String, List<dev.cpsaul.noticias.learning.engine.GrammarNote>>> = emptyList()
+)
+
 /** Gramática en contexto: ronda corta de preguntas sobre frases de tus lecturas. */
 data class GrammarPracticeUi(
     val isLoading: Boolean = true,
@@ -296,6 +303,13 @@ data class NewsUiState(
     val dictation: DictationUi? = null,
     /** Prácticas que dejaste a medias hoy: cuántas preguntas quedan, para seguir donde lo dejaste. */
     val learningResume: LearningResume = LearningResume(),
+    /** Minutos de cada práctica en la portada de Aprender (tus medianas, 1.22.0). */
+    val grammarNotebook: GrammarNotebookUi = GrammarNotebookUi(),
+    /** Práctica «Formas» (der/die/das, haben/sein), sin IA (1.24.0). */
+    val formsPractice: GrammarPracticeUi? = null,
+    /** Mazos por tema y de austriacismos (1.24.0). */
+    val themeDecks: List<dev.cpsaul.noticias.learning.engine.ThemeDecks.Deck> = emptyList(),
+    val practiceMinutes: Map<String, Int> = dev.cpsaul.noticias.learning.data.PracticeTimeStore.DEFAULT_MINUTES,
     val grammarPractice: GrammarPracticeUi? = null,
     val writingPractice: WritingPracticeUi? = null,
     val pronunciation: PronunciationUi? = null,
@@ -368,6 +382,22 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Lo mismo en disco (semilla y posición), por si el sistema cierra la app entre medias. */
     private val resumeStore by lazy { dev.cpsaul.noticias.learning.data.PracticeResumeStore(appContext) }
+    private val practiceTimes by lazy { dev.cpsaul.noticias.learning.data.PracticeTimeStore(appContext) }
+
+    /** Cuándo empezó cada práctica abierta («Otra ronda» sigue contando la misma sesión). */
+    private val practiceStartedAt = mutableMapOf<String, Long>()
+
+    private fun startPracticeTimer(kind: String) {
+        if (kind !in practiceStartedAt) practiceStartedAt[kind] = System.currentTimeMillis()
+    }
+
+    private fun stopPracticeTimer(kind: String) {
+        val started = practiceStartedAt.remove(kind) ?: return
+        runCatching {
+            practiceTimes.record(kind, System.currentTimeMillis() - started)
+            _uiState.update { it.copy(practiceMinutes = practiceTimes.minutes()) }
+        }
+    }
     private var dictationSeed = 0L
     private var grammarSeed = 0L
     private val imageCache = ImageDiskCache(File(appContext.filesDir, "article_images"))
@@ -453,6 +483,8 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             recoverOldImages()
         }
         audioController.onArticleFinished = ::continueListening
+        dev.cpsaul.noticias.learning.audio.LearningAudioController.preferRegionalVoice =
+            preferences.state.value.learning.preferAustrianVoice
         viewModelScope.launch {
             audioController.state.collect { playback ->
                 _uiState.update { it.copy(playbackState = playback) }
@@ -1818,6 +1850,8 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         val prevLang = preferences.state.value.learning.targetLanguage
         val prevBimodal = preferences.state.value.learning.bimodalMode
         preferences.updateLearningPreferences(transform)
+        dev.cpsaul.noticias.learning.audio.LearningAudioController.preferRegionalVoice =
+            preferences.state.value.learning.preferAustrianVoice
         val newLang = preferences.state.value.learning.targetLanguage
         // La traducción al escuchar también se cambia desde Ajustes: el reproductor la aplica en el próximo «Escuchar»
         val newBimodal = preferences.state.value.learning.bimodalMode
@@ -1848,8 +1882,19 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             val marked = learningRepository.wordsToMark(lang)
             val stats = runCatching { learningRepository.statsSummary(lang) }.getOrNull()
             val newWords = runCatching { learningRepository.newWordsToMark(lang) }.getOrDefault(emptySet())
+            publishGrammarNotebook()
+            val decks = runCatching {
+                val categoryOfFeed = database.newsDao().getAllFeeds().associate { it.id to it.category }
+                val categoryOfArticle = database.newsDao().getArticleOwners()
+                    .mapNotNull { o -> categoryOfFeed[o.feedId]?.let { o.id to it } }
+                    .toMap()
+                learningRepository.themeDecks(lang, categoryOfArticle)
+            }.getOrDefault(emptyList())
+            val minutes = runCatching { practiceTimes.minutes() }.getOrDefault(dev.cpsaul.noticias.learning.data.PracticeTimeStore.DEFAULT_MINUTES)
             _uiState.update {
                 it.copy(
+                    practiceMinutes = minutes,
+                    themeDecks = decks,
                     learningNewWords = newWords,
                     learningStats = stats,
                     learningProgress = summary,
@@ -1889,6 +1934,101 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
         }
+    }
+
+    /** Una ronda con las palabras de un mazo (tema o austriacismos), primero las que tocan antes. */
+    fun startDeckReview(deckKey: String) {
+        val deck = _uiState.value.themeDecks.firstOrNull { it.key == deckKey } ?: return
+        _uiState.update { it.copy(reviewSession = ReviewSessionUi(isLoading = true)) }
+        viewModelScope.launch {
+            val focus = preferences.state.value.learning.focusMode
+            val items = learningRepository.deckReviewItems(
+                deck.vocabIds,
+                limit = if (focus) FOCUS_ROUND_SIZE else dev.cpsaul.noticias.learning.engine.ReviewSessionPlanner.SESSION_SIZE
+            )
+            val session = dev.cpsaul.noticias.learning.engine.ReviewSessionState.start(items.map { it.vocab.id })
+            val cards = items.associateBy { it.vocab.id }
+            _uiState.update {
+                it.copy(
+                    reviewSession = ReviewSessionUi(
+                        isLoading = false,
+                        session = session,
+                        cards = cards,
+                        previews = previewsFor(session.current?.let(cards::get)),
+                        outlook = null
+                    )
+                )
+            }
+        }
+    }
+
+    // --- Sección Aprender: «Formas» (der/die/das y haben/sein, sin IA) ---
+
+    private var formsItems: List<dev.cpsaul.noticias.learning.engine.FormsQuiz.Item> = emptyList()
+
+    private fun formsExercise(index: Int): dev.cpsaul.noticias.learning.engine.GrammarExercise? {
+        val item = formsItems.getOrNull(index) ?: return null
+        val article = item.kind == dev.cpsaul.noticias.learning.engine.FormsQuiz.Kind.ARTICLE
+        return dev.cpsaul.noticias.learning.engine.GrammarExercise(
+            sentence = item.sentence,
+            focus = item.focus,
+            point = if (article) "Artikel" else "Perfekt",
+            question = appContext.getString(if (article) R.string.forms_question_article else R.string.forms_question_aux, item.focus),
+            options = item.options,
+            correctIndex = item.correctIndex,
+            explanation = item.answerLine
+        )
+    }
+
+    fun startFormsPractice() {
+        startPracticeTimer(dev.cpsaul.noticias.learning.data.PracticeTimeStore.FORMS)
+        val lang = preferences.state.value.learning.targetLanguage
+        _uiState.update { it.copy(formsPractice = GrammarPracticeUi(isLoading = true)) }
+        viewModelScope.launch {
+            formsItems = runCatching { learningRepository.formsRound(lang) }.getOrDefault(emptyList())
+            _uiState.update {
+                it.copy(
+                    formsPractice = GrammarPracticeUi(
+                        isLoading = false,
+                        sentences = formsItems.map { item -> item.vocabId to item.sentence },
+                        index = 0,
+                        exercise = formsExercise(0)
+                    )
+                )
+            }
+        }
+    }
+
+    fun selectFormsOption(optionIndex: Int) {
+        var vocabId: String? = null
+        var correct = false
+        _uiState.update { state ->
+            val ui = state.formsPractice ?: return@update state
+            val exercise = ui.exercise ?: return@update state
+            if (ui.selectedIndex != null) return@update state
+            correct = optionIndex == exercise.correctIndex
+            vocabId = ui.sentences.getOrNull(ui.index)?.first
+            state.copy(formsPractice = ui.copy(selectedIndex = optionIndex, correctCount = ui.correctCount + if (correct) 1 else 0))
+        }
+        val id = vocabId ?: return
+        // Cuenta para el objetivo y la racha; el calendario de la tarjeta no cambia
+        viewModelScope.launch {
+            runCatching { learningRepository.recordPracticeResult(id, correct, affectsSchedule = false) }
+            refreshLearningStats()
+        }
+    }
+
+    fun nextFormsExercise() {
+        _uiState.update { state ->
+            val ui = state.formsPractice ?: return@update state
+            val next = ui.index + 1
+            state.copy(formsPractice = ui.copy(index = next, selectedIndex = null, exercise = formsExercise(next)))
+        }
+    }
+
+    fun endFormsPractice() {
+        stopPracticeTimer(dev.cpsaul.noticias.learning.data.PracticeTimeStore.FORMS)
+        _uiState.update { it.copy(formsPractice = null) }
     }
 
     /** «Repasa las palabras que buscaste» al terminar un artículo: una ronda solo con ellas. */
@@ -1957,6 +2097,47 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                         isGrading = false,
                         outlook = outlook,
                         undo = if (saved) undo else null
+                    )
+                )
+            }
+            refreshLearningStats()
+        }
+    }
+
+    /**
+     * «Apartar 2 semanas» en una palabra que se resiste: sale de la ronda sin nota y no vuelve hasta
+     * dentro de 14 días. No se puede deshacer con «Deshacer» (no es una nota).
+     */
+    fun snoozeReviewCard() {
+        var vocabId: String? = null
+        var next: dev.cpsaul.noticias.learning.engine.ReviewSessionState? = null
+        _uiState.update { state ->
+            val ui = state.reviewSession ?: return@update state
+            val id = ui.session.current
+            if (ui.isGrading || id == null) return@update state
+            vocabId = id
+            next = ui.session.skipCurrent()
+            state.copy(reviewSession = ui.copy(isGrading = true))
+        }
+        val id = vocabId ?: return
+        val session = next ?: return
+        viewModelScope.launch {
+            val lang = preferences.state.value.learning.targetLanguage
+            try {
+                learningRepository.snoozeCard(id)
+            } catch (e: Exception) {
+                ErrorLog.record(appContext, "Apartar palabra", e)
+            }
+            val outlook = if (session.isFinished) learningRepository.reviewOutlook(lang) else null
+            _uiState.update { state ->
+                val ui = state.reviewSession ?: return@update state
+                state.copy(
+                    reviewSession = ui.copy(
+                        session = session,
+                        previews = previewsFor(session.current?.let(ui.cards::get)),
+                        isGrading = false,
+                        outlook = outlook,
+                        undo = null
                     )
                 )
             }
@@ -2055,6 +2236,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun startDictation() {
+        startPracticeTimer(dev.cpsaul.noticias.learning.data.PracticeTimeStore.DICTATION)
         val lang = preferences.state.value.learning.targetLanguage
         val paused = pausedDictation?.takeIf { it.first == today() }?.second
         val stored = if (paused == null) storedPause(dev.cpsaul.noticias.learning.data.PracticeResumeStore.DICTATION) else null
@@ -2132,6 +2314,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Empieza una ronda de pronunciación con 5 frases de tus lecturas. */
     fun startPronunciation() {
+        startPracticeTimer(dev.cpsaul.noticias.learning.data.PracticeTimeStore.PRONUNCIATION)
         val lang = preferences.state.value.learning.targetLanguage
         _uiState.update { it.copy(pronunciation = PronunciationUi(isLoading = true)) }
         viewModelScope.launch {
@@ -2149,10 +2332,12 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun endPronunciation() {
+        stopPracticeTimer(dev.cpsaul.noticias.learning.data.PracticeTimeStore.PRONUNCIATION)
         _uiState.update { it.copy(pronunciation = null) }
     }
 
     fun endDictation() {
+        stopPracticeTimer(dev.cpsaul.noticias.learning.data.PracticeTimeStore.DICTATION)
         val ui = _uiState.value.dictation
         // Si respondiste la pregunta actual, se sigue por la siguiente
         val resumeAt = ui?.let { if (it.selectedIndex != null) it.copy(index = it.index + 1, selectedIndex = null) else it }
@@ -2168,6 +2353,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     private var practiceJob: Job? = null
 
     fun startGrammarPractice() {
+        startPracticeTimer(dev.cpsaul.noticias.learning.data.PracticeTimeStore.GRAMMAR)
         val lang = preferences.state.value.learning.targetLanguage
         practiceJob?.cancel()
         val paused = pausedGrammar?.takeIf { it.first == today() }?.second
@@ -2175,6 +2361,9 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         pausedGrammar = null
         clearPause(dev.cpsaul.noticias.learning.data.PracticeResumeStore.GRAMMAR)
         publishResume()
+        grammarFocusHint = dev.cpsaul.noticias.learning.engine.GrammarNotebook.promptHint(
+            dev.cpsaul.noticias.learning.engine.GrammarNotebook.toPractise(grammarNotes())
+        )
         if (paused != null && !paused.isFinished) {
             _uiState.update { it.copy(grammarPractice = paused.copy(isLoading = false, selectedIndex = null, exercise = null, errorMessage = null)) }
             loadGrammarExercise()
@@ -2205,7 +2394,8 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                     sentence = sentence,
                     sourceLang = prefs.targetLanguage,
                     explanationLang = prefs.explanationLanguage,
-                    cefrLevel = level
+                    cefrLevel = level,
+                    focusHint = grammarFocusHint
                 )
                 _uiState.update { s -> s.copy(grammarPractice = s.grammarPractice?.copy(isLoading = false, exercise = exercise)) }
                 prefetchNextGrammar()
@@ -2219,6 +2409,27 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private var grammarPrefetchJob: Job? = null
+
+    private val grammarNotebookStore by lazy { dev.cpsaul.noticias.learning.data.GrammarNotebookStore(appContext) }
+
+    /** Familia de gramática que esta ronda pide a la IA (la que más te ha costado); null = sin preferencia. */
+    private var grammarFocusHint: String? = null
+
+    private fun grammarNotes(): List<dev.cpsaul.noticias.learning.engine.GrammarNote> =
+        runCatching { grammarNotebookStore.load(preferences.state.value.learning.targetLanguage) }.getOrDefault(emptyList())
+
+    private fun publishGrammarNotebook() {
+        val notes = grammarNotes()
+        _uiState.update {
+            it.copy(
+                grammarNotebook = GrammarNotebookUi(
+                    toPractise = dev.cpsaul.noticias.learning.engine.GrammarNotebook.toPractise(notes),
+                    mostPractised = dev.cpsaul.noticias.learning.engine.GrammarNotebook.mostPractised(notes),
+                    examples = dev.cpsaul.noticias.learning.engine.GrammarNotebook.examples(notes)
+                )
+            )
+        }
+    }
 
     /**
      * Mientras respondes y lees la explicación, se pide ya la pregunta siguiente: queda guardada y al
@@ -2235,7 +2446,8 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                     sentence = next,
                     sourceLang = prefs.targetLanguage,
                     explanationLang = prefs.explanationLanguage,
-                    cefrLevel = runCatching { CefrLevel.valueOf(prefs.cefrLevel) }.getOrDefault(CefrLevel.B1)
+                    cefrLevel = runCatching { CefrLevel.valueOf(prefs.cefrLevel) }.getOrDefault(CefrLevel.B1),
+                    focusHint = grammarFocusHint
                 )
             } catch (e: CancellationException) {
                 throw e
@@ -2248,18 +2460,38 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     fun selectGrammarOption(optionIndex: Int) {
         var vocabId: String? = null
         var correct = false
+        var answered: dev.cpsaul.noticias.learning.engine.GrammarExercise? = null
         _uiState.update { state ->
             val ui = state.grammarPractice ?: return@update state
             val exercise = ui.exercise ?: return@update state
             if (ui.selectedIndex != null) return@update state
             correct = optionIndex == exercise.correctIndex
             vocabId = ui.sentences.getOrNull(ui.index)?.first
+            answered = exercise
             state.copy(
                 grammarPractice = ui.copy(
                     selectedIndex = optionIndex,
                     correctCount = ui.correctCount + if (correct) 1 else 0
                 )
             )
+        }
+        // Al cuaderno de gramática: el punto con tu frase (para «Tus ejemplos» y la ronda adaptativa)
+        answered?.let { ex ->
+            if (ex.point.isNotBlank()) {
+                runCatching {
+                    grammarNotebookStore.add(
+                        preferences.state.value.learning.targetLanguage,
+                        dev.cpsaul.noticias.learning.engine.GrammarNote(
+                            point = ex.point,
+                            sentence = ex.sentence,
+                            focus = ex.focus,
+                            correct = correct,
+                            atMillis = System.currentTimeMillis()
+                        )
+                    )
+                }
+                publishGrammarNotebook()
+            }
         }
         // Cuenta para el objetivo y la racha; no cambia el calendario de la palabra
         val id = vocabId ?: return
@@ -2281,6 +2513,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun endGrammarPractice() {
+        stopPracticeTimer(dev.cpsaul.noticias.learning.data.PracticeTimeStore.GRAMMAR)
         practiceJob?.cancel()
         val ui = _uiState.value.grammarPractice
         val resumeAt = ui?.let { if (it.selectedIndex != null) it.copy(index = it.index + 1, selectedIndex = null) else it }
@@ -2296,6 +2529,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     // --- Sección Aprender: escribir y corregir ---
 
     fun startWritingPractice() {
+        startPracticeTimer(dev.cpsaul.noticias.learning.data.PracticeTimeStore.WRITING)
         val lang = preferences.state.value.learning.targetLanguage
         practiceJob?.cancel()
         _uiState.update { it.copy(writingPractice = WritingPracticeUi(isLoading = true)) }
@@ -2356,6 +2590,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun endWritingPractice() {
+        stopPracticeTimer(dev.cpsaul.noticias.learning.data.PracticeTimeStore.WRITING)
         practiceJob?.cancel()
         _uiState.update { it.copy(writingPractice = null) }
     }
@@ -2998,6 +3233,8 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             pausedDictation = null
             pausedGrammar = null
             runCatching { resumeStore.clearAll() }
+            runCatching { practiceTimes.clearAll() }
+            runCatching { grammarNotebookStore.clearAll() }
             publishResume()
             refreshLearningStats()
             _uiState.update { it.copy(snackbarMessage = appContext.getString(R.string.learning_data_deleted)) }

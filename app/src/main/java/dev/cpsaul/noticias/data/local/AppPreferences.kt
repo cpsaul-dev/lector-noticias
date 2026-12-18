@@ -62,7 +62,11 @@ data class LearningPreferences(
     /** Último modo de escucha elegido en la hoja Aprender (Normal, Escucha y repite, Huecos…): se recuerda. */
     val karaokeMode: String = "OFF",
     /** Modo foco (TDAH): rondas de 5 tarjetas y Aprender con un solo paso a la vista. */
-    val focusMode: Boolean = false
+    val focusMode: Boolean = false,
+    /** Objetivo semanal de días con práctica o lectura (3, 4, 5 o 7); 0 = sin objetivo (1.22.0). */
+    val weeklyDaysGoal: Int = 0,
+    /** Voz de Austria aunque necesite red, antes que una de Alemania sin red (1.22.0). */
+    val preferAustrianVoice: Boolean = false
 )
 
 data class AppSettingsState(
@@ -193,6 +197,8 @@ class AppPreferences(context: Context) {
             .putBoolean(KEY_LEARN_FOUR_GRADES, updated.fourGrades)
             .putString(KEY_LEARN_KARAOKE, updated.karaokeMode)
             .putBoolean(KEY_LEARN_FOCUS, updated.focusMode)
+            .putInt(KEY_LEARN_WEEKLY_DAYS, updated.weeklyDaysGoal)
+            .putBoolean(KEY_LEARN_AUSTRIAN_VOICE, updated.preferAustrianVoice)
             .apply()
         _state.value = _state.value.copy(learning = updated)
     }
@@ -351,7 +357,9 @@ class AppPreferences(context: Context) {
                 dailyReviewGoal = prefs.getInt(KEY_LEARN_DAILY_GOAL, 10).coerceIn(1, 200),
                 fourGrades = prefs.getBoolean(KEY_LEARN_FOUR_GRADES, false),
                 karaokeMode = prefs.getString(KEY_LEARN_KARAOKE, "OFF").orEmpty().ifBlank { "OFF" },
-                focusMode = prefs.getBoolean(KEY_LEARN_FOCUS, false)
+                focusMode = prefs.getBoolean(KEY_LEARN_FOCUS, false),
+                weeklyDaysGoal = prefs.getInt(KEY_LEARN_WEEKLY_DAYS, 0),
+                preferAustrianVoice = prefs.getBoolean(KEY_LEARN_AUSTRIAN_VOICE, false)
             )
         )
     }
@@ -422,6 +430,8 @@ class AppPreferences(context: Context) {
         private const val KEY_LEARN_FOUR_GRADES = "learn_four_grades"
         private const val KEY_LEARN_KARAOKE = "learn_karaoke_mode"
         private const val KEY_LEARN_FOCUS = "learn_focus_mode"
+        private const val KEY_LEARN_WEEKLY_DAYS = "learn_weekly_days_goal"
+        private const val KEY_LEARN_AUSTRIAN_VOICE = "learn_prefer_austrian_voice"
     }
 }
 

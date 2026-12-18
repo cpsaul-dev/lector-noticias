@@ -144,6 +144,12 @@ data class ReadingSessionEntity(
     @ColumnInfo(name = "started_at_millis") val startedAtMillis: Long
 )
 
+/** Una palabra y un artículo donde la buscaste. */
+data class VocabArticlePair(
+    @ColumnInfo(name = "vocab_id") val vocabId: String,
+    @ColumnInfo(name = "article_id") val articleId: String
+)
+
 @Dao
 interface LearningDao {
     @Query("SELECT * FROM learning_profiles WHERE target_lang = :targetLang LIMIT 1")
@@ -191,6 +197,10 @@ interface LearningDao {
     /** Palabras que buscaste en un artículo (las que tienen una frase guardada de él). */
     @Query("SELECT DISTINCT vocab_id FROM vocabulary_context WHERE article_id = :articleId")
     suspend fun getVocabIdsForArticle(articleId: String): List<String>
+
+    /** De qué artículos sale cada palabra (mazos por tema, 1.24.0). */
+    @Query("SELECT DISTINCT vocab_id, article_id FROM vocabulary_context")
+    suspend fun getVocabArticlePairs(): List<VocabArticlePair>
 
     /** Tarjetas que tocan ahora, sin las palabras marcadas «Ya la conozco». */
     @Query(

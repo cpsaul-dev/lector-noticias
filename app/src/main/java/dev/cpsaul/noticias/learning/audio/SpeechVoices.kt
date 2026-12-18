@@ -24,14 +24,19 @@ object SpeechVoices {
     fun chooseVoice(
         candidates: List<VoiceCandidate>,
         langCode: String,
-        preferredCountry: String? = null
+        preferredCountry: String? = null,
+        /** «Voz de Austria aunque pida red» (1.22.0): el país va antes que estar sin red. */
+        preferCountryEvenIfOnline: Boolean = false
     ): VoiceCandidate? {
         val lang = Locale.forLanguageTag(langCode).language.lowercase(Locale.ROOT)
         if (lang.isBlank()) return null
         return candidates
             .filter { it.language.lowercase(Locale.ROOT) == lang && !it.notInstalled }
             .sortedWith(
-                compareBy<VoiceCandidate> { it.needsNetwork }
+                compareBy<VoiceCandidate> {
+                    if (preferCountryEvenIfOnline && preferredCountry != null && it.country.equals(preferredCountry, ignoreCase = true)) 0 else 1
+                }
+                    .thenBy { it.needsNetwork }
                     .thenBy { qualityTier(it.quality) }
                     .thenBy { if (preferredCountry != null && it.country.equals(preferredCountry, ignoreCase = true)) 0 else 1 }
                     .thenByDescending { it.quality }

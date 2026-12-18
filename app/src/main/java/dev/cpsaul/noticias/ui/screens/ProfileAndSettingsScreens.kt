@@ -806,7 +806,46 @@ fun SettingsScreen(
                                     )
                                 }
                             }
+                            // Objetivo semanal de días (1.22.0): constancia, no puntos. «No» = sin objetivo
+                            Text(
+                                text = stringResource(R.string.learn_weekly_title),
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                            Text(
+                                text = stringResource(R.string.learn_weekly_setting_sub),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                (listOf(0) + dev.cpsaul.noticias.learning.engine.WeeklyGoal.OPTIONS).forEach { days ->
+                                    FilterChip(
+                                        selected = lp.weeklyDaysGoal == days,
+                                        onClick = { onUpdateLearning { it.copy(weeklyDaysGoal = days) } },
+                                        label = {
+                                            Text(
+                                                if (days == 0) stringResource(R.string.learn_weekly_none) else days.toString(),
+                                                maxLines = 1
+                                            )
+                                        }
+                                    )
+                                }
+                            }
                         }
+                        SettingsDivider()
+                        // Voz de Austria aunque pida red (1.22.0): por defecto gana una voz sin red de Alemania
+                        SettingsRow(
+                            icon = Icons.Default.School,
+                            iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                            iconContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                            title = stringResource(R.string.learn_austrian_voice_title),
+                            subtitle = stringResource(R.string.learn_austrian_voice_sub),
+                            trailing = {
+                                Switch(
+                                    checked = lp.preferAustrianVoice,
+                                    onCheckedChange = { on -> onUpdateLearning { it.copy(preferAustrianVoice = on) } }
+                                )
+                            }
+                        )
                         SettingsDivider()
                         SettingsRow(
                             icon = Icons.Default.School,

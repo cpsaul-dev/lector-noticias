@@ -18,8 +18,19 @@ data class ReviewSessionState(
     val totalCards: Int,
     val reviewed: Int = 0,
     val failed: Int = 0,
-    val requeues: Map<String, Int> = emptyMap()
+    val requeues: Map<String, Int> = emptyMap(),
+    /** Tarjetas apartadas en esta ronda (palabras que se resisten); no cuentan como repasadas. */
+    val skipped: Int = 0
 ) {
+    /** Cambia con cada paso (nota o apartar): la tarjeta siguiente sale boca arriba. */
+    val step: Int get() = reviewed + skipped
+
+    /** «Apartar 2 semanas»: la tarjeta actual sale de la ronda sin nota. */
+    fun skipCurrent(): ReviewSessionState {
+        val head = current ?: return this
+        return copy(queue = queue.drop(1).filter { it != head }, skipped = skipped + 1)
+    }
+
     val current: String? get() = queue.firstOrNull()
     val isFinished: Boolean get() = queue.isEmpty()
     val remaining: Int get() = queue.size
@@ -269,7 +280,9 @@ object ReviewSessionPlanner {
 data class LearningDailyActivity(
     val reviewsToday: Int,
     val streakDays: Int,
-    val activeDaysThisMonth: Int = 0
+    val activeDaysThisMonth: Int = 0,
+    /** Días con práctica o lectura de lunes a hoy (objetivo semanal, 1.22.0). */
+    val activeDaysThisWeek: Int = 0
 )
 
 object LearningStreak {
@@ -312,7 +325,8 @@ object LearningStreak {
         return LearningDailyActivity(
             reviewsToday = reviewsToday,
             streakDays = streak,
-            activeDaysThisMonth = activeThisMonth
+            activeDaysThisMonth = activeThisMonth,
+            activeDaysThisWeek = WeeklyGoal.activeDaysThisWeek(reviewTimestamps + otherActivityTimestamps, nowMillis, zone)
         )
     }
 }

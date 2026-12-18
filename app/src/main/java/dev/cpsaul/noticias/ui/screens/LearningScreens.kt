@@ -368,7 +368,8 @@ fun WordLookupBottomSheet(
                 Text(
                     text = errorMessage,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error
+                    // Sin rojo (regla de Aprender): el aviso de la IA va en el color secundario del texto
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
@@ -492,7 +493,7 @@ fun SentenceAnalysisBottomSheet(
                 }
             }
             if (!errorMessage.isNullOrBlank()) {
-                Text(errorMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                Text(errorMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (result != null) {
                 Text(
@@ -1338,7 +1339,11 @@ fun VocabularyAndProgressScreen(
     onDeleteWord: (String) -> Unit,
     onSubmitReview: (String, FsrsRating) -> Unit,
     /** Racha, mejor racha, palabras dominadas y carga de los próximos 7 días. */
-    stats: dev.cpsaul.noticias.learning.engine.LearningStatsSummary? = null
+    stats: dev.cpsaul.noticias.learning.engine.LearningStatsSummary? = null,
+    /** Cuaderno de gramática (1.23.0). */
+    grammarNotebook: dev.cpsaul.noticias.ui.viewmodel.GrammarNotebookUi = dev.cpsaul.noticias.ui.viewmodel.GrammarNotebookUi(),
+    onSpeakSentence: (String, String) -> Unit = onSpeakWord,
+    targetLang: String = "de"
 ) {
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
     var query by remember { mutableStateOf("") }
@@ -1403,6 +1408,15 @@ fun VocabularyAndProgressScreen(
 
             if (stats != null && stats.hasData) {
                 item(key = "learn_stats") { LearningStatsCard(stats = stats) }
+            }
+
+            if (grammarNotebook.examples.isNotEmpty()) {
+                item(key = "grammar_notebook") {
+                    GrammarNotebookCard(
+                        notebook = grammarNotebook,
+                        onSpeak = { onSpeakSentence(it, targetLang) }
+                    )
+                }
             }
 
             item {
@@ -1549,6 +1563,81 @@ fun KaraokeStatusCard(
                             enabled = !wrong,
                             label = { Text(option, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                         )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Cuaderno de gramática (1.23.0): lo que más practicas y, por cada punto, tus frases con el trozo
+ * marcado. Sin aciertos, fallos ni porcentajes.
+ */
+@Composable
+private fun GrammarNotebookCard(
+    notebook: dev.cpsaul.noticias.ui.viewmodel.GrammarNotebookUi,
+    onSpeak: (String) -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth().testTag("grammar_notebook")
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                text = stringResource(R.string.grammar_notebook_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            if (notebook.mostPractised.isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.grammar_notebook_most, notebook.mostPractised.joinToString(", ")),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            notebook.toPractise?.let { family ->
+                Text(
+                    text = stringResource(R.string.grammar_to_practise, stringResource(grammarFamilyLabel(family))),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            notebook.examples.forEach { (point, notes) ->
+                Text(
+                    text = point,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+                notes.forEach { note ->
+                    val range = dev.cpsaul.noticias.learning.engine.PracticeParsing.uniqueFocusRange(note.sentence, note.focus)
+                    val text = androidx.compose.ui.text.buildAnnotatedString {
+                        if (range == null) {
+                            append(note.sentence)
+                        } else {
+                            append(note.sentence.substring(0, range.first))
+                            pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold))
+                            append(note.sentence.substring(range.first, range.last + 1))
+                            pop()
+                            append(note.sentence.substring(range.last + 1))
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = text,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontFamily = dev.cpsaul.noticias.ui.theme.EditorialSerifFamily
+                            ),
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(onClick = { onSpeak(note.sentence) }) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.VolumeUp,
+                                contentDescription = stringResource(R.string.grammar_notebook_listen)
+                            )
+                        }
                     }
                 }
             }
