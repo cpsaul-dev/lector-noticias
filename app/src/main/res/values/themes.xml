@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 1.26.0: color papel de Fiordo desde el primer instante (pantalla de inicio y ventana),
+         en vez del blanco o gris del tema por defecto mientras se dibuja la Portada. -->
+    <color name="pulse_window">#F7F6F2</color>
+    <style name="Theme.Pulse" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/pulse_window</item>
+        <item name="android:windowSplashScreenBackground">@color/pulse_window</item>
+    </style>
+</resources>

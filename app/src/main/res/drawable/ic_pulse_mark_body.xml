@@ -1,14 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Logo de Pulse para la cabecera: el periódico del icono, recortado. Se tiñe con el color del texto. -->
+<!-- Logo de Pulse para la cabecera: las dos líneas de titular del icono. Se tiñe con el color del texto. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="26dp"
     android:height="25dp"
     android:viewportWidth="52"
     android:viewportHeight="50">
-    <group android:translateX="-26" android:translateY="-30">
+    <group android:translateX="-28" android:translateY="-29">
         <path
             android:fillColor="#FF000000"
-            android:pathData="M34,30h38a6,6 0 0,1 6,6v38a6,6 0 0,1 -6,6h-38a8,8 0 0,1 -8,-8v-34a8,8 0 0,1 8,-8z M33,39v31a3,3 0 0,0 6,0v-31h-6z M45,54h24v4h-24z M45,64h16v4h-16z M45,40h24v8h-24z"
-            android:fillType="evenOdd" />
+            android:pathData="M37.5,51h33a1.5,1.5 0 0,1 1.5,1.5v4a1.5,1.5 0 0,1 -1.5,1.5h-33a1.5,1.5 0 0,1 -1.5,-1.5v-4a1.5,1.5 0 0,1 1.5,-1.5z M37.5,64h25a1.5,1.5 0 0,1 1.5,1.5v4a1.5,1.5 0 0,1 -1.5,1.5h-25a1.5,1.5 0 0,1 -1.5,-1.5v-4a1.5,1.5 0 0,1 1.5,-1.5z" />
     </group>
 </vector>
