@@ -106,7 +106,7 @@ private sealed interface AppRoute {
     fun depth(): Int = when (this) {
         Home -> 0
         Profile, Search -> 1
-        Saved, FeedsManage, LearningVocab, Settings, Dictation, Grammar, Writing, Pronunciation, Forms, is ReadingList -> 2
+        Saved, FeedsManage, LearningVocab, Settings, Dictation, Grammar, Writing, Pronunciation, Forms, Numbers, WordOrder, is ReadingList -> 2
         Review, About, is ArticleDetail -> 3
     }
 
@@ -127,6 +127,9 @@ private sealed interface AppRoute {
     data object Pronunciation : AppRoute
     /** «Formas»: der/die/das y haben/sein, sin IA (1.24.0). */
     data object Forms : AppRoute
+    /** «Números al oído» y «Ordena la frase», sin IA (1.24.0). */
+    data object Numbers : AppRoute
+    data object WordOrder : AppRoute
     data object About : AppRoute
 }
 
@@ -224,6 +227,8 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     AppRoute.Writing -> "writing"
                     AppRoute.Pronunciation -> "pronunciation"
                     AppRoute.Forms -> "forms"
+                    AppRoute.Numbers -> "numbers"
+                    AppRoute.WordOrder -> "word_order"
                     AppRoute.About -> "about"
                 }
             },
@@ -243,6 +248,8 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     saved == "writing" -> AppRoute.Writing
                     saved == "pronunciation" -> AppRoute.Pronunciation
                     saved == "forms" -> AppRoute.Forms
+                    saved == "numbers" -> AppRoute.Numbers
+                    saved == "word_order" -> AppRoute.WordOrder
                     saved == "about" -> AppRoute.About
                     else -> AppRoute.Home
                 }
@@ -372,6 +379,14 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                 viewModel.endFormsPractice()
                 AppRoute.Home
             }
+            AppRoute.Numbers -> {
+                viewModel.endNumbersPractice()
+                AppRoute.Home
+            }
+            AppRoute.WordOrder -> {
+                viewModel.endWordOrderPractice()
+                AppRoute.Home
+            }
             AppRoute.Writing -> {
                 viewModel.endWritingPractice()
                 AppRoute.Home
@@ -476,6 +491,14 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                             onStartForms = {
                                 viewModel.startFormsPractice()
                                 currentRoute = AppRoute.Forms
+                            },
+                            onStartNumbers = {
+                                viewModel.startNumbersPractice()
+                                currentRoute = AppRoute.Numbers
+                            },
+                            onStartWordOrder = {
+                                viewModel.startWordOrderPractice()
+                                currentRoute = AppRoute.WordOrder
                             },
                             onStartDeck = { key ->
                                 viewModel.startDeckReview(key)
@@ -1150,6 +1173,48 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     )
                 }
 
+                AppRoute.Numbers -> {
+                    LaunchedEffect(Unit) {
+                        if (uiState.numbersPractice == null) viewModel.startNumbersPractice()
+                    }
+                    dev.cpsaul.noticias.ui.screens.GrammarPracticeScreen(
+                        ui = uiState.numbersPractice,
+                        onSelect = viewModel::selectNumberOption,
+                        onNext = viewModel::nextNumberExercise,
+                        onRetry = viewModel::startNumbersPractice,
+                        onClose = {
+                            viewModel.endNumbersPractice()
+                            currentRoute = AppRoute.Home
+                        },
+                        onAnotherRound = viewModel::startNumbersPractice,
+                        // No cuenta para el objetivo: no hay palabra ni tarjeta detrás
+                        goal = 0,
+                        title = stringResource(R.string.numbers_title),
+                        onListen = { viewModel.speakCurrentNumber() },
+                        onListenSlow = { viewModel.speakCurrentNumber(slow = true) }
+                    )
+                }
+
+                AppRoute.WordOrder -> {
+                    LaunchedEffect(Unit) {
+                        if (uiState.wordOrder == null) viewModel.startWordOrderPractice()
+                    }
+                    dev.cpsaul.noticias.ui.screens.WordOrderScreen(
+                        ui = uiState.wordOrder,
+                        onTogglePiece = viewModel::toggleWordOrderPiece,
+                        onCheck = viewModel::checkWordOrder,
+                        onNext = viewModel::nextWordOrder,
+                        onListen = viewModel::speakWordOrderSentence,
+                        onClose = {
+                            viewModel.endWordOrderPractice()
+                            currentRoute = AppRoute.Home
+                        },
+                        onAnotherRound = viewModel::startWordOrderPractice,
+                        goal = uiState.settings.learning.dailyReviewGoal.coerceAtLeast(1),
+                        reviewsToday = uiState.learningActivity.reviewsToday
+                    )
+                }
+
                 AppRoute.Writing -> {
                     LaunchedEffect(Unit) {
                         if (uiState.writingPractice == null) viewModel.startWritingPractice()
@@ -1223,7 +1288,9 @@ private class LearnNavigation(
     val onStartWriting: () -> Unit,
     val onStartPronunciation: () -> Unit,
     val onStartForms: () -> Unit,
-    val onStartDeck: (String) -> Unit
+    val onStartDeck: (String) -> Unit,
+    val onStartNumbers: () -> Unit = {},
+    val onStartWordOrder: () -> Unit = {}
 )
 
 @Composable
@@ -1417,7 +1484,10 @@ private fun HomeTabScaffold(
                                 grammarToPractise = uiState.grammarNotebook.toPractise,
                                 onStartForms = learnNav.onStartForms,
                                 themeDecks = uiState.themeDecks,
-                                onStartDeck = learnNav.onStartDeck
+                                onStartDeck = learnNav.onStartDeck,
+                                onStartNumbers = learnNav.onStartNumbers,
+                                onStartWordOrder = learnNav.onStartWordOrder,
+                                showNumbers = uiState.settings.learning.targetLanguage.lowercase().startsWith("de")
                             )
                         }
                     }
