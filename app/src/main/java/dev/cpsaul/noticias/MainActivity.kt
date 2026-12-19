@@ -102,14 +102,16 @@ import dev.cpsaul.noticias.ui.screens.SettingsScreen
 import dev.cpsaul.noticias.ui.theme.PulsoTheme
 import dev.cpsaul.noticias.ui.viewmodel.ArticleAiState
 import dev.cpsaul.noticias.ui.viewmodel.ArticleFactCheckState
+import dev.cpsaul.noticias.learning.engine.LearningPractice
 import dev.cpsaul.noticias.ui.viewmodel.NewsViewModel
+import dev.cpsaul.noticias.ui.viewmodel.learningPathPlan
 
 private sealed interface AppRoute {
     fun depth(): Int = when (this) {
         Home -> 0
         Profile, Search -> 1
         Saved, FeedsManage, LearningVocab, Settings, Dictation, Grammar, Writing, Pronunciation, Forms, Numbers, WordOrder, is ReadingList -> 2
-        Review, About, is ArticleDetail -> 3
+        Review, PathNext, About, is ArticleDetail -> 3
     }
 
     data object Home : AppRoute
@@ -132,6 +134,8 @@ private sealed interface AppRoute {
     /** «Números al oído» y «Ordena la frase», sin IA (1.24.0). */
     data object Numbers : AppRoute
     data object WordOrder : AppRoute
+    /** Entre paso y paso del camino de Aprender (1.36.0). */
+    data object PathNext : AppRoute
     data object About : AppRoute
 }
 
@@ -230,6 +234,9 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
     val isExpandedWidth = LocalConfiguration.current.screenWidthDp >= 840
 
     var selectedTab by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
+    // Aprender (1.36.0): la práctica abierta desde su portada y si forma parte del camino («Empezar»)
+    var activePractice by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<LearningPractice?>(null) }
+    var pathSession by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     var currentRoute by androidx.compose.runtime.saveable.rememberSaveable(
         stateSaver = androidx.compose.runtime.saveable.Saver(
             save = { route ->
@@ -251,6 +258,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     AppRoute.Forms -> "forms"
                     AppRoute.Numbers -> "numbers"
                     AppRoute.WordOrder -> "word_order"
+                    AppRoute.PathNext -> "path_next"
                     AppRoute.About -> "about"
                 }
             },
@@ -272,6 +280,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     saved == "forms" -> AppRoute.Forms
                     saved == "numbers" -> AppRoute.Numbers
                     saved == "word_order" -> AppRoute.WordOrder
+                    saved == "path_next" -> AppRoute.PathNext
                     saved == "about" -> AppRoute.About
                     else -> AppRoute.Home
                 }
@@ -297,6 +306,71 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
         val msg = uiState.snackbarMessage ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(msg)
         viewModel.clearSnackbar()
+    }
+
+    LaunchedEffect(currentRoute) {
+        if (currentRoute == AppRoute.Home) {
+            activePractice = null
+            pathSession = false
+        }
+    }
+
+    fun startPractice(practice: LearningPractice, inPath: Boolean) {
+        activePractice = practice
+        pathSession = inPath
+        currentRoute = when (practice) {
+            LearningPractice.REVIEW, LearningPractice.DECK -> {
+                viewModel.startReviewSession()
+                AppRoute.Review
+            }
+            LearningPractice.DICTATION -> {
+                viewModel.startDictation()
+                AppRoute.Dictation
+            }
+            LearningPractice.NUMBERS -> {
+                viewModel.startNumbersPractice()
+                AppRoute.Numbers
+            }
+            LearningPractice.FORMS -> {
+                viewModel.startFormsPractice()
+                AppRoute.Forms
+            }
+            LearningPractice.GRAMMAR -> {
+                viewModel.startGrammarPractice()
+                AppRoute.Grammar
+            }
+            LearningPractice.WORD_ORDER -> {
+                viewModel.startWordOrderPractice()
+                AppRoute.WordOrder
+            }
+            LearningPractice.PRONUNCIATION -> {
+                viewModel.startPronunciation()
+                AppRoute.Pronunciation
+            }
+            LearningPractice.WRITING -> {
+                viewModel.startWritingPractice()
+                AppRoute.Writing
+            }
+        }
+    }
+
+    fun startDeck(key: String, inPath: Boolean) {
+        activePractice = LearningPractice.DECK
+        pathSession = inPath
+        viewModel.startDeckReview(key)
+        currentRoute = AppRoute.Review
+    }
+
+    /**
+     * Salir de una práctica: a la portada de Aprender o, en el camino, al paso siguiente si esta ya
+     * está hecha ([done]) o no tenía material ([empty]).
+     */
+    fun closePractice(done: Boolean, empty: Boolean, end: () -> Unit) {
+        val practice = activePractice
+        val goOn = pathSession && practice != null && (done || empty)
+        if (goOn && empty && practice != null) viewModel.skipPracticeStep(practice)
+        end()
+        currentRoute = if (goOn) AppRoute.PathNext else AppRoute.Home
     }
 
     fun openUrl(url: String) {
@@ -417,6 +491,10 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                 viewModel.endPronunciation()
                 AppRoute.Home
             }
+            AppRoute.PathNext -> {
+                viewModel.endReviewSession()
+                AppRoute.Home
+            }
             is AppRoute.ArticleDetail -> detailReturnRoute
             else -> AppRoute.Home
         }
@@ -490,42 +568,8 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                 viewModel.refreshLearningStats()
                                 currentRoute = AppRoute.LearningVocab
                             },
-                            onStartReview = {
-                                viewModel.startReviewSession()
-                                currentRoute = AppRoute.Review
-                            },
-                            onStartDictation = {
-                                viewModel.startDictation()
-                                currentRoute = AppRoute.Dictation
-                            },
-                            onStartGrammar = {
-                                viewModel.startGrammarPractice()
-                                currentRoute = AppRoute.Grammar
-                            },
-                            onStartWriting = {
-                                viewModel.startWritingPractice()
-                                currentRoute = AppRoute.Writing
-                            },
-                            onStartPronunciation = {
-                                viewModel.startPronunciation()
-                                currentRoute = AppRoute.Pronunciation
-                            },
-                            onStartForms = {
-                                viewModel.startFormsPractice()
-                                currentRoute = AppRoute.Forms
-                            },
-                            onStartNumbers = {
-                                viewModel.startNumbersPractice()
-                                currentRoute = AppRoute.Numbers
-                            },
-                            onStartWordOrder = {
-                                viewModel.startWordOrderPractice()
-                                currentRoute = AppRoute.WordOrder
-                            },
-                            onStartDeck = { key ->
-                                viewModel.startDeckReview(key)
-                                currentRoute = AppRoute.Review
-                            }
+                            onStartPractice = ::startPractice,
+                            onStartDeck = { key -> startDeck(key, inPath = false) }
                         )
 
                         if (isExpandedWidth) {
@@ -1119,6 +1163,17 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     LaunchedEffect(Unit) {
                         if (uiState.reviewSession == null) viewModel.startReviewSession()
                     }
+                    val practiceDone = uiState.reviewSession?.let { !it.isLoading && it.session.totalCards > 0 && it.session.isFinished } == true
+                    val practiceEmpty = uiState.reviewSession?.let { !it.isLoading && it.session.totalCards == 0 } == true
+                    LaunchedEffect(practiceDone) {
+                        // Se mira el estado actual: al volver con «Deshacer», la ronda ya no está terminada
+                        val finished = viewModel.uiState.value.reviewSession?.session?.isFinished == true
+                        if (practiceDone && finished) activePractice?.let {
+                            viewModel.markPracticeDone(it)
+                            // La ronda sigue abierta en el paso siguiente para poder deshacer la última nota
+                            if (pathSession) closePractice(done = true, empty = false) {}
+                        }
+                    }
                     dev.cpsaul.noticias.ui.screens.ReviewSessionScreen(
                         ui = uiState.reviewSession,
                         goal = uiState.settings.learning.dailyReviewGoal.coerceAtLeast(1),
@@ -1126,10 +1181,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                         onGrade = viewModel::gradeReviewCard,
                         onSpeak = viewModel::speakWord,
                         onAnotherRound = viewModel::startReviewSession,
-                        onClose = {
-                            viewModel.endReviewSession()
-                            currentRoute = AppRoute.Home
-                        },
+                        onClose = { closePractice(practiceDone, practiceEmpty, viewModel::endReviewSession) },
                         fourGrades = uiState.settings.learning.fourGrades,
                         onUndo = viewModel::undoLastReview,
                         onSnooze = viewModel::snoozeReviewCard
@@ -1140,16 +1192,21 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     LaunchedEffect(Unit) {
                         if (uiState.dictation == null) viewModel.startDictation()
                     }
+                    val practiceDone = uiState.dictation?.let { it.isFinished && it.exercises.isNotEmpty() } == true
+                    val practiceEmpty = uiState.dictation?.let { !it.isLoading && it.exercises.isEmpty() } == true
+                    LaunchedEffect(practiceDone) {
+                        if (practiceDone) activePractice?.let {
+                            viewModel.markPracticeDone(it)
+                            if (pathSession) closePractice(done = true, empty = false) { viewModel.endDictation() }
+                        }
+                    }
                     dev.cpsaul.noticias.ui.screens.DictationScreen(
                         ui = uiState.dictation,
                         voiceReady = uiState.playbackState.isTtsReady,
                         onSelect = viewModel::selectDictationOption,
                         onNext = viewModel::nextDictationExercise,
                         onListen = viewModel::speakDictationSentence,
-                        onClose = {
-                            viewModel.endDictation()
-                            currentRoute = AppRoute.Home
-                        },
+                        onClose = { closePractice(practiceDone, practiceEmpty, viewModel::endDictation) },
                         goal = uiState.settings.learning.dailyReviewGoal.coerceAtLeast(1),
                         reviewsToday = uiState.learningActivity.reviewsToday,
                         onAnotherRound = viewModel::startDictation,
@@ -1163,15 +1220,20 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     LaunchedEffect(Unit) {
                         if (uiState.grammarPractice == null) viewModel.startGrammarPractice()
                     }
+                    val practiceDone = uiState.grammarPractice?.isFinished == true
+                    val practiceEmpty = uiState.grammarPractice?.let { !it.isLoading && it.sentences.isEmpty() && it.errorMessage == null } == true
+                    LaunchedEffect(practiceDone) {
+                        if (practiceDone) activePractice?.let {
+                            viewModel.markPracticeDone(it)
+                            if (pathSession) closePractice(done = true, empty = false) { viewModel.endGrammarPractice() }
+                        }
+                    }
                     dev.cpsaul.noticias.ui.screens.GrammarPracticeScreen(
                         ui = uiState.grammarPractice,
                         onSelect = viewModel::selectGrammarOption,
                         onNext = viewModel::nextGrammarExercise,
                         onRetry = viewModel::loadGrammarExercise,
-                        onClose = {
-                            viewModel.endGrammarPractice()
-                            currentRoute = AppRoute.Home
-                        },
+                        onClose = { closePractice(practiceDone, practiceEmpty, viewModel::endGrammarPractice) },
                         onAnotherRound = viewModel::startGrammarPractice,
                         goal = uiState.settings.learning.dailyReviewGoal.coerceAtLeast(1),
                         reviewsToday = uiState.learningActivity.reviewsToday
@@ -1182,15 +1244,20 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     LaunchedEffect(Unit) {
                         if (uiState.formsPractice == null) viewModel.startFormsPractice()
                     }
+                    val practiceDone = uiState.formsPractice?.isFinished == true
+                    val practiceEmpty = uiState.formsPractice?.let { !it.isLoading && it.sentences.isEmpty() && it.errorMessage == null } == true
+                    LaunchedEffect(practiceDone) {
+                        if (practiceDone) activePractice?.let {
+                            viewModel.markPracticeDone(it)
+                            if (pathSession) closePractice(done = true, empty = false) { viewModel.endFormsPractice() }
+                        }
+                    }
                     dev.cpsaul.noticias.ui.screens.GrammarPracticeScreen(
                         ui = uiState.formsPractice,
                         onSelect = viewModel::selectFormsOption,
                         onNext = viewModel::nextFormsExercise,
                         onRetry = viewModel::startFormsPractice,
-                        onClose = {
-                            viewModel.endFormsPractice()
-                            currentRoute = AppRoute.Home
-                        },
+                        onClose = { closePractice(practiceDone, practiceEmpty, viewModel::endFormsPractice) },
                         onAnotherRound = viewModel::startFormsPractice,
                         goal = uiState.settings.learning.dailyReviewGoal.coerceAtLeast(1),
                         reviewsToday = uiState.learningActivity.reviewsToday,
@@ -1203,15 +1270,20 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     LaunchedEffect(Unit) {
                         if (uiState.numbersPractice == null) viewModel.startNumbersPractice()
                     }
+                    val practiceDone = uiState.numbersPractice?.isFinished == true
+                    val practiceEmpty = uiState.numbersPractice?.let { !it.isLoading && it.sentences.isEmpty() && it.errorMessage == null } == true
+                    LaunchedEffect(practiceDone) {
+                        if (practiceDone) activePractice?.let {
+                            viewModel.markPracticeDone(it)
+                            if (pathSession) closePractice(done = true, empty = false) { viewModel.endNumbersPractice() }
+                        }
+                    }
                     dev.cpsaul.noticias.ui.screens.GrammarPracticeScreen(
                         ui = uiState.numbersPractice,
                         onSelect = viewModel::selectNumberOption,
                         onNext = viewModel::nextNumberExercise,
                         onRetry = viewModel::startNumbersPractice,
-                        onClose = {
-                            viewModel.endNumbersPractice()
-                            currentRoute = AppRoute.Home
-                        },
+                        onClose = { closePractice(practiceDone, practiceEmpty, viewModel::endNumbersPractice) },
                         onAnotherRound = viewModel::startNumbersPractice,
                         // No cuenta para el objetivo: no hay palabra ni tarjeta detrás
                         goal = 0,
@@ -1225,16 +1297,21 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     LaunchedEffect(Unit) {
                         if (uiState.wordOrder == null) viewModel.startWordOrderPractice()
                     }
+                    val practiceDone = uiState.wordOrder?.isFinished == true
+                    val practiceEmpty = uiState.wordOrder?.let { !it.isLoading && it.items.isEmpty() } == true
+                    LaunchedEffect(practiceDone) {
+                        if (practiceDone) activePractice?.let {
+                            viewModel.markPracticeDone(it)
+                            if (pathSession) closePractice(done = true, empty = false) { viewModel.endWordOrderPractice() }
+                        }
+                    }
                     dev.cpsaul.noticias.ui.screens.WordOrderScreen(
                         ui = uiState.wordOrder,
                         onTogglePiece = viewModel::toggleWordOrderPiece,
                         onCheck = viewModel::checkWordOrder,
                         onNext = viewModel::nextWordOrder,
                         onListen = viewModel::speakWordOrderSentence,
-                        onClose = {
-                            viewModel.endWordOrderPractice()
-                            currentRoute = AppRoute.Home
-                        },
+                        onClose = { closePractice(practiceDone, practiceEmpty, viewModel::endWordOrderPractice) },
                         onAnotherRound = viewModel::startWordOrderPractice,
                         goal = uiState.settings.learning.dailyReviewGoal.coerceAtLeast(1),
                         reviewsToday = uiState.learningActivity.reviewsToday
@@ -1245,15 +1322,19 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     LaunchedEffect(Unit) {
                         if (uiState.writingPractice == null) viewModel.startWritingPractice()
                     }
+                    val practiceDone = uiState.writingPractice?.feedback != null
+                    val practiceEmpty = uiState.writingPractice?.let { !it.isLoading && it.words.isEmpty() } == true
+                    LaunchedEffect(practiceDone) {
+                        if (practiceDone) activePractice?.let {
+                            viewModel.markPracticeDone(it)
+                        }
+                    }
                     dev.cpsaul.noticias.ui.screens.WritingPracticeScreen(
                         ui = uiState.writingPractice,
                         onTextChange = viewModel::updateWritingText,
                         onSubmit = viewModel::submitWriting,
                         onRetry = viewModel::retryWriting,
-                        onClose = {
-                            viewModel.endWritingPractice()
-                            currentRoute = AppRoute.Home
-                        },
+                        onClose = { closePractice(practiceDone, practiceEmpty, viewModel::endWritingPractice) },
                         onSpeak = viewModel::speakWord,
                         goal = uiState.settings.learning.dailyReviewGoal.coerceAtLeast(1),
                         reviewsToday = uiState.learningActivity.reviewsToday
@@ -1264,18 +1345,52 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     LaunchedEffect(Unit) {
                         if (uiState.pronunciation == null) viewModel.startPronunciation()
                     }
+                    val practiceDone = uiState.pronunciation?.let { it.isFinished && it.sentences.isNotEmpty() } == true
+                    val practiceEmpty = uiState.pronunciation?.let { !it.isLoading && it.sentences.isEmpty() } == true
+                    LaunchedEffect(practiceDone) {
+                        if (practiceDone) activePractice?.let {
+                            viewModel.markPracticeDone(it)
+                            if (pathSession) closePractice(done = true, empty = false) { viewModel.endPronunciation() }
+                        }
+                    }
                     dev.cpsaul.noticias.ui.screens.PronunciationScreen(
                         ui = uiState.pronunciation,
                         targetLang = uiState.settings.learning.targetLanguage,
                         onListen = { viewModel.speakWord(it, uiState.settings.learning.targetLanguage) },
                         onNext = viewModel::nextPronunciation,
                         onAnotherRound = viewModel::startPronunciation,
-                        onClose = {
-                            viewModel.endPronunciation()
-                            currentRoute = AppRoute.Home
-                        }
+                        onClose = { closePractice(practiceDone, practiceEmpty, viewModel::endPronunciation) }
                     )
                 }
+
+                AppRoute.PathNext -> dev.cpsaul.noticias.ui.screens.PathNextScreen(
+                    path = uiState.learningPathPlan(),
+                    justDone = activePractice?.let { dev.cpsaul.noticias.learning.engine.PathStep.of(it) },
+                    dueCards = uiState.learningProgress?.dueCardsCount ?: 0,
+                    goal = uiState.settings.learning.dailyReviewGoal.coerceAtLeast(1),
+                    reviewsToday = uiState.learningActivity.reviewsToday,
+                    nextReviewMillis = uiState.learningProgress?.nextReviewMillis,
+                    practiceMinutes = uiState.practiceMinutes,
+                    resume = uiState.learningResume,
+                    grammarToPractise = uiState.grammarNotebook.toPractise,
+                    themeDecks = uiState.themeDecks,
+                    isGerman = uiState.settings.learning.targetLanguage.lowercase().startsWith("de"),
+                    onStartPractice = { practice ->
+                        viewModel.endReviewSession()
+                        startPractice(practice, inPath = true)
+                    },
+                    onStartDeck = { key -> startDeck(key, inPath = true) },
+                    onLeave = {
+                        viewModel.endReviewSession()
+                        currentRoute = AppRoute.Home
+                    },
+                    onUndo = uiState.reviewSession?.takeIf { it.undo != null && !it.isGrading }?.let {
+                        {
+                            viewModel.undoLastReview()
+                            currentRoute = AppRoute.Review
+                        }
+                    }
+                )
 
                 AppRoute.FeedsManage -> FeedsManageScreen(
                     feeds = uiState.feeds,
@@ -1308,15 +1423,8 @@ private class LearnNavigation(
     val onSearch: () -> Unit,
     val onOpenSettings: () -> Unit,
     val onOpenVocabulary: () -> Unit,
-    val onStartReview: () -> Unit,
-    val onStartDictation: () -> Unit,
-    val onStartGrammar: () -> Unit,
-    val onStartWriting: () -> Unit,
-    val onStartPronunciation: () -> Unit,
-    val onStartForms: () -> Unit,
-    val onStartDeck: (String) -> Unit,
-    val onStartNumbers: () -> Unit = {},
-    val onStartWordOrder: () -> Unit = {}
+    val onStartPractice: (LearningPractice, Boolean) -> Unit,
+    val onStartDeck: (String) -> Unit
 )
 
 @Composable
@@ -1497,16 +1605,12 @@ private fun HomeTabScaffold(
                             LearnHomeScreen(
                                 learningPrefs = uiState.settings.learning,
                                 progress = uiState.learningProgress,
-                                activity = uiState.learningActivity,
                                 vocabulary = uiState.learningVocabulary,
-                                onStartReview = learnNav.onStartReview,
-                                onStartDictation = learnNav.onStartDictation,
-                                onStartGrammar = learnNav.onStartGrammar,
-                                onStartWriting = learnNav.onStartWriting,
-                                onStartPronunciation = learnNav.onStartPronunciation,
+                                path = uiState.learningPathPlan(),
+                                onStartPractice = learnNav.onStartPractice,
+                                onStartDeck = learnNav.onStartDeck,
                                 onOpenVocabulary = learnNav.onOpenVocabulary,
                                 onOpenSettings = learnNav.onOpenSettings,
-                                onSpeakWord = viewModel::speakWord,
                                 bottomPadding = bottomPadding,
                                 modifier = contentModifier,
                                 header = { pageHeader(title) },
@@ -1514,12 +1618,7 @@ private fun HomeTabScaffold(
                                 resume = uiState.learningResume,
                                 practiceMinutes = uiState.practiceMinutes,
                                 grammarToPractise = uiState.grammarNotebook.toPractise,
-                                onStartForms = learnNav.onStartForms,
-                                themeDecks = uiState.themeDecks,
-                                onStartDeck = learnNav.onStartDeck,
-                                onStartNumbers = learnNav.onStartNumbers,
-                                onStartWordOrder = learnNav.onStartWordOrder,
-                                showNumbers = uiState.settings.learning.targetLanguage.lowercase().startsWith("de")
+                                themeDecks = uiState.themeDecks
                             )
                         }
                     }

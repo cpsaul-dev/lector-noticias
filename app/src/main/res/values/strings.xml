@@ -871,4 +871,32 @@
     <string name="reader_display_short">Aa</string>
     <string name="reader_share_short">Compartir</string>
     <string name="reader_more_short">Más</string>
+    <!-- Aprender: camino de cuatro pasos (1.36.0) -->
+    <string name="path_step_recall">Recordar</string>
+    <string name="path_step_listen">Escuchar</string>
+    <string name="path_step_build">Construir</string>
+    <string name="path_step_use">Usar</string>
+    <string name="path_start">Empezar · %1$d min</string>
+    <string name="path_continue">Seguir · %1$d min</string>
+    <string name="path_line">%1$s · %2$d min</string>
+    <string name="path_done">Hecho</string>
+    <string name="path_up_to_date">Al día</string>
+    <string name="path_not_today">Hoy no toca</string>
+    <string name="path_up_next">Siguiente paso</string>
+    <string name="path_today_chip">Hoy</string>
+    <string name="path_complete">Camino hecho por hoy</string>
+    <string name="path_more_cards">Otra ronda de tarjetas</string>
+    <string name="path_cards">Tarjetas</string>
+    <string name="path_now">Ahora toca</string>
+    <string name="path_step_then">%1$s, hecho. Ahora toca</string>
+    <string name="path_next">Seguir</string>
+    <string name="path_change">Cambiar ejercicio</string>
+    <string name="path_leave">Dejarlo por hoy</string>
+    <string name="path_steps_a11y">%1$d de %2$d pasos hechos</string>
+    <plurals name="path_cards_count">
+        <item quantity="one">%d tarjeta</item>
+        <item quantity="other">%d tarjetas</item>
+    </plurals>
+    <string name="learn_more_settings">Más ajustes</string>
+    <string name="learn_more_settings_sub">Explicaciones, cuántos repasos, notas, exportar y borrar</string>
 </resources>
