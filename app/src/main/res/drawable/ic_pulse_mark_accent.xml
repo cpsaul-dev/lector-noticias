@@ -5,9 +5,9 @@
     android:height="25dp"
     android:viewportWidth="52"
     android:viewportHeight="50">
-    <group android:translateX="-29" android:translateY="-29">
+    <group android:translateX="-28" android:translateY="-29">
         <path
             android:fillColor="#B86B4B"
-            android:pathData="M62,68h8v8h-8z" />
+            android:pathData="M76,56m-4,0a4,4 0 1,0 8,0a4,4 0 1,0 -8,0" />
     </group>
 </vector>

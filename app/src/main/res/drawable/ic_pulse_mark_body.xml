@@ -1,14 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Logo de Pulse para la cabecera: la «P» del icono. Se tiñe con el color del texto. -->
+<!-- Logo de Pulse para la cabecera: el pulso del icono. Se tiñe con el color del texto. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="26dp"
     android:height="25dp"
     android:viewportWidth="52"
     android:viewportHeight="50">
-    <group android:translateX="-29" android:translateY="-29">
+    <group android:translateX="-28" android:translateY="-29">
         <path
-            android:fillColor="#FF000000"
-            android:fillType="evenOdd"
-            android:pathData="M40,32H57a13,13 0 0,1 0,26H48V76H40z M48,40V50H57a5,5 0 0,0 0,-10z" />
+            android:pathData="M32,56H45L50,42L58,68L63,56H70"
+            android:strokeColor="#FF000000"
+            android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
     </group>
 </vector>

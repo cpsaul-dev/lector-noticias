@@ -1,16 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 1.26.0: «P.» en papel sobre azul fiordo; el punto terracota es el único acento (el punto
-     final de un titular). Dentro de la zona segura (círculo de 66 dp). -->
+<!-- 1.26.0: una línea de pulso en papel que acaba en un punto terracota, sobre azul fiordo. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
     <path
-        android:fillColor="#F7F6F2"
-        android:fillType="evenOdd"
-        android:pathData="M40,32H57a13,13 0 0,1 0,26H48V76H40z M48,40V50H57a5,5 0 0,0 0,-10z" />
+        android:pathData="M32,56H45L50,42L58,68L63,56H70"
+        android:strokeColor="#F7F6F2"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
     <path
         android:fillColor="#D98A68"
-        android:pathData="M62,68h8v8h-8z" />
+        android:pathData="M76,56m-4,0a4,4 0 1,0 8,0a4,4 0 1,0 -8,0" />
 </vector>
