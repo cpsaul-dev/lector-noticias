@@ -830,6 +830,29 @@ fun SettingsScreen(
                                     )
                                 }
                             }
+                            // Cuántos repasos (1.24.0): la retención deseada de FSRS con palabras, sin porcentajes
+                            Text(
+                                text = stringResource(R.string.learn_retention_title),
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                            Text(
+                                text = stringResource(R.string.learn_retention_sub),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf(
+                                    0.85 to R.string.learn_retention_fewer,
+                                    0.90 to R.string.learn_retention_normal,
+                                    0.95 to R.string.learn_retention_more
+                                ).forEach { (value, label) ->
+                                    FilterChip(
+                                        selected = kotlin.math.abs(lp.desiredRetention - value) < 0.02,
+                                        onClick = { onUpdateLearning { it.copy(desiredRetention = value) } },
+                                        label = { Text(stringResource(label), maxLines = 1) }
+                                    )
+                                }
+                            }
                         }
                         SettingsDivider()
                         // Voz de Austria aunque pida red (1.22.0): por defecto gana una voz sin red de Alemania

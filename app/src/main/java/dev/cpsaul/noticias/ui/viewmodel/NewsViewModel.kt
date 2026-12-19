@@ -208,6 +208,21 @@ data class GrammarPracticeUi(
     val isFinished: Boolean get() = !isLoading && sentences.isNotEmpty() && index >= sentences.size
 }
 
+/** «Ordena la frase» (1.24.0): los trozos que ya colocaste, en orden, y si ya se comprobó. */
+data class WordOrderUi(
+    val isLoading: Boolean = true,
+    val items: List<dev.cpsaul.noticias.learning.engine.WordOrder.Item> = emptyList(),
+    val index: Int = 0,
+    /** Índices de los trozos colocados, en el orden en que los tocaste. */
+    val placed: List<Int> = emptyList(),
+    /** null mientras no se comprueba; luego, si acertaste. */
+    val result: Boolean? = null,
+    val correctCount: Int = 0
+) {
+    val current: dev.cpsaul.noticias.learning.engine.WordOrder.Item? get() = items.getOrNull(index)
+    val isFinished: Boolean get() = !isLoading && items.isNotEmpty() && index >= items.size
+}
+
 /** Escribir y corregir: 2 o 3 frases con las palabras de hoy. */
 data class WritingPracticeUi(
     val isLoading: Boolean = true,
@@ -307,6 +322,10 @@ data class NewsUiState(
     val grammarNotebook: GrammarNotebookUi = GrammarNotebookUi(),
     /** Práctica «Formas» (der/die/das, haben/sein), sin IA (1.24.0). */
     val formsPractice: GrammarPracticeUi? = null,
+    /** «Números al oído» (1.24.0): misma pantalla que «Formas», con la cifra solo de oído. */
+    val numbersPractice: GrammarPracticeUi? = null,
+    /** «Ordena la frase» (1.24.0). */
+    val wordOrder: WordOrderUi? = null,
     /** Mazos por tema y de austriacismos (1.24.0). */
     val themeDecks: List<dev.cpsaul.noticias.learning.engine.ThemeDecks.Deck> = emptyList(),
     val practiceMinutes: Map<String, Int> = dev.cpsaul.noticias.learning.data.PracticeTimeStore.DEFAULT_MINUTES,
@@ -1968,16 +1987,40 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun formsExercise(index: Int): dev.cpsaul.noticias.learning.engine.GrammarExercise? {
         val item = formsItems.getOrNull(index) ?: return null
-        val article = item.kind == dev.cpsaul.noticias.learning.engine.FormsQuiz.Kind.ARTICLE
+        val kinds = dev.cpsaul.noticias.learning.engine.FormsQuiz.Kind
+        val (point, question) = when (item.kind) {
+            kinds.ARTICLE -> "Artikel" to R.string.forms_question_article
+            kinds.AUXILIARY -> "Perfekt" to R.string.forms_question_aux
+            kinds.PLURAL -> "Plural" to R.string.forms_question_plural
+            kinds.CASE -> "Kasus" to R.string.forms_question_case
+        }
+        val rule = item.rule?.let(::formsRuleText)
         return dev.cpsaul.noticias.learning.engine.GrammarExercise(
             sentence = item.sentence,
             focus = item.focus,
-            point = if (article) "Artikel" else "Perfekt",
-            question = appContext.getString(if (article) R.string.forms_question_article else R.string.forms_question_aux, item.focus),
+            point = point,
+            question = appContext.getString(question, item.focus),
             options = item.options,
             correctIndex = item.correctIndex,
-            explanation = item.answerLine
+            explanation = listOfNotNull(item.answerLine, rule).joinToString("\n")
         )
+    }
+
+    /** La regla que explica una respuesta de «Formas», en el idioma de la interfaz (1.24.0). */
+    private fun formsRuleText(rule: dev.cpsaul.noticias.learning.engine.FormsQuiz.Rule): String {
+        val k = dev.cpsaul.noticias.learning.engine.FormsQuiz.RuleKind
+        return when (rule.kind) {
+            k.GENDER_SUFFIX -> appContext.getString(R.string.card_gender_hint_always, rule.suffix, rule.article)
+            k.GENDER_SUFFIX_MOSTLY -> appContext.getString(R.string.card_gender_hint_mostly, rule.suffix, rule.article)
+            k.GENDER_SUFFIX_EXCEPTION -> appContext.getString(R.string.card_gender_hint_exception, rule.suffix, rule.article)
+            k.PLURAL_EN -> appContext.getString(R.string.rule_plural_en, rule.suffix)
+            k.PLURAL_NEN -> appContext.getString(R.string.rule_plural_nen)
+            k.PLURAL_NONE -> appContext.getString(R.string.rule_plural_none, rule.suffix)
+            k.PLURAL_FEMININE_E -> appContext.getString(R.string.rule_plural_feminine_e)
+            k.AUX_SEIN -> appContext.getString(R.string.rule_aux_sein)
+            k.AUX_HABEN -> appContext.getString(R.string.rule_aux_haben)
+            k.CASE_TWO_WAY -> appContext.getString(R.string.rule_case_two_way)
+        }
     }
 
     fun startFormsPractice() {
@@ -2029,6 +2072,139 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     fun endFormsPractice() {
         stopPracticeTimer(dev.cpsaul.noticias.learning.data.PracticeTimeStore.FORMS)
         _uiState.update { it.copy(formsPractice = null) }
+    }
+
+    // --- «Números al oído» (1.24.0): sin IA; no toca tarjetas ni cuenta para el objetivo ---
+
+    private var numberItems: List<dev.cpsaul.noticias.learning.engine.NumberDrill.Item> = emptyList()
+
+    private fun numberExercise(index: Int): dev.cpsaul.noticias.learning.engine.GrammarExercise? {
+        val item = numberItems.getOrNull(index) ?: return null
+        val label = item.optionLabels[item.correctIndex]
+        return dev.cpsaul.noticias.learning.engine.GrammarExercise(
+            sentence = "",
+            focus = "",
+            point = "",
+            question = appContext.getString(R.string.numbers_question),
+            options = item.optionLabels,
+            correctIndex = item.correctIndex,
+            explanation = "$label · ${item.spoken}"
+        )
+    }
+
+    fun startNumbersPractice() {
+        startPracticeTimer(dev.cpsaul.noticias.learning.data.PracticeTimeStore.NUMBERS)
+        val lang = preferences.state.value.learning.targetLanguage
+        _uiState.update { it.copy(numbersPractice = GrammarPracticeUi(isLoading = true)) }
+        viewModelScope.launch {
+            val fromReading = runCatching { learningRepository.numbersFromReading(lang) }.getOrDefault(emptyList())
+            numberItems = dev.cpsaul.noticias.learning.engine.NumberDrill.build(fromReading, kotlin.random.Random(System.currentTimeMillis()))
+            _uiState.update {
+                it.copy(
+                    numbersPractice = GrammarPracticeUi(
+                        isLoading = false,
+                        sentences = numberItems.mapIndexed { i, _ -> "num$i" to "" },
+                        index = 0,
+                        exercise = numberExercise(0)
+                    )
+                )
+            }
+            speakCurrentNumber()
+        }
+    }
+
+    /** La cifra actual en voz alta, escrita con letras para que la voz la lea como un número alemán. */
+    fun speakCurrentNumber(slow: Boolean = false) {
+        val ui = _uiState.value.numbersPractice ?: return
+        val item = numberItems.getOrNull(ui.index) ?: return
+        audioController.speakSingleWord(
+            item.spoken,
+            "de",
+            rateOverride = if (slow) LearningAudioController.SLOW_RATE else null
+        )
+    }
+
+    fun selectNumberOption(optionIndex: Int) {
+        _uiState.update { state ->
+            val ui = state.numbersPractice ?: return@update state
+            val exercise = ui.exercise ?: return@update state
+            if (ui.selectedIndex != null) return@update state
+            val correct = optionIndex == exercise.correctIndex
+            state.copy(numbersPractice = ui.copy(selectedIndex = optionIndex, correctCount = ui.correctCount + if (correct) 1 else 0))
+        }
+    }
+
+    fun nextNumberExercise() {
+        _uiState.update { state ->
+            val ui = state.numbersPractice ?: return@update state
+            val next = ui.index + 1
+            state.copy(numbersPractice = ui.copy(index = next, selectedIndex = null, exercise = numberExercise(next)))
+        }
+        speakCurrentNumber()
+    }
+
+    fun endNumbersPractice() {
+        stopPracticeTimer(dev.cpsaul.noticias.learning.data.PracticeTimeStore.NUMBERS)
+        audioController.stop()
+        _uiState.update { it.copy(numbersPractice = null) }
+    }
+
+    // --- «Ordena la frase» (1.24.0): sin IA; cuenta para el objetivo y la racha, sin tocar el calendario ---
+
+    fun startWordOrderPractice() {
+        startPracticeTimer(dev.cpsaul.noticias.learning.data.PracticeTimeStore.WORD_ORDER)
+        val lang = preferences.state.value.learning.targetLanguage
+        _uiState.update { it.copy(wordOrder = WordOrderUi(isLoading = true)) }
+        viewModelScope.launch {
+            val items = runCatching { learningRepository.wordOrderRound(lang) }.getOrDefault(emptyList())
+            _uiState.update { it.copy(wordOrder = WordOrderUi(isLoading = false, items = items)) }
+        }
+    }
+
+    /** Toca un trozo de abajo: pasa a la frase. Toca uno de la frase: vuelve abajo. */
+    fun toggleWordOrderPiece(pieceIndex: Int) {
+        _uiState.update { state ->
+            val ui = state.wordOrder ?: return@update state
+            val item = ui.current ?: return@update state
+            if (ui.result != null || pieceIndex !in item.pieces.indices) return@update state
+            val placed = if (pieceIndex in ui.placed) ui.placed - pieceIndex else ui.placed + pieceIndex
+            state.copy(wordOrder = ui.copy(placed = placed))
+        }
+    }
+
+    fun checkWordOrder() {
+        var vocabId: String? = null
+        var correct = false
+        _uiState.update { state ->
+            val ui = state.wordOrder ?: return@update state
+            val item = ui.current ?: return@update state
+            if (ui.result != null || ui.placed.size != item.pieces.size) return@update state
+            correct = item.isCorrect(ui.placed)
+            vocabId = item.vocabId
+            state.copy(wordOrder = ui.copy(result = correct, correctCount = ui.correctCount + if (correct) 1 else 0))
+        }
+        val id = vocabId ?: return
+        viewModelScope.launch {
+            runCatching { learningRepository.recordPracticeResult(id, correct, affectsSchedule = false) }
+            refreshLearningStats()
+        }
+    }
+
+    fun nextWordOrder() {
+        _uiState.update { state ->
+            val ui = state.wordOrder ?: return@update state
+            state.copy(wordOrder = ui.copy(index = ui.index + 1, placed = emptyList(), result = null))
+        }
+    }
+
+    fun speakWordOrderSentence() {
+        val sentence = _uiState.value.wordOrder?.current?.sentence ?: return
+        audioController.speakSingleWord(sentence, preferences.state.value.learning.targetLanguage)
+    }
+
+    fun endWordOrderPractice() {
+        stopPracticeTimer(dev.cpsaul.noticias.learning.data.PracticeTimeStore.WORD_ORDER)
+        _uiState.update { it.copy(wordOrder = null) }
     }
 
     /** «Repasa las palabras que buscaste» al terminar un artículo: una ronda solo con ellas. */

@@ -32,6 +32,10 @@ class PracticeTimeStore(context: Context) {
         const val WRITING = "escribir"
         const val PRONUNCIATION = "pronunciar"
         const val FORMS = "formas"
-        val DEFAULT_MINUTES = mapOf(DICTATION to 2, GRAMMAR to 3, WRITING to 5, PRONUNCIATION to 3, FORMS to 2)
+        const val NUMBERS = "numeros"
+        const val WORD_ORDER = "ordenar"
+        val DEFAULT_MINUTES = mapOf(
+            DICTATION to 2, GRAMMAR to 3, WRITING to 5, PRONUNCIATION to 3, FORMS to 2, NUMBERS to 2, WORD_ORDER to 3
+        )
     }
 }

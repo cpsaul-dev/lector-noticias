@@ -70,7 +70,9 @@ data class ReviewCardItem(
     /** La frase es el ejemplo que escribió la IA, no una frase real de tus lecturas. */
     val contextIsExample: Boolean = false,
     /** Palabra que se resiste (1.22.0): otra frase real tuya para verla en otro contexto, si la hay. */
-    val otherSentence: String? = null
+    val otherSentence: String? = null,
+    /** Palabra compuesta (1.24.0): sus partes, solo si todas son palabras tuyas («Bund», «Regierung»). */
+    val compoundParts: List<String>? = null
 ) {
     /** Se resiste: muchos olvidos. El reverso lo dice sin cifras y deja apartarla 2 semanas. */
     val isLeech: Boolean
@@ -299,8 +301,46 @@ class LearningRepository internal constructor(
             card = card,
             contextSentence = sentence,
             contextIsExample = isExample,
-            otherSentence = other
+            otherSentence = other,
+            compoundParts = if (vocab.targetLang.startsWith("de")) {
+                dev.cpsaul.noticias.learning.engine.CompoundSplitter.split(vocab.lemma.ifBlank { vocab.surfaceForm }, lemmasOf(vocab.targetLang))
+            } else {
+                null
+            }
         )
+    }
+
+    /** Lemas de tu vocabulario, para partir compuestas. Se guardan un rato, como [knownWordSets]. */
+    private suspend fun lemmasOf(targetLang: String, nowMillis: Long = System.currentTimeMillis()): List<String> {
+        lemmaCache[targetLang]?.takeIf { db != null && dev.cpsaul.noticias.learning.engine.KnownSetsCache.isFresh(it.first, nowMillis) }
+            ?.let { return it.second }
+        val lemmas = dao.getVocabulary(targetLang).map { it.lemma.ifBlank { it.surfaceForm } }.filter { it.isNotBlank() }.distinct()
+        if (db != null) lemmaCache[targetLang] = nowMillis to lemmas
+        return lemmas
+    }
+
+    private val lemmaCache = ConcurrentHashMap<String, Pair<Long, List<String>>>()
+
+    /** «Ordena la frase» (1.24.0): frases reales de tus palabras guardadas, primero las que estás aprendiendo. */
+    suspend fun wordOrderRound(
+        targetLang: String,
+        seed: Long = System.currentTimeMillis()
+    ): List<dev.cpsaul.noticias.learning.engine.WordOrder.Item> = withContext(Dispatchers.IO) {
+        val vocab = dao.getVocabulary(targetLang).filter { it.isSaved || it.declaredKnown }
+        val (known, learning) = vocab.partition { it.declaredKnown || it.state == VocabState.CONSOLIDATED.name }
+        val random = kotlin.random.Random(seed)
+        val pairs = (learning.shuffled(random) + known.shuffled(random)).mapNotNull { v ->
+            val contexts = dao.getContextsForVocab(v.id).map { it.sentence.trim() }.filter { it.isNotBlank() }
+            contexts.firstOrNull { dev.cpsaul.noticias.learning.engine.WordOrder.piecesOf(it) != null }?.let { v.id to it }
+        }
+        dev.cpsaul.noticias.learning.engine.WordOrder.build(pairs, random)
+    }
+
+    /** «Números al oído» (1.24.0): cifras de las frases de tus lecturas. */
+    suspend fun numbersFromReading(targetLang: String): List<Long> = withContext(Dispatchers.IO) {
+        val vocab = dao.getVocabulary(targetLang)
+        val sentences = vocab.take(150).flatMap { v -> dao.getContextsForVocab(v.id).map { it.sentence } }
+        dev.cpsaul.noticias.learning.engine.NumberDrill.numbersIn(sentences)
     }
 
     /**
@@ -527,7 +567,10 @@ class LearningRepository internal constructor(
     private val knownCache = ConcurrentHashMap<String, Pair<Long, KnownWordSets>>()
 
     /** Se llama al escribir vocabulario o tarjetas; Room también lo avisa con su observador. */
-    internal fun invalidateKnownCache() = knownCache.clear()
+    internal fun invalidateKnownCache() {
+        knownCache.clear()
+        lemmaCache.clear()
+    }
 
     init {
         db?.invalidationTracker?.addObserver(

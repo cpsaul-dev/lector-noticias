@@ -527,6 +527,97 @@ class AprenderUiRobolectricTest {
         compose.onNodeWithText("«mit» siempre pide dativo", substring = true).assertIsDisplayed()
     }
 
+    // ---------- 1.24.0: Ordena la frase y Números al oído ----------
+
+    private val ORDER_ITEM = dev.cpsaul.noticias.learning.engine.WordOrder.itemFor(
+        "v1", "Die Regierung hat am Montag ein neues Gesetz beschlossen.", kotlin.random.Random(2)
+    )!!
+
+    @Test
+    fun ordenar_trozosUnoPorFila_yCorregirAlFinal() {
+        val toggled = mutableListOf<Int>()
+        setContent {
+            dev.cpsaul.noticias.ui.screens.WordOrderScreen(
+                ui = dev.cpsaul.noticias.ui.viewmodel.WordOrderUi(isLoading = false, items = listOf(ORDER_ITEM), placed = listOf(0)),
+                onTogglePiece = { toggled += it },
+                onCheck = {},
+                onNext = {},
+                onListen = {},
+                onClose = {},
+                onAnotherRound = {}
+            )
+        }
+        capture("60-ordenar-pregunta")
+        compose.onNodeWithText("Toca los trozos en orden").assertIsDisplayed()
+        // Sin todos los trozos colocados no hay «Corregir»
+        compose.onAllNodesWithText("Corregir").assertCountEquals(0)
+        compose.onNodeWithText("Gesetz").performClick()
+        assertEquals(listOf(ORDER_ITEM.pieces.indexOf("Gesetz")), toggled)
+        compose.onNodeWithText("Quitar el último").performClick()
+        assertEquals(0, toggled.last())
+    }
+
+    @Test
+    fun ordenar_fallo_sinRojoYConLaFraseBuena() {
+        setContent {
+            dev.cpsaul.noticias.ui.screens.WordOrderScreen(
+                ui = dev.cpsaul.noticias.ui.viewmodel.WordOrderUi(
+                    isLoading = false,
+                    items = listOf(ORDER_ITEM),
+                    placed = ORDER_ITEM.shuffled,
+                    result = false
+                ),
+                onTogglePiece = {},
+                onCheck = {},
+                onNext = {},
+                onListen = {},
+                onClose = {},
+                onAnotherRound = {}
+            )
+        }
+        capture("61-ordenar-fallo")
+        compose.onNodeWithText("Casi. Así es la frase:").assertIsDisplayed()
+        compose.onNodeWithText("Die Regierung hat am Montag ein neues Gesetz beschlossen.").assertIsDisplayed()
+        compose.onNodeWithText("Siguiente").assertIsDisplayed()
+    }
+
+    @Test
+    fun numeros_soloDeOido_yLaCifraConLetrasAlResponder() {
+        var listened = 0
+        val ui = GrammarPracticeUi(
+            isLoading = false,
+            sentences = listOf("num0" to ""),
+            index = 0,
+            exercise = GrammarExercise(
+                sentence = "",
+                focus = "",
+                point = "",
+                question = "¿Qué número has oído?",
+                options = listOf("32", "23", "33", "13"),
+                correctIndex = 1,
+                explanation = "23 · dreiundzwanzig"
+            ),
+            selectedIndex = 1
+        )
+        setContent {
+            GrammarPracticeScreen(
+                ui = ui,
+                onSelect = {},
+                onNext = {},
+                onRetry = {},
+                onClose = {},
+                title = "Números al oído",
+                onListen = { listened++ },
+                onListenSlow = {}
+            )
+        }
+        capture("62-numeros-respondido")
+        compose.onNodeWithText("Escuchar otra vez").performClick()
+        assertEquals(1, listened)
+        compose.onNodeWithText("23 · dreiundzwanzig").assertIsDisplayed()
+        compose.onNodeWithText("Más despacio").assertIsDisplayed()
+    }
+
     @Test
     fun gramatica_final_cierraComoElRepaso() {
         var another = 0
