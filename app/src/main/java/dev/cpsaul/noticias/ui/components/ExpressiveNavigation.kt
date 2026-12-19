@@ -594,7 +594,7 @@ private fun parseInlineMarkdown(
 const val HEADER_BRAND_TAG = "header_brand"
 const val HEADER_DATE_TAG = "header_date"
 
-/** Logo de Pulse (el periódico del icono): cuerpo del color del texto, para que se vea en claro y oscuro, y el acento terracota. */
+/** Logo de Pulse (las líneas de titular del icono): cuerpo del color del texto, para que se vea en claro y oscuro, y el acento terracota. */
 @Composable
 private fun PulseMark() {
     Box(modifier = Modifier.size(width = 26.dp, height = 25.dp)) {

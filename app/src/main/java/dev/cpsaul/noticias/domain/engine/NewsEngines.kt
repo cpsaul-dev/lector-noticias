@@ -202,7 +202,8 @@ object DailyBriefingSelector {
 
     /** Puntuación sin el estado de lectura: estable aunque el usuario lea el artículo. */
     internal fun baseScore(article: ArticleEntity): Long {
-        val lengthBonus = (article.contentMarkdown.length.coerceAtMost(4_000) * 500).toLong()
+        // 1.26.0: el largo entero, aunque la lista traiga el cuerpo recortado.
+        val lengthBonus = (dev.cpsaul.noticias.data.local.ArticleBodies.fullLength(article).coerceAtMost(4_000) * 500).toLong()
         return article.publishedAt + lengthBonus
     }
 }

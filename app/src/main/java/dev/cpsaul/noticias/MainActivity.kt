@@ -180,6 +180,22 @@ class MainActivity : AppCompatActivity() {
 private const val HOME_STATE_KEY = "home_tabs"
 
 /**
+ * El artículo con el cuerpo entero (1.26.0): las listas lo traen recortado para abrir rápido.
+ * Mientras llega (una lectura por id) se enseña el de la lista; nunca el de otro artículo.
+ */
+@Composable
+private fun rememberFullArticle(
+    viewModel: NewsViewModel,
+    article: dev.cpsaul.noticias.data.local.ArticleEntity?
+): dev.cpsaul.noticias.data.local.ArticleEntity? {
+    if (article == null) return null
+    val full by androidx.compose.runtime.produceState(article, article) {
+        value = runCatching { viewModel.fullArticle(article) }.getOrDefault(article)
+    }
+    return full.takeIf { it.id == article.id } ?: article
+}
+
+/**
  * Cronología y «cómo lo cuentan» del artículo (1.15.0). Se calcula fuera del hilo de la interfaz
  * y se rehace cuando cambian los artículos guardados.
  */
@@ -533,8 +549,11 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                         bottomPadding = outerPadding
                                     )
                                 }
-                                val wideArticle = uiState.articles.firstOrNull { it.id == selectedArticleIdForWide }
-                                    ?: uiState.briefingArticles.firstOrNull()
+                                val wideArticle = rememberFullArticle(
+                                    viewModel,
+                                    uiState.articles.firstOrNull { it.id == selectedArticleIdForWide }
+                                        ?: uiState.briefingArticles.firstOrNull()
+                                )
                                 if (wideArticle != null) {
                                     Box(modifier = Modifier.weight(0.55f).fillMaxHeight()) {
                                         val story = rememberStoryContext(viewModel, wideArticle, uiState.articles)
@@ -657,7 +676,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                             initialPage = initialIndex.coerceIn(0, pagerArticles.lastIndex),
                             pageCount = { pagerArticles.size }
                         )
-                        val currentArticle = pagerArticles.getOrNull(articlePagerState.currentPage)
+                        val currentArticle = rememberFullArticle(viewModel, pagerArticles.getOrNull(articlePagerState.currentPage))
                         var showFixedAiMenu by remember { mutableStateOf(false) }
                         val cancelledText = stringResource(R.string.ai_operation_cancelled)
                         val appLocaleLang = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language.ifBlank { "es" }
@@ -688,7 +707,8 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                     key = { idx -> pagerArticles.getOrNull(idx)?.id ?: "empty_$idx" },
                                     modifier = Modifier.fillMaxSize()
                                 ) { page ->
-                                    val article = pagerArticles.getOrNull(page) ?: return@HorizontalPager
+                                    val article = rememberFullArticle(viewModel, pagerArticles.getOrNull(page))
+                                        ?: return@HorizontalPager
                                     // TalkBack (1.21.0): deslizar entre artículos también como acciones del lector.
                                     val nextArticleLabel = stringResource(R.string.reader_next_article)
                                     val prevArticleLabel = stringResource(R.string.reader_previous_article)
@@ -1423,7 +1443,8 @@ private fun HomeTabScaffold(
                                 stories = uiState.briefingStories,
                                 storySummaries = uiState.storySummaries,
                                 onSummarizeStory = viewModel::summarizeStory,
-                                compareStory = viewModel::compareStory
+                                compareStory = viewModel::compareStory,
+                                isLoading = !uiState.hasLoadedArticles
                             )
                         }
                         1 -> {

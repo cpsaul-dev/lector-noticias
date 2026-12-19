@@ -171,7 +171,8 @@ import java.io.File
 /** Sección «Opinión» de Artículos: no es una categoría de fuentes, así que no puede chocar con un nombre. */
 internal const val OPINION_SECTION = "\u0001opinion"
 
-internal fun estimateReadingMinutes(markdown: String): Int {
+/** [lengthFactor] (1.26.0): cuánto más largo es el cuerpo entero que el recibido (listas). */
+internal fun estimateReadingMinutes(markdown: String, lengthFactor: Float = 1f): Int {
     var words = 0
     var inWord = false
     for (ch in markdown) {
@@ -182,7 +183,7 @@ internal fun estimateReadingMinutes(markdown: String): Int {
             words++
         }
     }
-    return (words / 190).coerceAtLeast(1)
+    return ((words * lengthFactor) / 190).toInt().coerceAtLeast(1)
 }
 
 @Composable
@@ -227,7 +228,9 @@ fun BriefingScreen(
     stories: List<BriefingStory> = emptyList(),
     storySummaries: Map<String, StorySummaryState> = emptyMap(),
     onSummarizeStory: (BriefingStory, Boolean) -> Unit = { _, _ -> },
-    compareStory: (BriefingStory) -> ClusterComparison = { ClusterComparison(it.lead.title, it.sourceCount, emptyList(), emptyMap()) }
+    compareStory: (BriefingStory) -> ClusterComparison = { ClusterComparison(it.lead.title, it.sourceCount, emptyList(), emptyMap()) },
+    /** Aún no ha salido lo guardado (1.26.0): esqueleto en vez del aviso de Portada vacía. */
+    isLoading: Boolean = false
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
     var onlyUnread by rememberSaveable { mutableStateOf(false) }
@@ -308,7 +311,11 @@ fun BriefingScreen(
                 }
             }
 
-            if (displayedArticles.isEmpty()) {
+            if (displayedArticles.isEmpty() && isLoading) {
+                item(key = "portada_skeleton") {
+                    dev.cpsaul.noticias.ui.components.PortadaSkeleton()
+                }
+            } else if (displayedArticles.isEmpty()) {
                 item {
                     Column(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = Fiordo.gutter, vertical = 24.dp),
@@ -637,7 +644,8 @@ private fun HeroArticleCard(
     modifier: Modifier = Modifier
 ) {
     val minutes = remember(article.id, article.contentMarkdown.length) {
-        estimateReadingMinutes(article.contentMarkdown)
+        // 1.26.0: en las listas el cuerpo viene recortado; se escala a su largo entero.
+        estimateReadingMinutes(article.contentMarkdown, dev.cpsaul.noticias.data.local.ArticleBodies.lengthFactor(article))
     }
     val readingTime = stringResource(R.string.reading_time_min, minutes)
 
@@ -683,7 +691,8 @@ private fun ScandinavianArticleCard(
     modifier: Modifier = Modifier
 ) {
     val minutes = remember(article.id, article.contentMarkdown.length) {
-        estimateReadingMinutes(article.contentMarkdown)
+        // 1.26.0: en las listas el cuerpo viene recortado; se escala a su largo entero.
+        estimateReadingMinutes(article.contentMarkdown, dev.cpsaul.noticias.data.local.ArticleBodies.lengthFactor(article))
     }
     val readingTime = stringResource(R.string.reading_time_min, minutes)
 

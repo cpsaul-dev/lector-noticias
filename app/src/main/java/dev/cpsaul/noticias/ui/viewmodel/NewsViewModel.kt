@@ -271,6 +271,8 @@ data class ArticleLearningState(
 data class NewsUiState(
     val feeds: List<FeedEntity> = emptyList(),
     val articles: List<ArticleEntity> = emptyList(),
+    /** false hasta la primera carga de la base de datos: entonces Portada enseña su esqueleto. */
+    val hasLoadedArticles: Boolean = false,
     val briefingArticles: List<ArticleEntity> = emptyList(),
     val briefingStories: List<BriefingStory> = emptyList(),
     val storySummaries: Map<String, StorySummaryState> = emptyMap(),
@@ -472,6 +474,29 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     )
     private val audioController = LearningAudioController(appContext)
 
+    /** Se completa con la primera carga de artículos de la base de datos (1.26.0). */
+    private val firstLoad = kotlinx.coroutines.CompletableDeferred<Unit>()
+
+    /** Cuerpos enteros de los últimos artículos abiertos (las listas los traen recortados). */
+    private val fullBodies = object : LinkedHashMap<String, String>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?) = size > FULL_BODY_CACHE
+    }
+
+    /**
+     * El artículo con el cuerpo entero (1.26.0). Las listas lo traen recortado para que la app abra
+     * rápido; el lector, la IA y el audio lo piden aquí.
+     */
+    suspend fun fullArticle(article: ArticleEntity): ArticleEntity {
+        if (!dev.cpsaul.noticias.data.local.ArticleBodies.isPartial(article)) return article
+        synchronized(fullBodies) { fullBodies[article.id] }?.let { cached ->
+            val probe = article.copy(contentMarkdown = cached)
+            if (!dev.cpsaul.noticias.data.local.ArticleBodies.isPartial(probe)) return probe
+        }
+        val full = withContext(Dispatchers.IO) { repository.withFullBody(article) }
+        if (full !== article) synchronized(fullBodies) { fullBodies[article.id] = full.contentMarkdown }
+        return full
+    }
+
     private val _uiState = MutableStateFlow(NewsUiState())
     val uiState: StateFlow<NewsUiState> = _uiState.asStateFlow()
 
@@ -548,7 +573,13 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch {
             // Trim before the first full-table load so an oversized database can't OOM on launch.
-            runCatching { repository.trimStorage() }
+            // 1.26.0: el recorte de filas enormes (recorre toda la tabla) solo una vez por versión.
+            val capKey = "rows_capped_${dev.cpsaul.noticias.BuildConfig.VERSION_CODE}"
+            val startupPrefs = appContext.getSharedPreferences("arranque", android.content.Context.MODE_PRIVATE)
+            val capRows = !startupPrefs.getBoolean(capKey, false)
+            runCatching { repository.trimStorage(capRows) }.onSuccess {
+                if (capRows) startupPrefs.edit().clear().putBoolean(capKey, true).apply()
+            }
             var lastClusterKey: List<String> = emptyList()
             var cachedClusters: List<StoryCluster> = emptyList()
             combine(
@@ -592,9 +623,11 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                         opinionArticleIds = opinionIds,
                         clusters = clusters,
                         settings = settings,
-                        chatGptSession = session
+                        chatGptSession = session,
+                        hasLoadedArticles = true
                     )
                 }
+                firstLoad.complete(Unit)
                 // Sin conexión (1.21.0): las fotos de los guardados se quedan en la caché y las de la
                 // Portada se bajan ya, no al verlas.
                 pinOfflineImages()
@@ -705,6 +738,9 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     fun syncIfStale(now: Long = System.currentTimeMillis()) {
         if (_uiState.value.isSyncing) return
         viewModelScope.launch {
+            // 1.26.0: primero lo guardado en pantalla y después la red, para que abrir no espere a
+            // la sincronización ni compita con la primera carga.
+            kotlinx.coroutines.withTimeoutOrNull(FIRST_LOAD_WAIT_MS) { firstLoad.await() }
             val last = runCatching { repository.lastSyncAt() }.getOrDefault(0L)
             if (!dev.cpsaul.noticias.sync.AutoSyncPolicy.shouldSync(last, lastAutoSyncAttempt, now)) return@launch
             lastAutoSyncAttempt = now
@@ -1385,6 +1421,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             // 1.15.0: también los medios de «Cómo lo cuentan», que miran todo el archivo y no solo
             // los artículos agrupados de la Portada.
             val local = (cluster?.articles.orEmpty() + storyContextFor(article).coverage).distinctBy { it.id }
+                .map { fullArticle(it) }
             val saved = dev.cpsaul.noticias.ai.SourceContrastBuilder.selectSources(article, local, sourceNameOf)
             val excluded = saved.map { dev.cpsaul.noticias.ai.SourceContrastBuilder.outletKey(it.article, it.sourceName) }.toSet()
             val web = try {
@@ -3199,6 +3236,14 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
      * traducción ni la versión adaptada de «Aprender», aunque el modo aprender esté activado.
      */
     fun playArticleAudio(article: ArticleEntity, startSentence: String? = null, podcast: Boolean = false) {
+        if (dev.cpsaul.noticias.data.local.ArticleBodies.isPartial(article)) {
+            viewModelScope.launch { playArticleAudioNow(fullArticle(article), startSentence, podcast) }
+        } else {
+            playArticleAudioNow(article, startSentence, podcast)
+        }
+    }
+
+    private fun playArticleAudioNow(article: ArticleEntity, startSentence: String?, podcast: Boolean) {
         val learnPrefs = preferences.state.value.learning
         val learning = learnPrefs.enabled && !podcast
         val st = _uiState.value.articleLearningStates[article.id]
@@ -3490,6 +3535,9 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         const val OLD_IMAGES_START_DELAY_MS = 20_000L
 
         const val MAX_CLUSTERED_ARTICLES = 250
+        /** Lo más que espera la sincronización al abrir a que salga lo guardado (1.26.0). */
+        const val FIRST_LOAD_WAIT_MS = 4_000L
+        const val FULL_BODY_CACHE = 24
 
         /** Tarjetas por ronda en el modo foco. */
         const val FOCUS_ROUND_SIZE = 5

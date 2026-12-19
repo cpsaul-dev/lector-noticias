@@ -17,6 +17,7 @@
     <string name="briefing_progress">Today\'s front page · %1$d of %2$d</string>
     <string name="briefing_subtitle">5 to 7 essential reads selected on your device.</string>
     <string name="briefing_empty">No articles yet. Sync your sources or add a feed.</string>
+    <string name="portada_loading">Loading the front page</string>
     <string name="briefing_end">End of today\'s edition</string>
     <string name="briefing_end_done">Edition read. You\'re up to date.</string>
     <string name="briefing_end_hint">Everything else is in Articles, no rush.</string>

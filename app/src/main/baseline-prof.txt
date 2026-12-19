@@ -1,0 +1,11 @@
+# 1.26.0: perfil de arranque de Pulse. Con él Android compila por adelantado el código de la app
+# (en vez de interpretarlo las primeras veces), así que abrir y desplazar la Portada va más fino.
+# Las librerías (Compose, Room…) traen su propio perfil; ProfileInstaller lo instala también en el
+# APK que no viene de Play.
+HSPLdev/cpsaul/noticias/*;->**(**)**
+HSPLdev/cpsaul/noticias/ui/**;->**(**)**
+HSPLdev/cpsaul/noticias/data/**;->**(**)**
+HSPLdev/cpsaul/noticias/domain/**;->**(**)**
+HSPLdev/cpsaul/noticias/diagnostics/**;->**(**)**
+HSPLdev/cpsaul/noticias/sync/**;->**(**)**
+Ldev/cpsaul/noticias/**;
