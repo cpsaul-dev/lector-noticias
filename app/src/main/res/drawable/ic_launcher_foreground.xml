@@ -1,29 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 1.26.0: una página de periódico en papel sobre el azul fiordo: cabecera terracota, doble
-     filete, titular, foto y columna de texto, sin esquina doblada (eso es «archivo», no periódico). Todo dentro de la zona segura (círculo de 66 dp). -->
+<!-- 1.26.0: «P.» en papel sobre azul fiordo; el punto terracota es el único acento (el punto
+     final de un titular). Dentro de la zona segura (círculo de 66 dp). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Sombra suave de la página -->
-    <path
-        android:fillColor="#1F3E54"
-        android:pathData="M38,31H72a3,3 0 0,1 3,3V78a3,3 0 0,1 -3,3H38a3,3 0 0,1 -3,-3V34a3,3 0 0,1 3,-3z" />
-    <!-- Página -->
     <path
         android:fillColor="#F7F6F2"
-        android:pathData="M37,29H71a3,3 0 0,1 3,3V76a3,3 0 0,1 -3,3H37a3,3 0 0,1 -3,-3V32a3,3 0 0,1 3,-3z" />
-    <!-- Cabecera -->
+        android:fillType="evenOdd"
+        android:pathData="M40,32H57a13,13 0 0,1 0,26H48V76H40z M48,40V50H57a5,5 0 0,0 0,-10z" />
     <path
-        android:fillColor="#B86B4B"
-        android:pathData="M40,36h20v5h-20z" />
-    <!-- Filete, titular y columna -->
-    <path
-        android:fillColor="#1C1E21"
-        android:pathData="M40,44h28v1.2h-28z M40,48.5h28v3.5h-28z M40,55h21v3.5h-21z M55,62h13v2h-13z M55,66h13v2h-13z M55,70h13v2h-13z M55,74h8v2h-8z" />
-    <!-- Foto -->
-    <path
-        android:fillColor="#2E5A78"
-        android:pathData="M41,62h10a1,1 0 0,1 1,1v12a1,1 0 0,1 -1,1h-10a1,1 0 0,1 -1,-1v-12a1,1 0 0,1 1,-1z" />
+        android:fillColor="#D98A68"
+        android:pathData="M62,68h8v8h-8z" />
 </vector>

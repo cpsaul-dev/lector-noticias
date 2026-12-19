@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Acento terracota del logo de Pulse (va encima de ic_pulse_mark_body, mismo tamaño). -->
+<!-- Punto terracota del logo de Pulse (va encima de ic_pulse_mark_body, mismo tamaño). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="26dp"
     android:height="25dp"
     android:viewportWidth="52"
     android:viewportHeight="50">
-    <group android:translateX="-28" android:translateY="-29">
+    <group android:translateX="-29" android:translateY="-29">
         <path
             android:fillColor="#B86B4B"
-            android:pathData="M40,36h20v5h-20z" />
+            android:pathData="M62,68h8v8h-8z" />
     </group>
 </vector>
