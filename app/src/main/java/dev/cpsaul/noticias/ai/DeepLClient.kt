@@ -49,6 +49,22 @@ class DeepLClient(
         }
     }
 
+    /**
+     * 1.25.0: traduce [texts] en el menor número de peticiones posible ([DeepLBatch]: hasta 50 textos y
+     * unos 60.000 caracteres por petición). Antes había una petición por cada bloque de 1.500 caracteres.
+     */
+    suspend fun translateAll(apiKey: String, texts: List<String>, targetLanguage: String): DeepLResult<List<String>> {
+        if (texts.isEmpty()) return DeepLResult.Success(emptyList())
+        val out = ArrayList<String>(texts.size)
+        for (range in DeepLBatch.groups(texts)) {
+            when (val res = translate(apiKey, texts.subList(range.first, range.last + 1), targetLanguage)) {
+                is DeepLResult.Failure -> return res
+                is DeepLResult.Success -> out += res.data
+            }
+        }
+        return DeepLResult.Success(out)
+    }
+
     /** Caracteres usados y límite del periodo (el mes) de la cuenta de DeepL. */
     suspend fun usage(apiKey: String): DeepLResult<DeepLUsage> {
         val key = apiKey.trim()
@@ -153,6 +169,33 @@ sealed interface DeepLResult<out T> {
 }
 
 /**
+ * Reparto de textos en peticiones a DeepL. La API admite hasta 50 textos y 128 KiB de cuerpo por
+ * petición; se deja margen en caracteres porque el JSON y los acentos ocupan más bytes.
+ */
+object DeepLBatch {
+    const val MAX_TEXTS = 50
+    const val MAX_CHARS = 60_000
+
+    /** Rangos consecutivos de índices de [texts]; cada uno va en una petición. Nunca deja un rango vacío. */
+    fun groups(texts: List<String>, maxTexts: Int = MAX_TEXTS, maxChars: Int = MAX_CHARS): List<IntRange> {
+        val groups = mutableListOf<IntRange>()
+        var start = 0
+        var chars = 0
+        for ((i, text) in texts.withIndex()) {
+            val count = i - start
+            if (count > 0 && (count >= maxTexts || chars + text.length > maxChars)) {
+                groups += start until i
+                start = i
+                chars = 0
+            }
+            chars += text.length
+        }
+        if (start < texts.size) groups += start until texts.size
+        return groups
+    }
+}
+
+/**
  * Prepara un bloque Markdown para DeepL: cada línea con texto se manda sola, sin su marca de Markdown
  * delante (`#`, `-`, `1.`, `>`), y luego se recompone con las mismas marcas y los mismos saltos de línea.
  * Así se conservan los párrafos y las listas aunque DeepL no sepa Markdown.
@@ -170,6 +213,32 @@ object DeepLMarkdown {
     /** Los textos que hay que mandar a DeepL (las líneas sin texto no se mandan). */
     fun textsToTranslate(lines: List<Line>): List<String> = lines.map { it.text }.filter { it.isNotBlank() }
 
+    /**
+     * 1.25.0: traduce varios bloques Markdown con una sola llamada a [translateTexts] (todas sus líneas
+     * juntas) y devuelve cada bloque recompuesto, en el mismo orden.
+     */
+    suspend fun translateBlocks(
+        blocks: List<String>,
+        translateTexts: suspend (List<String>) -> DeepLResult<List<String>>
+    ): DeepLResult<List<String>> {
+        val lines = blocks.map { lines(it) }
+        val texts = lines.map { textsToTranslate(it) }
+        val all = texts.flatten()
+        if (all.isEmpty()) return DeepLResult.Success(blocks)
+        val translated = when (val res = translateTexts(all)) {
+            is DeepLResult.Failure -> return res
+            is DeepLResult.Success -> res.data
+        }
+        if (translated.size != all.size) return DeepLResult.Failure(DeepLError.BAD_RESPONSE)
+        var next = 0
+        return DeepLResult.Success(
+            lines.mapIndexed { i, blockLines ->
+                val count = texts[i].size
+                rebuild(blockLines, translated.subList(next, next + count)).also { next += count }
+            }
+        )
+    }
+
     /** Recompone el bloque con las traducciones en el orden de [textsToTranslate]. */
     fun rebuild(lines: List<Line>, translations: List<String>): String {
         var next = 0
@@ -184,7 +253,7 @@ object DeepLMarkdown {
 }
 
 /**
- * Traduce el cuerpo de un artículo bloque a bloque con DeepL y devuelve el texto entero ya traducido.
+ * Traduce el cuerpo de un artículo con DeepL y devuelve el texto entero ya traducido.
  *
  * 1.13.1: la salida de DeepL se enseña tal cual. Antes pasaba por `GroundingChecker.translationProblems`,
  * la comprobación pensada para la IA generativa, que tomaba los exónimos de DeepL («Mecklemburgo-Pomerania
@@ -192,22 +261,27 @@ object DeepLMarkdown {
  * el artículo salía traducido a medias. DeepL no inventa texto, así que esa comprobación no aplica.
  */
 object DeepLArticleTranslator {
+    /**
+     * 1.25.0: todos los bloques traducibles van juntos en una sola llamada a [translateMany] (que reparte
+     * en peticiones de hasta 50 textos), en vez de una petición por bloque.
+     */
     suspend fun translate(
         blocks: List<ArticleTranslationBlocks.Block>,
-        translateBlock: suspend (String) -> DeepLResult<String>,
-        onProgress: (String) -> Unit = {}
+        translateMany: suspend (List<String>) -> DeepLResult<List<String>>
     ): DeepLResult<String> {
-        val translated = mutableMapOf<Int, String>()
-        for ((index, block) in blocks.withIndex()) {
-            if (!block.translatable) continue
-            when (val res = translateBlock(block.text)) {
-                is DeepLResult.Failure -> return res
-                is DeepLResult.Success -> {
-                    translated[index] = res.data.trim().ifBlank { block.text }
-                    onProgress(ArticleTranslationBlocks.join(blocks, translated))
-                }
-            }
+        val indices = blocks.indices.filter { blocks[it].translatable }
+        if (indices.isEmpty()) return DeepLResult.Success(ArticleTranslationBlocks.join(blocks, emptyMap()))
+        return when (val res = translateMany(indices.map { blocks[it].text })) {
+            is DeepLResult.Failure -> res
+            is DeepLResult.Success -> DeepLResult.Success(join(blocks, indices, res.data))
         }
-        return DeepLResult.Success(ArticleTranslationBlocks.join(blocks, translated))
+    }
+
+    /** El artículo entero con cada bloque traducido en su sitio (el original si DeepL lo dejó vacío). */
+    fun join(blocks: List<ArticleTranslationBlocks.Block>, indices: List<Int>, translations: List<String>): String {
+        val translated = indices.zip(translations).associate { (index, text) ->
+            index to text.trim().ifBlank { blocks[index].text }
+        }
+        return ArticleTranslationBlocks.join(blocks, translated)
     }
 }

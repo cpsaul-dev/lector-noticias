@@ -156,54 +156,68 @@ class ChatGptLinguisticConnector(
         }
         var lastErr: LinguisticException = LinguisticException.OfflineOrUnavailable
 
+        val systemWithSchema = "${request.system}\nResponde ÚNICAMENTE con un objeto JSON válido que cumpla este esquema:\n${request.jsonSchema}"
         for (model in candidates) {
-            val systemWithSchema = "${request.system}\nResponde ÚNICAMENTE con un objeto JSON válido que cumpla este esquema:\n${request.jsonSchema}"
-            val inputArray = org.json.JSONArray().put(
-                JSONObject()
-                    .put("role", "user")
-                    .put("content", request.untrustedBlock)
-            )
-            val payload = JSONObject()
-                .put("model", model)
-                .put("store", false)
-                .put("stream", true)
-                .put("instructions", systemWithSchema)
-                .put("input", inputArray)
+            // 1.25.0: razonamiento bajo en las consultas cortas; si el modelo no lo admite, se repite sin él.
+            var withReasoning = true
+            while (true) {
+                val payload = JSONObject()
+                    .put("model", model)
+                    .put("store", false)
+                    .put("stream", true)
+                    .put("instructions", systemWithSchema)
+                    .put(
+                        "input",
+                        org.json.JSONArray().put(
+                            JSONObject()
+                                .put("role", "user")
+                                .put("content", request.untrustedBlock)
+                        )
+                    )
+                val reasoning = if (withReasoning) ChatGptResponsesConnector.reasoningFor(model, request.maxOutputTokens) else null
+                if (reasoning != null) payload.put("reasoning", reasoning)
 
-            val httpReq = Request.Builder()
-                .url(responsesEndpoint)
-                .header("Authorization", "Bearer $token")
-                .header("Content-Type", "application/json")
-                .header("Accept", "application/json, text/event-stream")
-                .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
-                .build()
+                val httpReq = Request.Builder()
+                    .url(responsesEndpoint)
+                    .header("Authorization", "Bearer $token")
+                    .header("Content-Type", "application/json")
+                    .header("Accept", "application/json, text/event-stream")
+                    .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
+                    .build()
 
-            try {
-                val raw = withTimeoutOrNull(request.maxWaitMillis) {
-                    ChatGptResponsesConnector.retryOnTransientNetworkError { executeHttp(httpReq) }
-                } ?: throw LinguisticException.Timeout(request.maxWaitMillis)
+                try {
+                    val raw = withTimeoutOrNull(request.maxWaitMillis) {
+                        ChatGptResponsesConnector.retryOnTransientNetworkError { executeHttp(httpReq) }
+                    } ?: throw LinguisticException.Timeout(request.maxWaitMillis)
 
-                if (raw.isBlank()) {
-                    lastErr = LinguisticException.InvalidOutput("Respuesta vacía de ChatGPT")
-                    continue
+                    if (raw.isBlank()) {
+                        lastErr = LinguisticException.InvalidOutput("Respuesta vacía de ChatGPT")
+                        break
+                    }
+                    activeModel = model
+                    onEvent(AiProgress.Partial(raw))
+                    return LinguisticResult(
+                        json = raw.trim(),
+                        modelId = model,
+                        origin = Origin.CLOUD,
+                        usage = null
+                    )
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (e: dev.cpsaul.noticias.ai.EmptyResponseException) {
+                    lastErr = LinguisticException.InvalidOutput("${e.message} (modelo $model)")
+                    break
+                } catch (e: IOException) {
+                    val msg = e.message.orEmpty()
+                    if (reasoning != null && ChatGptResponsesConnector.isReasoningRejected(msg)) {
+                        ChatGptResponsesConnector.rememberReasoningRejected(model)
+                        withReasoning = false
+                        continue
+                    }
+                    lastErr = LinguisticException.Typed("CHATGPT_HTTP", msg)
+                    if (!ChatGptResponsesConnector.isModelError(msg)) throw lastErr
+                    break
                 }
-                activeModel = model
-                onEvent(AiProgress.Partial(raw))
-                return LinguisticResult(
-                    json = raw.trim(),
-                    modelId = model,
-                    origin = Origin.CLOUD,
-                    usage = null
-                )
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (e: dev.cpsaul.noticias.ai.EmptyResponseException) {
-                lastErr = LinguisticException.InvalidOutput("${e.message} (modelo $model)")
-            } catch (e: IOException) {
-                val msg = e.message.orEmpty()
-                lastErr = LinguisticException.Typed("CHATGPT_HTTP", msg)
-                val isModelUnsupported = ChatGptResponsesConnector.isModelError(msg)
-                if (!isModelUnsupported) throw lastErr
             }
         }
         throw lastErr

@@ -523,40 +523,54 @@ class NewsRepository(
     }
 
     /**
-     * Traduce un bloque Markdown del artículo con DeepL al idioma del móvil, línea a línea, con las mismas
-     * marcas de Markdown y los mismos saltos de línea. Se guarda en caché para no gastar el cupo dos veces.
+     * Traduce bloques Markdown del artículo con DeepL, línea a línea, con las mismas marcas de Markdown y
+     * los mismos saltos de línea. Cada bloque se guarda en caché para no gastar el cupo dos veces.
+     * 1.25.0: los bloques que no están en caché van todos juntos ([DeepLMarkdown.translateBlocks] y
+     * [DeepLClient.translateAll]), en vez de una petición por bloque. [targetLanguage] por defecto es el
+     * idioma del móvil; las frases de Aprender piden el idioma de explicación.
      * Sin clave o sin el permiso de enviar el texto a DeepL, no se llama a nada.
      */
-    suspend fun translateBlockWithDeepL(articleId: String, block: String): DeepLResult<String> {
-        val lang = aiOutputLanguage()
-        val inputHash = sha256("deepl|$lang|$block").take(16)
+    suspend fun translateBlocksWithDeepL(
+        articleId: String,
+        blocks: List<String>,
+        targetLanguage: String = aiOutputLanguage()
+    ): DeepLResult<DeepLTranslatedBlocks> {
+        val lang = targetLanguage.lowercase().take(2)
+        val hashes = blocks.map { sha256("deepl|$lang|$it").take(16) }
+        val out = arrayOfNulls<String>(blocks.size)
         // Lo ya traducido sale del móvil, sin red ni clave (lectura sin conexión, 1.21.0).
-        dao.getQuickActionCache(articleId, TRANSLATE_DEEPL_ACTION, inputHash)?.let {
-            return DeepLResult.Success(it.outputResult)
+        hashes.forEachIndexed { i, hash ->
+            out[i] = dao.getQuickActionCache(articleId, TRANSLATE_DEEPL_ACTION, hash)?.outputResult
         }
+        val missing = blocks.indices.filter { out[it] == null }
+        if (missing.isEmpty()) return DeepLResult.Success(DeepLTranslatedBlocks(out.map { it.orEmpty() }, charsSent = 0))
         val key = deepLApiKey().trim()
         if (key.isEmpty()) return DeepLResult.Failure(DeepLError.NO_KEY)
         if (!deepLConsent()) return DeepLResult.Failure(DeepLError.NO_CONSENT)
-        val lines = DeepLMarkdown.lines(block)
-        val texts = DeepLMarkdown.textsToTranslate(lines)
-        if (texts.isEmpty()) return DeepLResult.Success(block)
-        return when (val res = deepL.translate(key, texts, lang)) {
-            is DeepLResult.Failure -> res
-            is DeepLResult.Success -> {
-                val rebuilt = DeepLMarkdown.rebuild(lines, res.data)
-                dao.upsertQuickActionCache(
-                    QuickActionCacheEntity(
-                        id = "$articleId-$TRANSLATE_DEEPL_ACTION-$inputHash",
-                        articleId = articleId,
-                        actionType = TRANSLATE_DEEPL_ACTION,
-                        inputHash = inputHash,
-                        outputResult = rebuilt,
-                        createdAt = System.currentTimeMillis()
-                    )
-                )
-                DeepLResult.Success(rebuilt)
-            }
+        var charsSent = 0
+        val res = DeepLMarkdown.translateBlocks(missing.map { blocks[it] }) { texts ->
+            charsSent = texts.sumOf { it.length }
+            deepL.translateAll(key, texts, lang)
         }
+        val translated = when (res) {
+            is DeepLResult.Failure -> return res
+            is DeepLResult.Success -> res.data
+        }
+        val now = System.currentTimeMillis()
+        missing.forEachIndexed { k, i ->
+            out[i] = translated[k]
+            dao.upsertQuickActionCache(
+                QuickActionCacheEntity(
+                    id = "$articleId-$TRANSLATE_DEEPL_ACTION-${hashes[i]}",
+                    articleId = articleId,
+                    actionType = TRANSLATE_DEEPL_ACTION,
+                    inputHash = hashes[i],
+                    outputResult = translated[k],
+                    createdAt = now
+                )
+            )
+        }
+        return DeepLResult.Success(DeepLTranslatedBlocks(out.map { it.orEmpty() }, charsSent))
     }
 
     /** Uso del mes de la cuenta de DeepL (caracteres usados y límite); null sin clave. */
@@ -737,3 +751,6 @@ class NewsRepository(
         private const val OLD_IMAGE_SCAN = 120
     }
 }
+
+/** Bloques traducidos por DeepL, en el orden pedido, y los caracteres que se mandaron (0 si todo salió de la caché). */
+data class DeepLTranslatedBlocks(val texts: List<String>, val charsSent: Int)

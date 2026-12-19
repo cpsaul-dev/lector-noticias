@@ -159,6 +159,7 @@ class ChatGptOAuthAndAiTest {
 
     @Test
     fun responsesConnectorParsesSseStreamWithStoreFalse() = runBlocking {
+        ChatGptResponsesConnector.clearReasoningRejections()
         val server = MockWebServer()
         val sse = """
             event: response.output_text.delta
@@ -212,9 +213,74 @@ class ChatGptOAuthAndAiTest {
             assertTrue(bodyText.contains("\"stream\":true"))
             // «Sign in with ChatGPT» rechaza max_output_tokens (preview-limitations de OpenAI).
             assertFalse(bodyText.contains("max_output_tokens"))
+            // 1.25.0: tarea corta, razonamiento bajo.
+            assertTrue(bodyText.contains("\"reasoning\":{\"effort\":\"low\"}"))
         } finally {
             server.close()
         }
+    }
+
+    @Test
+    fun aModelThatRejectsReasoningIsAskedAgainWithoutIt() = runBlocking {
+        ChatGptResponsesConnector.clearReasoningRejections()
+        val server = MockWebServer()
+        server.enqueue(
+            MockResponse.Builder()
+                .code(400)
+                .addHeader("Content-Type", "application/json")
+                .body("""{"error":{"code":"subscription_sharing_unsupported_capability","param":"reasoning","message":"x"}}""")
+                .build()
+        )
+        server.enqueue(
+            MockResponse.Builder()
+                .code(200)
+                .addHeader("Content-Type", "text/event-stream")
+                .body("data: {\"type\":\"response.completed\",\"response\":{\"output_text\":\"Hecho.\"}}\n\n")
+                .build()
+        )
+        server.start()
+        try {
+            val session = ChatGptOAuthSession(
+                email = "reader@example.org",
+                subject = "user-42",
+                issuedClientId = "oaiapp_99",
+                extAgentHostId = "urn:uuid:1",
+                idToken = null,
+                accessToken = "valid-access-token",
+                refreshToken = "ref",
+                expiresAtMillis = System.currentTimeMillis() + 3_600_000L,
+                scopes = setOf(ChatGptOAuthConfig.SCOPE_DIRECT_TOKENS)
+            )
+            val connector = ChatGptResponsesConnector(
+                oauthManager = ChatGptOAuthManager(InMemoryChatGptSessionStore(session)),
+                responsesEndpoint = server.url("/v1/responses").toString()
+            )
+            val result = connector.executeTask(
+                AITaskType.Summarize("a1", "Texto de prueba."),
+                AIExecutionPreference.PREFER_LOCAL
+            )
+            assertEquals("Hecho.", (result as AIResult.Success).data)
+            val first = org.json.JSONObject(server.takeRequest().body?.utf8().orEmpty())
+            val second = org.json.JSONObject(server.takeRequest().body?.utf8().orEmpty())
+            assertTrue(first.has("reasoning"))
+            assertFalse(second.has("reasoning"))
+            assertEquals(first.getString("model"), second.getString("model"))
+            // El mismo modelo ya no lo vuelve a recibir en esta sesión.
+            assertEquals(null, ChatGptResponsesConnector.reasoningFor(first.getString("model"), 400))
+        } finally {
+            ChatGptResponsesConnector.clearReasoningRejections()
+            server.close()
+        }
+    }
+
+    @Test
+    fun longTasksKeepTheModelsDefaultReasoning() {
+        ChatGptResponsesConnector.clearReasoningRejections()
+        assertEquals("low", ChatGptResponsesConnector.reasoningFor("m", 640)?.getString("effort"))
+        assertEquals(null, ChatGptResponsesConnector.reasoningFor("m", 1_000))
+        assertTrue(ChatGptResponsesConnector.isReasoningRejected("ChatGPT: x [HTTP 400, subscription_sharing_unsupported_capability (param: reasoning)]"))
+        assertTrue(ChatGptResponsesConnector.isReasoningRejected("Unsupported parameter: 'reasoning.effort' is not supported with this model."))
+        assertFalse(ChatGptResponsesConnector.isReasoningRejected("ChatGPT: error [HTTP 404, model_not_found]"))
     }
 
     @Test
