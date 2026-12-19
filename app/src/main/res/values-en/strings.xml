@@ -816,7 +816,7 @@
     <string name="grammar_family_other">other points</string>
     <!-- 1.24.0: Forms and topic decks -->
     <string name="forms_title">Forms</string>
-    <string name="forms_subtitle">der, die, das and haben or sein for your words, offline.</string>
+    <string name="forms_subtitle">der, die, das, plurals, cases and haben or sein for your words, offline.</string>
     <string name="forms_empty">No words with a saved article or auxiliary yet. Save nouns and verbs while reading.</string>
     <string name="forms_question_article">Which article does «%1$s» take?</string>
     <string name="forms_question_aux">«%1$s» in the Perfekt: with haben or sein?</string>
@@ -831,4 +831,34 @@
         <item quantity="one">%1$d word</item>
         <item quantity="other">%1$d words</item>
     </plurals>
+    <!-- 1.24.0: evolutivos de Aprender sin IA -->
+    <string name="forms_question_plural">What is the plural of «%1$s»?</string>
+    <string name="forms_question_case">Which case goes with «%1$s»?</string>
+    <string name="rule_plural_en">Words ending in -%1$s take -en in the plural.</string>
+    <string name="rule_plural_nen">Feminine words ending in -in take -nen in the plural.</string>
+    <string name="rule_plural_none">Words ending in -%1$s do not change in the plural.</string>
+    <string name="rule_plural_feminine_e">Feminine words ending in -e usually add -n in the plural.</string>
+    <string name="rule_aux_sein">With sein: verbs of movement or change of state (plus sein and bleiben).</string>
+    <string name="rule_aux_haben">With haben: most verbs.</string>
+    <string name="rule_case_two_way">Two-way preposition: accusative for direction (where to?), dative for place (where?).</string>
+    <string name="card_gender_hint_always">Words ending in -%1$s are always %2$s.</string>
+    <string name="card_gender_hint_mostly">Words ending in -%1$s are almost always %2$s.</string>
+    <string name="card_gender_hint_exception">Exception: almost all words ending in -%1$s are %2$s.</string>
+    <string name="card_compound">Compound: %1$s</string>
+    <string name="card_austrian_germany">In Germany: %1$s</string>
+    <string name="card_false_friend">False friend: it does not mean «%1$s».</string>
+    <string name="numbers_title">Numbers by ear</string>
+    <string name="numbers_subtitle">Hear a number in German and pick which one it is.</string>
+    <string name="numbers_question">Which number did you hear?</string>
+    <string name="word_order_title">Put it in order</string>
+    <string name="word_order_subtitle">A sentence from your reading, shuffled. Put it back in order.</string>
+    <string name="word_order_empty">No sentences to order yet. Save words while reading and come back.</string>
+    <string name="word_order_prompt">Tap the pieces in order</string>
+    <string name="word_order_undo">Remove the last one</string>
+    <string name="word_order_wrong">Almost. This is the sentence:</string>
+    <string name="learn_retention_title">How many reviews</string>
+    <string name="learn_retention_sub">More reviews: you remember more, but each day takes longer.</string>
+    <string name="learn_retention_fewer">Fewer</string>
+    <string name="learn_retention_normal">Normal</string>
+    <string name="learn_retention_more">More</string>
 </resources>

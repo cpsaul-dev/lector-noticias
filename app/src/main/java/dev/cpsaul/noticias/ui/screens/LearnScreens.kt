@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -130,7 +131,11 @@ fun LearnHomeScreen(
     onStartForms: () -> Unit = {},
     /** Mazos por tema y de austriacismos (1.24.0). */
     themeDecks: List<dev.cpsaul.noticias.learning.engine.ThemeDecks.Deck> = emptyList(),
-    onStartDeck: (String) -> Unit = {}
+    onStartDeck: (String) -> Unit = {},
+    /** «Ordena la frase» y «Números al oído» (1.24.0). Los números son solo para alemán. */
+    onStartWordOrder: () -> Unit = {},
+    onStartNumbers: () -> Unit = {},
+    showNumbers: Boolean = true
 ) {
     var showDecks by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     if (showDecks && themeDecks.isNotEmpty()) {
@@ -337,6 +342,20 @@ fun LearnHomeScreen(
                         minutes = practiceMinutes[dev.cpsaul.noticias.learning.data.PracticeTimeStore.FORMS] ?: 2,
                         onClick = onStartForms
                     )
+                    PracticeRow(
+                        title = stringResource(R.string.word_order_title),
+                        subtitle = stringResource(R.string.word_order_subtitle),
+                        minutes = practiceMinutes[dev.cpsaul.noticias.learning.data.PracticeTimeStore.WORD_ORDER] ?: 3,
+                        onClick = onStartWordOrder
+                    )
+                    if (showNumbers) {
+                        PracticeRow(
+                            title = stringResource(R.string.numbers_title),
+                            subtitle = stringResource(R.string.numbers_subtitle),
+                            minutes = practiceMinutes[dev.cpsaul.noticias.learning.data.PracticeTimeStore.NUMBERS] ?: 2,
+                            onClick = onStartNumbers
+                        )
+                    }
                     PracticeRow(
                         title = stringResource(R.string.pron_title),
                         subtitle = stringResource(R.string.pron_subtitle),
@@ -1016,6 +1035,7 @@ private fun CardBack(item: ReviewCardItem, onSpeak: (String, String) -> Unit) {
                 textAlign = TextAlign.Center
             )
         }
+        CardInsights(item = item, gender = grammar.gender)
         if (item.contextSentence.isNotBlank()) {
             Spacer(modifier = Modifier.height(4.dp))
             // Tocar la frase la lee en voz alta
@@ -1049,6 +1069,49 @@ private fun CardBack(item: ReviewCardItem, onSpeak: (String, String) -> Unit) {
                 }
             }
         }
+    }
+}
+
+/**
+ * Pistas sin IA del reverso (1.24.0): la terminación que da el género, las partes de una compuesta
+ * (solo con palabras tuyas), la forma en Alemania de un austriacismo y los falsos amigos del español.
+ * Cada una en una línea discreta, y solo cuando hay un dato claro.
+ */
+@Composable
+private fun CardInsights(item: ReviewCardItem, gender: dev.cpsaul.noticias.learning.engine.GrammaticalGender?) {
+    val vocab = item.vocab
+    if (!vocab.targetLang.lowercase().startsWith("de")) return
+    val lemma = vocab.lemma.ifBlank { vocab.surfaceForm }
+    val uiLanguage = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]?.language
+    val lines = buildList {
+        dev.cpsaul.noticias.learning.engine.GenderHints.hintFor(lemma, gender)?.let { (hint, exception) ->
+            add(
+                when {
+                    exception -> stringResource(R.string.card_gender_hint_exception, hint.suffix, hint.gender.germanArticle)
+                    hint.always -> stringResource(R.string.card_gender_hint_always, hint.suffix, hint.gender.germanArticle)
+                    else -> stringResource(R.string.card_gender_hint_mostly, hint.suffix, hint.gender.germanArticle)
+                }
+            )
+        }
+        item.compoundParts?.takeIf { it.size >= 2 }?.let {
+            add(stringResource(R.string.card_compound, it.joinToString(" + ")))
+        }
+        dev.cpsaul.noticias.learning.engine.AustrianStandard.germanyForm(lemma)?.let {
+            add(stringResource(R.string.card_austrian_germany, it))
+        }
+        if (uiLanguage == "es") {
+            dev.cpsaul.noticias.learning.engine.FalseFriends.forSpanish(lemma)?.let { (looksLike, _) ->
+                add(stringResource(R.string.card_false_friend, looksLike))
+            }
+        }
+    }
+    lines.forEach { line ->
+        Text(
+            text = line,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
     }
 }
 
@@ -1420,7 +1483,10 @@ fun GrammarPracticeScreen(
     reviewsToday: Int = 0,
     /** «Formas» (1.24.0) usa esta misma pantalla con su título y su texto de vacío. */
     title: String? = null,
-    emptyText: String? = null
+    emptyText: String? = null,
+    /** «Números al oído» (1.24.0): no hay frase escrita; se escucha y se elige. */
+    onListen: (() -> Unit)? = null,
+    onListenSlow: (() -> Unit)? = null
 ) {
     Scaffold(
         topBar = {
@@ -1479,7 +1545,26 @@ fun GrammarPracticeScreen(
                             }
                         }
                     }
-                    Text(
+                    if (onListen != null) {
+                        // Sin botón relleno aquí: el único relleno es «Siguiente», tras responder
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            OutlinedButton(onClick = onListen, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                                Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null)
+                                Spacer(Modifier.width(8.dp))
+                                Text(stringResource(R.string.learn_dictation_listen), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            if (onListenSlow != null) {
+                                TextButton(onClick = onListenSlow, modifier = Modifier.heightIn(min = 48.dp)) {
+                                    Text(stringResource(R.string.learn_dictation_slower), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    }
+                    if (sentence.isNotBlank()) Text(
                         text = annotated,
                         style = MaterialTheme.typography.titleLarge.copy(
                             fontFamily = dev.cpsaul.noticias.ui.theme.EditorialSerifFamily
@@ -1553,6 +1638,148 @@ fun GrammarPracticeScreen(
                                 ) { Text(stringResource(R.string.learn_dictation_next), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * «Ordena la frase» (1.24.0): una frase real de tus lecturas en 4 a 6 trozos. Cada trozo es un botón
+ * en su propia fila (nada que salte de línea); al tocarlo pasa a la frase, y «Quitar el último» lo
+ * devuelve. Sin rojo: si no acierta, se enseña la frase buena y se puede escuchar.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun WordOrderScreen(
+    ui: dev.cpsaul.noticias.ui.viewmodel.WordOrderUi?,
+    onTogglePiece: (Int) -> Unit,
+    onCheck: () -> Unit,
+    onNext: () -> Unit,
+    onListen: () -> Unit,
+    onClose: () -> Unit,
+    onAnotherRound: () -> Unit,
+    goal: Int = 0,
+    reviewsToday: Int = 0
+) {
+    Scaffold(
+        topBar = {
+            SubScreenTopAppBar(
+                title = stringResource(R.string.word_order_title),
+                onBack = onClose,
+                actions = {
+                    if (ui != null && !ui.isFinished && ui.items.isNotEmpty()) {
+                        Text(
+                            text = stringResource(R.string.learn_dictation_progress, ui.index + 1, ui.items.size),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(end = 16.dp)
+                        )
+                    }
+                }
+            )
+        }
+    ) { padding ->
+        Box(modifier = Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+            val item = ui?.current
+            when {
+                ui == null || ui.isLoading -> CircularProgressIndicator()
+                ui.items.isEmpty() -> PracticeMessage(text = stringResource(R.string.word_order_empty), onClose = onClose)
+                ui.isFinished -> PracticeFinished(
+                    title = pluralStringResource(R.plurals.learn_grammar_done, ui.items.size, ui.items.size),
+                    goalLine = if (goal > 0) stringResource(R.string.learn_goal_progress, reviewsToday, goal) else null,
+                    onAnotherRound = onAnotherRound,
+                    onClose = onClose
+                )
+                item != null -> Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.word_order_prompt),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    // La frase que vas formando (o un hueco)
+                    val built = ui.placed.joinToString(" ") { item.pieces[it] }
+                    Text(
+                        text = if (built.isBlank()) "…" else built + if (ui.placed.size == item.pieces.size) item.endPunctuation else "",
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontFamily = dev.cpsaul.noticias.ui.theme.EditorialSerifFamily
+                        ),
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 56.dp)
+                            .semantics { liveRegion = LiveRegionMode.Polite }
+                    )
+                    val result = ui.result
+                    if (result == null) {
+                        if (ui.placed.isNotEmpty()) {
+                            TextButton(
+                                onClick = { onTogglePiece(ui.placed.last()) },
+                                modifier = Modifier.align(Alignment.CenterHorizontally).heightIn(min = 48.dp)
+                            ) { Text(stringResource(R.string.word_order_undo), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        }
+                        item.shuffled.forEach { pieceIndex ->
+                            val used = pieceIndex in ui.placed
+                            OutlinedButton(
+                                onClick = { onTogglePiece(pieceIndex) },
+                                enabled = !used,
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                            ) {
+                                Text(
+                                    text = item.pieces[pieceIndex],
+                                    style = MaterialTheme.typography.bodyLarge.copy(
+                                        fontFamily = dev.cpsaul.noticias.ui.theme.EditorialSerifFamily
+                                    )
+                                )
+                            }
+                        }
+                        if (ui.placed.size == item.pieces.size) {
+                            Button(
+                                onClick = onCheck,
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                            ) { Text(stringResource(R.string.learn_writing_check), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        }
+                    } else {
+                        Text(
+                            text = stringResource(if (result) R.string.learn_dictation_correct else R.string.word_order_wrong),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = answerColor(result),
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }
+                        )
+                        if (!result) {
+                            Text(
+                                text = item.sentence,
+                                style = MaterialTheme.typography.bodyLarge.copy(
+                                    fontFamily = dev.cpsaul.noticias.ui.theme.EditorialSerifFamily
+                                ),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = onListen,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.review_listen_sentence), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Button(
+                            onClick = onNext,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                        ) { Text(stringResource(R.string.learn_dictation_next), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     }
                 }
             }

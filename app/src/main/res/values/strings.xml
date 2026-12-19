@@ -817,7 +817,7 @@
     <string name="grammar_family_other">otros puntos</string>
     <!-- 1.24.0: Formas y mazos por tema -->
     <string name="forms_title">Formas</string>
-    <string name="forms_subtitle">der, die, das y haben o sein de tus palabras, sin conexión.</string>
+    <string name="forms_subtitle">der, die, das, plurales, casos y haben o sein de tus palabras, sin conexión.</string>
     <string name="forms_empty">Aún no hay palabras con artículo o auxiliar guardado. Guarda sustantivos y verbos al leer.</string>
     <string name="forms_question_article">¿Qué artículo lleva «%1$s»?</string>
     <string name="forms_question_aux">«%1$s» en Perfekt: ¿con haben o con sein?</string>
@@ -832,4 +832,34 @@
         <item quantity="one">%1$d palabra</item>
         <item quantity="other">%1$d palabras</item>
     </plurals>
+    <!-- 1.24.0: evolutivos de Aprender sin IA -->
+    <string name="forms_question_plural">¿Cuál es el plural de «%1$s»?</string>
+    <string name="forms_question_case">¿Qué caso va con «%1$s»?</string>
+    <string name="rule_plural_en">Las palabras en -%1$s hacen el plural en -en.</string>
+    <string name="rule_plural_nen">Las palabras femeninas en -in hacen el plural en -nen.</string>
+    <string name="rule_plural_none">Las palabras en -%1$s no cambian en plural.</string>
+    <string name="rule_plural_feminine_e">Las femeninas en -e suelen hacer el plural en -n.</string>
+    <string name="rule_aux_sein">Con sein: verbos de movimiento o de cambio de estado (y sein, bleiben).</string>
+    <string name="rule_aux_haben">Con haben: la mayoría de los verbos.</string>
+    <string name="rule_case_two_way">Preposición doble: acusativo si hay dirección (¿adónde?), dativo si hay lugar (¿dónde?).</string>
+    <string name="card_gender_hint_always">Las palabras en -%1$s siempre son %2$s.</string>
+    <string name="card_gender_hint_mostly">Las palabras en -%1$s casi siempre son %2$s.</string>
+    <string name="card_gender_hint_exception">Excepción: casi todas las palabras en -%1$s son %2$s.</string>
+    <string name="card_compound">Compuesta: %1$s</string>
+    <string name="card_austrian_germany">En Alemania: %1$s</string>
+    <string name="card_false_friend">Falso amigo: no significa «%1$s».</string>
+    <string name="numbers_title">Números al oído</string>
+    <string name="numbers_subtitle">Escucha una cifra en alemán y elige cuál es.</string>
+    <string name="numbers_question">¿Qué número has oído?</string>
+    <string name="word_order_title">Ordena la frase</string>
+    <string name="word_order_subtitle">Una frase de tus lecturas, desordenada. Ponla en orden.</string>
+    <string name="word_order_empty">Aún no hay frases para ordenar. Guarda palabras al leer y vuelve.</string>
+    <string name="word_order_prompt">Toca los trozos en orden</string>
+    <string name="word_order_undo">Quitar el último</string>
+    <string name="word_order_wrong">Casi. Así es la frase:</string>
+    <string name="learn_retention_title">Cuántos repasos</string>
+    <string name="learn_retention_sub">Más repasos: recuerdas más, pero tardas más cada día.</string>
+    <string name="learn_retention_fewer">Menos</string>
+    <string name="learn_retention_normal">Normal</string>
+    <string name="learn_retention_more">Más</string>
 </resources>
