@@ -224,6 +224,8 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
     val isExpandedWidth = LocalConfiguration.current.screenWidthDp >= 840
 
     var selectedTab by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
+    // «Empezar» de Aprender (1.28.0): la práctica que sigue a la ronda de tarjetas, o null
+    var sessionPractice by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<String?>(null) }
     var currentRoute by androidx.compose.runtime.saveable.rememberSaveable(
         stateSaver = androidx.compose.runtime.saveable.Saver(
             save = { route ->
@@ -291,6 +293,27 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
         val msg = uiState.snackbarMessage ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(msg)
         viewModel.clearSnackbar()
+    }
+
+    fun startSuggestedPractice(practice: dev.cpsaul.noticias.learning.engine.SuggestedPractice) {
+        when (practice) {
+            dev.cpsaul.noticias.learning.engine.SuggestedPractice.DICTATION -> {
+                viewModel.startDictation()
+                currentRoute = AppRoute.Dictation
+            }
+            dev.cpsaul.noticias.learning.engine.SuggestedPractice.GRAMMAR -> {
+                viewModel.startGrammarPractice()
+                currentRoute = AppRoute.Grammar
+            }
+            dev.cpsaul.noticias.learning.engine.SuggestedPractice.FORMS -> {
+                viewModel.startFormsPractice()
+                currentRoute = AppRoute.Forms
+            }
+            dev.cpsaul.noticias.learning.engine.SuggestedPractice.WORD_ORDER -> {
+                viewModel.startWordOrderPractice()
+                currentRoute = AppRoute.WordOrder
+            }
+        }
     }
 
     fun openUrl(url: String) {
@@ -485,6 +508,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                 currentRoute = AppRoute.LearningVocab
                             },
                             onStartReview = {
+                                sessionPractice = null
                                 viewModel.startReviewSession()
                                 currentRoute = AppRoute.Review
                             },
@@ -517,8 +541,19 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                 currentRoute = AppRoute.WordOrder
                             },
                             onStartDeck = { key ->
+                                sessionPractice = null
                                 viewModel.startDeckReview(key)
                                 currentRoute = AppRoute.Review
+                            },
+                            onStartSession = { practice, withCards ->
+                                if (withCards) {
+                                    sessionPractice = practice.name
+                                    viewModel.startReviewSession()
+                                    currentRoute = AppRoute.Review
+                                } else {
+                                    sessionPractice = null
+                                    startSuggestedPractice(practice)
+                                }
                             }
                         )
 
@@ -1121,8 +1156,17 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                         onSpeak = viewModel::speakWord,
                         onAnotherRound = viewModel::startReviewSession,
                         onClose = {
+                            sessionPractice = null
                             viewModel.endReviewSession()
                             currentRoute = AppRoute.Home
+                        },
+                        nextPractice = sessionPractice?.let { name ->
+                            dev.cpsaul.noticias.learning.engine.SuggestedPractice.entries.firstOrNull { it.name == name }
+                        },
+                        onNextPractice = { practice ->
+                            sessionPractice = null
+                            viewModel.endReviewSession()
+                            startSuggestedPractice(practice)
                         },
                         fourGrades = uiState.settings.learning.fourGrades,
                         onUndo = viewModel::undoLastReview,
@@ -1310,7 +1354,8 @@ private class LearnNavigation(
     val onStartForms: () -> Unit,
     val onStartDeck: (String) -> Unit,
     val onStartNumbers: () -> Unit = {},
-    val onStartWordOrder: () -> Unit = {}
+    val onStartWordOrder: () -> Unit = {},
+    val onStartSession: ((dev.cpsaul.noticias.learning.engine.SuggestedPractice, Boolean) -> Unit)? = null
 )
 
 @Composable
@@ -1508,7 +1553,8 @@ private fun HomeTabScaffold(
                                 onStartDeck = learnNav.onStartDeck,
                                 onStartNumbers = learnNav.onStartNumbers,
                                 onStartWordOrder = learnNav.onStartWordOrder,
-                                showNumbers = uiState.settings.learning.targetLanguage.lowercase().startsWith("de")
+                                showNumbers = uiState.settings.learning.targetLanguage.lowercase().startsWith("de"),
+                                onStartSession = learnNav.onStartSession
                             )
                         }
                     }

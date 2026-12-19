@@ -1,5 +1,21 @@
 package dev.cpsaul.noticias.ui.screens
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FormatQuote
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Quiz
+import androidx.compose.material.icons.filled.Reorder
+import androidx.compose.material.icons.filled.Spellcheck
+import androidx.compose.material.icons.filled.Style
+import androidx.compose.material.icons.filled.Tag
+import androidx.compose.ui.semantics.contentDescription
+import dev.cpsaul.noticias.learning.engine.DailySession
+import dev.cpsaul.noticias.learning.engine.SuggestedPractice
+import dev.cpsaul.noticias.ui.theme.Fiordo
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -93,14 +109,14 @@ import dev.cpsaul.noticias.ui.viewmodel.ReviewSessionUi
 /** Opciones del objetivo diario (se elige en Ajustes). */
 val DAILY_GOAL_OPTIONS = listOf(5, 10, 20, 30)
 
-/** Objetivo diario al activar el modo foco: pequeño y alcanzable. */
-const val FOCUS_DAILY_GOAL = 5
-private const val RECENT_WORDS_SHOWN = 3
 
 /**
- * Pestaña «Aprender» de la píldora: lo que haces fuera del artículo
- * (repasar con tarjetas, objetivo diario y racha, dictado, tus palabras y el progreso).
+ * Pestaña «Aprender» de la píldora (1.28.0, opción A «Un botón y tres cajas»):
+ * arriba el anillo del objetivo, los puntos de la semana y un solo botón «Empezar» que hace la
+ * ronda de tarjetas y después una práctica corta; debajo, las prácticas en tres cajas
+ * (Escuchar, Palabras y Frases) y «Tus palabras» en una sola fila.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LearnHomeScreen(
     learningPrefs: LearningPreferences,
@@ -113,7 +129,7 @@ fun LearnHomeScreen(
     onStartWriting: () -> Unit,
     onOpenVocabulary: () -> Unit,
     onOpenSettings: () -> Unit,
-    onSpeakWord: (String, String) -> Unit,
+    @Suppress("UNUSED_PARAMETER") onSpeakWord: (String, String) -> Unit,
     bottomPadding: PaddingValues,
     modifier: Modifier = Modifier,
     header: @Composable () -> Unit = {},
@@ -135,9 +151,25 @@ fun LearnHomeScreen(
     /** «Ordena la frase» y «Números al oído» (1.24.0). Los números son solo para alemán. */
     onStartWordOrder: () -> Unit = {},
     onStartNumbers: () -> Unit = {},
-    showNumbers: Boolean = true
+    showNumbers: Boolean = true,
+    /**
+     * «Empezar» (1.28.0): con tarjetas, la ronda y después [SuggestedPractice]; sin tarjetas, la práctica.
+     * Sin este parámetro se abre la ronda ([onStartReview]) o la práctica directamente.
+     */
+    onStartSession: ((SuggestedPractice, Boolean) -> Unit)? = null
 ) {
     var showDecks by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var openGroup by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    val PM = dev.cpsaul.noticias.learning.data.PracticeTimeStore
+    val isGerman = learningPrefs.targetLanguage.lowercase().startsWith("de")
+
+    fun startPractice(practice: SuggestedPractice) = when (practice) {
+        SuggestedPractice.DICTATION -> onStartDictation()
+        SuggestedPractice.GRAMMAR -> onStartGrammar()
+        SuggestedPractice.FORMS -> onStartForms()
+        SuggestedPractice.WORD_ORDER -> onStartWordOrder()
+    }
+
     if (showDecks && themeDecks.isNotEmpty()) {
         ThemeDecksSheet(
             decks = themeDecks,
@@ -148,7 +180,64 @@ fun LearnHomeScreen(
             onDismiss = { showDecks = false }
         )
     }
-    val focusShowMore = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+
+    // Las tres cajas: cada una abre una hoja con sus prácticas, todas con la misma fila
+    val dictationSubtitle = if (resume.dictationLeft > 0) {
+        pluralStringResource(R.plurals.learn_resume_left, resume.dictationLeft, resume.dictationLeft)
+    } else {
+        stringResource(R.string.learn_dictation_subtitle)
+    }
+    val grammarSubtitle = if (resume.grammarLeft > 0) {
+        pluralStringResource(R.plurals.learn_resume_left, resume.grammarLeft, resume.grammarLeft)
+    } else if (grammarToPractise != null) {
+        stringResource(R.string.grammar_to_practise, stringResource(grammarFamilyLabel(grammarToPractise)))
+    } else {
+        stringResource(R.string.learn_grammar_subtitle)
+    }
+    val listen = buildList {
+        add(HomePractice(stringResource(R.string.learn_dictation_title), dictationSubtitle, practiceMinutes[PM.DICTATION] ?: 2, Icons.Default.Headphones, onStartDictation))
+        if (showNumbers) {
+            add(HomePractice(stringResource(R.string.numbers_title), stringResource(R.string.numbers_subtitle), practiceMinutes[PM.NUMBERS] ?: 2, Icons.Default.Tag, onStartNumbers))
+        }
+        add(HomePractice(stringResource(R.string.pron_title), stringResource(R.string.pron_subtitle), practiceMinutes[PM.PRONUNCIATION] ?: 3, Icons.Default.Mic, onStartPronunciation))
+    }
+    val words = buildList {
+        add(HomePractice(stringResource(R.string.forms_title), stringResource(R.string.forms_subtitle), practiceMinutes[PM.FORMS] ?: 2, Icons.Default.Spellcheck, onStartForms))
+        if (themeDecks.isNotEmpty()) {
+            add(
+                HomePractice(
+                    stringResource(R.string.decks_title),
+                    pluralStringResource(R.plurals.decks_subtitle, themeDecks.size, themeDecks.size),
+                    3,
+                    Icons.Default.GridView
+                ) {
+                    openGroup = null
+                    showDecks = true
+                }
+            )
+        }
+    }
+    val sentences = listOf(
+        HomePractice(stringResource(R.string.learn_grammar_title), grammarSubtitle, practiceMinutes[PM.GRAMMAR] ?: 3, Icons.Default.Quiz, onStartGrammar),
+        HomePractice(stringResource(R.string.word_order_title), stringResource(R.string.word_order_subtitle), practiceMinutes[PM.WORD_ORDER] ?: 3, Icons.Default.Reorder, onStartWordOrder),
+        HomePractice(stringResource(R.string.learn_writing_title), stringResource(R.string.learn_writing_subtitle), practiceMinutes[PM.WRITING] ?: 5, Icons.Default.Edit, onStartWriting)
+    )
+    val groups = listOf(
+        HomeGroup(GROUP_LISTEN, stringResource(R.string.learn_group_listen), stringResource(R.string.learn_group_listen_sub), Icons.Default.Headphones, listen),
+        HomeGroup(GROUP_WORDS, stringResource(R.string.learn_group_words), stringResource(R.string.learn_group_words_sub), Icons.Default.Style, words),
+        HomeGroup(GROUP_SENTENCES, stringResource(R.string.learn_group_sentences), stringResource(R.string.learn_group_sentences_sub), Icons.Default.FormatQuote, sentences)
+    )
+    groups.firstOrNull { it.key == openGroup }?.let { group ->
+        PracticeGroupSheet(
+            group = group,
+            onPick = { practice ->
+                openGroup = null
+                practice.onClick()
+            },
+            onDismiss = { openGroup = null }
+        )
+    }
+
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = bottomPadding.calculateBottomPadding() + 96.dp)
@@ -206,46 +295,191 @@ fun LearnHomeScreen(
             return@LazyColumn
         }
 
-        // Hoy: tarjetas pendientes, objetivo diario y racha. Sin tarjetas siempre queda algo que hacer
+        // Hoy: anillo del objetivo, racha, puntos de la semana y un solo botón
         item(key = "learn_today") {
-            LearnSection(title = stringResource(R.string.learn_today)) {
-                Text(
-                    text = if (due > 0) {
-                        pluralStringResource(R.plurals.learn_due_cards, due, due)
-                    } else {
-                        stringResource(R.string.learn_no_due)
-                    },
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold
+            val suggestion = remember(resume, grammarToPractise, isGerman) {
+                DailySession.suggest(
+                    dictationLeft = resume.dictationLeft,
+                    grammarLeft = resume.grammarLeft,
+                    grammarNeedsPractice = grammarToPractise != null,
+                    isGerman = isGerman,
+                    epochDay = java.time.LocalDate.now().toEpochDay()
                 )
-                if (due > 0) {
-                    Button(
-                        onClick = onStartReview,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
-                    ) {
-                        Text(stringResource(R.string.learn_review_button), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
+            }
+            val suggestionMinutes = practiceMinutes[practiceKey(suggestion)] ?: 2
+            val cards = DailySession.cardsInRound(due)
+            TodayCard(
+                due = due,
+                goal = goal,
+                activity = activity,
+                minutes = DailySession.minutes(cards, suggestionMinutes),
+                planLine = if (cards > 0) {
+                    pluralStringResource(R.plurals.learn_plan_cards_then, cards, cards, stringResource(suggestionPhrase(suggestion)))
                 } else {
-                    NextReviewLine(nextReviewMillis = progress?.nextReviewMillis)
-                    Button(
-                        onClick = onStartDictation,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
-                    ) {
-                        Text(stringResource(R.string.learn_no_due_dictation), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    stringResource(R.string.learn_plan_only, stringResource(suggestionPhrase(suggestion)))
+                },
+                onStart = {
+                    val withCards = due > 0
+                    if (onStartSession != null) {
+                        onStartSession(suggestion, withCards)
+                    } else if (withCards) {
+                        onStartReview()
+                    } else {
+                        startPractice(suggestion)
                     }
                 }
-                LinearProgressIndicator(
-                    progress = { (activity.reviewsToday.toFloat() / goal).coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        // Practicar por tu cuenta: tres cajas, siempre las mismas y en el mismo orden
+        item(key = "learn_practice") {
+            Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)) {
+                Text(
+                    text = stringResource(R.string.learn_practice_own).uppercase(),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp, bottom = 10.dp)
                 )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    groups.forEach { group ->
+                        PracticeGroupTile(
+                            group = group,
+                            onClick = { openGroup = group.key },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
+
+        // Tus palabras: una sola fila con la barra de las ya sabidas; el resto, en «Ver todas»
+        item(key = "learn_words") {
+            val total = progress?.totalVocabulary ?: vocabulary.size
+            val consolidated = progress?.consolidatedCount ?: 0
+            Surface(
+                onClick = onOpenVocabulary,
+                shape = Fiordo.cornerCard,
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 6.dp)
+                    .testTag("learn_words_row")
+            ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = stringResource(R.string.learn_words_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        LinearProgressIndicator(
+                            progress = { if (total > 0) (consolidated.toFloat() / total).coerceIn(0f, 1f) else 0f },
+                            modifier = Modifier.fillMaxWidth().height(6.dp),
+                            drawStopIndicator = {}
+                        )
+                        Text(
+                            text = pluralStringResource(R.plurals.learn_words_summary, total, total, consolidated),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Icon(
+                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = stringResource(R.string.learn_words_open),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 12.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+private const val GROUP_LISTEN = "listen"
+private const val GROUP_WORDS = "words"
+private const val GROUP_SENTENCES = "sentences"
+
+/** Una práctica dentro de una caja. */
+private class HomePractice(
+    val title: String,
+    val subtitle: String,
+    val minutes: Int,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val onClick: () -> Unit
+)
+
+/** Una de las tres cajas de la portada. */
+private class HomeGroup(
+    val key: String,
+    val title: String,
+    val subtitle: String,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val practices: List<HomePractice>
+)
+
+private fun practiceKey(practice: SuggestedPractice): String = when (practice) {
+    SuggestedPractice.DICTATION -> dev.cpsaul.noticias.learning.data.PracticeTimeStore.DICTATION
+    SuggestedPractice.GRAMMAR -> dev.cpsaul.noticias.learning.data.PracticeTimeStore.GRAMMAR
+    SuggestedPractice.FORMS -> dev.cpsaul.noticias.learning.data.PracticeTimeStore.FORMS
+    SuggestedPractice.WORD_ORDER -> dev.cpsaul.noticias.learning.data.PracticeTimeStore.WORD_ORDER
+}
+
+/** «un dictado», «una pregunta de gramática»…: para la línea bajo «Empezar». */
+private fun suggestionPhrase(practice: SuggestedPractice): Int = when (practice) {
+    SuggestedPractice.DICTATION -> R.string.learn_suggest_dictation
+    SuggestedPractice.GRAMMAR -> R.string.learn_suggest_grammar
+    SuggestedPractice.FORMS -> R.string.learn_suggest_forms
+    SuggestedPractice.WORD_ORDER -> R.string.learn_suggest_word_order
+}
+
+/** Nombre de la práctica para el botón «Seguir: …» al acabar la ronda. */
+fun suggestedPracticeTitle(practice: SuggestedPractice): Int = when (practice) {
+    SuggestedPractice.DICTATION -> R.string.learn_dictation_title
+    SuggestedPractice.GRAMMAR -> R.string.learn_grammar_title
+    SuggestedPractice.FORMS -> R.string.forms_title
+    SuggestedPractice.WORD_ORDER -> R.string.word_order_title
+}
+
+/** La tarjeta de hoy: anillo, racha, semana, «Empezar» y qué incluye. */
+@Composable
+private fun TodayCard(
+    due: Int,
+    goal: Int,
+    activity: LearningDailyActivity,
+    minutes: Int,
+    planLine: String,
+    onStart: () -> Unit
+) {
+    Surface(
+        shape = Fiordo.cornerSheet,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 8.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                GoalRing(done = activity.reviewsToday, goal = goal)
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = stringResource(R.string.learn_goal_progress, activity.reviewsToday, goal),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        text = if (due > 0) {
+                            pluralStringResource(R.plurals.learn_due_cards, due, due)
+                        } else {
+                            stringResource(R.string.learn_no_due)
+                        },
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold
                     )
                     if (activity.streakDays > 0) {
                         Text(
@@ -254,174 +488,201 @@ fun LearnHomeScreen(
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.SemiBold
                         )
-                    }
-                }
-                // Objetivo semanal de constancia (1.22.0): días de esta semana, sin puntos ni fallos
-                val weekly = learningPrefs.weeklyDaysGoal
-                if (weekly > 0) {
-                    Text(
-                        text = if (activity.activeDaysThisWeek >= weekly) {
-                            stringResource(R.string.learn_weekly_met)
-                        } else {
-                            stringResource(R.string.learn_weekly_progress, activity.activeDaysThisWeek, weekly)
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (activity.activeDaysThisWeek >= weekly) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        modifier = Modifier.testTag("learn_weekly_goal")
-                    )
-                }
-                // Días del mes en vez de un cero brusco cuando la racha se corta
-                if (activity.streakDays == 0 && activity.activeDaysThisMonth > 0) {
-                    Text(
-                        text = pluralStringResource(
-                            R.plurals.learn_active_days_month,
-                            activity.activeDaysThisMonth,
-                            activity.activeDaysThisMonth
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-
-        // Modo foco (TDAH): solo el paso de hoy; el resto, tras «Más prácticas»
-        if (learningPrefs.focusMode && !focusShowMore.value) {
-            item(key = "learn_focus_more") {
-                Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
-                    TextButton(onClick = { focusShowMore.value = true }) {
-                        Text(stringResource(R.string.learn_focus_more), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-            }
-            return@LazyColumn
-        }
-
-        // Practicar: siempre las mismas tres filas y en el mismo orden (comité TDAH, 1.6.0): antes el
-        // dictado desaparecía los días sin tarjetas y la lista cambiaba de un día a otro.
-        item(key = "learn_practice") {
-            LearnSection(title = stringResource(R.string.learn_practice_title)) {
-                Column {
-                    run {
-                        PracticeRow(
-                            title = stringResource(R.string.learn_dictation_title),
-                            subtitle = if (resume.dictationLeft > 0) {
-                                pluralStringResource(R.plurals.learn_resume_left, resume.dictationLeft, resume.dictationLeft)
-                            } else {
-                                stringResource(R.string.learn_dictation_subtitle)
-                            },
-                            minutes = practiceMinutes[dev.cpsaul.noticias.learning.data.PracticeTimeStore.DICTATION] ?: 2,
-                            onClick = onStartDictation
+                    } else if (activity.activeDaysThisMonth > 0) {
+                        // Días del mes en vez de un cero brusco cuando la racha se corta
+                        Text(
+                            text = pluralStringResource(
+                                R.plurals.learn_active_days_month,
+                                activity.activeDaysThisMonth,
+                                activity.activeDaysThisMonth
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    PracticeRow(
-                        title = stringResource(R.string.learn_grammar_title),
-                        subtitle = if (resume.grammarLeft > 0) {
-                            pluralStringResource(R.plurals.learn_resume_left, resume.grammarLeft, resume.grammarLeft)
-                        } else if (grammarToPractise != null) {
-                            stringResource(R.string.grammar_to_practise, stringResource(grammarFamilyLabel(grammarToPractise)))
-                        } else {
-                            stringResource(R.string.learn_grammar_subtitle)
-                        },
-                        minutes = practiceMinutes[dev.cpsaul.noticias.learning.data.PracticeTimeStore.GRAMMAR] ?: 3,
-                        onClick = onStartGrammar
-                    )
-                    PracticeRow(
-                        title = stringResource(R.string.learn_writing_title),
-                        subtitle = stringResource(R.string.learn_writing_subtitle),
-                        minutes = practiceMinutes[dev.cpsaul.noticias.learning.data.PracticeTimeStore.WRITING] ?: 5,
-                        onClick = onStartWriting
-                    )
-                    PracticeRow(
-                        title = stringResource(R.string.forms_title),
-                        subtitle = stringResource(R.string.forms_subtitle),
-                        minutes = practiceMinutes[dev.cpsaul.noticias.learning.data.PracticeTimeStore.FORMS] ?: 2,
-                        onClick = onStartForms
-                    )
-                    PracticeRow(
-                        title = stringResource(R.string.word_order_title),
-                        subtitle = stringResource(R.string.word_order_subtitle),
-                        minutes = practiceMinutes[dev.cpsaul.noticias.learning.data.PracticeTimeStore.WORD_ORDER] ?: 3,
-                        onClick = onStartWordOrder
-                    )
-                    if (showNumbers) {
-                        PracticeRow(
-                            title = stringResource(R.string.numbers_title),
-                            subtitle = stringResource(R.string.numbers_subtitle),
-                            minutes = practiceMinutes[dev.cpsaul.noticias.learning.data.PracticeTimeStore.NUMBERS] ?: 2,
-                            onClick = onStartNumbers
-                        )
-                    }
-                    PracticeRow(
-                        title = stringResource(R.string.pron_title),
-                        subtitle = stringResource(R.string.pron_subtitle),
-                        minutes = practiceMinutes[dev.cpsaul.noticias.learning.data.PracticeTimeStore.PRONUNCIATION] ?: 3,
-                        onClick = onStartPronunciation
-                    )
                 }
             }
-        }
-
-        // Tus palabras: una línea de cifras y las últimas; el resto del progreso, en «Ver todas»
-        item(key = "learn_words") {
-            val total = progress?.totalVocabulary ?: vocabulary.size
-            val consolidated = progress?.consolidatedCount ?: 0
-            LearnSection(
-                title = stringResource(R.string.learn_words_title),
-                action = {
-                    TextButton(onClick = onOpenVocabulary) { Text(stringResource(R.string.learn_words_open), maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                }
+            WeekDots(activity)
+            Button(
+                onClick = onStart,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("learn_start")
             ) {
                 Text(
-                    text = pluralStringResource(R.plurals.learn_words_summary, total, total, consolidated),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = stringResource(R.string.learn_start_session, minutes),
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
-                if (themeDecks.isNotEmpty()) {
-                    PracticeRow(
-                        title = stringResource(R.string.decks_title),
-                        subtitle = pluralStringResource(R.plurals.decks_subtitle, themeDecks.size, themeDecks.size),
-                        minutes = 3,
-                        onClick = { showDecks = true }
-                    )
-                }
+            }
+            Text(
+                text = planLine,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+/** Anillo del objetivo diario: «6/20» y «hoy» dentro; TalkBack lee «6 de 20 prácticas hoy». */
+@Composable
+private fun GoalRing(done: Int, goal: Int) {
+    val description = stringResource(R.string.learn_goal_progress, done, goal)
+    val track = MaterialTheme.colorScheme.surfaceVariant
+    val fill = MaterialTheme.colorScheme.primary
+    val fraction = (done.toFloat() / goal).coerceIn(0f, 1f)
+    Box(
+        modifier = Modifier
+            .size(92.dp)
+            .semantics(mergeDescendants = true) { contentDescription = description }
+            .testTag("learn_goal_ring"),
+        contentAlignment = Alignment.Center
+    ) {
+        androidx.compose.foundation.Canvas(modifier = Modifier.size(92.dp)) {
+            val stroke = 9.dp.toPx()
+            val inset = stroke / 2
+            val arcSize = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke)
+            val topLeft = androidx.compose.ui.geometry.Offset(inset, inset)
+            drawArc(track, 0f, 360f, false, topLeft, arcSize, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
+            if (fraction > 0f) {
+                drawArc(
+                    fill, -90f, 360f * fraction, false, topLeft, arcSize,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                )
             }
         }
-        items(vocabulary.take(RECENT_WORDS_SHOWN), key = { "learn_word_${it.id}" }) { word ->
-            Row(
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = "$done/$goal",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+            Text(
+                text = stringResource(R.string.learn_ring_today),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+/** Lunes a domingo: lleno = día con práctica o lectura; con borde = hoy, aún sin nada. */
+@Composable
+private fun WeekDots(activity: LearningDailyActivity) {
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+    val description = pluralStringResource(R.plurals.learn_week_days, activity.activeWeekdays.size, activity.activeWeekdays.size)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) { contentDescription = description }
+            .testTag("learn_week_dots"),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        java.time.DayOfWeek.values().forEach { day ->
+            val active = day.value in activity.activeWeekdays
+            val isToday = day.value == activity.todayWeekday
+            val future = day.value > activity.todayWeekday
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    // A la derecha 8 dp: el icono del altavoz (centrado en su botón de 48 dp) queda en la
-                    // misma vertical que las flechas de Practicar, a 20 dp del borde.
-                    .padding(start = 20.dp, end = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .size(32.dp)
+                    .background(
+                        color = when {
+                            active -> MaterialTheme.colorScheme.primary
+                            isToday -> Color.Transparent
+                            else -> MaterialTheme.colorScheme.surfaceVariant
+                        },
+                        shape = CircleShape
+                    )
+                    .then(
+                        if (isToday && !active) {
+                            Modifier.border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
+                        } else {
+                            Modifier
+                        }
+                    ),
+                contentAlignment = Alignment.Center
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = word.surfaceForm,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = word.contextualMeaning,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                IconButton(onClick = { onSpeakWord(word.surfaceForm, word.targetLang) }) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.VolumeUp,
-                        contentDescription = stringResource(R.string.learning_listen_word)
-                    )
-                }
+                Text(
+                    text = day.getDisplayName(java.time.format.TextStyle.NARROW, locale).uppercase(locale),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = when {
+                        active -> MaterialTheme.colorScheme.onPrimary
+                        isToday -> MaterialTheme.colorScheme.primary
+                        future -> MaterialTheme.colorScheme.onSurfaceVariant
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                )
+            }
+        }
+    }
+}
+
+/** Una caja: icono, nombre en una línea y cuántas prácticas lleva. */
+@Composable
+private fun PracticeGroupTile(group: HomeGroup, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        onClick = onClick,
+        shape = Fiordo.cornerCard,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier
+            .heightIn(min = 112.dp)
+            .testTag("learn_group_${group.key}")
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)
+        ) {
+            Icon(group.icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
+            Text(
+                text = group.title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = pluralStringResource(R.plurals.learn_group_count, group.practices.size, group.practices.size),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+/** La hoja de una caja: título, una línea y sus prácticas como filas con icono y minutos. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PracticeGroupSheet(group: HomeGroup, onPick: (HomePractice) -> Unit, onDismiss: () -> Unit) {
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 24.dp)) {
+            Text(
+                text = group.title,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = group.subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
+            )
+            group.practices.forEach { practice ->
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                PracticeRow(
+                    title = practice.title,
+                    subtitle = practice.subtitle,
+                    minutes = practice.minutes,
+                    icon = practice.icon,
+                    onClick = { onPick(practice) }
+                )
             }
         }
     }
@@ -429,15 +690,32 @@ fun LearnHomeScreen(
 
 /** Una práctica de la lista: toda la fila se toca; a la derecha, cuánto dura más o menos. */
 @Composable
-private fun PracticeRow(title: String, subtitle: String, minutes: Int, onClick: () -> Unit) {
+private fun PracticeRow(
+    title: String,
+    subtitle: String,
+    minutes: Int,
+    onClick: () -> Unit,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 64.dp)
+            .heightIn(min = 72.dp)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        if (icon != null) {
+            Box(
+                modifier = Modifier
+                    .padding(end = 14.dp)
+                    .size(44.dp)
+                    .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(22.dp))
+            }
+        }
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(text = title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Text(
@@ -512,7 +790,10 @@ fun ReviewSessionScreen(
     /** Deshace la última nota (un toque impulsivo no estropea el calendario). */
     onUndo: () -> Unit = {},
     /** «Apartar 2 semanas» en una palabra que se resiste (1.22.0). */
-    onSnooze: () -> Unit = {}
+    onSnooze: () -> Unit = {},
+    /** Ronda abierta con «Empezar» (1.28.0): al acabar, «Seguir: …» lleva a esta práctica. */
+    nextPractice: SuggestedPractice? = null,
+    onNextPractice: (SuggestedPractice) -> Unit = {}
 ) {
     Scaffold(
         topBar = {
@@ -557,7 +838,9 @@ fun ReviewSessionScreen(
                     goal = goal,
                     reviewsToday = reviewsToday,
                     onAnotherRound = onAnotherRound,
-                    onClose = onClose
+                    onClose = onClose,
+                    nextPractice = nextPractice,
+                    onNextPractice = onNextPractice
                 )
                 else -> ReviewCardStep(
                     item = current,
@@ -598,7 +881,9 @@ private fun ReviewFinished(
     goal: Int,
     reviewsToday: Int,
     onAnotherRound: () -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    nextPractice: SuggestedPractice? = null,
+    onNextPractice: (SuggestedPractice) -> Unit = {}
 ) {
     val more = ui.outlook?.availableNow ?: 0
     Column(
@@ -643,7 +928,23 @@ private fun ReviewFinished(
                 NextReviewLine(nextReviewMillis = ui.outlook?.nextReviewMillis)
             }
         }
-        if (more > 0 && ui.session.totalCards > 0) {
+        if (nextPractice != null) {
+            // Sesión de «Empezar»: después de las tarjetas, la práctica de hoy; otra ronda, desde la portada
+            Button(
+                onClick = { onNextPractice(nextPractice) },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+            ) {
+                Text(
+                    stringResource(R.string.review_next_practice, stringResource(suggestedPracticeTitle(nextPractice))),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            OutlinedButton(
+                onClick = onClose,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+            ) { Text(stringResource(R.string.learn_finish), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        } else if (more > 0 && ui.session.totalCards > 0) {
             Button(
                 onClick = onAnotherRound,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)

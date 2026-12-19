@@ -862,4 +862,34 @@
     <string name="learn_retention_fewer">Menos</string>
     <string name="learn_retention_normal">Normal</string>
     <string name="learn_retention_more">Más</string>
+    <!-- Portada de Aprender, opción A (1.28.0) -->
+    <string name="learn_start_session">Empezar · %1$d min</string>
+    <string name="learn_ring_today">hoy</string>
+    <string name="learn_practice_own">Practicar por tu cuenta</string>
+    <string name="learn_group_listen">Escuchar</string>
+    <string name="learn_group_listen_sub">Frases y cifras de tus lecturas, en voz alta.</string>
+    <string name="learn_group_words">Palabras</string>
+    <string name="learn_group_words_sub">Género, plural y casos de tus palabras, o repásalas por tema.</string>
+    <string name="learn_group_sentences">Frases</string>
+    <string name="learn_group_sentences_sub">Gramática, orden y escritura con frases de tus lecturas.</string>
+    <string name="learn_suggest_dictation">un dictado</string>
+    <string name="learn_suggest_grammar">una pregunta de gramática</string>
+    <string name="learn_suggest_forms">un rato de Formas</string>
+    <string name="learn_suggest_word_order">una frase para ordenar</string>
+    <string name="learn_plan_only">Hoy toca %1$s</string>
+    <string name="learn_more_settings">Más ajustes</string>
+    <string name="learn_more_settings_sub">Explicaciones, cuántos repasos, notas, exportar y borrar</string>
+    <string name="review_next_practice">Seguir: %1$s</string>
+    <plurals name="learn_plan_cards_then">
+        <item quantity="one">%1$d tarjeta y después %2$s</item>
+        <item quantity="other">%1$d tarjetas y después %2$s</item>
+    </plurals>
+    <plurals name="learn_group_count">
+        <item quantity="one">%d práctica</item>
+        <item quantity="other">%d prácticas</item>
+    </plurals>
+    <plurals name="learn_week_days">
+        <item quantity="one">Esta semana: %d día con práctica</item>
+        <item quantity="other">Esta semana: %d días con práctica</item>
+    </plurals>
 </resources>

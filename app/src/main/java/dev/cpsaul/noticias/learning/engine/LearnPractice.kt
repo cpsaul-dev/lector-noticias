@@ -282,7 +282,11 @@ data class LearningDailyActivity(
     val streakDays: Int,
     val activeDaysThisMonth: Int = 0,
     /** Días con práctica o lectura de lunes a hoy (objetivo semanal, 1.22.0). */
-    val activeDaysThisWeek: Int = 0
+    val activeDaysThisWeek: Int = 0,
+    /** Días de esta semana con actividad (1 = lunes … 7 = domingo), para los puntos de la semana (1.28.0). */
+    val activeWeekdays: Set<Int> = emptySet(),
+    /** Hoy de 1 (lunes) a 7 (domingo). */
+    val todayWeekday: Int = 1
 )
 
 object LearningStreak {
@@ -326,7 +330,9 @@ object LearningStreak {
             reviewsToday = reviewsToday,
             streakDays = streak,
             activeDaysThisMonth = activeThisMonth,
-            activeDaysThisWeek = WeeklyGoal.activeDaysThisWeek(reviewTimestamps + otherActivityTimestamps, nowMillis, zone)
+            activeDaysThisWeek = WeeklyGoal.activeDaysThisWeek(reviewTimestamps + otherActivityTimestamps, nowMillis, zone),
+            activeWeekdays = WeeklyGoal.activeWeekdays(reviewTimestamps + otherActivityTimestamps, nowMillis, zone),
+            todayWeekday = today.dayOfWeek.value
         )
     }
 }

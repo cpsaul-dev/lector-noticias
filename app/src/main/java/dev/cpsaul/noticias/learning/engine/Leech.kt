@@ -65,6 +65,17 @@ object WeeklyGoal {
             .toSet()
             .size
     }
+
+    /** Qué días de esta semana (1 = lunes … 7 = domingo) hubo práctica o lectura: los puntos de Aprender (1.28.0). */
+    fun activeWeekdays(timestamps: List<Long>, nowMillis: Long, zone: java.time.ZoneId): Set<Int> {
+        val today = java.time.Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()
+        val monday = today.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
+        return timestamps
+            .map { java.time.Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }
+            .filter { !it.isBefore(monday) && !it.isAfter(today) }
+            .map { it.dayOfWeek.value }
+            .toSet()
+    }
 }
 
 /** Cuánto vale lo ya calculado de «palabras que conoces» (1.22.0): un minuto, o hasta que cambien tus datos. */

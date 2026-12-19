@@ -861,4 +861,34 @@
     <string name="learn_retention_fewer">Fewer</string>
     <string name="learn_retention_normal">Normal</string>
     <string name="learn_retention_more">More</string>
+    <!-- Learn home, option A (1.28.0) -->
+    <string name="learn_start_session">Start · %1$d min</string>
+    <string name="learn_ring_today">today</string>
+    <string name="learn_practice_own">Practise on your own</string>
+    <string name="learn_group_listen">Listen</string>
+    <string name="learn_group_listen_sub">Sentences and numbers from your reading, read aloud.</string>
+    <string name="learn_group_words">Words</string>
+    <string name="learn_group_words_sub">Gender, plural and cases of your words, or review them by topic.</string>
+    <string name="learn_group_sentences">Sentences</string>
+    <string name="learn_group_sentences_sub">Grammar, word order and writing with sentences from your reading.</string>
+    <string name="learn_suggest_dictation">a dictation</string>
+    <string name="learn_suggest_grammar">a grammar question</string>
+    <string name="learn_suggest_forms">a round of Forms</string>
+    <string name="learn_suggest_word_order">a sentence to put in order</string>
+    <string name="learn_plan_only">Today: %1$s</string>
+    <string name="learn_more_settings">More settings</string>
+    <string name="learn_more_settings_sub">Explanations, how many reviews, grades, export and delete</string>
+    <string name="review_next_practice">Next: %1$s</string>
+    <plurals name="learn_plan_cards_then">
+        <item quantity="one">%1$d card, then %2$s</item>
+        <item quantity="other">%1$d cards, then %2$s</item>
+    </plurals>
+    <plurals name="learn_group_count">
+        <item quantity="one">%d practice</item>
+        <item quantity="other">%d practices</item>
+    </plurals>
+    <plurals name="learn_week_days">
+        <item quantity="one">This week: %d day practised</item>
+        <item quantity="other">This week: %d days practised</item>
+    </plurals>
 </resources>

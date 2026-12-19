@@ -10,6 +10,8 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -84,23 +86,32 @@ class AprenderUiRobolectricTest {
         capture("01-inicio-con-pendientes")
 
         compose.onNodeWithText("7 tarjetas para repasar").assertIsDisplayed()
-        compose.onNodeWithText("Repasar").performClick()
+        // 1.28.0: un solo botón «Empezar · N min» con la ronda y después una práctica
+        compose.onNodeWithText("Empezar", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("7 tarjetas y después", substring = true).assertExists()
+        compose.onNodeWithTag("learn_start").performClick()
         assertEquals(1, review)
-        compose.onNodeWithText("4 de 10 prácticas hoy").assertIsDisplayed()
+        // El objetivo es un anillo «4/10» que TalkBack lee entero
+        compose.onNodeWithContentDescription("4 de 10 prácticas hoy").assertExists()
+        compose.onNodeWithText("4/10").assertExists()
+        compose.onNodeWithTag("learn_week_dots").assertExists()
     }
 
     @Test
     fun inicio_sinPendientes_proponeUnDictado() {
-        var dictation = 0
-        showHome(due = 0, onStartDictation = { dictation++ })
+        val started = mutableListOf<Boolean>()
+        showHome(due = 0, onStartSession = { _, withCards -> started += withCards })
         capture("02-inicio-sin-pendientes")
 
         compose.onNodeWithText("No tienes tarjetas pendientes").assertIsDisplayed()
-        compose.onNodeWithText("Haz un dictado").performClick()
-        assertEquals(1, dictation)
-        // Practicar tiene siempre las mismas filas (comité TDAH, 1.6.0): el dictado sigue en la lista
-        compose.onAllNodesWithText("Dictado").assertCountEquals(1)
-        compose.onNodeWithText("Gramática en contexto").assertExists()
+        // Sin tarjetas, «Empezar» va directo a la práctica de hoy
+        compose.onNodeWithText("Hoy toca", substring = true).assertExists()
+        compose.onNodeWithTag("learn_start").performClick()
+        assertEquals(listOf(false), started)
+        // Las tres cajas están siempre, en el mismo orden
+        compose.onNodeWithText("Escuchar").assertExists()
+        compose.onNodeWithText("Palabras").assertExists()
+        compose.onNodeWithText("Frases").assertExists()
     }
 
     @Test
@@ -114,39 +125,42 @@ class AprenderUiRobolectricTest {
             onStartGrammar = { grammar++ },
             onStartWriting = { writing++ }
         )
-        compose.onAllNodesWithText("Empezar").assertCountEquals(0)
-        compose.onNodeWithText("Dictado").performClick()
-        compose.onNodeWithText("Gramática en contexto").performClick()
-        compose.onNodeWithText("Escribir").performClick()
-        assertEquals(listOf(1, 1, 1), listOf(dictation, grammar, writing))
-        // 1.18.0: cuarta fila, Pronunciar (micrófono con reconocimiento solo en el móvil)
-        compose.onNodeWithText("Pronunciar").assertExists()
-        // 1.24.0: quinta fila, Formas (der/die/das y haben/sein, sin IA)
-        compose.onNodeWithText("Formas").assertExists()
-        // 1.27.0: Ordena la frase y Números al oído (este, solo con el alemán)
-        compose.onNodeWithText("Ordena la frase").assertExists()
+        // 1.28.0: las prácticas viven en tres cajas; cada caja abre una hoja con sus filas
+        compose.onNodeWithTag("learn_group_listen").performClick()
+        capture("02b-caja-escuchar", root = -1)
         compose.onNodeWithText("Números al oído").assertExists()
-        compose.onAllNodesWithText("≈ ", substring = true).assertCountEquals(7)
+        compose.onNodeWithText("Pronunciar").assertExists()
+        compose.onAllNodesWithText("≈ ", substring = true).assertCountEquals(3)
+        compose.onNodeWithText("Dictado").performClick()
+        compose.waitForIdle()
+
+        compose.onNodeWithTag("learn_group_sentences").performClick()
+        compose.onNodeWithText("Ordena la frase").assertExists()
+        compose.onNodeWithText("Gramática en contexto").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("learn_group_sentences").performClick()
+        compose.onNodeWithText("Escribir").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(1, 1, 1), listOf(dictation, grammar, writing))
+
+        compose.onNodeWithTag("learn_group_words").performClick()
+        compose.onNodeWithText("Formas").assertExists()
     }
 
     @Test
     fun inicio_palabrasRecientesYProgreso() {
         var vocab = 0
-        val spoken = mutableListOf<String>()
-        showHome(due = 2, onOpenVocabulary = { vocab++ }, onSpeakWord = { w, _ -> spoken += w })
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Ver todas"))
+        showHome(due = 2, onOpenVocabulary = { vocab++ })
+        compose.onNode(hasScrollAction()).performScrollToNode(hasTestTag("learn_words_row"))
         capture("03-inicio-palabras")
-        compose.onNodeWithText("Ver todas").performClick()
-        assertEquals(1, vocab)
-        // Una sola línea de cifras (las del progreso) y sin la antigua sección «Vocabulario y progreso»
+        // 1.28.0: «Tus palabras» es una sola fila con su barra; toda la fila abre «Ver todas»
         compose.onNodeWithText("42 palabras · 12 consolidadas").assertExists()
+        compose.onNodeWithTag("learn_words_row").performClick()
+        assertEquals(1, vocab)
         compose.onAllNodesWithText("retención", substring = true).assertCountEquals(0)
         compose.onAllNodesWithText("VOCABULARIO Y PROGRESO").assertCountEquals(0)
-        // Solo las 3 últimas: el resto, en «Ver todas»
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Jänner"))
-        compose.onNodeWithText("Regierung").assertExists()
-        compose.onAllNodesWithText("Gesetz").assertCountEquals(0)
-        capture("04-inicio-palabras-final")
+        // Ya no hay lista de palabras recientes en la portada
+        compose.onAllNodesWithText("Regierung").assertCountEquals(0)
     }
 
     @Test
@@ -359,6 +373,22 @@ class AprenderUiRobolectricTest {
     // ---------- TDAH y accesibilidad (iteración 4) ----------
 
     @Test
+    fun repaso_desdeEmpezar_alAcabarSigueConLaPracticaDeHoy() {
+        val next = mutableListOf<dev.cpsaul.noticias.learning.engine.SuggestedPractice>()
+        showReview(
+            finished = true,
+            availableNow = 4,
+            nextPractice = dev.cpsaul.noticias.learning.engine.SuggestedPractice.FORMS,
+            onNextPractice = { next += it }
+        )
+        capture("07b-repaso-seguir")
+        // En la sesión de «Empezar» no se ofrece otra ronda: el paso siguiente es la práctica
+        compose.onAllNodesWithText("Otra ronda").assertCountEquals(0)
+        compose.onNodeWithText("Seguir: Formas").performClick()
+        assertEquals(listOf(dev.cpsaul.noticias.learning.engine.SuggestedPractice.FORMS), next)
+    }
+
+    @Test
     fun inicio_sinPalabras_unSoloPasoQueFunciona() {
         var portada = 0
         showHome(due = 0, totalWords = 0, onOpenPortada = { portada++ })
@@ -377,8 +407,13 @@ class AprenderUiRobolectricTest {
             resume = dev.cpsaul.noticias.ui.viewmodel.LearningResume(dictationLeft = 3, grammarLeft = 1),
             onStartDictation = { dictation++ }
         )
+        // «Empezar» propone seguir el dictado a medias
+        compose.onNodeWithText("Hoy toca un dictado").assertExists()
+        compose.onNodeWithTag("learn_group_listen").performClick()
         compose.onNodeWithText("Sigue donde lo dejaste: quedan 3").performClick()
+        compose.waitForIdle()
         assertEquals(1, dictation)
+        compose.onNodeWithTag("learn_group_sentences").performClick()
         compose.onNodeWithText("Sigue donde lo dejaste: queda 1").assertExists()
     }
 
@@ -706,7 +741,8 @@ class AprenderUiRobolectricTest {
         onSpeakWord: (String, String) -> Unit = { _, _ -> },
         totalWords: Int = 42,
         onOpenPortada: () -> Unit = {},
-        resume: dev.cpsaul.noticias.ui.viewmodel.LearningResume = dev.cpsaul.noticias.ui.viewmodel.LearningResume()
+        resume: dev.cpsaul.noticias.ui.viewmodel.LearningResume = dev.cpsaul.noticias.ui.viewmodel.LearningResume(),
+        onStartSession: ((dev.cpsaul.noticias.learning.engine.SuggestedPractice, Boolean) -> Unit)? = null
     ) = setContent {
         LearnHomeScreen(
             learningPrefs = LearningPreferences(enabled = enabled, targetLanguage = "de", dailyReviewGoal = 10),
@@ -722,7 +758,8 @@ class AprenderUiRobolectricTest {
             onSpeakWord = onSpeakWord,
             bottomPadding = PaddingValues(),
             onOpenPortada = onOpenPortada,
-            resume = resume
+            resume = resume,
+            onStartSession = onStartSession
         )
     }
 
@@ -735,7 +772,9 @@ class AprenderUiRobolectricTest {
         onSpeak: (String, String) -> Unit = { _, _ -> },
         onAnotherRound: () -> Unit = {},
         withUndo: Boolean = false,
-        onUndo: () -> Unit = {}
+        onUndo: () -> Unit = {},
+        nextPractice: dev.cpsaul.noticias.learning.engine.SuggestedPractice? = null,
+        onNextPractice: (dev.cpsaul.noticias.learning.engine.SuggestedPractice) -> Unit = {}
     ) {
         val card = reviewCard(VOCAB[0], "Die Regierung hat am Montag ein neues Klimagesetz vorgelegt.")
         val ui = ReviewSessionUi(
@@ -769,7 +808,9 @@ class AprenderUiRobolectricTest {
                 onAnotherRound = onAnotherRound,
                 onClose = {},
                 fourGrades = fourGrades,
-                onUndo = onUndo
+                onUndo = onUndo,
+                nextPractice = nextPractice,
+                onNextPractice = onNextPractice
             )
         }
     }

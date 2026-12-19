@@ -1992,11 +1992,10 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         val lang = preferences.state.value.learning.targetLanguage
         _uiState.update { it.copy(reviewSession = ReviewSessionUi(isLoading = true)) }
         viewModelScope.launch {
-            // Modo foco: rondas de 5 tarjetas en vez de 10
-            val focus = preferences.state.value.learning.focusMode
+            // Rondas de 10 (el modo foco se quitó en 1.28.0: la portada ya tiene un solo botón)
             val items = learningRepository.getReviewSessionItems(
                 lang,
-                sessionSize = if (focus) FOCUS_ROUND_SIZE else dev.cpsaul.noticias.learning.engine.ReviewSessionPlanner.SESSION_SIZE
+                sessionSize = dev.cpsaul.noticias.learning.engine.ReviewSessionPlanner.SESSION_SIZE
             )
             val session = dev.cpsaul.noticias.learning.engine.ReviewSessionState.start(items.map { it.vocab.id })
             val cards = items.associateBy { it.vocab.id }
@@ -2020,10 +2019,9 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         val deck = _uiState.value.themeDecks.firstOrNull { it.key == deckKey } ?: return
         _uiState.update { it.copy(reviewSession = ReviewSessionUi(isLoading = true)) }
         viewModelScope.launch {
-            val focus = preferences.state.value.learning.focusMode
             val items = learningRepository.deckReviewItems(
                 deck.vocabIds,
-                limit = if (focus) FOCUS_ROUND_SIZE else dev.cpsaul.noticias.learning.engine.ReviewSessionPlanner.SESSION_SIZE
+                limit = dev.cpsaul.noticias.learning.engine.ReviewSessionPlanner.SESSION_SIZE
             )
             val session = dev.cpsaul.noticias.learning.engine.ReviewSessionState.start(items.map { it.vocab.id })
             val cards = items.associateBy { it.vocab.id }
@@ -3539,8 +3537,6 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         const val FIRST_LOAD_WAIT_MS = 4_000L
         const val FULL_BODY_CACHE = 24
 
-        /** Tarjetas por ronda en el modo foco. */
-        const val FOCUS_ROUND_SIZE = 5
         const val MAX_WRITING_CHARS = 600
 
         /** Cada cuánto se vuelve a pedir a DeepL el uso del mes; entre medias se suma lo enviado. */
