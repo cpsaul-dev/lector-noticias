@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
+import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Fts4
@@ -246,6 +247,16 @@ object ReadingLists {
     fun readLater(now: Long = 0L) = ReadingListEntity(id = READ_LATER, name = "", createdAt = now)
 }
 
+/**
+ * 1.26.0: fila de las listas (Portada, Artículos). El cuerpo llega recortado a
+ * [ArticleBodies.LIST_CHARS] caracteres y [bodyLength] dice cuánto mide entero: así abrir la app
+ * no lee de golpe el texto completo de hasta 1.500 artículos. El lector pide el cuerpo entero.
+ */
+data class ArticleListRow(
+    @Embedded val article: ArticleEntity,
+    @ColumnInfo(name = "body_length") val bodyLength: Int
+)
+
 /** Lo que hace falta para decidir qué artículos se recortan (ver ArticleRetention). */
 data class RetentionRow(
     val id: String,
@@ -351,6 +362,21 @@ interface NewsDao {
 
     @Query("SELECT * FROM articles ORDER BY published_at DESC")
     fun observeArticles(): Flow<List<ArticleEntity>>
+
+    /** Listas: cuerpo recortado (el 2000 es [ArticleBodies.LIST_CHARS]) y su largo entero. */
+    @Query(
+        """
+        SELECT id, feed_id, timeline_id, title, rewritten_title, author,
+            substr(content_markdown, 1, 2000) AS content_markdown,
+            summary, summary_origin, url, image_local_path, published_at, is_read, is_bookmarked,
+            is_truncated, image_url, length(content_markdown) AS body_length
+        FROM articles ORDER BY published_at DESC
+        """
+    )
+    fun observeArticleList(): Flow<List<ArticleListRow>>
+
+    @Query("SELECT content_markdown FROM articles WHERE id = :articleId LIMIT 1")
+    suspend fun getArticleBody(articleId: String): String?
 
     @Query("SELECT * FROM articles WHERE is_bookmarked = 1 ORDER BY published_at DESC")
     fun observeBookmarkedArticles(): Flow<List<ArticleEntity>>
