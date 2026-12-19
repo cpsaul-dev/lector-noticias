@@ -83,51 +83,63 @@ class ChatGptResponsesConnector(
 
         var lastError: AIException.RemoteError? = null
         for (model in candidates) {
-            val inputArray = JSONArray().put(
-                JSONObject()
-                    .put("role", "user")
-                    .put("content", prompt.userPrompt)
-            )
-            val payload = JSONObject()
-                .put("model", model)
-                .put("store", false)
-                .put("stream", true)
-                .put("instructions", prompt.systemPrompt)
-                .put("input", inputArray)
+            // 1.25.0: razonamiento bajo en las tareas cortas. Si el modelo no lo admite, se repite sin él.
+            var withReasoning = true
+            while (true) {
+                val payload = JSONObject()
+                    .put("model", model)
+                    .put("store", false)
+                    .put("stream", true)
+                    .put("instructions", prompt.systemPrompt)
+                    .put(
+                        "input",
+                        JSONArray().put(
+                            JSONObject()
+                                .put("role", "user")
+                                .put("content", prompt.userPrompt)
+                        )
+                    )
+                val reasoning = if (withReasoning) reasoningFor(model, prompt.maxOutputTokens) else null
+                if (reasoning != null) payload.put("reasoning", reasoning)
 
-            val request = Request.Builder()
-                .url(responsesEndpoint)
-                .header("Authorization", "Bearer $token")
-                .header("Content-Type", "application/json")
-                .header("Accept", "application/json, text/event-stream")
-                .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
-                .build()
+                val request = Request.Builder()
+                    .url(responsesEndpoint)
+                    .header("Authorization", "Bearer $token")
+                    .header("Content-Type", "application/json")
+                    .header("Accept", "application/json, text/event-stream")
+                    .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
+                    .build()
 
-            try {
-                val timeoutMs = NewsAiRules.callTimeoutMillis(prompt.taskId)
-                val output = withTimeoutOrNull(timeoutMs) {
-                    retryOnTransientNetworkError { executeCancellableRequest(request) }
-                } ?: return AIResult.Error(AIException.ExecutionTimeout(timeoutMs))
-                if (output.isBlank()) {
-                    lastError = AIException.RemoteError("ChatGPT devolvió una respuesta vacía (modelo $model).")
-                    continue
+                try {
+                    val timeoutMs = NewsAiRules.callTimeoutMillis(prompt.taskId)
+                    val output = withTimeoutOrNull(timeoutMs) {
+                        retryOnTransientNetworkError { executeCancellableRequest(request) }
+                    } ?: return AIResult.Error(AIException.ExecutionTimeout(timeoutMs))
+                    if (output.isBlank()) {
+                        lastError = AIException.RemoteError("ChatGPT devolvió una respuesta vacía (modelo $model).")
+                        break
+                    }
+                    activeModel = model
+                    return AIResult.Success(output.trim(), ExecutionTarget.CHATGPT_OAUTH)
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (e: EmptyResponseException) {
+                    // Vacía: se prueba el siguiente modelo, y si ninguno responde se da el motivo del último.
+                    lastError = AIException.RemoteError("${e.message} (modelo $model)")
+                    break
+                } catch (e: IOException) {
+                    val msg = e.message ?: "Error de conexión con ChatGPT"
+                    if (reasoning != null && isReasoningRejected(msg)) {
+                        rememberReasoningRejected(model)
+                        withReasoning = false
+                        continue
+                    }
+                    lastError = AIException.RemoteError(msg)
+                    if (!isModelError(msg)) return AIResult.Error(lastError)
+                    break
+                } catch (e: Exception) {
+                    return AIResult.Error(AIException.RemoteError(e.message ?: e::class.java.simpleName))
                 }
-                activeModel = model
-                return AIResult.Success(output.trim(), ExecutionTarget.CHATGPT_OAUTH)
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (e: EmptyResponseException) {
-                // Vacía: se prueba el siguiente modelo, y si ninguno responde se da el motivo del último.
-                lastError = AIException.RemoteError("${e.message} (modelo $model)")
-            } catch (e: IOException) {
-                val msg = e.message ?: "Error de conexión con ChatGPT"
-                lastError = AIException.RemoteError(msg)
-                val isModelUnsupported = isModelError(msg)
-                if (!isModelUnsupported) {
-                    return AIResult.Error(lastError)
-                }
-            } catch (e: Exception) {
-                return AIResult.Error(AIException.RemoteError(e.message ?: e::class.java.simpleName))
             }
         }
         return AIResult.Error(lastError ?: AIException.RemoteError("No hay ningún modelo compatible disponible en tu cuenta de ChatGPT."))
@@ -198,6 +210,37 @@ class ChatGptResponsesConnector(
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
         const val MODELS_ENDPOINT = "https://api.openai.com/v1/models"
         private const val MAX_MODEL_ATTEMPTS = 3
+
+        /**
+         * 1.25.0: las tareas con salida corta (hasta este número de tokens) piden `reasoning.effort: low`.
+         * «Sign in with ChatGPT» no admite `max_output_tokens`, así que es la forma de que el modelo no gaste
+         * el turno razonando: responde antes y se corta menos. Las largas (contraste, versiones de Aprender)
+         * se quedan con el razonamiento por defecto del modelo.
+         */
+        const val LOW_REASONING_MAX_OUTPUT_TOKENS = 700
+
+        /** Modelos que ya rechazaron `reasoning` en esta sesión de la app: no se les vuelve a mandar. */
+        private val reasoningRejectedModels = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+        /** El objeto `reasoning` para la petición, o null si no toca (salida larga o modelo que no lo admite). */
+        fun reasoningFor(model: String, maxOutputTokens: Int): JSONObject? =
+            if (maxOutputTokens > LOW_REASONING_MAX_OUTPUT_TOKENS || model in reasoningRejectedModels) {
+                null
+            } else {
+                JSONObject().put("effort", "low")
+            }
+
+        fun rememberReasoningRejected(model: String) {
+            reasoningRejectedModels += model
+        }
+
+        internal fun clearReasoningRejections() = reasoningRejectedModels.clear()
+
+        /** true si el error dice que el plan o el modelo no admiten el parámetro `reasoning`. */
+        internal fun isReasoningRejected(message: String): Boolean =
+            message.contains("(param: reasoning", ignoreCase = true) ||
+                (message.contains("reasoning", ignoreCase = true) &&
+                    (message.contains("unsupported", ignoreCase = true) || message.contains("not supported", ignoreCase = true)))
 
         /** true si el error dice que el modelo no vale para la cuenta, y conviene probar el siguiente. */
         internal fun isModelError(message: String): Boolean =

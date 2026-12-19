@@ -86,23 +86,17 @@ class DeepLArticleTranslationTest {
         server.start()
         try {
             val client = DeepLClient(baseUrlOverride = server.url("/"))
-            // Bloques pequeños para forzar varias peticiones, como en un artículo largo de verdad.
+            // Bloques pequeños, como en un artículo largo de verdad.
             val blocks = ArticleTranslationBlocks.split(article, maxChars = 400)
             assertTrue("el artículo debe partirse en varios bloques", blocks.count { it.translatable } >= 4)
-            val progress = mutableListOf<String>()
             val res = runBlocking {
                 DeepLArticleTranslator.translate(
                     blocks = blocks,
-                    translateBlock = { text ->
-                        val lines = DeepLMarkdown.lines(text)
-                        when (val r = client.translate("k:fx", DeepLMarkdown.textsToTranslate(lines), "es")) {
-                            is DeepLResult.Success -> DeepLResult.Success(DeepLMarkdown.rebuild(lines, r.data))
-                            is DeepLResult.Failure -> r
-                        }
-                    },
-                    onProgress = { progress += it }
+                    translateMany = { texts -> DeepLMarkdown.translateBlocks(texts) { client.translateAll("k:fx", it, "es") } }
                 )
             }
+            // 1.25.0: todo el artículo en una sola petición (antes, una por bloque).
+            assertEquals(1, server.requestCount)
             assertTrue(res is DeepLResult.Success)
             val text = (res as DeepLResult.Success).data
             assertEquals("textos sin traducir: $unknown", emptyList<String>(), unknown)
@@ -114,7 +108,6 @@ class DeepLArticleTranslationTest {
             assertTrue(text.startsWith("# Manuela Schwesig quiere ser la líder del SPD"))
             // Mismo número de párrafos que el original
             assertEquals(article.split("\n\n").size, text.split("\n\n").size)
-            assertEquals(text, progress.last())
         } finally {
             server.close()
         }
@@ -129,7 +122,7 @@ class DeepLArticleTranslationTest {
         val res = runBlocking {
             DeepLArticleTranslator.translate(
                 blocks = ArticleTranslationBlocks.split(german),
-                translateBlock = { DeepLResult.Success(spanish) }
+                translateMany = { texts -> DeepLResult.Success(texts.map { spanish }) }
             )
         }
         assertEquals(DeepLResult.Success(spanish), res)
@@ -140,9 +133,42 @@ class DeepLArticleTranslationTest {
         val res = runBlocking {
             DeepLArticleTranslator.translate(
                 blocks = ArticleTranslationBlocks.split(article, maxChars = 400),
-                translateBlock = { DeepLResult.Failure(DeepLError.QUOTA_EXCEEDED, 456) }
+                translateMany = { DeepLResult.Failure(DeepLError.QUOTA_EXCEEDED, 456) }
             )
         }
         assertEquals(DeepLResult.Failure(DeepLError.QUOTA_EXCEEDED, 456), res)
+    }
+
+    @Test
+    fun blocksAndTitleShareOneRequestAndKeepTheirOrder() {
+        val calls = mutableListOf<List<String>>()
+        val res = runBlocking {
+            DeepLMarkdown.translateBlocks(listOf("Titel", "## Kopf\n\n- eins\n- zwei", "Ende")) { texts ->
+                calls += texts
+                DeepLResult.Success(texts.map { "ES:$it" })
+            }
+        }
+        assertEquals(1, calls.size)
+        assertEquals(listOf("Titel", "Kopf", "eins", "zwei", "Ende"), calls.single())
+        assertEquals(DeepLResult.Success(listOf("ES:Titel", "## ES:Kopf\n\n- ES:eins\n- ES:zwei", "ES:Ende")), res)
+    }
+
+    @Test
+    fun aShortAnswerFromDeepLIsAnError() {
+        val res = runBlocking {
+            DeepLMarkdown.translateBlocks(listOf("a", "b")) { DeepLResult.Success(listOf("x")) }
+        }
+        assertEquals(DeepLResult.Failure(DeepLError.BAD_RESPONSE), res)
+    }
+
+    @Test
+    fun batchesRespectDeepLLimits() {
+        val many = List(120) { "Satz $it" }
+        assertEquals(listOf(0 until 50, 50 until 100, 100 until 120), DeepLBatch.groups(many))
+        val long = List(3) { "x".repeat(40_000) }
+        assertEquals(listOf(0 until 1, 1 until 2, 2 until 3), DeepLBatch.groups(long))
+        // Un texto más largo que el límite va solo, nunca en un grupo vacío.
+        assertEquals(listOf(0 until 1), DeepLBatch.groups(listOf("y".repeat(70_000))))
+        assertEquals(emptyList<IntRange>(), DeepLBatch.groups(emptyList()))
     }
 }
