@@ -1,5 +1,7 @@
 package dev.cpsaul.noticias.ui.viewmodel
 
+import dev.cpsaul.noticias.learning.engine.FormsQuiz.Kind as FormsKind
+import dev.cpsaul.noticias.learning.engine.FormsQuiz.RuleKind as FormsRuleKind
 import dev.cpsaul.noticias.learning.engine.StudyWordPicks
 import dev.cpsaul.noticias.domain.engine.FeedCategories
 import android.app.Application
@@ -1987,12 +1989,11 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun formsExercise(index: Int): dev.cpsaul.noticias.learning.engine.GrammarExercise? {
         val item = formsItems.getOrNull(index) ?: return null
-        val kinds = dev.cpsaul.noticias.learning.engine.FormsQuiz.Kind
         val (point, question) = when (item.kind) {
-            kinds.ARTICLE -> "Artikel" to R.string.forms_question_article
-            kinds.AUXILIARY -> "Perfekt" to R.string.forms_question_aux
-            kinds.PLURAL -> "Plural" to R.string.forms_question_plural
-            kinds.CASE -> "Kasus" to R.string.forms_question_case
+            FormsKind.ARTICLE -> "Artikel" to R.string.forms_question_article
+            FormsKind.AUXILIARY -> "Perfekt" to R.string.forms_question_aux
+            FormsKind.PLURAL -> "Plural" to R.string.forms_question_plural
+            FormsKind.CASE -> "Kasus" to R.string.forms_question_case
         }
         val rule = item.rule?.let(::formsRuleText)
         return dev.cpsaul.noticias.learning.engine.GrammarExercise(
@@ -2008,18 +2009,17 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
 
     /** La regla que explica una respuesta de «Formas», en el idioma de la interfaz (1.24.0). */
     private fun formsRuleText(rule: dev.cpsaul.noticias.learning.engine.FormsQuiz.Rule): String {
-        val k = dev.cpsaul.noticias.learning.engine.FormsQuiz.RuleKind
         return when (rule.kind) {
-            k.GENDER_SUFFIX -> appContext.getString(R.string.card_gender_hint_always, rule.suffix, rule.article)
-            k.GENDER_SUFFIX_MOSTLY -> appContext.getString(R.string.card_gender_hint_mostly, rule.suffix, rule.article)
-            k.GENDER_SUFFIX_EXCEPTION -> appContext.getString(R.string.card_gender_hint_exception, rule.suffix, rule.article)
-            k.PLURAL_EN -> appContext.getString(R.string.rule_plural_en, rule.suffix)
-            k.PLURAL_NEN -> appContext.getString(R.string.rule_plural_nen)
-            k.PLURAL_NONE -> appContext.getString(R.string.rule_plural_none, rule.suffix)
-            k.PLURAL_FEMININE_E -> appContext.getString(R.string.rule_plural_feminine_e)
-            k.AUX_SEIN -> appContext.getString(R.string.rule_aux_sein)
-            k.AUX_HABEN -> appContext.getString(R.string.rule_aux_haben)
-            k.CASE_TWO_WAY -> appContext.getString(R.string.rule_case_two_way)
+            FormsRuleKind.GENDER_SUFFIX -> appContext.getString(R.string.card_gender_hint_always, rule.suffix, rule.article)
+            FormsRuleKind.GENDER_SUFFIX_MOSTLY -> appContext.getString(R.string.card_gender_hint_mostly, rule.suffix, rule.article)
+            FormsRuleKind.GENDER_SUFFIX_EXCEPTION -> appContext.getString(R.string.card_gender_hint_exception, rule.suffix, rule.article)
+            FormsRuleKind.PLURAL_EN -> appContext.getString(R.string.rule_plural_en, rule.suffix)
+            FormsRuleKind.PLURAL_NEN -> appContext.getString(R.string.rule_plural_nen)
+            FormsRuleKind.PLURAL_NONE -> appContext.getString(R.string.rule_plural_none, rule.suffix)
+            FormsRuleKind.PLURAL_FEMININE_E -> appContext.getString(R.string.rule_plural_feminine_e)
+            FormsRuleKind.AUX_SEIN -> appContext.getString(R.string.rule_aux_sein)
+            FormsRuleKind.AUX_HABEN -> appContext.getString(R.string.rule_aux_haben)
+            FormsRuleKind.CASE_TWO_WAY -> appContext.getString(R.string.rule_case_two_way)
         }
     }
 
