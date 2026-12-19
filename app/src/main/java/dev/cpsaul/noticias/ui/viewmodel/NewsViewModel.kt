@@ -1242,42 +1242,35 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                 if (error == dev.cpsaul.noticias.ai.DeepLError.QUOTA_EXCEEDED) refreshDeepLUsage()
             }
             try {
-                // El titular primero, para que el artículo no quede a medias en dos idiomas.
-                if (_uiState.value.articleAiStates[article.id]?.translatedTitle == null && article.title.isNotBlank()) {
-                    when (val res = repository.translateBlockWithDeepL(article.id, article.title)) {
-                        is dev.cpsaul.noticias.ai.DeepLResult.Success -> {
-                            val title = dev.cpsaul.noticias.ai.ArticleTranslationBlocks.cleanTitle(res.data)
-                            if (title.isNotBlank()) {
-                                updateArticleAi(article.id) { it.copy(translatedTitle = title, translationOrigin = origin) }
-                            }
-                        }
-                        is dev.cpsaul.noticias.ai.DeepLResult.Failure -> {
-                            fail(res.error, res.httpCode)
-                            return@launchCancellableAiTask
-                        }
-                    }
-                }
-                val body = dev.cpsaul.noticias.ai.DeepLArticleTranslator.translate(
-                    blocks = blocks,
-                    translateBlock = { text -> repository.translateBlockWithDeepL(article.id, text) },
-                    onProgress = { partial ->
-                        updateArticleAi(article.id) {
-                            it.copy(translatedBody = partial, translationOrigin = origin, showTranslation = true)
-                        }
-                    }
-                )
-                if (body is dev.cpsaul.noticias.ai.DeepLResult.Failure) {
-                    fail(body.error, body.httpCode)
+                // 1.25.0: titular y cuerpo van juntos a DeepL, en una sola petición (antes, una por bloque
+                // de 1.500 caracteres y otra para el titular), así el artículo nunca queda a medias.
+                val needTitle = _uiState.value.articleAiStates[article.id]?.translatedTitle == null && article.title.isNotBlank()
+                val bodyInputs = blocks.filter { it.translatable }.map { it.text }
+                val inputs = (if (needTitle) listOf(article.title) else emptyList()) + bodyInputs
+                val res = repository.translateBlocksWithDeepL(article.id, inputs)
+                if (res is dev.cpsaul.noticias.ai.DeepLResult.Failure) {
+                    fail(res.error, res.httpCode)
                     return@launchCancellableAiTask
                 }
-                val fullText = (body as dev.cpsaul.noticias.ai.DeepLResult.Success).data
-                // Uso del mes: si pasa del 80 % del límite, se avisa junto a la traducción.
-                val usage = (repository.deepLUsage() as? dev.cpsaul.noticias.ai.DeepLResult.Success)?.data
-                if (usage != null) _uiState.update { it.copy(deepLUsage = usage) }
+                val translated = (res as dev.cpsaul.noticias.ai.DeepLResult.Success).data
+                val title = if (needTitle) {
+                    dev.cpsaul.noticias.ai.ArticleTranslationBlocks.cleanTitle(translated.texts.first())
+                } else {
+                    null
+                }
+                val fullText = dev.cpsaul.noticias.ai.DeepLArticleTranslator.join(
+                    blocks = blocks,
+                    indices = blocks.indices.filter { blocks[it].translatable },
+                    translations = translated.texts.drop(if (needTitle) 1 else 0)
+                )
+                // Uso del mes: si pasa del 80 % del límite, se avisa junto a la traducción. 1.25.0: ya no se
+                // pregunta a DeepL tras cada artículo; se suma lo enviado y se consulta como mucho una vez al día.
+                val usage = deepLUsageAfter(translated.charsSent)
                 updateArticleAi(article.id) {
                     it.copy(
                         isLoading = false,
                         isTranslating = false,
+                        translatedTitle = title?.takeIf { t -> t.isNotBlank() } ?: it.translatedTitle,
                         translatedBody = fullText,
                         translationOrigin = origin,
                         showTranslation = true,
@@ -1324,11 +1317,39 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         refreshDeepLUsage()
     }
 
+    /** Cuándo se pidió a DeepL el uso del mes por última vez (0 = nunca en esta sesión). */
+    private var deepLUsageCheckedAt = 0L
+
+    /**
+     * Uso del mes tras mandar [charsSent] caracteres: si se pidió a DeepL hace menos de un día, se suma
+     * a lo que ya se sabe; si no, se pide (1.25.0: antes se pedía tras cada traducción).
+     */
+    private suspend fun deepLUsageAfter(charsSent: Int): dev.cpsaul.noticias.ai.DeepLUsage? {
+        val known = _uiState.value.deepLUsage
+        val now = System.currentTimeMillis()
+        if (known != null && now - deepLUsageCheckedAt < DEEPL_USAGE_MAX_AGE_MS) {
+            if (charsSent == 0) return known
+            val estimated = known.copy(characterCount = known.characterCount + charsSent)
+            _uiState.update { it.copy(deepLUsage = estimated) }
+            return estimated
+        }
+        if (charsSent == 0 && known != null) return known
+        val fetched = (repository.deepLUsage() as? dev.cpsaul.noticias.ai.DeepLResult.Success)?.data
+        if (fetched != null) {
+            deepLUsageCheckedAt = now
+            _uiState.update { it.copy(deepLUsage = fetched) }
+        }
+        return fetched
+    }
+
     /** Pide a DeepL los caracteres usados este mes (para Ajustes y el aviso del límite). */
     fun refreshDeepLUsage() {
         viewModelScope.launch {
             when (val res = repository.deepLUsage()) {
-                is dev.cpsaul.noticias.ai.DeepLResult.Success -> _uiState.update { it.copy(deepLUsage = res.data) }
+                is dev.cpsaul.noticias.ai.DeepLResult.Success -> {
+                    deepLUsageCheckedAt = System.currentTimeMillis()
+                    _uiState.update { it.copy(deepLUsage = res.data) }
+                }
                 is dev.cpsaul.noticias.ai.DeepLResult.Failure -> if (res.error == dev.cpsaul.noticias.ai.DeepLError.BAD_KEY) {
                     _uiState.update { it.copy(deepLUsage = null, snackbarMessage = appContext.getString(R.string.deepl_err_bad_key)) }
                 }
@@ -2665,24 +2686,15 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                     cefrLevel = level,
                     versionType = versionType
                 )
-                val l1Variant = if (!learnPrefs.explanationLanguage.equals(learnPrefs.targetLanguage, ignoreCase = true)) {
-                    runCatching {
-                        linguisticService.generateVariant(
-                            article = article,
-                            targetLang = learnPrefs.explanationLanguage,
-                            cefrLevel = CefrLevel.B2,
-                            versionType = ArticleVersionType.TRANSLATED
-                        )
-                    }.getOrNull()
-                } else {
-                    variant
-                }
+                // 1.25.0: la versión en tu idioma de explicación ya no se pide aquí a la IA, por si acaso: solo
+                // la usa el audio bilingüe, que la pide al empezar a sonar (con DeepL si tienes clave).
+                val sameLanguage = learnPrefs.explanationLanguage.equals(learnPrefs.targetLanguage, ignoreCase = true)
                 updateArticleLearning(article.id) {
                     it.copy(
                         isVariantLoading = false,
                         activeVersion = versionType,
                         variant = variant,
-                        l1Variant = l1Variant,
+                        l1Variant = if (sameLanguage) variant else it.l1Variant,
                         errorMessage = null
                     )
                 }
@@ -3132,14 +3144,18 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
 
         viewModelScope.launch {
             val resolvedL1Variant = st?.l1Variant ?: if (needsL1) {
-                runCatching {
+                // 1.25.0: con clave de DeepL, cada frase que suena se traduce con DeepL (una petición, con
+                // caché), en vez de pedir a la IA otra versión entera del artículo por tramos.
+                val fromDeepL = if (deepLReady()) l1VariantWithDeepL(article, l2Sentences, learnPrefs.explanationLanguage) else null
+                val fetched = fromDeepL ?: runCatching {
                     linguisticService.generateVariant(
                         article = article,
                         targetLang = learnPrefs.explanationLanguage,
                         cefrLevel = CefrLevel.B2,
                         versionType = ArticleVersionType.TRANSLATED
                     )
-                }.getOrNull()?.also { fetchedL1 ->
+                }.getOrNull()
+                fetched?.also { fetchedL1 ->
                     updateArticleLearning(article.id) { it.copy(l1Variant = fetchedL1) }
                 }
             } else {
@@ -3163,6 +3179,38 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             )
             audioController.play()
         }
+    }
+
+    private fun deepLReady(): Boolean {
+        val prefs = preferences.state.value
+        return prefs.deepLApiKey.isNotBlank() && prefs.deepLConsentAccepted
+    }
+
+    /**
+     * Las frases que suenan, traducidas con DeepL al idioma de explicación, con los mismos ids (el audio
+     * bilingüe las empareja por id). null si DeepL falla: entonces se pide a la IA, como antes.
+     */
+    private suspend fun l1VariantWithDeepL(
+        article: ArticleEntity,
+        sentences: List<dev.cpsaul.noticias.learning.model.AlignedSentence>,
+        explanationLanguage: String
+    ): ArticleVariantContent? {
+        if (sentences.isEmpty()) return null
+        val res = repository.translateBlocksWithDeepL(article.id, sentences.map { it.text }, explanationLanguage)
+        val texts = (res as? dev.cpsaul.noticias.ai.DeepLResult.Success)?.data?.texts ?: return null
+        deepLUsageAfter(res.data.charsSent)
+        return ArticleVariantContent(
+            title = "",
+            estimatedCefr = "",
+            targetLanguage = explanationLanguage,
+            versionType = ArticleVersionType.TRANSLATED,
+            sentences = sentences.zip(texts).map { (s, t) ->
+                dev.cpsaul.noticias.learning.model.AlignedSentence(id = s.id, text = t, sourceRefs = listOf(s.id))
+            },
+            paragraphs = emptyList(),
+            modelId = "deepl",
+            origin = dev.cpsaul.conectoria.Origin.CLOUD
+        )
     }
 
     fun stopArticleAudio() = audioController.stop()
@@ -3318,6 +3366,9 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         /** Tarjetas por ronda en el modo foco. */
         const val FOCUS_ROUND_SIZE = 5
         const val MAX_WRITING_CHARS = 600
+
+        /** Cada cuánto se vuelve a pedir a DeepL el uso del mes; entre medias se suma lo enviado. */
+        const val DEEPL_USAGE_MAX_AGE_MS = 24 * 60 * 60 * 1_000L
     }
 
     private data class Tuple5<A, B, C, D, E>(val a: A, val b: B, val c: C, val d: D, val e: E)
