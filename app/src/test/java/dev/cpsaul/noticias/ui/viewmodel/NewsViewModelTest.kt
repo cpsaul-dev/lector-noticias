@@ -281,6 +281,17 @@ private class FakeNewsDao(
         articlesFlow.value = map.values.toList()
     }
 
+    override fun observeArticleList(): Flow<List<dev.cpsaul.noticias.data.local.ArticleListRow>> =
+        articlesFlow.map { list ->
+            list.map { a ->
+                dev.cpsaul.noticias.data.local.ArticleListRow(
+                    a.copy(contentMarkdown = a.contentMarkdown.take(dev.cpsaul.noticias.data.local.ArticleBodies.LIST_CHARS)),
+                    a.contentMarkdown.length
+                )
+            }
+        }
+    override suspend fun getArticleBody(articleId: String): String? =
+        articlesFlow.value.firstOrNull { it.id == articleId }?.contentMarkdown
     override fun observeArticles(): Flow<List<ArticleEntity>> = articlesFlow
     override fun observeBookmarkedArticles(): Flow<List<ArticleEntity>> =
         articlesFlow.map { list -> list.filter { it.isBookmarked } }

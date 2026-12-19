@@ -39,6 +39,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
@@ -80,7 +81,20 @@ class NewsRepository(
     fun aiOutputLanguage(): String = outputLanguage().lowercase().take(2)
 
     fun observeFeeds(): Flow<List<FeedEntity>> = dao.observeFeeds()
-    fun observeArticles(): Flow<List<ArticleEntity>> = dao.observeArticles().healingCursorFailures()
+    /**
+     * Las listas (1.26.0): cuerpo recortado, ver [dev.cpsaul.noticias.data.local.ArticleBodies].
+     * Quien necesite el texto entero (lector, IA, audio) usa [withFullBody].
+     */
+    fun observeArticles(): Flow<List<ArticleEntity>> = dao.observeArticleList()
+        .map { rows -> dev.cpsaul.noticias.data.local.ArticleBodies.record(rows) }
+        .healingCursorFailures()
+
+    /** El artículo con su cuerpo entero (lo lee de la base de datos solo si venía recortado). */
+    suspend fun withFullBody(article: ArticleEntity): ArticleEntity {
+        if (!dev.cpsaul.noticias.data.local.ArticleBodies.isPartial(article)) return article
+        val body = runCatching { dao.getArticleBody(article.id) }.getOrNull() ?: return article
+        return article.copy(contentMarkdown = body)
+    }
     fun observeBookmarkedArticles(): Flow<List<ArticleEntity>> =
         dao.observeBookmarkedArticles().healingCursorFailures()
 
@@ -391,7 +405,11 @@ class NewsRepository(
      * La tabla de artículos se observa entera en memoria, así que tiene tope: por fuente y en
      * total, repartido entre fuentes (ver [ArticleRetention]). Los guardados no se borran nunca.
      */
-    suspend fun trimStorage() = trimArticles(dao)
+    /**
+     * [capRows] (1.26.0): recortar en SQL las filas enormes recorre la tabla entera; al abrir la
+     * app basta con hacerlo una vez por versión (lo nuevo ya se guarda recortado).
+     */
+    suspend fun trimStorage(capRows: Boolean = true) = trimArticles(dao, capRows)
 
     suspend fun markRead(articleId: String, isRead: Boolean = true) {
         dao.setArticleRead(articleId, isRead)
@@ -725,9 +743,9 @@ class NewsRepository(
         const val MAX_STORED_ARTICLES = ArticleRetention.TOTAL
 
         /** Recorta artículos viejos por fuente y en total; también lo usa la sincronización periódica. */
-        suspend fun trimArticles(dao: NewsDao) {
+        suspend fun trimArticles(dao: NewsDao, capRows: Boolean = true) {
             // 1.13.5: todos los textos de la fila, no solo el cuerpo, antes de cualquier lectura masiva.
-            ArticleLimits.capStoredRows(dao)
+            if (capRows) ArticleLimits.capStoredRows(dao)
             val drop = ArticleRetention.idsToDrop(dao.getRetentionRows())
             drop.chunked(500).forEach { dao.deleteArticlesByIds(it) }
         }
