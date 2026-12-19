@@ -123,7 +123,10 @@ class AprenderUiRobolectricTest {
         compose.onNodeWithText("Pronunciar").assertExists()
         // 1.24.0: quinta fila, Formas (der/die/das y haben/sein, sin IA)
         compose.onNodeWithText("Formas").assertExists()
-        compose.onAllNodesWithText("≈ ", substring = true).assertCountEquals(5)
+        // 1.27.0: Ordena la frase y Números al oído (este, solo con el alemán)
+        compose.onNodeWithText("Ordena la frase").assertExists()
+        compose.onNodeWithText("Números al oído").assertExists()
+        compose.onAllNodesWithText("≈ ", substring = true).assertCountEquals(7)
     }
 
     @Test
