@@ -7,6 +7,8 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -106,7 +108,17 @@ class AppLaunchRobolectricTest {
         compose.waitForIdle()
         pill(R.string.nav_feed).performClick()
         compose.waitForIdle()
-        compose.onAllNodesWithText(articleTitle).onFirst().performClick()
+        // El pager deja compuestas las páginas vecinas (Portada también tiene el titular, fuera de la
+        // pantalla), así que se toca el titular que de verdad se ve en Artículos. Con la mancheta de
+        // periódico (1.29) la cabecera es más alta: si no se ve, se desplaza la lista hasta él.
+        val titles = compose.onAllNodesWithText(articleTitle)
+        val count = titles.fetchSemanticsNodes().size
+        val visible = (0 until count).firstOrNull { titles[it].isDisplayed() }
+        if (visible != null) {
+            titles[visible].performClick()
+        } else {
+            titles[count - 1].performScrollTo().performClick()
+        }
         compose.waitForIdle()
         // El cuerpo del lector (texto sin fusionar, como lo pinta MarkdownArticleBody).
         compose.onAllNodesWithText("Comprueba que el lector se abre sin fallos", substring = true, useUnmergedTree = true)
