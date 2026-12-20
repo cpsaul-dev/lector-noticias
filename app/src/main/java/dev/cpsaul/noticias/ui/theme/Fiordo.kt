@@ -88,6 +88,33 @@ object FiordoText {
             letterSpacing = (-0.5).sp
         )
 
+    /**
+     * Mancheta de periódico (1.29): «Pulse» en serif, centrado, como la cabecera de un diario.
+     * Se usa en Portada y Artículos; Aprender sigue con [masthead].
+     */
+    val mastheadEditorial: TextStyle
+        @Composable @ReadOnlyComposable
+        get() = MaterialTheme.typography.headlineMedium.copy(
+            fontFamily = EditorialSerifFamily,
+            fontSize = 34.sp,
+            lineHeight = 40.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.3).sp
+        )
+
+    /**
+     * Acción escrita de las barras de arriba (1.29): palabras en versalitas en lugar de iconos
+     * («Escuchar», «Buscar», «Guardar», «Más»). Se pasa a mayúsculas en el código.
+     */
+    val headerAction: TextStyle
+        @Composable @ReadOnlyComposable
+        get() = MaterialTheme.typography.labelLarge.copy(
+            fontSize = 13.sp,
+            lineHeight = 16.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.6.sp
+        )
+
     /** Titular de la noticia principal de Portada (sans, como pide Fiordo). */
     val leadHeadline: TextStyle
         @Composable @ReadOnlyComposable

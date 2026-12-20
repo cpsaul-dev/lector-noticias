@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -46,9 +48,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
@@ -57,7 +56,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.cpsaul.noticias.R
-import dev.cpsaul.noticias.data.local.UserProfile
 import dev.cpsaul.noticias.ui.theme.Fiordo
 import dev.cpsaul.noticias.ui.theme.FiordoText
 import java.io.File
@@ -71,18 +69,20 @@ data class NavDestination(
 )
 
 /**
- * §1 y §2 Cabecera principal: fila de 72 dp bajo barra de estado y avatar redondo de 40 dp a 12 dp del borde derecho.
- * Con [showBrand] (Portada y Artículos) es la mancheta del periódico: logo y «Pulse» a la izquierda y la fecha
- * debajo. Sin él (Aprender), el título de la sección con la fecha encima.
+ * §1 y §2 Cabecera principal, en texto (1.29, opción A «Texto, como un periódico»): sin iconos de Material.
+ * Con [showBrand] (Portada y Artículos) es la mancheta de un diario: arriba las acciones escritas
+ * ([leadingActions] a la izquierda, [actions] a la derecha), «Pulse» centrado en serif con su logo,
+ * un filete, la fecha en versalitas con «Perfil» enfrente y un filete grueso que cierra la cabecera.
+ * Sin él (Aprender), el título de la sección con la fecha encima y las acciones escritas a la derecha.
  */
 @Composable
 fun MainHeader(
     title: String,
-    profile: UserProfile,
     onProfileClick: () -> Unit,
     applyStatusBarsPadding: Boolean = true,
     showBrand: Boolean = false,
-    actions: @Composable () -> Unit = {}
+    leadingActions: @Composable RowScope.() -> Unit = {},
+    actions: @Composable RowScope.() -> Unit = {}
 ) {
     val configuration = LocalConfiguration.current
     val locale = configuration.locales[0]
@@ -94,21 +94,89 @@ fun MainHeader(
                 .replaceFirstChar { it.titlecase(locale) }
         }.getOrDefault("")
     }
+    val profileLabel = stringResource(R.string.nav_profile)
+    val ink = MaterialTheme.colorScheme.onSurface
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .let { if (applyStatusBarsPadding) it.statusBarsPadding() else it }
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(72.dp)
-                .padding(start = 20.dp, end = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                val dateText: @Composable () -> Unit = {
+        if (showBrand) {
+            // Fila de acciones escritas: «Escuchar» a la izquierda, «Buscar» a la derecha
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                leadingActions()
+                Spacer(modifier = Modifier.weight(1f))
+                actions()
+            }
+            // Mancheta: logo y «Pulse» centrados
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Fiordo.gutter)
+                    .testTag(HEADER_BRAND_TAG),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                PulseMark()
+                Text(
+                    text = title,
+                    style = FiordoText.mastheadEditorial,
+                    color = ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = Fiordo.gutter),
+                thickness = 1.dp,
+                color = ink
+            )
+            // Fecha en versalitas y «Perfil» enfrente, como la línea de fecha de un diario
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = Fiordo.gutter, end = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = formattedDate.uppercase(locale),
+                    style = FiordoText.eyebrow,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag(HEADER_DATE_TAG)
+                )
+                EditorialTextAction(
+                    text = profileLabel,
+                    onClick = onProfileClick,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag(HEADER_PROFILE_TAG)
+                )
+            }
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = Fiordo.gutter),
+                thickness = 2.dp,
+                color = ink
+            )
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(72.dp)
+                    .padding(start = Fiordo.gutter, end = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Fiordo: fecha discreta encima y titular en negrita
+                Column(modifier = Modifier.weight(1f)) {
                     if (formattedDate.isNotBlank()) {
                         Text(
                             text = formattedDate,
@@ -119,8 +187,6 @@ fun MainHeader(
                             modifier = Modifier.testTag(HEADER_DATE_TAG)
                         )
                     }
-                }
-                val titleText: @Composable () -> Unit = {
                     Text(
                         text = title,
                         style = FiordoText.masthead,
@@ -128,40 +194,13 @@ fun MainHeader(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                if (showBrand) {
-                    // Mancheta: logo a la izquierda del nombre y la fecha debajo
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.testTag(HEADER_BRAND_TAG)
-                    ) {
-                        PulseMark()
-                        titleText()
-                    }
-                    dateText()
-                } else {
-                    // Fiordo: fecha discreta encima y titular en negrita
-                    dateText()
-                    titleText()
-                }
-            }
-            actions()
-            Spacer(modifier = Modifier.width(4.dp))
-            val profileLabel = stringResource(R.string.nav_profile)
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .clickable(role = Role.Button, onClick = onProfileClick)
-                    // TalkBack dice «Perfil» en vez de las iniciales del avatar.
-                    .clearAndSetSemantics {
-                        contentDescription = profileLabel
-                        role = Role.Button
-                        onClick { onProfileClick(); true }
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Avatar(photo = profile.photoBytes, name = profile.displayName, size = 40.dp)
+                leadingActions()
+                actions()
+                EditorialTextAction(
+                    text = profileLabel,
+                    onClick = onProfileClick,
+                    modifier = Modifier.testTag(HEADER_PROFILE_TAG)
+                )
             }
         }
     }
@@ -593,6 +632,7 @@ private fun parseInlineMarkdown(
 
 const val HEADER_BRAND_TAG = "header_brand"
 const val HEADER_DATE_TAG = "header_date"
+const val HEADER_PROFILE_TAG = "header_profile"
 
 /** Logo de Pulse (las líneas de titular del icono): cuerpo del color del texto, para que se vea en claro y oscuro, y el acento terracota. */
 @Composable

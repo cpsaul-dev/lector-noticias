@@ -14,9 +14,11 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.cpsaul.noticias.R
-import dev.cpsaul.noticias.data.local.UserProfile
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onRoot
 import dev.cpsaul.noticias.ui.components.HEADER_BRAND_TAG
 import dev.cpsaul.noticias.ui.components.HEADER_DATE_TAG
+import dev.cpsaul.noticias.ui.components.HEADER_PROFILE_TAG
 import dev.cpsaul.noticias.ui.components.ImageRecovery
 import dev.cpsaul.noticias.ui.components.MainHeader
 import dev.cpsaul.noticias.ui.components.MarkdownArticleBody
@@ -91,7 +93,6 @@ class InterfacePolishRobolectricTest {
             MaterialTheme {
                 MainHeader(
                     title = text(R.string.app_name),
-                    profile = UserProfile(displayName = "Saúl"),
                     onProfileClick = {},
                     applyStatusBarsPadding = false,
                     showBrand = true
@@ -103,7 +104,12 @@ class InterfacePolishRobolectricTest {
         val brand = compose.onNodeWithTag(HEADER_BRAND_TAG).fetchSemanticsNode().boundsInRoot
         val date = compose.onNodeWithTag(HEADER_DATE_TAG).fetchSemanticsNode().boundsInRoot
         assertTrue("La fecha va debajo del logo y el nombre", date.top >= brand.bottom - 1f)
-        assertTrue("El logo empieza a la izquierda", brand.left < 100f)
+        // 1.29: mancheta de periódico, con «Pulse» centrado y el perfil escrito al lado de la fecha
+        val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        assertTrue("La mancheta va centrada", kotlin.math.abs(brand.center.x - root.center.x) < 2f)
+        val profile = compose.onNodeWithTag(HEADER_PROFILE_TAG).fetchSemanticsNode().boundsInRoot
+        assertTrue("«Perfil» va en la línea de la fecha", profile.top < date.bottom && profile.bottom > date.top)
+        compose.onAllNodesWithContentDescription(text(R.string.nav_profile)).assertCountEquals(1)
     }
 
     @Test
