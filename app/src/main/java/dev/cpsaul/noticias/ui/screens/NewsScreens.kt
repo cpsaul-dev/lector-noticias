@@ -138,7 +138,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -157,7 +156,6 @@ import dev.cpsaul.noticias.data.remote.FeedCatalog
 import dev.cpsaul.noticias.domain.engine.ClaimReviewEntry
 import dev.cpsaul.noticias.domain.engine.ReadabilityMarkdownExtractor
 import dev.cpsaul.noticias.ui.components.MarkdownArticleBody
-import dev.cpsaul.noticias.ui.components.SubScreenTopAppBar
 import dev.cpsaul.noticias.ui.theme.Fiordo
 import dev.cpsaul.noticias.ui.theme.FiordoText
 import dev.cpsaul.noticias.ui.viewmodel.ArticleAiState
@@ -1494,12 +1492,12 @@ fun ArticleDetailScreen(
                 )
             } else {
                 AnimatedVisibility(visible = showBackButton && !isZenMode, enter = fadeIn(), exit = fadeOut()) {
-                    SubScreenTopAppBar(
-                        title = "",
+                    ReaderTopBar(
                         onBack = onBack,
                         scrollBehavior = scrollBehavior,
-                        actions = {
+                        actions = { compact ->
                             ReaderTopActions(
+                                compact = compact,
                                 isBookmarked = article.isBookmarked,
                                 canOpenOriginal = article.url.startsWith("http"),
                                 inReadingList = listsWithArticle.isNotEmpty(),
@@ -2309,12 +2307,50 @@ fun ArticleDetailScreen(
     }
 }
 
+/** Etiqueta de test de «Más», el menú de la barra del lector (1.29). */
+const val READER_MORE_TAG = "reader_more"
+
 /**
- * Acciones de la barra del lector: guardar, compartir y abrir la web original. Escuchar ya no va
- * aquí (1.9.0): es la píldora de abajo a la izquierda, frente al botón de IA. Verificar va en el botón de IA (1.7.0).
+ * Barra del lector en texto (1.29, opción A «Texto, como un periódico»): «‹ Volver» a la izquierda y
+ * acciones escritas a la derecha, sin iconos de Material. Se esconde al bajar, como antes.
+ * Con poco ancho (menos de 380 dp o letra grande) «Compartir» pasa a «Más» para que nada se corte.
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun ReaderTopBar(
+    onBack: () -> Unit,
+    scrollBehavior: androidx.compose.material3.TopAppBarScrollBehavior,
+    actions: @Composable (compact: Boolean) -> Unit
+) {
+    val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val compact = maxWidth < 380.dp || fontScale > 1.15f
+        androidx.compose.material3.TopAppBar(
+            title = {},
+            navigationIcon = {
+                dev.cpsaul.noticias.ui.components.EditorialTextAction(
+                    text = stringResource(R.string.reader_back_label),
+                    onClick = onBack,
+                    contentDescription = stringResource(R.string.action_back),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    uppercase = false,
+                    style = MaterialTheme.typography.bodyLarge
+                )
+            },
+            actions = { actions(compact) },
+            scrollBehavior = scrollBehavior
+        )
+    }
+}
+
+/**
+ * Acciones de la barra del lector, escritas (1.29): «Aa», «Guardar», «Compartir» y «Más». Dentro de
+ * «Más»: buscar en el artículo, listas de lectura y abrir la web original. Escuchar no va aquí (1.9.0):
+ * es el botón de abajo, junto al de IA. Verificar va en el botón de IA (1.7.0).
  */
 @Composable
 private fun ReaderTopActions(
+    compact: Boolean,
     isBookmarked: Boolean,
     canOpenOriginal: Boolean,
     inReadingList: Boolean = false,
@@ -2325,38 +2361,68 @@ private fun ReaderTopActions(
     onFind: () -> Unit = {},
     onDisplay: (() -> Unit)? = null
 ) {
-    // «Aa»: tamaño del texto y tema; la lupa busca dentro del artículo (1.21.0).
+    var moreOpen by remember { mutableStateOf(false) }
+    // «Aa»: tamaño del texto y tema (1.21.0)
     if (onDisplay != null) {
-        IconButton(onClick = onDisplay, modifier = Modifier.testTag(READER_DISPLAY_TAG)) {
-            Icon(imageVector = Icons.Default.FormatSize, contentDescription = stringResource(R.string.reader_display))
-        }
-    }
-    IconButton(onClick = onFind, modifier = Modifier.testTag(READER_FIND_TAG)) {
-        Icon(imageVector = Icons.Default.Search, contentDescription = stringResource(R.string.reader_find))
-    }
-    IconButton(onClick = onToggleBookmark) {
-        Icon(
-            imageVector = if (isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
-            contentDescription = stringResource(if (isBookmarked) R.string.article_bookmarked else R.string.article_bookmark)
+        dev.cpsaul.noticias.ui.components.EditorialTextAction(
+            text = stringResource(R.string.reader_display_short),
+            onClick = onDisplay,
+            contentDescription = stringResource(R.string.reader_display),
+            uppercase = false,
+            style = FiordoText.headerAction.copy(fontSize = 16.sp, letterSpacing = 0.sp),
+            modifier = Modifier.testTag(READER_DISPLAY_TAG)
         )
     }
-    // Listas de lectura (1.16.0): «Leer luego» y las listas por tema
-    IconButton(onClick = onOpenReadingLists) {
-        Icon(
-            imageVector = if (inReadingList) Icons.AutoMirrored.Filled.PlaylistAddCheck else Icons.AutoMirrored.Filled.PlaylistAdd,
-            contentDescription = stringResource(if (inReadingList) R.string.reading_list_in_lists else R.string.reading_list_add_title)
+    val bookmarkLabel = stringResource(if (isBookmarked) R.string.article_bookmarked else R.string.article_bookmark)
+    dev.cpsaul.noticias.ui.components.EditorialTextAction(
+        text = bookmarkLabel,
+        onClick = onToggleBookmark,
+        contentDescription = bookmarkLabel,
+        color = if (isBookmarked) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary
+    )
+    if (!compact) {
+        dev.cpsaul.noticias.ui.components.EditorialTextAction(
+            text = stringResource(R.string.reader_share_short),
+            onClick = onShare,
+            contentDescription = stringResource(R.string.article_share)
         )
     }
-    IconButton(onClick = onShare) {
-        Icon(imageVector = Icons.Default.Share, contentDescription = stringResource(R.string.article_share))
-    }
-    // Lo único que queda fuera de la barra: abrir la web original, como un icono más (sin menú de una entrada)
-    if (canOpenOriginal) {
-        IconButton(onClick = onOpenOriginal) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                contentDescription = stringResource(R.string.article_open_original)
+    Box {
+        dev.cpsaul.noticias.ui.components.EditorialTextAction(
+            text = stringResource(R.string.reader_more_short),
+            onClick = { moreOpen = true },
+            contentDescription = stringResource(R.string.article_more_options),
+            modifier = Modifier.testTag(READER_MORE_TAG)
+        )
+        androidx.compose.material3.DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
+            androidx.compose.material3.DropdownMenuItem(
+                text = { Text(stringResource(R.string.reader_find), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                onClick = { moreOpen = false; onFind() },
+                modifier = Modifier.testTag(READER_FIND_TAG)
             )
+            // Listas de lectura (1.16.0): «Leer luego» y las listas por tema
+            androidx.compose.material3.DropdownMenuItem(
+                text = {
+                    Text(
+                        stringResource(if (inReadingList) R.string.reading_list_in_lists else R.string.reading_list_add_title),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
+                onClick = { moreOpen = false; onOpenReadingLists() }
+            )
+            if (compact) {
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(stringResource(R.string.article_share), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    onClick = { moreOpen = false; onShare() }
+                )
+            }
+            if (canOpenOriginal) {
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(stringResource(R.string.article_open_original), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    onClick = { moreOpen = false; onOpenOriginal() }
+                )
+            }
         }
     }
 }

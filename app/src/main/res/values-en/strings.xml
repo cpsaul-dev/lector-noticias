@@ -861,4 +861,12 @@
     <string name="learn_retention_fewer">Fewer</string>
     <string name="learn_retention_normal">Normal</string>
     <string name="learn_retention_more">More</string>
+    <!-- 1.29: barras de arriba en texto, como un periódico -->
+    <string name="header_listen">Listen</string>
+    <string name="header_pause">Pause</string>
+    <string name="header_search">Search</string>
+    <string name="reader_back_label">‹ Back</string>
+    <string name="reader_display_short">Aa</string>
+    <string name="reader_share_short">Share</string>
+    <string name="reader_more_short">More</string>
 </resources>

@@ -45,7 +45,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DynamicFeed
 import androidx.compose.material.icons.filled.Newspaper
 import androidx.compose.material.icons.filled.School
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -1374,25 +1373,25 @@ private fun HomeTabScaffold(
         MainHeader(
             title = title,
             showBrand = showBrand,
-            profile = uiState.settings.userProfile,
             onProfileClick = onProfileClick,
             applyStatusBarsPadding = false,
-            // Buscar: botón discreto junto al perfil (se usa poco, no ocupa la píldora)
-            actions = {
-                // 1.18.0: en Portada, escuchar el resumen hablado (tipo pódcast).
+            // 1.29: acciones escritas, como en un periódico (sin iconos de Material).
+            // 1.18.0: en Portada, «Escuchar» el resumen hablado (tipo pódcast), a la izquierda.
+            leadingActions = {
                 if (listenPortada) {
                     dev.cpsaul.noticias.ui.components.PortadaListenButton(
                         playback = uiState.playbackState,
                         onToggle = viewModel::togglePortadaAudio
                     )
                 }
-                IconButton(onClick = learnNav.onSearch) {
-                    Icon(
-                        imageVector = Icons.Default.Search,
-                        contentDescription = stringResource(R.string.search_open),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+            },
+            // Buscar: discreto junto al perfil (se usa poco, no ocupa la píldora)
+            actions = {
+                dev.cpsaul.noticias.ui.components.EditorialTextAction(
+                    text = stringResource(R.string.header_search),
+                    onClick = learnNav.onSearch,
+                    contentDescription = stringResource(R.string.search_open)
+                )
             }
         )
     }

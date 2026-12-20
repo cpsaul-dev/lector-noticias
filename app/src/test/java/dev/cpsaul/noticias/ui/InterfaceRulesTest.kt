@@ -111,6 +111,21 @@ class InterfaceRulesTest {
     }
 
     @Test
+    fun topBarsAreWordsNotMaterialIcons() {
+        // 1.29 (Saúl eligió la opción A, «Texto, como un periódico»): cabecera y barra del lector
+        // llevan palabras en versalitas, no iconos de Material.
+        val header = files.first { it.name == "ExpressiveNavigation.kt" }.readText()
+        val mainHeader = header.substring(header.indexOf("fun MainHeader("), header.indexOf("fun PillNavigationBar("))
+        assertTrue("La cabecera no lleva iconos", !mainHeader.contains("Icon(") && !mainHeader.contains("Avatar("))
+        val reader = files.first { it.name == "NewsScreens.kt" }.readText()
+        val bar = reader.substring(reader.indexOf("private fun ReaderTopBar("), reader.indexOf("const val READER_LISTEN_TAG"))
+        assertTrue("La barra del lector no lleva iconos", !bar.contains("Icon(") && !bar.contains("Icons."))
+        val listen = files.first { it.name == "PortadaAudioStrip.kt" }.readText()
+        val listenButton = listen.substring(listen.indexOf("fun PortadaListenButton("), listen.indexOf("fun PortadaAudioStrip("))
+        assertTrue("«Escuchar» de Portada va escrito", listenButton.contains("EditorialTextAction(") && !listenButton.contains("Icon("))
+    }
+
+    @Test
     fun playerIsAPillBesideTheAiButton() {
         // 1.14.0 (Saúl: «una píldora sin el botón de más»): la píldora va en la fila del botón de IA,
         // no flota sobre el texto, y no repite los ajustes de la hoja de «Aprender».

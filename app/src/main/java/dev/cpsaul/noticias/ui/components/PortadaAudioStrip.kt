@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
@@ -28,17 +27,18 @@ import dev.cpsaul.noticias.ui.theme.Fiordo
 /** 1.18.0: ¿está cargado el resumen hablado de Portada? */
 fun PlaybackUiState.isPortadaAudio(): Boolean = articleId == PortadaPodcast.AUDIO_ID && totalItems > 0
 
-/** Botón de la cabecera de Portada: escuchar el resumen hablado o pausarlo. */
+/**
+ * Acción de la cabecera de Portada (1.29, en texto): «Escuchar» el resumen hablado o «Pausa».
+ * TalkBack lee la frase completa («Escuchar la portada»).
+ */
 @Composable
 fun PortadaListenButton(playback: PlaybackUiState, onToggle: () -> Unit) {
     val playing = playback.isPortadaAudio() && playback.isPlaying
-    IconButton(onClick = onToggle) {
-        Icon(
-            imageVector = if (playing) Icons.Default.Pause else Icons.Default.Headphones,
-            contentDescription = stringResource(if (playing) R.string.portada_audio_pause else R.string.portada_audio_listen),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
+    EditorialTextAction(
+        text = stringResource(if (playing) R.string.header_pause else R.string.header_listen),
+        onClick = onToggle,
+        contentDescription = stringResource(if (playing) R.string.portada_audio_pause else R.string.portada_audio_listen)
+    )
 }
 
 /** Tira bajo la cabecera mientras suena Portada: lo que se lee, pausa, siguiente historia y parar. */

@@ -15,6 +15,7 @@ import dev.cpsaul.noticias.ui.screens.READER_DISPLAY_TAG
 import dev.cpsaul.noticias.ui.screens.READER_FIND_COUNT_TAG
 import dev.cpsaul.noticias.ui.screens.READER_FIND_FIELD_TAG
 import dev.cpsaul.noticias.ui.screens.READER_FIND_TAG
+import dev.cpsaul.noticias.ui.screens.READER_MORE_TAG
 import dev.cpsaul.noticias.ui.theme.PulsoTheme
 import dev.cpsaul.noticias.ui.viewmodel.ArticleAiState
 import dev.cpsaul.noticias.ui.viewmodel.ArticleFactCheckState
@@ -76,10 +77,17 @@ class LectorBuscarRobolectricTest {
         compose.waitForIdle()
     }
 
+    /** 1.29: «Buscar en el artículo» está dentro de «Más». */
+    private fun openFind() {
+        compose.onNodeWithTag(READER_MORE_TAG).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag(READER_FIND_TAG).performClick()
+    }
+
     @Test
     fun laLupaCuentaLasCoincidenciasDelTextoYSalta() {
         show()
-        compose.onNodeWithTag(READER_FIND_TAG).performClick()
+        openFind()
         compose.onNodeWithTag(READER_FIND_FIELD_TAG).performTextInput("feuerwehr")
         compose.waitForIdle()
         // El titular no cuenta: se busca en el cuerpo (tres veces, con distintas mayúsculas y en una lista).
@@ -94,14 +102,14 @@ class LectorBuscarRobolectricTest {
     @Test
     fun sinCoincidenciasLoDiceYCerrarVuelveALaBarra() {
         show()
-        compose.onNodeWithTag(READER_FIND_TAG).performClick()
+        openFind()
         compose.onNodeWithTag(READER_FIND_FIELD_TAG).performTextInput("Wisente")
         compose.waitForIdle()
         compose.onNodeWithTag(READER_FIND_COUNT_TAG).assertTextEquals("Sin resultados")
         compose.onNodeWithContentDescription("Cerrar la búsqueda").performClick()
         compose.waitForIdle()
         compose.onAllNodesWithTag(READER_FIND_FIELD_TAG).assertCountEquals(0)
-        compose.onNodeWithTag(READER_FIND_TAG).assertExists()
+        compose.onNodeWithTag(READER_MORE_TAG).assertExists()
     }
 
     @Test
