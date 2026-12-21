@@ -165,8 +165,11 @@ fun StoryGroupSheet(
                             .padding(vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
+                        // 1.31.0: el medio la tiene arriba en su feed (orden editorial real, sin IA).
+                        val featuredLabel = stringResource(R.string.story_source_featured)
                         Text(
-                            text = sourceName(article, feedTitlesById),
+                            text = sourceName(article, feedTitlesById) +
+                                if (article.id in story.prominentRanks) " · $featuredLabel" else "",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

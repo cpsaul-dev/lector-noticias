@@ -24,6 +24,13 @@ object ArticleOwnership {
             .toSet()
     }
 
+    /** El id con que [feedId] guardó la entrada [itemId] del feed, o null si no la tiene. */
+    fun storedId(feedId: String, itemId: String, owners: Map<String, String>): String? = when {
+        owners[itemId] == feedId -> itemId
+        owners[scopedId(feedId, itemId)] == feedId -> scopedId(feedId, itemId)
+        else -> null
+    }
+
     /**
      * Da a cada artículo nuevo un id que no pisa el de otra fuente y apunta su dueño en [owners].
      * Los repetidos de la misma fuente se descartan.

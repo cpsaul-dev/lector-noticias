@@ -1425,7 +1425,7 @@ fun articleWordStatsText(stats: ArticleWordStats): String {
 /** En el artículo (modo aprender): palabras que ya conoces y que estás aprendiendo, y qué significa el subrayado. */
 @Composable
 fun KnownWordsChip(stats: ArticleWordStats?, showMarkedLegend: Boolean, showNewLegend: Boolean = false) {
-    val hasStats = stats != null && (!stats.isEmpty || stats.estimatedLevel != null)
+    val hasStats = stats != null && !stats.isEmpty
     if (!hasStats && !showMarkedLegend) return
     Column(
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
@@ -1433,29 +1433,15 @@ fun KnownWordsChip(stats: ArticleWordStats?, showMarkedLegend: Boolean, showNewL
     ) {
         if (stats != null && hasStats) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                // Nivel aproximado del texto (A2–C1), calculado en el móvil sin IA
-                stats.estimatedLevel?.let { level ->
-                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.tertiaryContainer) {
-                        Text(
-                            text = stringResource(R.string.learn_article_level, level.label),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer,
-                            maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                        )
-                    }
-                }
-                if (!stats.isEmpty) {
-                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
-                        Text(
-                            text = articleWordStatsText(stats),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                        )
-                    }
+                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
+                    Text(
+                        text = articleWordStatsText(stats),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
                 }
             }
         }

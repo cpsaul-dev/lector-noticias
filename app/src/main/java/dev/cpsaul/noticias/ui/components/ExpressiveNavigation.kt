@@ -103,7 +103,7 @@ fun MainHeader(
             .let { if (applyStatusBarsPadding) it.statusBarsPadding() else it }
     ) {
         if (showBrand) {
-            // 1.30.0 (Saúl, opción B): iconos de trazo fino en la línea de «Pulse», centrados con su
+            // 1.32.0 (Saúl, opción B): iconos de trazo fino en la línea de «Pulse», centrados con su
             // texto, y Perfil con tu foto en círculo. Debajo, solo la fecha, empezando bajo la «P».
             Row(
                 modifier = Modifier

@@ -312,6 +312,7 @@
     <string name="profile_section_reading">YOUR READING</string>
     <string name="story_sources_count">%1$d sources</string>
     <string name="story_sheet_subtitle">Covered by %1$d outlets</string>
+    <string name="story_source_featured">Featured by the outlet</string>
     <string name="story_combined_summary">Combined summary</string>
     <string name="story_ai_label">AI-generated · %1$s</string>
     <string name="story_summary_loading">Summarizing what the sources report…</string>
@@ -726,7 +727,6 @@
     <string name="review_share">Share card</string>
     <string name="review_share_footer">Learned while reading with Pulse</string>
     <!-- Learn 1.16.0: article level, new vocabulary and personal glossary -->
-    <string name="learn_article_level">About level %1$s</string>
     <string name="learn_marked_legend_with_new">Underlined: words you are learning; in another colour, new ones you have not reviewed yet</string>
     <string name="learning_from_glossary">From your glossary</string>
     <string name="learning_lookup_in_sentence">Look up in this sentence</string>

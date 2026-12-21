@@ -103,7 +103,7 @@ class InterfacePolishRobolectricTest {
         val brand = compose.onNodeWithTag(HEADER_BRAND_TAG).fetchSemanticsNode().boundsInRoot
         val date = compose.onNodeWithTag(HEADER_DATE_TAG).fetchSemanticsNode().boundsInRoot
         assertTrue("La fecha va debajo del logo y el nombre", date.top >= brand.bottom - 1f)
-        // 1.30.0 (Saúl, opción B): los iconos van alineados con el texto de «Pulse», en su misma línea,
+        // 1.32.0 (Saúl, opción B): los iconos van alineados con el texto de «Pulse», en su misma línea,
         // y la fecha empieza justo bajo la «P».
         val name = compose.onNodeWithText("Pulse", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         val profile = compose.onNodeWithTag(HEADER_PROFILE_TAG).fetchSemanticsNode().boundsInRoot

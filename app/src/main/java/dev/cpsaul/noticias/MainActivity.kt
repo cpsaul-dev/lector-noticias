@@ -1378,7 +1378,7 @@ private fun HomeTabScaffold(
             applyStatusBarsPadding = false,
             profilePhoto = uiState.settings.userProfile.photoBytes,
             profileName = uiState.settings.userProfile.displayName,
-            // 1.30.0: iconos de trazo fino (auriculares, lupa) y Perfil con tu foto en círculo.
+            // 1.32.0: iconos de trazo fino (auriculares, lupa) y Perfil con tu foto en círculo.
             // 1.18.0: en Portada, «Escuchar» el resumen hablado (tipo pódcast), a la izquierda.
             leadingActions = {
                 if (listenPortada) {

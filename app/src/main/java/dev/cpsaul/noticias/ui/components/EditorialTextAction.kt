@@ -69,7 +69,7 @@ fun EditorialTextAction(
 }
 
 /**
- * 1.30.0 (Saúl: «iconos modernos en vez de texto»): acción de la cabecera como icono de trazo fino
+ * 1.32.0 (Saúl: «iconos modernos en vez de texto»): acción de la cabecera como icono de trazo fino
  * (Material Outlined), en el azul fiordo, sin fondo. Se toca en 48 × 48 dp y TalkBack lee
  * [contentDescription].
  */

@@ -112,7 +112,7 @@ class InterfaceRulesTest {
 
     @Test
     fun headerUsesThinIconsAndReaderUsesWords() {
-        // 1.30.0 (Saúl): la cabecera lleva iconos de trazo fino y Perfil con la foto en círculo; sigue sin
+        // 1.32.0 (Saúl): la cabecera lleva iconos de trazo fino y Perfil con la foto en círculo; sigue sin
         // filetes ni serif de periódico. La barra del lector sigue con palabras (1.29).
         val header = files.first { it.name == "ExpressiveNavigation.kt" }.readText()
         val mainHeader = header.substring(header.indexOf("fun MainHeader("), header.indexOf("fun PillNavigationBar("))

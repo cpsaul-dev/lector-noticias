@@ -36,7 +36,7 @@ fun PlaybackUiState.isPortadaAudio(): Boolean = articleId == PortadaPodcast.AUDI
 @Composable
 fun PortadaListenButton(playback: PlaybackUiState, onToggle: () -> Unit) {
     val playing = playback.isPortadaAudio() && playback.isPlaying
-    // 1.30.0: icono de auriculares (pausa mientras suena), como el botón de escuchar del lector
+    // 1.32.0: icono de auriculares (pausa mientras suena), como el botón de escuchar del lector
     HeaderIconAction(
         icon = if (playing) Icons.Outlined.PauseCircle else Icons.Outlined.Headphones,
         contentDescription = stringResource(if (playing) R.string.portada_audio_pause else R.string.portada_audio_listen),

@@ -452,7 +452,8 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         factCheckRepository = factCheckRepo,
         aiConnector = compositeAiConnector,
         deepLApiKey = { preferences.state.value.deepLApiKey },
-        deepLConsent = { preferences.state.value.deepLConsentAccepted }
+        deepLConsent = { preferences.state.value.deepLConsentAccepted },
+        prominenceStore = dev.cpsaul.noticias.data.local.FeedProminenceStore.get(appContext)
     )
 
     private val learningDatabase = LearningDatabase.getInstance(appContext)
@@ -611,7 +612,9 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                         cachedClusters
                     }
                     // La Edición se arma por historias: una por grupo de noticias similares.
-                    BriefingStoryBuilder.build(newsArticles, c) to c
+                    // 1.31.0: lo que cada medio tiene arriba en su feed (solo si su orden es editorial).
+                    val ranks = dev.cpsaul.noticias.data.local.FeedProminenceStore.get(appContext).ranks()
+                    BriefingStoryBuilder.build(newsArticles, c, prominenceRanks = ranks) to c
                 }
                 _uiState.update { state ->
                     state.copy(
