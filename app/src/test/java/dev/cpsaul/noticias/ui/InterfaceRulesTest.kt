@@ -111,12 +111,12 @@ class InterfaceRulesTest {
     }
 
     @Test
-    fun topBarsAreWordsNotMaterialIcons() {
-        // 1.29: cabecera y barra del lector llevan palabras, no iconos de Material. 1.29.1 (Saúl): sin
-        // estilo de periódico: ni filetes ni serif en la cabecera, ni versalitas.
+    fun headerUsesThinIconsAndReaderUsesWords() {
+        // 1.32.0 (Saúl): la cabecera lleva iconos de trazo fino y Perfil con la foto en círculo; sigue sin
+        // filetes ni serif de periódico. La barra del lector sigue con palabras (1.29).
         val header = files.first { it.name == "ExpressiveNavigation.kt" }.readText()
         val mainHeader = header.substring(header.indexOf("fun MainHeader("), header.indexOf("fun PillNavigationBar("))
-        assertTrue("La cabecera no lleva iconos", !mainHeader.contains("Icon(") && !mainHeader.contains("Avatar("))
+        assertTrue("Perfil es la foto en círculo", mainHeader.contains("HeaderProfileAction(") && !mainHeader.contains("text = profileLabel"))
         assertTrue("Sin filetes de periódico en la cabecera", !mainHeader.contains("HorizontalDivider("))
         assertTrue("Sin serif de diario en la cabecera", !mainHeader.contains("Serif") && !mainHeader.contains("mastheadEditorial"))
         val action = files.first { it.name == "EditorialTextAction.kt" }.readText()
@@ -126,7 +126,9 @@ class InterfaceRulesTest {
         assertTrue("La barra del lector no lleva iconos", !bar.contains("Icon(") && !bar.contains("Icons."))
         val listen = files.first { it.name == "PortadaAudioStrip.kt" }.readText()
         val listenButton = listen.substring(listen.indexOf("fun PortadaListenButton("), listen.indexOf("fun PortadaAudioStrip("))
-        assertTrue("«Escuchar» de Portada va escrito", listenButton.contains("EditorialTextAction(") && !listenButton.contains("Icon("))
+        assertTrue("«Escuchar» de Portada es un icono", listenButton.contains("HeaderIconAction(") && listenButton.contains("Icons.Outlined.Headphones"))
+        val actions = files.first { it.name == "EditorialTextAction.kt" }.readText()
+        assertTrue("Los iconos de la cabecera tocan en 48 dp", actions.substringAfter("fun HeaderIconAction(").contains(".size(Fiordo.minTouch)"))
     }
 
     @Test

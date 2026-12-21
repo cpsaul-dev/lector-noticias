@@ -46,6 +46,7 @@ import androidx.compose.material.icons.filled.DynamicFeed
 import androidx.compose.material.icons.filled.Newspaper
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -1375,7 +1376,9 @@ private fun HomeTabScaffold(
             showBrand = showBrand,
             onProfileClick = onProfileClick,
             applyStatusBarsPadding = false,
-            // 1.29: acciones escritas, como en un periódico (sin iconos de Material).
+            profilePhoto = uiState.settings.userProfile.photoBytes,
+            profileName = uiState.settings.userProfile.displayName,
+            // 1.32.0: iconos de trazo fino (auriculares, lupa) y Perfil con tu foto en círculo.
             // 1.18.0: en Portada, «Escuchar» el resumen hablado (tipo pódcast), a la izquierda.
             leadingActions = {
                 if (listenPortada) {
@@ -1387,10 +1390,10 @@ private fun HomeTabScaffold(
             },
             // Buscar: discreto junto al perfil (se usa poco, no ocupa la píldora)
             actions = {
-                dev.cpsaul.noticias.ui.components.EditorialTextAction(
-                    text = stringResource(R.string.header_search),
-                    onClick = learnNav.onSearch,
-                    contentDescription = stringResource(R.string.search_open)
+                dev.cpsaul.noticias.ui.components.HeaderIconAction(
+                    icon = Icons.Outlined.Search,
+                    contentDescription = stringResource(R.string.search_open),
+                    onClick = learnNav.onSearch
                 )
             }
         )
