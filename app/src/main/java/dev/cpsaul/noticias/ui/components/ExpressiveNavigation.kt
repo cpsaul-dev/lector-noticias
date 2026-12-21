@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -69,10 +68,10 @@ data class NavDestination(
 )
 
 /**
- * §1 y §2 Cabecera principal, en texto (1.29, opción A «Texto, como un periódico»): sin iconos de Material.
- * Con [showBrand] (Portada y Artículos) es la mancheta de un diario: arriba las acciones escritas
- * ([leadingActions] a la izquierda, [actions] a la derecha), «Pulse» centrado en serif con su logo,
- * un filete, la fecha en versalitas con «Perfil» enfrente y un filete grueso que cierra la cabecera.
+ * §1 y §2 Cabecera principal, Fiordo sobrio con botones escritos (sin iconos de Material).
+ * Con [showBrand] (Portada y Artículos): logo y «Pulse» a la izquierda con la fecha debajo y, a la derecha,
+ * [leadingActions], [actions] y «Perfil», centrados en ese bloque: «Pulse» queda más arriba que los botones. Sin filetes ni tipografía de diario
+ * (1.29.1: a Saúl no le gustó la mancheta de periódico de 1.29.0).
  * Sin él (Aprender), el título de la sección con la fecha encima y las acciones escritas a la derecha.
  */
 @Composable
@@ -95,7 +94,6 @@ fun MainHeader(
         }.getOrDefault("")
     }
     val profileLabel = stringResource(R.string.nav_profile)
-    val ink = MaterialTheme.colorScheme.onSurface
 
     Column(
         modifier = Modifier
@@ -103,70 +101,51 @@ fun MainHeader(
             .let { if (applyStatusBarsPadding) it.statusBarsPadding() else it }
     ) {
         if (showBrand) {
-            // Fila de acciones escritas: «Escuchar» a la izquierda, «Buscar» a la derecha
+            // 1.29.1 (Saúl): sin mancheta de periódico, y «Pulse» MÁS ARRIBA que los botones escritos.
+            // Bloque de marca (logo y «Pulse», con la fecha debajo) a la izquierda; los botones se centran
+            // en ese bloque, así que quedan entre «Pulse» y la fecha.
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp),
+                    .padding(start = Fiordo.gutter, end = 12.dp, top = Fiordo.gapSmall, bottom = Fiordo.gapSmall),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        modifier = Modifier.testTag(HEADER_BRAND_TAG),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        PulseMark()
+                        Text(
+                            text = title,
+                            style = FiordoText.masthead,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (formattedDate.isNotBlank()) {
+                        Text(
+                            text = formattedDate,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .padding(top = 2.dp)
+                                .testTag(HEADER_DATE_TAG)
+                        )
+                    }
+                }
                 leadingActions()
-                Spacer(modifier = Modifier.weight(1f))
                 actions()
-            }
-            // Mancheta: logo y «Pulse» centrados
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = Fiordo.gutter)
-                    .testTag(HEADER_BRAND_TAG),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                PulseMark()
-                Text(
-                    text = title,
-                    style = FiordoText.mastheadEditorial,
-                    color = ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Spacer(modifier = Modifier.height(6.dp))
-            HorizontalDivider(
-                modifier = Modifier.padding(horizontal = Fiordo.gutter),
-                thickness = 1.dp,
-                color = ink
-            )
-            // Fecha en versalitas y «Perfil» enfrente, como la línea de fecha de un diario
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = Fiordo.gutter, end = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = formattedDate.uppercase(locale),
-                    style = FiordoText.eyebrow,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag(HEADER_DATE_TAG)
-                )
                 EditorialTextAction(
                     text = profileLabel,
                     onClick = onProfileClick,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.testTag(HEADER_PROFILE_TAG)
                 )
             }
-            HorizontalDivider(
-                modifier = Modifier.padding(horizontal = Fiordo.gutter),
-                thickness = 2.dp,
-                color = ink
-            )
         } else {
             Row(
                 modifier = Modifier

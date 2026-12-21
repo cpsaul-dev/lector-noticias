@@ -112,11 +112,15 @@ class InterfaceRulesTest {
 
     @Test
     fun topBarsAreWordsNotMaterialIcons() {
-        // 1.29 (Saúl eligió la opción A, «Texto, como un periódico»): cabecera y barra del lector
-        // llevan palabras en versalitas, no iconos de Material.
+        // 1.29: cabecera y barra del lector llevan palabras, no iconos de Material. 1.29.1 (Saúl): sin
+        // estilo de periódico: ni filetes ni serif en la cabecera, ni versalitas.
         val header = files.first { it.name == "ExpressiveNavigation.kt" }.readText()
         val mainHeader = header.substring(header.indexOf("fun MainHeader("), header.indexOf("fun PillNavigationBar("))
         assertTrue("La cabecera no lleva iconos", !mainHeader.contains("Icon(") && !mainHeader.contains("Avatar("))
+        assertTrue("Sin filetes de periódico en la cabecera", !mainHeader.contains("HorizontalDivider("))
+        assertTrue("Sin serif de diario en la cabecera", !mainHeader.contains("Serif") && !mainHeader.contains("mastheadEditorial"))
+        val action = files.first { it.name == "EditorialTextAction.kt" }.readText()
+        assertTrue("Las acciones escritas no van en versalitas", action.contains("uppercase: Boolean = false"))
         val reader = files.first { it.name == "NewsScreens.kt" }.readText()
         val bar = reader.substring(reader.indexOf("private fun ReaderTopBar("), reader.indexOf("const val READER_LISTEN_TAG"))
         assertTrue("La barra del lector no lleva iconos", !bar.contains("Icon(") && !bar.contains("Icons."))

@@ -23,8 +23,8 @@ import dev.cpsaul.noticias.ui.theme.Fiordo
 import dev.cpsaul.noticias.ui.theme.FiordoText
 
 /**
- * Acción escrita de las barras de arriba (1.29, opción A «Texto, como un periódico»): una palabra en
- * versalitas en lugar de un icono de Material. Toca en 48 dp de alto y nunca salta a dos líneas.
+ * Acción escrita de las barras de arriba: una palabra en lugar de un icono de Material. Desde 1.29.1 va
+ * en minúsculas normales (sin versalitas de periódico), en el estilo sobrio de Fiordo. Toca en 48 dp de alto y nunca salta a dos líneas.
  * [contentDescription] es lo que lee TalkBack cuando la palabra sola se queda corta
  * («Buscar» → «Buscar artículos»).
  */
@@ -35,7 +35,7 @@ fun EditorialTextAction(
     modifier: Modifier = Modifier,
     contentDescription: String? = null,
     color: Color = MaterialTheme.colorScheme.primary,
-    uppercase: Boolean = true,
+    uppercase: Boolean = false,
     style: TextStyle = FiordoText.headerAction
 ) {
     val locale = LocalConfiguration.current.locales[0]
