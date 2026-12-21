@@ -726,7 +726,6 @@
     <string name="review_share">Share card</string>
     <string name="review_share_footer">Learned while reading with Pulse</string>
     <!-- Learn 1.16.0: article level, new vocabulary and personal glossary -->
-    <string name="learn_article_level">About level %1$s</string>
     <string name="learn_marked_legend_with_new">Underlined: words you are learning; in another colour, new ones you have not reviewed yet</string>
     <string name="learning_from_glossary">From your glossary</string>
     <string name="learning_lookup_in_sentence">Look up in this sentence</string>
