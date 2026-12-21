@@ -142,7 +142,7 @@ fun ReadingListNameDialog(
                 value = draft,
                 onValueChange = { if (it.length <= 40) draft = it },
                 label = { Text(stringResource(R.string.reading_list_name_label)) },
-                placeholder = { Text(stringResource(R.string.reading_list_name_placeholder)) },
+                placeholder = { Text(stringResource(R.string.reading_list_name_placeholder), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 singleLine = true
             )
         },

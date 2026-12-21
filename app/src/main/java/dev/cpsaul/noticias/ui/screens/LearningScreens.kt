@@ -1423,7 +1423,7 @@ fun VocabularyAndProgressScreen(
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text(stringResource(R.string.learning_vocab_search_hint)) },
+                    placeholder = { Text(stringResource(R.string.learning_vocab_search_hint), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     singleLine = true,
                     shape = CircleShape,
                     modifier = Modifier.fillMaxWidth()

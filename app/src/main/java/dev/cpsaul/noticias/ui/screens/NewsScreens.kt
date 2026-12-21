@@ -1107,7 +1107,7 @@ fun SearchScreen(
         OutlinedTextField(
             value = query,
             onValueChange = onQueryChange,
-            placeholder = { Text(stringResource(R.string.feed_search_hint)) },
+            placeholder = { Text(stringResource(R.string.feed_search_hint), maxLines = 1, overflow = TextOverflow.Ellipsis) },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
             trailingIcon = {
                 if (query.isNotEmpty()) {
@@ -2998,7 +2998,7 @@ fun AddFeedDialog(
                         value = url,
                         onValueChange = { url = it },
                         label = { Text(stringResource(R.string.feed_url_label)) },
-                        placeholder = { Text(stringResource(R.string.feed_url_placeholder)) },
+                        placeholder = { Text(stringResource(R.string.feed_url_placeholder), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         singleLine = true,
                         enabled = !isAdding,
                         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(

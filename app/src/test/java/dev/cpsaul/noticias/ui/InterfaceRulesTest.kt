@@ -71,6 +71,22 @@ class InterfaceRulesTest {
         assertTrue("Chips sin maxLines = 1: $offenders", offenders.isEmpty())
     }
 
+    /** 1.32.1 (Saúl): el texto por defecto de un campo (p. ej. el del buscador) nunca ocupa dos líneas. */
+    @Test
+    fun fieldPlaceholdersStayOnOneLine() {
+        val offenders = mutableListOf<String>()
+        val placeholder = Regex("""placeholder = \{""")
+        files.forEach { file ->
+            val src = file.readText()
+            placeholder.findAll(src).forEach { match ->
+                val braceAt = match.range.last
+                val body = src.substring(braceAt, closingBrace(src, braceAt) + 1)
+                offenders += textCallsWithoutOneLine(body).map { "${file.name}:${lineOf(src, braceAt + it)}" }
+            }
+        }
+        assertTrue("Textos por defecto de campos sin maxLines = 1: $offenders", offenders.isEmpty())
+    }
+
     @Test
     fun navigationRowTitlesStayOnOneLine() {
         val src = files.first { it.name == "SettingsComponents.kt" }.readText()
