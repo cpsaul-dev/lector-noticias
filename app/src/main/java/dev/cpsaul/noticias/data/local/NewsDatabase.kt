@@ -16,6 +16,7 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.Transaction
 import androidx.room.Upsert
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
@@ -287,6 +288,9 @@ data class ArticleOwner(
     @ColumnInfo(name = "feed_id") val feedId: String
 )
 
+/** Foto encontrada para un artículo (ver [NewsDao.setArticleImages]). */
+data class ArticleImageUpdate(val articleId: String, val imageUrl: String, val imageLocalPath: String?)
+
 @Dao
 interface NewsDao {
     @Query("SELECT * FROM feeds WHERE id != 'pulse-guardados' ORDER BY category ASC, title ASC")
@@ -350,6 +354,27 @@ interface NewsDao {
 
     @Query("UPDATE feeds SET title = :title WHERE id = :feedId AND title = ''")
     suspend fun fillFeedTitleIfBlank(feedId: String, title: String)
+
+    /**
+     * 1.33.0: lo que deja una fuente al sincronizar, en una sola transacción. Antes eran hasta
+     * cuatro escrituras sueltas y cada una hacía que Room volviera a leer la lista y la Portada se
+     * rehiciera otra vez (tirones al actualizar).
+     */
+    @Transaction
+    suspend fun saveFeedSync(
+        state: FeedEntity,
+        originalUrl: String,
+        fillTitle: Boolean,
+        newArticles: List<ArticleEntity>
+    ) {
+        updateFeedSyncState(
+            state.id, state.lastSyncedAt, state.etag, state.lastModified,
+            state.consecutiveFailures, state.backoffUntil
+        )
+        if (state.url != originalUrl) updateFeedUrlIfUnchanged(state.id, originalUrl, state.url)
+        if (fillTitle) fillFeedTitleIfBlank(state.id, state.title)
+        if (newArticles.isNotEmpty()) insertNewArticles(newArticles)
+    }
 
     @Query("UPDATE feeds SET category = :newName WHERE category = :oldName")
     suspend fun renameCategory(oldName: String, newName: String)
@@ -505,6 +530,12 @@ interface NewsDao {
 
     @Query("UPDATE articles SET image_local_path = :imageLocalPath WHERE image_url = :imageUrl")
     suspend fun updateArticleImagePathForUrl(imageUrl: String, imageLocalPath: String)
+
+    /** 1.33.0: las fotos recuperadas de una tanda, de una vez (una sola relectura de la lista). */
+    @Transaction
+    suspend fun setArticleImages(images: List<ArticleImageUpdate>) {
+        images.forEach { setArticleImage(it.articleId, it.imageUrl, it.imageLocalPath) }
+    }
 
     @Query("UPDATE articles SET image_local_path = :imageLocalPath WHERE id = :articleId")
     suspend fun updateArticleImageLocalPath(articleId: String, imageLocalPath: String?)

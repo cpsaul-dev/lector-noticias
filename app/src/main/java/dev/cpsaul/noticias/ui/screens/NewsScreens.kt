@@ -169,6 +169,37 @@ import java.io.File
 /** Sección «Opinión» de Artículos: no es una categoría de fuentes, así que no puede chocar con un nombre. */
 internal const val OPINION_SECTION = "\u0001opinion"
 
+/**
+ * Artículos de cada sección de Artículos (1.33.0): «Todas» (clave null) sin repetir una noticia que
+ * traen dos fuentes, «Opinión» aparte y cada categoría solo con los de sus fuentes (estanca). Se
+ * calcula fuera del hilo principal, en una pasada, en vez de filtrar 1.500 artículos al pintar cada página.
+ */
+internal fun buildArticleSections(
+    articles: List<ArticleEntity>,
+    feedCategoriesById: Map<String, String>,
+    opinionIds: Set<String>
+): Map<String?, List<ArticleEntity>> {
+    val all = ArrayList<ArticleEntity>()
+    val opinion = ArrayList<ArticleEntity>()
+    val seenAll = HashSet<String>()
+    val seenOpinion = HashSet<String>()
+    val byCategory = HashMap<String, ArrayList<ArticleEntity>>()
+    for (article in articles) {
+        val dedupKey = article.url.ifBlank { article.id }
+        if (article.id in opinionIds) {
+            if (seenOpinion.add(dedupKey)) opinion += article
+            continue
+        }
+        if (seenAll.add(dedupKey)) all += article
+        feedCategoriesById[article.feedId]?.let { cat -> byCategory.getOrPut(cat) { ArrayList() } += article }
+    }
+    val out = HashMap<String?, List<ArticleEntity>>(byCategory.size + 2)
+    out[null] = all
+    out[OPINION_SECTION] = opinion
+    out.putAll(byCategory)
+    return out
+}
+
 /** [lengthFactor] (1.26.0): cuánto más largo es el cuerpo entero que el recibido (listas). */
 internal fun estimateReadingMinutes(markdown: String, lengthFactor: Float = 1f): Int {
     var words = 0
@@ -371,7 +402,7 @@ fun BriefingScreen(
                     }
                 }
                 // Resto de lecturas de la edición diaria en tarjetas horizontales con miniatura
-                items(displayedArticles.drop(1), key = { it.id }) { article ->
+                items(displayedArticles.drop(1), key = { it.id }, contentType = { "article_row" }) { article ->
                     Column(
                         modifier = Modifier.padding(horizontal = Fiordo.gutter),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -669,8 +700,11 @@ private fun HeroArticleCard(
                     fontWeight = if (article.isRead) FontWeight.Normal else FontWeight.SemiBold,
                     color = if (article.isRead) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
                 )
+                val lead = remember(article.id, article.summary, article.contentMarkdown.length) {
+                    article.summary ?: ReadabilityMarkdownExtractor.extractLeadParagraph(article.contentMarkdown)
+                }
                 Text(
-                    text = article.summary ?: ReadabilityMarkdownExtractor.extractLeadParagraph(article.contentMarkdown),
+                    text = lead,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
@@ -720,8 +754,12 @@ private fun ScandinavianArticleCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 if (showExcerpt) {
+                    // 1.33.0: la entradilla se saca una vez por artículo, no en cada repintado al desplazar.
+                    val excerpt = remember(article.id, article.summary, article.contentMarkdown.length) {
+                        article.summary ?: ReadabilityMarkdownExtractor.extractLeadParagraph(article.contentMarkdown)
+                    }
                     Text(
-                        text = article.summary ?: ReadabilityMarkdownExtractor.extractLeadParagraph(article.contentMarkdown),
+                        text = excerpt,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
@@ -804,7 +842,9 @@ fun FeedScreen(
     opinionIds: Set<String> = emptySet(),
     /** «Leer luego» desde el menú de cada artículo (1.16.0). */
     readLaterIds: Set<String> = emptySet(),
-    onToggleReadLater: ((ArticleEntity) -> Unit)? = null
+    onToggleReadLater: ((ArticleEntity) -> Unit)? = null,
+    /** Secciones ya calculadas por el ViewModel (1.33.0); null las calcula aquí. */
+    articleSections: Map<String?, List<ArticleEntity>>? = null
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
     val hasOpinion = opinionIds.isNotEmpty()
@@ -928,15 +968,17 @@ fun FeedScreen(
                 ) { page ->
                     PageContentSlop {
                         val pageCategory = sections.getOrNull(page)
-                        val pageArticles = remember(articles, pageCategory, feedCategoriesById, opinionIds) {
-                            // «Todas»: una noticia que traen dos fuentes sale una vez. Cada categoría,
-                            // solo con los artículos de sus fuentes (estanca). La opinión, aparte (1.15.0).
-                            when (pageCategory) {
-                                null -> articles.filterNot { it.id in opinionIds }.distinctBy { it.url.ifBlank { it.id } }
-                                OPINION_SECTION -> articles.filter { it.id in opinionIds }.distinctBy { it.url.ifBlank { it.id } }
-                                else -> articles.filter { feedCategoriesById[it.feedId] == pageCategory && it.id !in opinionIds }
+                        // «Todas»: una noticia que traen dos fuentes sale una vez. Cada categoría,
+                        // solo con los artículos de sus fuentes (estanca). La opinión, aparte (1.15.0).
+                        // 1.33.0: las secciones llegan hechas; sin ellas (pruebas) se calculan aquí una vez.
+                        val computedSections = if (articleSections == null) {
+                            remember(articles, feedCategoriesById, opinionIds) {
+                                buildArticleSections(articles, feedCategoriesById, opinionIds)
                             }
+                        } else {
+                            null
                         }
+                        val pageArticles = (articleSections ?: computedSections).orEmpty()[pageCategory].orEmpty()
 
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
@@ -960,7 +1002,7 @@ fun FeedScreen(
                                     )
                                 }
                             } else {
-                                items(pageArticles, key = { it.id }) { article ->
+                                items(pageArticles, key = { it.id }, contentType = { "article_row" }) { article ->
                                     Box(modifier = Modifier.padding(horizontal = Fiordo.gutter)) {
                                         ArticleListItem(
                                             article = article,

@@ -327,13 +327,13 @@ class NewsRepository(
         val claimed = ArticleOwnership.claim(newArticles, owners)
         // Antes de tocar la base de datos: su cambio rehace la Portada, que ya debe ver el orden nuevo.
         recordProminence(synced.id, editorialTopItemIds, owners)
-        dao.updateFeedSyncState(
-            synced.id, synced.lastSyncedAt, synced.etag, synced.lastModified,
-            synced.consecutiveFailures, synced.backoffUntil
+        // 1.33.0: una sola transacción por fuente, así la lista se relee una vez y no cuatro.
+        dao.saveFeedSync(
+            state = synced,
+            originalUrl = original.url,
+            fillTitle = original.title.isBlank() && synced.title.isNotBlank(),
+            newArticles = claimed.map(ArticleLimits::capped)
         )
-        if (synced.url != original.url) dao.updateFeedUrlIfUnchanged(synced.id, original.url, synced.url)
-        if (original.title.isBlank() && synced.title.isNotBlank()) dao.fillFeedTitleIfBlank(synced.id, synced.title)
-        if (claimed.isNotEmpty()) dao.insertNewArticles(claimed.map(ArticleLimits::capped))
         return claimed.size
     }
 
@@ -700,19 +700,25 @@ class NewsRepository(
             .filter { a -> a.imageLocalPath.isNullOrBlank() || !java.io.File(a.imageLocalPath).exists() }
             .take(maxPages)
         var recovered = 0
+        // 1.33.0: se guardan todas al final, en una transacción: una escritura por foto rehacía la
+        // Portada hasta 15 veces seguidas justo después de actualizar.
+        val found = ArrayList<dev.cpsaul.noticias.data.local.ArticleImageUpdate>(candidates.size)
         for (article in candidates) {
             val lookup = fetcher.findPageImage(article.url)
             val pageImage = lookup.imageUrl
             if (pageImage == null) {
                 // Página sin foto: se marca como mirada. Sin respuesta (sin red, web caída) no se marca
                 // y se reintenta la próxima vez.
-                if (lookup.reachable) dao.setArticleImage(article.id, "", article.imageLocalPath)
+                if (lookup.reachable) {
+                    found += dev.cpsaul.noticias.data.local.ArticleImageUpdate(article.id, "", article.imageLocalPath)
+                }
                 continue
             }
             val path = fetcher.downloadImage(pageImage) ?: imageDiskCache.fileForUrl(pageImage).absolutePath
-            dao.setArticleImage(article.id, pageImage, path)
+            found += dev.cpsaul.noticias.data.local.ArticleImageUpdate(article.id, pageImage, path)
             if (java.io.File(path).exists()) recovered++
         }
+        if (found.isNotEmpty()) dao.setArticleImages(found)
         recovered
     }
 
