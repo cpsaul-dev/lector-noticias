@@ -27,7 +27,7 @@
     <string name="sync_done">Sync complete</string>
 
     <!-- Feed and search -->
-    <string name="feed_search_hint">Search offline articles…</string>
+    <string name="feed_search_hint">Search your articles</string>
     <string name="feed_all_categories">All</string>
     <string name="feed_add_title">Add source</string>
     <string name="feed_name_label">Name (optional)</string>

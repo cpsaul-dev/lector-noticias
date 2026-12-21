@@ -28,7 +28,7 @@
     <string name="sync_done">Sincronización completada</string>
 
     <!-- Feed y búsqueda -->
-    <string name="feed_search_hint">Buscar en artículos offline…</string>
+    <string name="feed_search_hint">Buscar en tus artículos</string>
     <string name="feed_all_categories">Todas</string>
     <string name="feed_add_title">Añadir fuente</string>
     <string name="feed_name_label">Nombre (opcional)</string>
