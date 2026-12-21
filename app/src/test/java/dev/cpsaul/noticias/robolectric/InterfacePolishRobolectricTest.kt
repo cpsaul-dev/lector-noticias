@@ -15,7 +15,6 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.cpsaul.noticias.R
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.onRoot
 import dev.cpsaul.noticias.ui.components.HEADER_BRAND_TAG
 import dev.cpsaul.noticias.ui.components.HEADER_DATE_TAG
 import dev.cpsaul.noticias.ui.components.HEADER_PROFILE_TAG
@@ -104,11 +103,15 @@ class InterfacePolishRobolectricTest {
         val brand = compose.onNodeWithTag(HEADER_BRAND_TAG).fetchSemanticsNode().boundsInRoot
         val date = compose.onNodeWithTag(HEADER_DATE_TAG).fetchSemanticsNode().boundsInRoot
         assertTrue("La fecha va debajo del logo y el nombre", date.top >= brand.bottom - 1f)
-        // 1.29: mancheta de periódico, con «Pulse» centrado y el perfil escrito al lado de la fecha
-        val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
-        assertTrue("La mancheta va centrada", kotlin.math.abs(brand.center.x - root.center.x) < 2f)
+        // 1.29.1 (Saúl): sin mancheta de periódico, y «Pulse» a la misma altura que los botones, no más abajo
+        val name = compose.onNodeWithText("Pulse", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         val profile = compose.onNodeWithTag(HEADER_PROFILE_TAG).fetchSemanticsNode().boundsInRoot
-        assertTrue("«Perfil» va en la línea de la fecha", profile.top < date.bottom && profile.bottom > date.top)
+        assertTrue("«Pulse» y «Perfil» van en la misma fila", profile.top < name.bottom && profile.bottom > name.top)
+        assertTrue(
+            "«Pulse» no va más abajo que los botones (${name.center.y} vs ${profile.center.y})",
+            kotlin.math.abs(name.center.y - profile.center.y) < 3f
+        )
+        assertTrue("«Pulse» va a la izquierda", name.right < profile.left)
         compose.onAllNodesWithContentDescription(text(R.string.nav_profile)).assertCountEquals(1)
     }
 
