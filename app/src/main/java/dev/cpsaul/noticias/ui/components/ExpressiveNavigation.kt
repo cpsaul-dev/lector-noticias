@@ -69,8 +69,8 @@ data class NavDestination(
 
 /**
  * §1 y §2 Cabecera principal, Fiordo sobrio con botones escritos (sin iconos de Material).
- * Con [showBrand] (Portada y Artículos): logo y «Pulse» a la izquierda con la fecha debajo y, a la derecha,
- * [leadingActions], [actions] y «Perfil», centrados en ese bloque: «Pulse» queda más arriba que los botones. Sin filetes ni tipografía de diario
+ * Con [showBrand] (Portada y Artículos): logo y «Pulse» solos en la primera línea; debajo, la fecha a la
+ * izquierda y [leadingActions], [actions] y «Perfil» a la derecha. «Pulse» queda por encima de los botones. Sin filetes ni tipografía de diario
  * (1.29.1: a Saúl no le gustó la mancheta de periódico de 1.29.0).
  * Sin él (Aprender), el título de la sección con la fecha encima y las acciones escritas a la derecha.
  */
@@ -101,43 +101,40 @@ fun MainHeader(
             .let { if (applyStatusBarsPadding) it.statusBarsPadding() else it }
     ) {
         if (showBrand) {
-            // 1.29.1 (Saúl): sin mancheta de periódico, y «Pulse» MÁS ARRIBA que los botones escritos.
-            // Bloque de marca (logo y «Pulse», con la fecha debajo) a la izquierda; los botones se centran
-            // en ese bloque, así que quedan entre «Pulse» y la fecha.
+            // 1.29.2 (Saúl): sin mancheta de periódico y «Pulse» en su propia línea, por encima de los
+            // botones escritos. Debajo, la fecha a la izquierda y Escuchar, Buscar y Perfil a la derecha.
+            Row(
+                modifier = Modifier
+                    .padding(start = Fiordo.gutter, end = Fiordo.gutter, top = Fiordo.gapSmall)
+                    .testTag(HEADER_BRAND_TAG),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                PulseMark()
+                Text(
+                    text = title,
+                    style = FiordoText.masthead,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = Fiordo.gutter, end = 12.dp, top = Fiordo.gapSmall, bottom = Fiordo.gapSmall),
+                    .padding(start = Fiordo.gutter, end = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        modifier = Modifier.testTag(HEADER_BRAND_TAG),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        PulseMark()
-                        Text(
-                            text = title,
-                            style = FiordoText.masthead,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    if (formattedDate.isNotBlank()) {
-                        Text(
-                            text = formattedDate,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .padding(top = 2.dp)
-                                .testTag(HEADER_DATE_TAG)
-                        )
-                    }
-                }
+                Text(
+                    text = formattedDate,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag(HEADER_DATE_TAG)
+                )
                 leadingActions()
                 actions()
                 EditorialTextAction(
