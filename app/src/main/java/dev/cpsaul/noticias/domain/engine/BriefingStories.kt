@@ -8,7 +8,12 @@ import dev.cpsaul.noticias.data.local.ArticleEntity
  */
 data class BriefingStory(
     val lead: ArticleEntity,
-    val related: List<ArticleEntity> = emptyList()
+    val related: List<ArticleEntity> = emptyList(),
+    /**
+     * Artículos de la historia que su medio tiene arriba en el feed, con su puesto (0 = el primero).
+     * Ver [FeedProminence]. Vacío si ningún medio da esa señal.
+     */
+    val prominentRanks: Map<String, Int> = emptyMap()
 ) {
     val articles: List<ArticleEntity> get() = listOf(lead) + related
     val sourceCount: Int get() = articles.map { it.feedId }.distinct().size
@@ -22,6 +27,9 @@ data class BriefingStory(
  * - Cada grupo aporta un solo candidato, así la misma noticia no ocupa dos huecos.
  * - Las historias que cubren varios medios reciben un pequeño empujón en la selección.
  * - Los artículos fuera de cualquier grupo cuentan como historias de una sola fuente.
+ * - 1.31.0: si un medio la tiene arriba en su feed (solo los feeds con orden editorial, ver
+ *   [FeedProminence]), sube un poco: el mejor puesto entre sus artículos, no la suma, para que
+ *   pese lo que destaca cada medio sin que la historia de un medio con varios feeds se dispare.
  */
 object BriefingStoryBuilder {
 
@@ -34,7 +42,9 @@ object BriefingStoryBuilder {
     fun build(
         articles: List<ArticleEntity>,
         clusters: List<StoryCluster>,
-        maxItems: Int = DailyBriefingSelector.MAX_BRIEFING_ITEMS
+        maxItems: Int = DailyBriefingSelector.MAX_BRIEFING_ITEMS,
+        /** Puesto de cada artículo que su medio tiene arriba (de [dev.cpsaul.noticias.data.local.FeedProminenceStore]). */
+        prominenceRanks: Map<String, Int> = emptyMap()
     ): List<BriefingStory> {
         if (articles.isEmpty()) return emptyList()
         val byId = articles.associateBy { it.id }
@@ -59,13 +69,17 @@ object BriefingStoryBuilder {
         val boosted = storyOf.values.map { (lead, members) ->
             val extraSources = (members.map { it.feedId }.distinct().size - 1).coerceIn(0, MAX_BONUS_SOURCES)
             val unreadBonus = if (members.any { !it.isRead }) UNREAD_STORY_BONUS else 0L
-            lead to DailyBriefingSelector.baseScore(lead) + unreadBonus + extraSources * EXTRA_SOURCE_BONUS
+            val bestRank = members.mapNotNull { prominenceRanks[it.id] }.minOrNull()
+            lead to DailyBriefingSelector.baseScore(lead) + unreadBonus + extraSources * EXTRA_SOURCE_BONUS +
+                FeedProminence.bonusForRank(bestRank)
         }
         val ranked = boosted.sortedByDescending { it.second }.map { it.first }
         val selected = DailyBriefingSelector.selectRanked(ranked, maxItems)
 
         return selected.map { lead ->
-            BriefingStory(lead = lead, related = relatedSources(lead, membersByLead[lead.id].orEmpty()))
+            val related = relatedSources(lead, membersByLead[lead.id].orEmpty())
+            val shownRanks = (listOf(lead) + related).mapNotNull { a -> prominenceRanks[a.id]?.let { a.id to it } }.toMap()
+            BriefingStory(lead = lead, related = related, prominentRanks = shownRanks)
         }
     }
 

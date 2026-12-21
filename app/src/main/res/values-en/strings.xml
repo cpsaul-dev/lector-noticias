@@ -312,6 +312,7 @@
     <string name="profile_section_reading">YOUR READING</string>
     <string name="story_sources_count">%1$d sources</string>
     <string name="story_sheet_subtitle">Covered by %1$d outlets</string>
+    <string name="story_source_featured">Featured by the outlet</string>
     <string name="story_combined_summary">Combined summary</string>
     <string name="story_ai_label">AI-generated · %1$s</string>
     <string name="story_summary_loading">Summarizing what the sources report…</string>

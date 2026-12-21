@@ -158,7 +158,10 @@ object DigestCenter {
         val news = PortadaSelection.split(articles, recipeIds).news
         if (news.isEmpty()) return emptyList()
         val clusters = VisualStoryClusterer.cluster(news.take(MAX_CLUSTERED))
-        return BriefingStoryBuilder.build(news, clusters)
+        return BriefingStoryBuilder.build(
+            news, clusters,
+            prominenceRanks = dev.cpsaul.noticias.data.local.FeedProminenceStore.get(context).ranks()
+        )
     }
 
     /** El informe de los últimos 7 días, con lo que hay en el móvil. */
