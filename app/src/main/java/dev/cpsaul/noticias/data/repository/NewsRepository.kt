@@ -76,7 +76,7 @@ class NewsRepository(
     private val deepL: DeepLClient = DeepLClient(),
     private val deepLApiKey: () -> String = { "" },
     private val deepLConsent: () -> Boolean = { false },
-    /** Lo que cada medio tiene arriba en su feed (1.30.0); null en tests que no lo miran. */
+    /** Lo que cada medio tiene arriba en su feed (1.31.0); null en tests que no lo miran. */
     private val prominenceStore: dev.cpsaul.noticias.data.local.FeedProminenceStore? = null
 ) {
     /** Idioma de salida de la IA para las tareas del lector (código ISO 639-1). */

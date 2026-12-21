@@ -20,7 +20,7 @@ data class FeedSyncResult(
     val error: String? = null,
     /**
      * Ids del feed (sin el de la fuente) de lo que el medio pone arriba, en orden: vacío si el orden
-     * del feed no es editorial; null si esta vez no se leyó el feed (sin cambios o error). 1.30.0.
+     * del feed no es editorial; null si esta vez no se leyó el feed (sin cambios o error). 1.31.0.
      */
     val editorialTopItemIds: List<String>? = null
 )

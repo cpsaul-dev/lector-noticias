@@ -57,7 +57,7 @@ class PeriodicSyncWorker(
                 if (res.error == null) {
                     // Cada artículo, solo de su fuente: así no se cuela en otra categoría.
                     val claimed = ArticleOwnership.claim(res.newArticles, owners)
-                    // Lo que el medio tiene arriba en su feed (1.30.0), como en la sincronización manual.
+                    // Lo que el medio tiene arriba en su feed (1.31.0), como en la sincronización manual.
                     res.editorialTopItemIds?.let { top ->
                         prominence.record(feed.id, top.mapNotNull { ArticleOwnership.storedId(feed.id, it, owners) })
                     }

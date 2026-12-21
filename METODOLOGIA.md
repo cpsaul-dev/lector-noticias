@@ -150,7 +150,7 @@ No hay nota, puntuación ni semáforo, y nada dice si la noticia es verdad. **Es
 
 ## 8 ter. Cómo se ordena la Portada (sin IA)
 
-La Portada elige hasta 7 historias con reglas fijas: lo más reciente, lo más completo, lo que cuentan varios medios y lo que no has leído, con una historia por medio antes de repetir. Desde la 1.30.0 también pesa **lo que destaca cada medio**, pero solo cuando el medio lo dice de verdad:
+La Portada elige hasta 7 historias con reglas fijas: lo más reciente, lo más completo, lo que cuentan varios medios y lo que no has leído, con una historia por medio antes de repetir. Desde la 1.31.0 también pesa **lo que destaca cada medio**, pero solo cuando el medio lo dice de verdad:
 
 - La única señal fiable que dan los feeds es el **orden de las entradas**. La mayoría las ordena por fecha (ORF, ABC, RTVE, SPIEGEL Politik, ZEIT…): ahí el orden no dice nada y el medio no suma. Otros publican su portada (El Mundo, BBC Mundo, La Vanguardia, SPIEGEL, taz, Der Standard, El País…): ahí lo de arriba es lo que el medio destaca. Medido el 2026-12-21: en esos feeds el orden coincide con el de su portada web (correlación 0,8–1,0).
 - Pulse no lo decide por medio sino en cada descarga: si las entradas no siguen la fecha (ni la de publicación ni la de actualización), hay al menos 8 y todas tienen fecha, cuentan las 6 primeras. Si no, no hay señal.
@@ -181,7 +181,7 @@ Cada propuesta se contesta en el propio formulario. Un dato nuevo entra en la ta
 
 | Fecha | Cambio | Por qué |
 |---|---|---|
-| 2026-12-21 | Pulse 1.30.0: la Portada pesa lo que cada medio tiene arriba en su feed, solo si el orden del feed no sigue la fecha | Petición del propietario: que pese lo que destaca cada medio sin inventar nada |
+| 2026-12-21 | Pulse 1.31.0: la Portada pesa lo que cada medio tiene arriba en su feed, solo si el orden del feed no sigue la fecha | Petición del propietario: que pese lo que destaca cada medio sin inventar nada |
 | 2026-12-17 | Pulse 1.22.0: «Cómo está hecho este texto» (fuentes con y sin nombre, cifras sin origen, fuentes primarias, pagado, nota de prensa, agencia, correcciones, fechas antiguas, última hora, búsqueda inversa de la foto, página original, mismo texto en varios medios, cifras que no coinciden) | Petición del propietario: más validación de fuentes, contrastada con el método de verificadores profesionales |
 | 2026-12-08 | Pulse 1.8.1: cifras con escala, nombres entre idiomas, valoraciones y veredictos, citas del resumen, órdenes escondidas, sátira y opinión, contraste comprobado medio a medio, contexto contra el párrafo de su cita, preguntas de Aprender con prueba | Prueba de plantillas con casos trampa: la 1.8.0 dejaba pasar invenciones que no tenían cifras |
 | 2026-12-08 | Primera versión de la hoja (Pulse 1.8.0): principios P0–P9, comprobación sin IA, puntos discutibles, ficha del medio, contraste en tres ámbitos | Petición del propietario: que la verificación ayude a entender la realidad con varios puntos de vista y que la IA no invente |

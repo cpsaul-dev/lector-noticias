@@ -5,7 +5,7 @@ import dev.cpsaul.noticias.domain.engine.FeedProminence
 import java.io.File
 
 /**
- * Lo que cada medio tiene arriba en su última descarga (1.30.0): por fuente, los ids guardados de
+ * Lo que cada medio tiene arriba en su última descarga (1.31.0): por fuente, los ids guardados de
  * sus entradas destacadas, en orden, y cuándo se vio. Ver [FeedProminence].
  *
  * Es un archivo de texto pequeño (una línea por fuente), no una tabla: cambia en cada

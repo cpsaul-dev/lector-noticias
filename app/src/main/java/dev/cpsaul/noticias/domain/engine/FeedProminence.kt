@@ -3,7 +3,7 @@ package dev.cpsaul.noticias.domain.engine
 import dev.cpsaul.noticias.data.remote.ParsedFeedItem
 
 /**
- * Lo que destaca cada medio (1.30.0), sin IA y sin suponer nada.
+ * Lo que destaca cada medio (1.31.0), sin IA y sin suponer nada.
  *
  * La única señal que dan los feeds de verdad es el orden de las entradas. Casi todos las ordenan
  * por fecha, y entonces el orden no dice nada. Algunos (las «portadas» de El Mundo, BBC Mundo,

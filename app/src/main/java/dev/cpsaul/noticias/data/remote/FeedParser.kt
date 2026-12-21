@@ -23,7 +23,7 @@ data class ParsedFeedItem(
     val publishedAt: Long,
     /** Secciones o temas que el feed declara (`<category>`, `dc:subject`, Atom `category term`). */
     val categories: List<String> = emptyList(),
-    /** false si el feed no trae fecha y [publishedAt] es la hora de la descarga (1.30.0). */
+    /** false si el feed no trae fecha y [publishedAt] es la hora de la descarga (1.31.0). */
     val dateKnown: Boolean = true,
     /** Última actualización que declara el feed (`modified`, `dc:modified`, Atom `updated`), si la hay. */
     val updatedAt: Long? = null

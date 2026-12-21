@@ -27,7 +27,7 @@ data class BriefingStory(
  * - Cada grupo aporta un solo candidato, así la misma noticia no ocupa dos huecos.
  * - Las historias que cubren varios medios reciben un pequeño empujón en la selección.
  * - Los artículos fuera de cualquier grupo cuentan como historias de una sola fuente.
- * - 1.30.0: si un medio la tiene arriba en su feed (solo los feeds con orden editorial, ver
+ * - 1.31.0: si un medio la tiene arriba en su feed (solo los feeds con orden editorial, ver
  *   [FeedProminence]), sube un poco: el mejor puesto entre sus artículos, no la suma, para que
  *   pese lo que destaca cada medio sin que la historia de un medio con varios feeds se dispare.
  */

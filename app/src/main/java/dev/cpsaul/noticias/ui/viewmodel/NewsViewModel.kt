@@ -612,7 +612,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                         cachedClusters
                     }
                     // La Edición se arma por historias: una por grupo de noticias similares.
-                    // 1.30.0: lo que cada medio tiene arriba en su feed (solo si su orden es editorial).
+                    // 1.31.0: lo que cada medio tiene arriba en su feed (solo si su orden es editorial).
                     val ranks = dev.cpsaul.noticias.data.local.FeedProminenceStore.get(appContext).ranks()
                     BriefingStoryBuilder.build(newsArticles, c, prominenceRanks = ranks) to c
                 }

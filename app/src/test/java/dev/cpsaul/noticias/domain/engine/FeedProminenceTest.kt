@@ -10,7 +10,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** Lo que destaca cada medio (1.30.0): solo el orden real del feed, y solo si no sigue la fecha. */
+/** Lo que destaca cada medio (1.31.0): solo el orden real del feed, y solo si no sigue la fecha. */
 class FeedProminenceTest {
 
     private val hour = 3_600_000L
@@ -45,7 +45,7 @@ class FeedProminenceTest {
     @Test
     fun oneCorrectedItemDoesNotMakeAFeedEditorial() {
         // Como tagesschau Inland (2 %): una entrada corregida fuera de sitio no es un orden editorial.
-        val almost = chronological.toMutableList().apply { add(3, item("tarde", 6)) }
+        val almost = (0 until 20).map { item("c$it", it.toLong()) }.toMutableList().apply { add(3, item("tarde", 6)) }
         assertTrue(FeedProminence.outOfOrderShare(almost.map { it.publishedAt }) < FeedProminence.MIN_OUT_OF_ORDER_SHARE)
         assertEquals(emptyList<String>(), FeedProminence.editorialTop(almost))
     }
