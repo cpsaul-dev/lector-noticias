@@ -667,7 +667,7 @@ class LearningRepository internal constructor(
             knownForms = sets.known,
             learningForms = sets.learning,
             knownVocabularySize = sets.knownCount
-        ).copy(estimatedLevel = dev.cpsaul.noticias.learning.engine.ArticleLevelEstimator.estimate(text, locale))
+        )
     }
 
     /**
