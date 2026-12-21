@@ -73,6 +73,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -270,7 +271,12 @@ data class ArticleLearningState(
 
 data class NewsUiState(
     val feeds: List<FeedEntity> = emptyList(),
+    /** Nombre y categoría de cada fuente (1.33.0): la misma instancia mientras no cambien. */
+    val feedTitlesById: Map<String, String> = emptyMap(),
+    val feedCategoriesById: Map<String, String> = emptyMap(),
     val articles: List<ArticleEntity> = emptyList(),
+    /** Artículos de cada sección de Artículos (null = Todas), calculados fuera del hilo principal (1.33.0). */
+    val articleSections: Map<String?, List<ArticleEntity>> = emptyMap(),
     /** false hasta la primera carga de la base de datos: entonces Portada enseña su esqueleto. */
     val hasLoadedArticles: Boolean = false,
     val briefingArticles: List<ArticleEntity> = emptyList(),
@@ -583,6 +589,14 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             }
             var lastClusterKey: List<String> = emptyList()
             var cachedClusters: List<StoryCluster> = emptyList()
+            // 1.33.0: lo caro (Portada, grupos, secciones de Artículos) solo se rehace si cambian los
+            // artículos, las fuentes de recetas o lo destacado. Al sincronizar, cada fuente apunta su
+            // hora en la tabla de fuentes y antes eso rehacía la Portada entera una vez por fuente.
+            var lastArticles: List<ArticleEntity>? = null
+            var lastRecipeFeedIds: Set<String> = emptySet()
+            var lastRanks: Map<String, Int> = emptyMap()
+            var lastFeedCategories: Map<String, String> = emptyMap()
+            var cached: ArticleDerived? = null
             combine(
                 repository.observeFeeds(),
                 repository.observeArticles(),
@@ -591,40 +605,72 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                 chatGptOAuthManager.session
             ) { feeds, articles, bookmarked, settings, session ->
                 Tuple5(feeds, articles, bookmarked, settings, session)
-            }.conflate().collect { (feeds, articles, bookmarked, settings, session) ->
-                // Las recetas tienen su categoría en Artículos, pero no entran en la Edición de noticias.
-                val recipeFeedIds = feeds
-                    .filter { RecipeFeeds.isRecipeFeed(it.category, it.url, FeedCatalog.recipeSourceUrls) }
-                    .map { it.id }.toSet()
-                // 1.15.0: la opinión va aparte de la noticia (sección «Opinión» en Artículos) y no
-                // entra en la Portada. Se reconoce por la sección de la dirección o el titular, sin IA.
-                val (newsArticles, opinionIds) = withContext(Dispatchers.Default) {
-                    dev.cpsaul.noticias.domain.engine.PortadaSelection.split(articles, recipeFeedIds)
-                }
-                // Clustering is O(n²); only recent articles matter for story groups.
-                val clusterInput = newsArticles.take(MAX_CLUSTERED_ARTICLES)
-                val clusterKey = clusterInput.map { it.id }
-                val (stories, clusters) = withContext(Dispatchers.Default) {
-                    val c = if (clusterKey != lastClusterKey) {
-                        lastClusterKey = clusterKey
-                        VisualStoryClusterer.cluster(clusterInput).also { cachedClusters = it }
-                    } else {
-                        cachedClusters
-                    }
-                    // La Edición se arma por historias: una por grupo de noticias similares.
+            }
+                // 1.33.0: pasar las filas de Room a artículos (1.500) ya no ocurre en el hilo principal.
+                .flowOn(Dispatchers.Default)
+                .conflate()
+                .collect { (feeds, articles, bookmarked, settings, session) ->
+                val previous = _uiState.value
+                val derived = withContext(Dispatchers.Default) {
+                    // Mismos datos, misma instancia: así Compose no vuelve a pintar las listas enteras.
+                    val feedTitles = feeds.associate { it.id to it.title }
+                        .let { if (it == previous.feedTitlesById) previous.feedTitlesById else it }
+                    val feedCategories = feeds.associate { it.id to it.category }
+                        .let { if (it == previous.feedCategoriesById) previous.feedCategoriesById else it }
+                    // Las recetas tienen su categoría en Artículos, pero no entran en la Edición de noticias.
+                    val recipeFeedIds = feeds
+                        .filter { RecipeFeeds.isRecipeFeed(it.category, it.url, FeedCatalog.recipeSourceUrls) }
+                        .map { it.id }.toSet()
                     // 1.31.0: lo que cada medio tiene arriba en su feed (solo si su orden es editorial).
                     val ranks = dev.cpsaul.noticias.data.local.FeedProminenceStore.get(appContext).ranks()
-                    BriefingStoryBuilder.build(newsArticles, c, prominenceRanks = ranks) to c
+                    val reuse = cached?.takeIf {
+                        articles === lastArticles && recipeFeedIds == lastRecipeFeedIds &&
+                            ranks == lastRanks && feedCategories == lastFeedCategories
+                    }
+                    val result = reuse ?: run {
+                        // 1.15.0: la opinión va aparte de la noticia (sección «Opinión» en Artículos) y no
+                        // entra en la Portada. Se reconoce por la sección de la dirección o el titular, sin IA.
+                        val (newsArticles, opinionIds) =
+                            dev.cpsaul.noticias.domain.engine.PortadaSelection.split(articles, recipeFeedIds)
+                        // Clustering is O(n²); only recent articles matter for story groups.
+                        val clusterInput = newsArticles.take(MAX_CLUSTERED_ARTICLES)
+                        val clusterKey = clusterInput.map { it.id }
+                        val c = if (clusterKey != lastClusterKey) {
+                            lastClusterKey = clusterKey
+                            VisualStoryClusterer.cluster(clusterInput).also { cachedClusters = it }
+                        } else {
+                            cachedClusters
+                        }
+                        // La Edición se arma por historias: una por grupo de noticias similares.
+                        val stories = BriefingStoryBuilder.build(newsArticles, c, prominenceRanks = ranks)
+                        ArticleDerived(
+                            stories = stories,
+                            clusters = c,
+                            opinionIds = opinionIds,
+                            sections = dev.cpsaul.noticias.ui.screens.buildArticleSections(articles, feedCategories, opinionIds)
+                        )
+                    }
+                    lastArticles = articles
+                    lastRecipeFeedIds = recipeFeedIds
+                    lastRanks = ranks
+                    lastFeedCategories = feedCategories
+                    cached = result
+                    Triple(result, feedTitles, feedCategories)
                 }
+                val (result, feedTitles, feedCategories) = derived
+                val stories = result.stories
                 _uiState.update { state ->
                     state.copy(
                         feeds = feeds,
+                        feedTitlesById = feedTitles,
+                        feedCategoriesById = feedCategories,
                         articles = articles,
-                        briefingArticles = stories.map { it.lead },
+                        articleSections = result.sections,
+                        briefingArticles = if (state.briefingStories === stories) state.briefingArticles else stories.map { it.lead },
                         briefingStories = stories,
                         bookmarkedArticles = bookmarked,
-                        opinionArticleIds = opinionIds,
-                        clusters = clusters,
+                        opinionArticleIds = result.opinionIds,
+                        clusters = result.clusters,
                         settings = settings,
                         chatGptSession = session,
                         hasLoadedArticles = true
@@ -635,6 +681,9 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                 // Portada se bajan ya, no al verlas.
                 pinOfflineImages()
                 prefetchBriefingImages(stories.map { it.lead })
+                // 1.33.0: mientras se sincroniza llegan cambios seguidos (uno por fuente). Se pinta como
+                // mucho cada medio segundo y lo que llegue entretanto se junta en el siguiente.
+                if (_uiState.value.isSyncing) kotlinx.coroutines.delay(SYNC_UI_INTERVAL_MS)
             }
         }
     }
@@ -3540,6 +3589,9 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         const val MAX_CLUSTERED_ARTICLES = 250
         /** Lo más que espera la sincronización al abrir a que salga lo guardado (1.26.0). */
         const val FIRST_LOAD_WAIT_MS = 4_000L
+
+        /** Intervalo mínimo entre repintados de las listas mientras se sincroniza (1.33.0). */
+        const val SYNC_UI_INTERVAL_MS = 500L
         const val FULL_BODY_CACHE = 24
 
         /** Tarjetas por ronda en el modo foco. */
@@ -3549,6 +3601,14 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         /** Cada cuánto se vuelve a pedir a DeepL el uso del mes; entre medias se suma lo enviado. */
         const val DEEPL_USAGE_MAX_AGE_MS = 24 * 60 * 60 * 1_000L
     }
+
+    /** Lo que se calcula a partir de los artículos (1.33.0: se reutiliza si no cambian). */
+    private data class ArticleDerived(
+        val stories: List<BriefingStory>,
+        val clusters: List<StoryCluster>,
+        val opinionIds: Set<String>,
+        val sections: Map<String?, List<ArticleEntity>>
+    )
 
     private data class Tuple5<A, B, C, D, E>(val a: A, val b: B, val c: C, val d: D, val e: E)
 }

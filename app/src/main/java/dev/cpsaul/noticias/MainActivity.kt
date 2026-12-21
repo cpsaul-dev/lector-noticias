@@ -473,7 +473,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                             }
                         }
 
-                        val feedTitlesById = remember(uiState.feeds) { uiState.feeds.associate { it.id to it.title } }
+                        val feedTitlesById = uiState.feedTitlesById
                         val learnNav = LearnNavigation(
                             onSearch = { currentRoute = AppRoute.Search },
                             onOpenSettings = {
@@ -671,7 +671,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     }
                     val initialIndex = pagerArticles.indexOfFirst { it.id == route.articleId }
                     if (initialIndex >= 0 && pagerArticles.isNotEmpty()) {
-                        val feedTitlesById = remember(uiState.feeds) { uiState.feeds.associate { it.id to it.title } }
+                        val feedTitlesById = uiState.feedTitlesById
                         val articlePagerState = rememberPagerState(
                             initialPage = initialIndex.coerceIn(0, pagerArticles.lastIndex),
                             pageCount = { pagerArticles.size }
@@ -881,7 +881,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     onSetPhoto = { uri -> viewModel.setProfilePhotoFromUri(uri, photoErrorText) },
                     onRemovePhoto = viewModel::removeProfilePhoto,
                     savedArticles = uiState.bookmarkedArticles,
-                    feedTitlesById = remember(uiState.feeds) { uiState.feeds.associate { it.id to it.title } },
+                    feedTitlesById = uiState.feedTitlesById,
                     onOpenSavedArticle = { article ->
                         viewModel.markArticleRead(article)
                         detailOrigin = "profile"
@@ -899,7 +899,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                 is AppRoute.ReadingList -> {
                     val listId = route.listId
                     val list = uiState.readingLists.firstOrNull { it.id == listId }
-                    val listTitles = remember(uiState.feeds) { uiState.feeds.associate { it.id to it.title } }
+                    val listTitles = uiState.feedTitlesById
                     val isReadLater = listId == dev.cpsaul.noticias.data.local.ReadingLists.READ_LATER
                     var showRename by remember(listId) { mutableStateOf(false) }
                     var showDelete by remember(listId) { mutableStateOf(false) }
@@ -973,7 +973,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                 }
 
                 AppRoute.Saved -> {
-                    val savedTitles = remember(uiState.feeds) { uiState.feeds.associate { it.id to it.title } }
+                    val savedTitles = uiState.feedTitlesById
                     Scaffold { innerPadding ->
                         SavedScreen(
                             articles = uiState.bookmarkedArticles,
@@ -1068,7 +1068,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                 )
 
                 AppRoute.Search -> {
-                    val searchTitles = remember(uiState.feeds) { uiState.feeds.associate { it.id to it.title } }
+                    val searchTitles = uiState.feedTitlesById
                     val searchResults = remember(
                         uiState.articles,
                         uiState.searchQuery,
@@ -1452,7 +1452,7 @@ private fun HomeTabScaffold(
                         1 -> {
                             // Artículos lleva la misma mancheta que Portada: logo, «Pulse» y la fecha
                             val title = stringResource(R.string.app_name)
-                            val feedCategoriesById = remember(uiState.feeds) { uiState.feeds.associate { it.id to it.category } }
+                            val feedCategoriesById = uiState.feedCategoriesById
                             FeedScreen(
                                 articles = uiState.articles,
                                 feedTitlesById = feedTitlesById,
@@ -1475,6 +1475,7 @@ private fun HomeTabScaffold(
                                 modifier = contentModifier,
                                 header = { pageHeader(title, showBrand = true) },
                                 feedCategoriesById = feedCategoriesById,
+                                articleSections = uiState.articleSections,
                                 onDeleteArticle = viewModel::deleteArticle,
                                 opinionIds = uiState.opinionArticleIds,
                                 readLaterIds = remember(uiState.readingListItems) {

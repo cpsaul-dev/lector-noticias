@@ -52,3 +52,18 @@ Revisión estática del código fuente sobre `main` (sin modificar código). Los
 9. **Emisión de nuevo `StateFlow` completo (`NewsUiState`) en cada actualización parcial**
    - **Archivo:** [`NewsViewModel.kt`](../app/src/main/java/dev/cpsaul/noticias/ui/viewmodel/NewsViewModel.kt#L108-L135) (líneas `108–135`).
    - **Riesgo:** Un único `NewsUiState` agrupa `articles`, `settings`, `playbackState`, `articleAiStates` y `searchQuery`. Al actualizar el progreso de audio o el estado de carga de IA de un solo artículo, toda pantalla que observe `uiState` recibe una nueva instancia y debe comprobar igualdad de parámetros para saltar recomposiciones.
+
+---
+
+## 4. Carga de noticias sin tirones (1.33.0)
+
+Lo que causaba tirones al cargar y actualizar, y cómo queda:
+
+- **Una escritura por fuente.** Al sincronizar, cada fuente hacía hasta cuatro escrituras sueltas (estado, dirección, nombre, artículos) y cada una hacía que Room releyera la lista entera. Ahora `NewsDao.saveFeedSync` las junta en una transacción.
+- **Fotos recuperadas de una vez.** `recoverOldImages` guardaba cada foto por separado (hasta 15 relecturas seguidas justo al acabar de actualizar). Ahora las guarda juntas con `NewsDao.setArticleImages`.
+- **La Portada solo se rehace si cambian los artículos.** El `combine` del ViewModel reutiliza historias, grupos, opinión y secciones si los artículos (misma instancia), las fuentes de recetas, lo destacado y las categorías no cambian. Antes la hora de sincronización de cada fuente rehacía la Portada entera.
+- **Fuera del hilo principal.** El `combine` corre con `flowOn(Dispatchers.Default)`: pasar las 1.500 filas de Room a artículos ya no ocurre en el hilo principal.
+- **Secciones de Artículos hechas en el ViewModel** (`buildArticleSections`, una pasada). Antes cada página del pager filtraba los 1.500 artículos al pintarse y comparaba listas enteras en `remember`.
+- **Mapas de fuentes estables.** `feedTitlesById` y `feedCategoriesById` viven en el estado y conservan la misma instancia si no cambian; antes cada sincronización de una fuente creaba mapas nuevos y repintaba todas las tarjetas.
+- **Repintado acotado al sincronizar.** Mientras dura la sincronización, las listas se repintan como mucho cada 500 ms (`SYNC_UI_INTERVAL_MS`); lo que llega entretanto se junta.
+- **Tarjetas.** La entradilla se calcula una vez por artículo (`remember`) y las filas llevan `contentType` para reutilizarse al desplazar.
