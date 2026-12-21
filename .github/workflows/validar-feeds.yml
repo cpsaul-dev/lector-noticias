@@ -22,3 +22,5 @@ jobs:
         env:
           CANDIDATOS: ${{ inputs.candidatos }}
         run: python3 scripts/destaque_feeds.py $CANDIDATOS
+      - name: Orden del feed frente a la portada web
+        run: python3 scripts/portada_vs_feed.py
