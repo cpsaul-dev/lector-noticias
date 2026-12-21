@@ -69,8 +69,8 @@ data class NavDestination(
 
 /**
  * §1 y §2 Cabecera principal, Fiordo sobrio con botones escritos (sin iconos de Material).
- * Con [showBrand] (Portada y Artículos): logo y «Pulse» a la izquierda y, en la misma fila y a la misma
- * altura, [leadingActions], [actions] y «Perfil»; la fecha va debajo. Sin filetes ni tipografía de diario
+ * Con [showBrand] (Portada y Artículos): logo y «Pulse» a la izquierda con la fecha debajo y, a la derecha,
+ * [leadingActions], [actions] y «Perfil», centrados en ese bloque: «Pulse» queda más arriba que los botones. Sin filetes ni tipografía de diario
  * (1.29.1: a Saúl no le gustó la mancheta de periódico de 1.29.0).
  * Sin él (Aprender), el título de la sección con la fecha encima y las acciones escritas a la derecha.
  */
@@ -101,29 +101,42 @@ fun MainHeader(
             .let { if (applyStatusBarsPadding) it.statusBarsPadding() else it }
     ) {
         if (showBrand) {
-            // 1.29.1 (Saúl): sin mancheta de periódico. Una sola fila: logo y «Pulse» a la izquierda y los
-            // botones escritos a la derecha, a la MISMA altura que «Pulse» (no más abajo). La fecha, debajo.
+            // 1.29.1 (Saúl): sin mancheta de periódico, y «Pulse» MÁS ARRIBA que los botones escritos.
+            // Bloque de marca (logo y «Pulse», con la fecha debajo) a la izquierda; los botones se centran
+            // en ese bloque, así que quedan entre «Pulse» y la fecha.
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = Fiordo.gutter, end = 12.dp, top = Fiordo.gapSmall),
+                    .padding(start = Fiordo.gutter, end = 12.dp, top = Fiordo.gapSmall, bottom = Fiordo.gapSmall),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag(HEADER_BRAND_TAG),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    PulseMark()
-                    Text(
-                        text = title,
-                        style = FiordoText.masthead,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        modifier = Modifier.testTag(HEADER_BRAND_TAG),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        PulseMark()
+                        Text(
+                            text = title,
+                            style = FiordoText.masthead,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (formattedDate.isNotBlank()) {
+                        Text(
+                            text = formattedDate,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .padding(top = 2.dp)
+                                .testTag(HEADER_DATE_TAG)
+                        )
+                    }
                 }
                 leadingActions()
                 actions()
@@ -131,18 +144,6 @@ fun MainHeader(
                     text = profileLabel,
                     onClick = onProfileClick,
                     modifier = Modifier.testTag(HEADER_PROFILE_TAG)
-                )
-            }
-            if (formattedDate.isNotBlank()) {
-                Text(
-                    text = formattedDate,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .padding(start = Fiordo.gutter, end = Fiordo.gutter, bottom = Fiordo.gapSmall)
-                        .testTag(HEADER_DATE_TAG)
                 )
             }
         } else {

@@ -103,13 +103,12 @@ class InterfacePolishRobolectricTest {
         val brand = compose.onNodeWithTag(HEADER_BRAND_TAG).fetchSemanticsNode().boundsInRoot
         val date = compose.onNodeWithTag(HEADER_DATE_TAG).fetchSemanticsNode().boundsInRoot
         assertTrue("La fecha va debajo del logo y el nombre", date.top >= brand.bottom - 1f)
-        // 1.29.1 (Saúl): sin mancheta de periódico, y «Pulse» a la misma altura que los botones, no más abajo
+        // 1.29.1 (Saúl: «sube el texto de Pulse con respecto a los botones»): sin mancheta, «Pulse» más arriba
         val name = compose.onNodeWithText("Pulse", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         val profile = compose.onNodeWithTag(HEADER_PROFILE_TAG).fetchSemanticsNode().boundsInRoot
-        assertTrue("«Pulse» y «Perfil» van en la misma fila", profile.top < name.bottom && profile.bottom > name.top)
         assertTrue(
-            "«Pulse» no va más abajo que los botones (${name.center.y} vs ${profile.center.y})",
-            kotlin.math.abs(name.center.y - profile.center.y) < 3f
+            "«Pulse» va más arriba que los botones (${name.center.y} vs ${profile.center.y})",
+            name.center.y < profile.center.y - 4f
         )
         assertTrue("«Pulse» va a la izquierda", name.right < profile.left)
         compose.onAllNodesWithContentDescription(text(R.string.nav_profile)).assertCountEquals(1)
