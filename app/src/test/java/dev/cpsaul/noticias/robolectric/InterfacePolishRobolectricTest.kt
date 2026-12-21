@@ -103,14 +103,19 @@ class InterfacePolishRobolectricTest {
         val brand = compose.onNodeWithTag(HEADER_BRAND_TAG).fetchSemanticsNode().boundsInRoot
         val date = compose.onNodeWithTag(HEADER_DATE_TAG).fetchSemanticsNode().boundsInRoot
         assertTrue("La fecha va debajo del logo y el nombre", date.top >= brand.bottom - 1f)
-        // 1.29.2 (Saúl: «sube el texto de Pulse», «no a la altura de los botones»): «Pulse» en su línea, encima
+        // 1.30.0 (Saúl, opción B): los iconos van alineados con el texto de «Pulse», en su misma línea,
+        // y la fecha empieza justo bajo la «P».
         val name = compose.onNodeWithText("Pulse", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         val profile = compose.onNodeWithTag(HEADER_PROFILE_TAG).fetchSemanticsNode().boundsInRoot
+        val nameCenter = (name.top + name.bottom) / 2f
+        val profileCenter = (profile.top + profile.bottom) / 2f
         assertTrue(
-            "«Pulse» va por encima de los botones, no a su altura (${name.bottom} vs ${profile.top})",
-            name.bottom <= profile.top + 1f
+            "Perfil va centrado con «Pulse» ($nameCenter vs $profileCenter)",
+            kotlin.math.abs(nameCenter - profileCenter) <= 2f
         )
-        assertTrue("La fecha va en la línea de los botones", profile.top < date.bottom && profile.bottom > date.top)
+        assertTrue("La foto de perfil toca en 48 dp", profile.height >= 47f && profile.width >= 47f)
+        assertTrue("La fecha va por debajo de los iconos", date.top >= profile.bottom - 1f)
+        assertTrue("La fecha empieza bajo la «P» (${date.left} vs ${name.left})", kotlin.math.abs(date.left - name.left) <= 1.5f)
         compose.onAllNodesWithContentDescription(text(R.string.nav_profile)).assertCountEquals(1)
     }
 

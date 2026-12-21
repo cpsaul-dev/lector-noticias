@@ -9,6 +9,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.outlined.Headphones
+import androidx.compose.material.icons.outlined.PauseCircle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -34,10 +36,11 @@ fun PlaybackUiState.isPortadaAudio(): Boolean = articleId == PortadaPodcast.AUDI
 @Composable
 fun PortadaListenButton(playback: PlaybackUiState, onToggle: () -> Unit) {
     val playing = playback.isPortadaAudio() && playback.isPlaying
-    EditorialTextAction(
-        text = stringResource(if (playing) R.string.header_pause else R.string.header_listen),
-        onClick = onToggle,
-        contentDescription = stringResource(if (playing) R.string.portada_audio_pause else R.string.portada_audio_listen)
+    // 1.30.0: icono de auriculares (pausa mientras suena), como el botón de escuchar del lector
+    HeaderIconAction(
+        icon = if (playing) Icons.Outlined.PauseCircle else Icons.Outlined.Headphones,
+        contentDescription = stringResource(if (playing) R.string.portada_audio_pause else R.string.portada_audio_listen),
+        onClick = onToggle
     )
 }
 

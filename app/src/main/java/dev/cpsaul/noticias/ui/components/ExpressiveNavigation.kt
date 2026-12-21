@@ -80,6 +80,8 @@ fun MainHeader(
     onProfileClick: () -> Unit,
     applyStatusBarsPadding: Boolean = true,
     showBrand: Boolean = false,
+    profilePhoto: ByteArray? = null,
+    profileName: String = "",
     leadingActions: @Composable RowScope.() -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {}
 ) {
@@ -101,30 +103,41 @@ fun MainHeader(
             .let { if (applyStatusBarsPadding) it.statusBarsPadding() else it }
     ) {
         if (showBrand) {
-            // 1.29.2 (Saúl): sin mancheta de periódico y «Pulse» en su propia línea, por encima de los
-            // botones escritos. Debajo, la fecha a la izquierda y Escuchar, Buscar y Perfil a la derecha.
-            Row(
-                modifier = Modifier
-                    .padding(start = Fiordo.gutter, end = Fiordo.gutter, top = Fiordo.gapSmall)
-                    .testTag(HEADER_BRAND_TAG),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                PulseMark()
-                Text(
-                    text = title,
-                    style = FiordoText.masthead,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+            // 1.30.0 (Saúl, opción B): iconos de trazo fino en la línea de «Pulse», centrados con su
+            // texto, y Perfil con tu foto en círculo. Debajo, solo la fecha, empezando bajo la «P».
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = Fiordo.gutter, end = 12.dp),
+                    .padding(start = Fiordo.gutter, end = HEADER_END_PADDING, top = Fiordo.gapSmall),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag(HEADER_BRAND_TAG),
+                    horizontalArrangement = Arrangement.spacedBy(HEADER_MARK_GAP),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    PulseMark()
+                    Text(
+                        text = title,
+                        style = FiordoText.masthead,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                leadingActions()
+                actions()
+                HeaderProfileAction(
+                    photo = profilePhoto,
+                    name = profileName,
+                    contentDescription = profileLabel,
+                    onClick = onProfileClick,
+                    modifier = Modifier.testTag(HEADER_PROFILE_TAG)
+                )
+            }
+            if (formattedDate.isNotBlank()) {
                 Text(
                     text = formattedDate,
                     style = MaterialTheme.typography.bodySmall,
@@ -132,15 +145,8 @@ fun MainHeader(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
-                        .weight(1f)
+                        .padding(start = Fiordo.gutter + HEADER_MARK_WIDTH + HEADER_MARK_GAP, end = Fiordo.gutter)
                         .testTag(HEADER_DATE_TAG)
-                )
-                leadingActions()
-                actions()
-                EditorialTextAction(
-                    text = profileLabel,
-                    onClick = onProfileClick,
-                    modifier = Modifier.testTag(HEADER_PROFILE_TAG)
                 )
             }
         } else {
@@ -148,7 +154,7 @@ fun MainHeader(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(72.dp)
-                    .padding(start = Fiordo.gutter, end = 12.dp),
+                    .padding(start = Fiordo.gutter, end = HEADER_END_PADDING),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // Fiordo: fecha discreta encima y titular en negrita
@@ -172,8 +178,10 @@ fun MainHeader(
                 }
                 leadingActions()
                 actions()
-                EditorialTextAction(
-                    text = profileLabel,
+                HeaderProfileAction(
+                    photo = profilePhoto,
+                    name = profileName,
+                    contentDescription = profileLabel,
                     onClick = onProfileClick,
                     modifier = Modifier.testTag(HEADER_PROFILE_TAG)
                 )
@@ -181,6 +189,13 @@ fun MainHeader(
         }
     }
 }
+
+/** Ancho del logo de Pulse y hueco hasta el nombre: la fecha empieza justo bajo la «P». */
+private val HEADER_MARK_WIDTH = 26.dp
+private val HEADER_MARK_GAP = 8.dp
+
+/** Los iconos tocan en 48 dp: con 8 dp al borde, el dibujo queda a la par del margen de 20 dp. */
+private val HEADER_END_PADDING = 8.dp
 
 /**
  * §6.2 Píldora flotante Material 3 Expressive (`CircleShape`, `tonalElevation = 3.dp`, `shadowElevation = 8.dp`).
@@ -613,7 +628,7 @@ const val HEADER_PROFILE_TAG = "header_profile"
 /** Logo de Pulse (las líneas de titular del icono): cuerpo del color del texto, para que se vea en claro y oscuro, y el acento terracota. */
 @Composable
 private fun PulseMark() {
-    Box(modifier = Modifier.size(width = 26.dp, height = 25.dp)) {
+    Box(modifier = Modifier.size(width = HEADER_MARK_WIDTH, height = 25.dp)) {
         androidx.compose.material3.Icon(
             painter = androidx.compose.ui.res.painterResource(R.drawable.ic_pulse_mark_body),
             contentDescription = null,
