@@ -313,6 +313,7 @@
     <string name="profile_section_reading">TU LECTURA</string>
     <string name="story_sources_count">%1$d fuentes</string>
     <string name="story_sheet_subtitle">Contada por %1$d medios</string>
+    <string name="story_source_featured">Destacada por el medio</string>
     <string name="story_combined_summary">Resumen combinado</string>
     <string name="story_ai_label">Generado con IA · %1$s</string>
     <string name="story_summary_loading">Resumiendo lo que cuentan las fuentes…</string>

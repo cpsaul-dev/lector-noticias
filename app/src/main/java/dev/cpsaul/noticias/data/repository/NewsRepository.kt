@@ -75,7 +75,9 @@ class NewsRepository(
     /** Traducción con DeepL (1.13.0): la clave la pone el usuario en Ajustes. */
     private val deepL: DeepLClient = DeepLClient(),
     private val deepLApiKey: () -> String = { "" },
-    private val deepLConsent: () -> Boolean = { false }
+    private val deepLConsent: () -> Boolean = { false },
+    /** Lo que cada medio tiene arriba en su feed (1.30.0); null en tests que no lo miran. */
+    private val prominenceStore: dev.cpsaul.noticias.data.local.FeedProminenceStore? = null
 ) {
     /** Idioma de salida de la IA para las tareas del lector (código ISO 639-1). */
     fun aiOutputLanguage(): String = outputLanguage().lowercase().take(2)
@@ -242,7 +244,7 @@ class NewsRepository(
         if (syncResult.error != null) {
             return AddFeedResult.Success(feed = feed, newArticlesCount = 0)
         }
-        val saved = saveSyncResult(feed, syncResult.feed, syncResult.newArticles, owners)
+        val saved = saveSyncResult(feed, syncResult.feed, syncResult.newArticles, owners, syncResult.editorialTopItemIds)
         return AddFeedResult.Success(
             feed = syncResult.feed,
             newArticlesCount = saved
@@ -319,17 +321,26 @@ class NewsRepository(
         original: FeedEntity,
         synced: FeedEntity,
         newArticles: List<ArticleEntity>,
-        owners: MutableMap<String, String>
+        owners: MutableMap<String, String>,
+        editorialTopItemIds: List<String>? = null
     ): Int {
+        val claimed = ArticleOwnership.claim(newArticles, owners)
+        // Antes de tocar la base de datos: su cambio rehace la Portada, que ya debe ver el orden nuevo.
+        recordProminence(synced.id, editorialTopItemIds, owners)
         dao.updateFeedSyncState(
             synced.id, synced.lastSyncedAt, synced.etag, synced.lastModified,
             synced.consecutiveFailures, synced.backoffUntil
         )
         if (synced.url != original.url) dao.updateFeedUrlIfUnchanged(synced.id, original.url, synced.url)
         if (original.title.isBlank() && synced.title.isNotBlank()) dao.fillFeedTitleIfBlank(synced.id, synced.title)
-        val claimed = ArticleOwnership.claim(newArticles, owners)
         if (claimed.isNotEmpty()) dao.insertNewArticles(claimed.map(ArticleLimits::capped))
         return claimed.size
+    }
+
+    private fun recordProminence(feedId: String, editorialTopItemIds: List<String>?, owners: Map<String, String>) {
+        val store = prominenceStore ?: return
+        if (editorialTopItemIds == null) return
+        store.record(feedId, editorialTopItemIds.mapNotNull { ArticleOwnership.storedId(feedId, it, owners) })
     }
 
     suspend fun importOpml(opmlXml: String): Int {
@@ -350,7 +361,7 @@ class NewsRepository(
         if (result.error != null) {
             return SyncSummary(1, 0, listOf("${feed.title}: ${result.error}"))
         }
-        val saved = saveSyncResult(feed, result.feed, result.newArticles, owners)
+        val saved = saveSyncResult(feed, result.feed, result.newArticles, owners, result.editorialTopItemIds)
         return SyncSummary(1, saved, emptyList())
     }
 
@@ -379,7 +390,7 @@ class NewsRepository(
                     if (result.error != null) {
                         errors += "${result.feed.title}: ${result.error}"
                     } else {
-                        totalNew += saveSyncResult(feed, result.feed, result.newArticles, owners)
+                        totalNew += saveSyncResult(feed, result.feed, result.newArticles, owners, result.editorialTopItemIds)
                     }
                 }
             }

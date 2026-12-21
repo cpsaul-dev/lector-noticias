@@ -17,7 +17,12 @@ import java.util.concurrent.TimeUnit
 data class FeedSyncResult(
     val feed: FeedEntity,
     val newArticles: List<ArticleEntity>,
-    val error: String? = null
+    val error: String? = null,
+    /**
+     * Ids del feed (sin el de la fuente) de lo que el medio pone arriba, en orden: vacío si el orden
+     * del feed no es editorial; null si esta vez no se leyó el feed (sin cambios o error). 1.30.0.
+     */
+    val editorialTopItemIds: List<String>? = null
 )
 
 sealed interface DiscoveredFeedResult {
@@ -129,9 +134,10 @@ class FeedNetworkFetcher(
             }
 
             val skipSport = AustriaFeedPolicy.isAustrian(feed)
-            val allFresh = parsed.items
+            val keptItems = parsed.items.filterNot { skipSport && AustriaFeedPolicy.isSport(it) }
+            val editorialTop = dev.cpsaul.noticias.domain.engine.FeedProminence.editorialTop(keptItems)
+            val allFresh = keptItems
                 .filterNot { it.id in existingArticleIds }
-                .filterNot { skipSport && AustriaFeedPolicy.isSport(it) }
             val freshItems = allFresh.take(maxItemsPerSync)
 
             // Recetas: se baja la página de cada una para sacar la ficha (ingredientes y pasos).
@@ -225,7 +231,8 @@ class FeedNetworkFetcher(
                     consecutiveFailures = 0,
                     backoffUntil = 0L
                 ),
-                newArticles = articles
+                newArticles = articles,
+                editorialTopItemIds = editorialTop
             )
         } catch (e: Exception) {
             backoffResult(feed, nowMs, e.message ?: e::class.java.simpleName)

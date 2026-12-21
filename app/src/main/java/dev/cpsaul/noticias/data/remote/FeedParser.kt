@@ -22,7 +22,11 @@ data class ParsedFeedItem(
     val imageUrl: String?,
     val publishedAt: Long,
     /** Secciones o temas que el feed declara (`<category>`, `dc:subject`, Atom `category term`). */
-    val categories: List<String> = emptyList()
+    val categories: List<String> = emptyList(),
+    /** false si el feed no trae fecha y [publishedAt] es la hora de la descarga (1.30.0). */
+    val dateKnown: Boolean = true,
+    /** Última actualización que declara el feed (`modified`, `dc:modified`, Atom `updated`), si la hay. */
+    val updatedAt: Long? = null
 )
 
 data class ParsedFeed(
@@ -114,7 +118,8 @@ object FeedParser {
                 ?: obj.optJSONObject("author")?.optString("name")?.takeIf { it.isNotBlank() }
             val image = ImageUrls.normalize(obj.optString("image").ifBlank { obj.optString("banner_image") }, url)
                 ?: ImageUrls.firstImageInHtml(obj.optString("content_html"), url)
-            val published = parseDateMillis(obj.optString("date_published").ifBlank { obj.optString("date_modified") })
+            val rawPublished = obj.optString("date_published").ifBlank { obj.optString("date_modified") }
+            val published = parseDateMillis(rawPublished)
             items += ParsedFeedItem(
                 id = stableId(rawId),
                 title = title.ifBlank { url },
@@ -122,7 +127,9 @@ object FeedParser {
                 author = author,
                 contentHtml = html,
                 imageUrl = image,
-                publishedAt = published
+                publishedAt = published,
+                dateKnown = parseDateOrNull(rawPublished) != null,
+                updatedAt = parseDateOrNull(obj.optString("date_modified"))
             )
         }
         return ParsedFeed(feedTitle, items)
@@ -152,6 +159,7 @@ object FeedParser {
             val contentHtml = if (contentEncoded.length >= description.length) contentEncoded else description
             val author = childText(el, "dc:creator", "creator", "author").takeIf { it.isNotBlank() }
             val pubDate = childText(el, "pubdate", "dc:date", "date")
+            val modified = childText(el, "dc:modified", "modified", "atom:updated", "updated")
             val imageUrl = extractMediaImageUrl(el, link) ?: extractFirstImageFromHtml(contentHtml, link)
 
             ParsedFeedItem(
@@ -162,7 +170,9 @@ object FeedParser {
                 contentHtml = contentHtml,
                 imageUrl = imageUrl,
                 publishedAt = parseDateMillis(pubDate),
-                categories = childTexts(el, "category", "dc:subject", "subject")
+                categories = childTexts(el, "category", "dc:subject", "subject"),
+                dateKnown = parseDateOrNull(pubDate) != null,
+                updatedAt = parseDateOrNull(modified)
             )
         }
         return ParsedFeed(feedTitle, items)
@@ -187,6 +197,7 @@ object FeedParser {
                 ?.let { childText(it, "name") }
                 ?.takeIf { it.isNotBlank() }
             val published = childText(el, "published", "updated")
+            val updated = childText(el, "updated")
             val imageUrl = extractMediaImageUrl(el, link) ?: extractFirstImageFromHtml(contentHtml, link)
 
             ParsedFeedItem(
@@ -197,6 +208,8 @@ object FeedParser {
                 contentHtml = contentHtml,
                 imageUrl = imageUrl,
                 publishedAt = parseDateMillis(published),
+                dateKnown = parseDateOrNull(published) != null,
+                updatedAt = parseDateOrNull(updated),
                 categories = el.children()
                     .filter { it.tagName().equals("category", ignoreCase = true) }
                     .mapNotNull { c -> c.attr("term").ifBlank { c.text() }.trim().takeIf { it.isNotBlank() } }
@@ -254,8 +267,11 @@ object FeedParser {
 
     private val IMAGE_EXTENSIONS = listOf(".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif")
 
-    internal fun parseDateMillis(raw: String): Long {
-        if (raw.isBlank()) return System.currentTimeMillis()
+    internal fun parseDateMillis(raw: String): Long = parseDateOrNull(raw) ?: System.currentTimeMillis()
+
+    /** La fecha del feed, o null si no trae o no se entiende. */
+    internal fun parseDateOrNull(raw: String): Long? {
+        if (raw.isBlank()) return null
         val cleaned = raw.trim()
         runCatching { return Instant.parse(cleaned).toEpochMilli() }
         runCatching { return ZonedDateTime.parse(cleaned, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli() }
@@ -274,7 +290,7 @@ object FeedParser {
                 return ZonedDateTime.parse(cleaned, fmt).toInstant().toEpochMilli()
             }
         }
-        return System.currentTimeMillis()
+        return null
     }
 
     internal fun stableId(seed: String): String {
