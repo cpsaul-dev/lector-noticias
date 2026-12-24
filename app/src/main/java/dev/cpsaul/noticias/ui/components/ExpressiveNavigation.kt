@@ -8,6 +8,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.Alignment
@@ -60,6 +62,9 @@ import dev.cpsaul.noticias.ui.theme.FiordoText
 import java.io.File
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+
+/** false mientras las pestañas están montadas debajo de otra pantalla: sus hojas y diálogos no salen. */
+val LocalHomeOnScreen = androidx.compose.runtime.compositionLocalOf { true }
 
 data class NavDestination(
     val index: Int,
@@ -329,180 +334,237 @@ fun PillNavigationBar(
 }
 
 /**
- * Renderizador limpio de Markdown local (encabezados H1–H3, citas, listas, párrafos e imagen local).
+ * Cuerpo en Markdown (encabezados H1–H3, citas, listas, párrafos y foto local) como elementos de la lista del lector, un párrafo por elemento (1.37.0). Antes el texto
+ * entero era un solo elemento: abrir o pasar a un artículo medía todos sus párrafos en un fotograma.
+ * Así solo se preparan los que se ven. La clave de cada párrafo es la misma leyendo y buscando, para
+ * que la lista no pierda el sitio al cambiar.
  */
-@Composable
-fun MarkdownArticleBody(
-    markdown: String,
+internal fun androidx.compose.foundation.lazy.LazyListScope.markdownBodyItems(
+    blocks: List<String>,
     imageLocalPath: String?,
-    modifier: Modifier = Modifier,
-    imageContentDescription: String? = null,
-    /** Lo que va debajo de cada bloque (p. ej. las notas de «Puntos discutibles»), por su índice. */
     afterBlock: (@Composable (Int) -> Unit)? = null,
-    /** «Buscar en el artículo» (1.21.0): lo buscado se resalta en todo el texto. */
     findQuery: String = "",
-    /** La coincidencia en la que estás, resaltada con más fuerza. */
     activeFindHit: dev.cpsaul.noticias.domain.engine.ReaderFind.Hit? = null,
-    /** Altura en pantalla (px, desde arriba) de la coincidencia activa, para llevarla a la vista. */
     onActiveFindTop: ((Float) -> Unit)? = null
 ) {
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+    articlePhotoItem(imageLocalPath)
+    val hasPhoto = !imageLocalPath.isNullOrBlank()
+    items(
+        count = blocks.size,
+        key = { markdownBlockKey(it) },
+        contentType = { "md" }
+    ) { index ->
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (index > 0 || hasPhoto) TightParagraph else Modifier),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            MarkdownBlock(
+                block = blocks[index],
+                blockIndex = index,
+                findQuery = findQuery,
+                activeFindHit = activeFindHit,
+                onActiveFindTop = onActiveFindTop
+            )
+            afterBlock?.invoke(index)
+        }
+    }
+}
+
+/** Foto del artículo como elemento propio de la lista; sin foto no ocupa sitio. */
+internal fun androidx.compose.foundation.lazy.LazyListScope.articlePhotoItem(imageLocalPath: String?) {
+    if (imageLocalPath.isNullOrBlank()) return
+    item(key = "article_photo", contentType = "photo") { ArticlePhoto(imageLocalPath) }
+}
+
+/** Clave del párrafo [index] en la lista del lector. */
+internal fun markdownBlockKey(index: Int): String = "md_$index"
+
+/** La lista del lector separa sus elementos 16 dp; entre párrafos seguidos son 10 dp. */
+private val TightParagraph = Modifier.layout { measurable, constraints ->
+    val tight = 6.dp.roundToPx()
+    val placeable = measurable.measure(constraints)
+    layout(placeable.width, (placeable.height - tight).coerceAtLeast(0)) { placeable.place(0, -tight) }
+}
+
+/**
+ * Foto del artículo. Guarda su sitio mientras se lee del disco, para que el texto no dé un salto
+ * cuando aparece; si no hay forma de enseñarla, no deja hueco.
+ */
+@Composable
+internal fun ArticlePhoto(imageLocalPath: String?, contentDescription: String? = null) {
+    if (imageLocalPath.isNullOrBlank()) return
+    val photo = rememberFilePhoto(imageLocalPath, maxDimensionPx = 1080)
+    val shape = Modifier
+        .fillMaxWidth()
+        .height(210.dp)
+        .clip(Fiordo.cornerCard)
+    val bitmap = photo.bitmap
+    if (bitmap != null) {
+        Image(
+            bitmap = bitmap,
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = shape
+        )
+    } else if (photo.isLoading) {
+        Box(modifier = shape.background(MaterialTheme.colorScheme.surfaceContainer))
+    }
+}
+
+private val orderedListRegex = Regex("""^\d+\.\s+""")
+private val inlineMarkdownRegex = Regex("""\*\*(.+?)\*\*|\*(.+?)\*|`([^`]+)`|\[([^\]]+)]\(([^)]+)\)""")
+
+@Composable
+private fun rememberInlineMarkdown(
+    text: String,
+    linkColor: androidx.compose.ui.graphics.Color,
+    codeBg: androidx.compose.ui.graphics.Color
+): androidx.compose.ui.text.AnnotatedString =
+    remember(text, linkColor, codeBg) { parseInlineMarkdown(text, linkColor, codeBg) }
+
+/** Un bloque del cuerpo: encabezado, cita, lista, código, separador o párrafo. */
+@Composable
+private fun MarkdownBlock(
+    block: String,
+    blockIndex: Int,
+    findQuery: String,
+    activeFindHit: dev.cpsaul.noticias.domain.engine.ReaderFind.Hit?,
+    onActiveFindTop: ((Float) -> Unit)?
+) {
+    val bodyStyle = MaterialTheme.typography.bodyLarge.copy(lineHeight = androidx.compose.ui.unit.TextUnit(26f, androidx.compose.ui.unit.TextUnitType.Sp))
+    val linkColor = MaterialTheme.colorScheme.primary
+    val codeBg = MaterialTheme.colorScheme.surfaceContainerHighest
+    val findAll = androidx.compose.ui.text.SpanStyle(
+        background = MaterialTheme.colorScheme.tertiaryContainer,
+        color = MaterialTheme.colorScheme.onTertiaryContainer
+    )
+    val findActive = androidx.compose.ui.text.SpanStyle(
+        background = MaterialTheme.colorScheme.primary,
+        color = MaterialTheme.colorScheme.onPrimary
+    )
+    // Trozo visible dentro del bloque (las listas tienen uno por línea), como en ReaderFind.segments.
+    @Composable
+    fun Findable(
+        segment: Int,
+        inline: androidx.compose.ui.text.AnnotatedString,
+        style: androidx.compose.ui.text.TextStyle,
+        modifier: Modifier = Modifier,
+        color: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color.Unspecified,
+        prefix: String = ""
     ) {
-        if (!imageLocalPath.isNullOrBlank()) {
-            val bitmap = rememberScaledFileBitmap(imageLocalPath, maxDimensionPx = 1080)
-            if (bitmap != null) {
-                Image(
-                    bitmap = bitmap,
-                    contentDescription = imageContentDescription,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(210.dp)
-                        .clip(Fiordo.cornerCard)
+        val active = activeFindHit?.takeIf { it.block == blockIndex && it.segment == segment }
+        FindableText(
+            text = withFindHighlights(inline, prefix, findQuery, active, findAll, findActive),
+            activeOffset = active?.let { it.start + prefix.length },
+            onActiveTop = onActiveFindTop,
+            style = style,
+            color = color,
+            modifier = modifier
+        )
+    }
+    when {
+        block == "---" || block == "***" -> androidx.compose.material3.HorizontalDivider(
+            modifier = Modifier.padding(vertical = 4.dp),
+            color = MaterialTheme.colorScheme.outlineVariant
+        )
+        block.startsWith("```") && block.endsWith("```") && block.length >= 6 -> {
+            val codeContent = block.removePrefix("```").removeSuffix("```").trimStart('\n').let {
+                val firstLine = it.substringBefore('\n')
+                if (firstLine.all { ch -> ch.isLetterOrDigit() || ch == '-' } && it.contains('\n')) {
+                    it.substringAfter('\n')
+                } else it
+            }.trim()
+            Surface(
+                color = codeBg,
+                shape = Fiordo.cornerSmall,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = codeContent,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
+                    ),
+                    modifier = Modifier.padding(12.dp)
                 )
             }
         }
-
-        val blocks = remember(markdown) { dev.cpsaul.noticias.ai.ArticleNotesBuilder.blocks(markdown) }
-        val bodyStyle = MaterialTheme.typography.bodyLarge.copy(lineHeight = androidx.compose.ui.unit.TextUnit(26f, androidx.compose.ui.unit.TextUnitType.Sp))
-        val linkColor = MaterialTheme.colorScheme.primary
-        val codeBg = MaterialTheme.colorScheme.surfaceContainerHighest
-        val orderedListRegex = Regex("""^\d+\.\s+""")
-        val findAll = androidx.compose.ui.text.SpanStyle(
-            background = MaterialTheme.colorScheme.tertiaryContainer,
-            color = MaterialTheme.colorScheme.onTertiaryContainer
+        block.startsWith("### ") -> Findable(
+            segment = 0,
+            inline = rememberInlineMarkdown(block.removePrefix("### "), linkColor, codeBg),
+            style = FiordoText.bodyHeading3,
+            modifier = Modifier.semantics { heading() }
         )
-        val findActive = androidx.compose.ui.text.SpanStyle(
-            background = MaterialTheme.colorScheme.primary,
-            color = MaterialTheme.colorScheme.onPrimary
+        block.startsWith("## ") -> Findable(
+            segment = 0,
+            inline = rememberInlineMarkdown(block.removePrefix("## "), linkColor, codeBg),
+            style = FiordoText.bodyHeading2,
+            modifier = Modifier.semantics { heading() }
         )
-        blocks.forEachIndexed { blockIndex, block ->
-            // Trozo visible dentro del bloque (las listas tienen uno por línea), como en ReaderFind.segments.
-            @Composable
-            fun Findable(
-                segment: Int,
-                inline: androidx.compose.ui.text.AnnotatedString,
-                style: androidx.compose.ui.text.TextStyle,
-                modifier: Modifier = Modifier,
-                color: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color.Unspecified,
-                prefix: String = ""
-            ) {
-                val active = activeFindHit?.takeIf { it.block == blockIndex && it.segment == segment }
-                FindableText(
-                    text = withFindHighlights(inline, prefix, findQuery, active, findAll, findActive),
-                    activeOffset = active?.let { it.start + prefix.length },
-                    onActiveTop = onActiveFindTop,
-                    style = style,
-                    color = color,
-                    modifier = modifier
-                )
-            }
-            when {
-                block == "---" || block == "***" -> androidx.compose.material3.HorizontalDivider(
-                    modifier = Modifier.padding(vertical = 4.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant
-                )
-                block.startsWith("```") && block.endsWith("```") && block.length >= 6 -> {
-                    val codeContent = block.removePrefix("```").removeSuffix("```").trimStart('\n').let {
-                        val firstLine = it.substringBefore('\n')
-                        if (firstLine.all { ch -> ch.isLetterOrDigit() || ch == '-' } && it.contains('\n')) {
-                            it.substringAfter('\n')
-                        } else it
-                    }.trim()
-                    Surface(
-                        color = codeBg,
-                        shape = Fiordo.cornerSmall,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = codeContent,
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
-                            ),
-                            modifier = Modifier.padding(12.dp)
-                        )
-                    }
-                }
-                block.startsWith("### ") -> Findable(
-                    segment = 0,
-                    inline = parseInlineMarkdown(block.removePrefix("### "), linkColor, codeBg),
-                    style = FiordoText.bodyHeading3,
-                    modifier = Modifier.semantics { heading() }
-                )
-                block.startsWith("## ") -> Findable(
-                    segment = 0,
-                    inline = parseInlineMarkdown(block.removePrefix("## "), linkColor, codeBg),
-                    style = FiordoText.bodyHeading2,
-                    modifier = Modifier.semantics { heading() }
-                )
-                block.startsWith("# ") -> Findable(
-                    segment = 0,
-                    inline = parseInlineMarkdown(block.removePrefix("# "), linkColor, codeBg),
-                    style = FiordoText.bodyHeading1,
-                    modifier = Modifier.semantics { heading() }
-                )
-                block.startsWith("> ") -> Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.outlineVariant,
-                        modifier = Modifier
-                            .width(3.dp)
-                            .heightIn(min = 36.dp)
-                    ) {}
+        block.startsWith("# ") -> Findable(
+            segment = 0,
+            inline = rememberInlineMarkdown(block.removePrefix("# "), linkColor, codeBg),
+            style = FiordoText.bodyHeading1,
+            modifier = Modifier.semantics { heading() }
+        )
+        block.startsWith("> ") -> Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Surface(
+                color = MaterialTheme.colorScheme.outlineVariant,
+                modifier = Modifier
+                    .width(3.dp)
+                    .heightIn(min = 36.dp)
+            ) {}
+            Findable(
+                segment = 0,
+                inline = rememberInlineMarkdown(block.removePrefix("> "), linkColor, codeBg),
+                style = bodyStyle.copy(
+                    fontFamily = dev.cpsaul.noticias.ui.theme.EditorialSerifFamily,
+                    fontStyle = FontStyle.Italic
+                ),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        block.startsWith("- ") -> {
+            val lines = block.lines().map { it.trim().removePrefix("- ").trim() }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                lines.forEachIndexed { idx, line ->
                     Findable(
-                        segment = 0,
-                        inline = parseInlineMarkdown(block.removePrefix("> "), linkColor, codeBg),
-                        style = bodyStyle.copy(
-                            fontFamily = dev.cpsaul.noticias.ui.theme.EditorialSerifFamily,
-                            fontStyle = FontStyle.Italic
-                        ),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f)
+                        segment = idx,
+                        inline = rememberInlineMarkdown(line, linkColor, codeBg),
+                        prefix = "• ",
+                        style = bodyStyle,
+                        modifier = Modifier.padding(start = 8.dp)
                     )
                 }
-                block.startsWith("- ") -> {
-                    val lines = block.lines().map { it.trim().removePrefix("- ").trim() }
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        lines.forEachIndexed { idx, line ->
-                            Findable(
-                                segment = idx,
-                                inline = parseInlineMarkdown(line, linkColor, codeBg),
-                                prefix = "• ",
-                                style = bodyStyle,
-                                modifier = Modifier.padding(start = 8.dp)
-                            )
-                        }
-                    }
-                }
-                orderedListRegex.containsMatchIn(block) -> {
-                    val lines = block.lines().map { it.trim() }.filter { it.isNotEmpty() }
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        lines.forEachIndexed { idx, line ->
-                            val clean = line.replaceFirst(orderedListRegex, "")
-                            Findable(
-                                segment = idx,
-                                inline = parseInlineMarkdown(clean, linkColor, codeBg),
-                                prefix = "${idx + 1}. ",
-                                style = bodyStyle,
-                                modifier = Modifier.padding(start = 8.dp)
-                            )
-                        }
-                    }
-                }
-                else -> Findable(
-                    segment = 0,
-                    inline = parseInlineMarkdown(block, linkColor, codeBg),
-                    style = bodyStyle
-                )
             }
-            afterBlock?.invoke(blockIndex)
         }
+        orderedListRegex.containsMatchIn(block) -> {
+            val lines = block.lines().map { it.trim() }.filter { it.isNotEmpty() }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                lines.forEachIndexed { idx, line ->
+                    val clean = line.replaceFirst(orderedListRegex, "")
+                    Findable(
+                        segment = idx,
+                        inline = rememberInlineMarkdown(clean, linkColor, codeBg),
+                        prefix = "${idx + 1}. ",
+                        style = bodyStyle,
+                        modifier = Modifier.padding(start = 8.dp)
+                    )
+                }
+            }
+        }
+        else -> Findable(
+            segment = 0,
+            inline = rememberInlineMarkdown(block, linkColor, codeBg),
+            style = bodyStyle
+        )
     }
 }
 
@@ -563,10 +625,9 @@ private fun parseInlineMarkdown(
     linkColor: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color.Unspecified,
     codeBg: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color.Unspecified
 ): androidx.compose.ui.text.AnnotatedString {
-    val pattern = Regex("""\*\*(.+?)\*\*|\*(.+?)\*|`([^`]+)`|\[([^\]]+)]\(([^)]+)\)""")
     return androidx.compose.ui.text.buildAnnotatedString {
         var cursor = 0
-        for (match in pattern.findAll(text)) {
+        for (match in inlineMarkdownRegex.findAll(text)) {
             if (match.range.first > cursor) {
                 append(text.substring(cursor, match.range.first))
             }

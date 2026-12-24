@@ -120,7 +120,7 @@ class AppLaunchRobolectricTest {
             titles[count - 1].performScrollTo().performClick()
         }
         compose.waitForIdle()
-        // El cuerpo del lector (texto sin fusionar, como lo pinta MarkdownArticleBody).
+        // El cuerpo del lector (texto sin fusionar).
         compose.onAllNodesWithText("Comprueba que el lector se abre sin fallos", substring = true, useUnmergedTree = true)
             .onFirst()
             .assertExists()

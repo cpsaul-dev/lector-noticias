@@ -73,6 +73,12 @@ class TraducirEnElMovilRobolectricTest {
     private var usedCharacters = 500_000
     private val previousLocale = Locale.getDefault()
 
+    // Sin runCatching: si AndroidX vuelve a cambiar el nombre del campo, que el test lo diga.
+    private fun forgetFirstApplication() {
+        ViewModelProvider.AndroidViewModelFactory::class.java.getDeclaredField("_instance")
+            .apply { isAccessible = true }.set(null, null)
+    }
+
     @get:Rule(order = 0)
     val seed = object : ExternalResource() {
         override fun before() {
@@ -81,10 +87,7 @@ class TraducirEnElMovilRobolectricTest {
                 runCatching { type.getDeclaredField("instance").apply { isAccessible = true }.set(null, null) }
             }
             // AndroidX guarda la primera aplicación que ve: sin esto, los textos saldrían de la de otro test.
-            runCatching {
-                ViewModelProvider.AndroidViewModelFactory::class.java.getDeclaredField("sInstance")
-                    .apply { isAccessible = true }.set(null, null)
-            }
+            forgetFirstApplication()
             val config = Configuration.Builder().setMinimumLoggingLevel(Log.DEBUG).setExecutor(SynchronousExecutor()).build()
             WorkManagerTestInitHelper.initializeTestWorkManager(context, config)
             RobolectricDb.skipRecipeSeed()
@@ -107,6 +110,7 @@ class TraducirEnElMovilRobolectricTest {
         }
 
         override fun after() {
+            forgetFirstApplication()
             Locale.setDefault(previousLocale)
             DeepLClient.factory = { DeepLClient() }
             OnDeviceTranslators.factory = { MlKitTranslator() }
