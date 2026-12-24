@@ -101,6 +101,8 @@ data class ArticleAiState(
     val translationComplete: Boolean = false,
     /** true: se enseña la traducción en lugar del original. */
     val showTranslation: Boolean = false,
+    /** Botón que acompaña al aviso de la traducción: «Traducir con Google» o «Descargar» (1.38.0). */
+    val translationOffer: dev.cpsaul.noticias.ai.TranslationOffer? = null,
     /** «Preguntar» (1.12.0): preguntas de esta lectura con su respuesta comprobada. */
     val askTurns: List<dev.cpsaul.noticias.ai.AskTurn> = emptyList(),
     /** Pregunta enviada que aún espera respuesta (el botón de IA gira). */
@@ -325,6 +327,8 @@ data class NewsUiState(
     val chatGptModels: List<String> = emptyList(),
     /** Uso del mes de la cuenta de DeepL (null hasta que se pide o sin clave). */
     val deepLUsage: dev.cpsaul.noticias.ai.DeepLUsage? = null,
+    /** Idiomas para traducir en el móvil y su estado, en el orden de Ajustes (1.38.0). */
+    val translationLanguages: Map<String, dev.cpsaul.noticias.ai.LanguageModelState> = emptyMap(),
     val isAuthInProgress: Boolean = false,
     val savedErrorReportsCount: Int = 0,
     val cacheSizeBytes: Long = 0L,
@@ -412,6 +416,15 @@ data class NewsUiState(
         return ids.mapNotNull { byId[it] }
     }
 
+    /** Quién traduce ahora si se toca «Traducir» (1.38.0): el botón lo dice antes. */
+    val defaultTranslator: dev.cpsaul.noticias.ai.ArticleTranslator
+        get() = dev.cpsaul.noticias.ai.TranslatorChoice.default(isOffline, settings.deepLQuotaExhausted)
+
+    /** DeepL puede traducir ahora: hay red, cupo, clave y permiso. */
+    val deepLAvailable: Boolean
+        get() = defaultTranslator == dev.cpsaul.noticias.ai.ArticleTranslator.DEEPL &&
+            settings.deepLApiKey.isNotBlank() && settings.deepLConsentAccepted
+
     /** Listas en las que está [articleId]. */
     fun listsContaining(articleId: String): Set<String> =
         readingListItems.filterValues { articleId in it }.keys
@@ -477,16 +490,19 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     )
     private val readingListDao = database.readingListDao()
     private val factCheckRepo = FactCheckRepository(database.newsDao())
+    private val onDeviceTranslator by lazy { dev.cpsaul.noticias.ai.OnDeviceTranslators.factory() }
     private val repository = NewsRepository(
         dao = database.newsDao(),
         fetcher = FeedNetworkFetcher(imageDiskCache = imageCache, recipeLabels = recipeLabelsFrom(appContext)),
         imageDiskCache = imageCache,
         factCheckRepository = factCheckRepo,
         aiConnector = compositeAiConnector,
+        deepL = dev.cpsaul.noticias.ai.DeepLClient.factory(),
         deepLApiKey = { preferences.state.value.deepLApiKey },
         deepLConsent = { preferences.state.value.deepLConsentAccepted },
         prominenceStore = dev.cpsaul.noticias.data.local.FeedProminenceStore.get(appContext),
-        isOnline = network::isOnline
+        isOnline = network::isOnline,
+        onDeviceTranslator = onDeviceTranslator
     )
 
     private val learningDatabase = LearningDatabase.getInstance(appContext)
@@ -857,6 +873,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                 return@collect
             }
             _uiState.update { it.copy(isOffline = false) }
+            recheckDeepLQuota()
             if (!wasOffline && !syncWhenOnline) return@collect
             prefetchBriefingImages(_uiState.value.briefingArticles)
             if (syncWhenOnline) runSync(announce = false) else syncIfStale()
@@ -1374,22 +1391,24 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Traduce el cuerpo entero por bloques y lo pone en el lector en lugar del original
-     * (no en una tarjeta aparte). Cada bloque aparece en cuanto llega.
+     * Traduce el artículo entero y lo pone en el lector en lugar del original (no en una tarjeta aparte).
+     * Traduce DeepL; sin conexión o con su cupo agotado, ML Kit de Google en el móvil (1.38.0), siempre con
+     * su nombre en el botón y en la traducción. [translator] es lo que eligió el usuario con un botón; sin
+     * él, un artículo ya traducido se enseña tal cual.
      */
-    fun translateArticle(article: ArticleEntity) {
+    fun translateArticle(article: ArticleEntity, translator: dev.cpsaul.noticias.ai.ArticleTranslator? = null) {
         stopAudioIfLoaded(article.id)
         val current = _uiState.value.articleAiStates[article.id]
-        if (current?.translatedBody != null && current.translationComplete) {
-            updateArticleAi(article.id) { it.copy(showTranslation = true, statusMessage = null) }
+        if (translator == null && current?.translatedBody != null && current.translationComplete) {
+            updateArticleAi(article.id) { it.copy(showTranslation = true, statusMessage = null, translationOffer = null) }
             return
         }
-        // Si el artículo ya está en el idioma del móvil no hay nada que traducir: se avisa sin llamar a la IA.
+        // Si el artículo ya está en el idioma del móvil no hay nada que traducir: se avisa sin llamar a nadie.
         val targetLang = repository.aiOutputLanguage()
         val articleLang = dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer.detectLanguage(article.contentMarkdown)
         if (articleLang == targetLang) {
             updateArticleAi(article.id) {
-                it.copy(statusMessage = appContext.getString(R.string.translation_already_in_language))
+                it.copy(statusMessage = appContext.getString(R.string.translation_already_in_language), translationOffer = null)
             }
             return
         }
@@ -1397,69 +1416,264 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         val blocks = dev.cpsaul.noticias.ai.ArticleTranslationBlocks.split(
             dev.cpsaul.noticias.domain.engine.PageChromeFilter.clean(article.contentMarkdown)
         )
-        updateArticleAi(article.id) {
-            it.copy(isTranslating = true, translationComplete = false, statusMessage = null)
-        }
+        // 1.25.0: titular y cuerpo van juntos, así el artículo nunca queda a medias.
+        val hasTitle = article.title.isNotBlank()
+        val inputs = (if (hasTitle) listOf(article.title) else emptyList()) + blocks.filter { it.translatable }.map { it.text }
+        val chosen = translator ?: _uiState.value.defaultTranslator
+        updateArticleAi(article.id) { it.copy(isTranslating = true, statusMessage = null, translationOffer = null) }
         launchCancellableAiTask(article.id) {
-            val origin = ExecutionTarget.DEEPL
-            // 1.13.0: la traducción va siempre por DeepL (clave del usuario), sin pasar a la IA si falla.
-            // 1.13.1: lo que devuelve DeepL se enseña entero, sin la comprobación de la IA generativa
-            // (ver DeepLArticleTranslator): esa comprobación dejaba párrafos y el titular en alemán.
-            fun fail(error: dev.cpsaul.noticias.ai.DeepLError, httpCode: Int = 0) {
-                // 1.13.3: los fallos de DeepL también van al informe de errores (salvo no tener clave o permiso).
-                if (error != dev.cpsaul.noticias.ai.DeepLError.NO_KEY && error != dev.cpsaul.noticias.ai.DeepLError.NO_CONSENT) {
-                    ErrorLog.record(
-                        appContext,
-                        "Traducción con DeepL",
-                        IllegalStateException("DeepL: $error" + if (httpCode > 0) " (HTTP $httpCode)" else "")
-                    )
-                }
-                updateArticleAi(article.id) {
-                    it.copy(isLoading = false, isTranslating = false, statusMessage = deepLErrorMessage(error))
-                }
-                if (error == dev.cpsaul.noticias.ai.DeepLError.QUOTA_EXCEEDED) refreshDeepLUsage()
-            }
             try {
-                // 1.25.0: titular y cuerpo van juntos a DeepL, en una sola petición (antes, una por bloque
-                // de 1.500 caracteres y otra para el titular), así el artículo nunca queda a medias.
-                val needTitle = _uiState.value.articleAiStates[article.id]?.translatedTitle == null && article.title.isNotBlank()
-                val bodyInputs = blocks.filter { it.translatable }.map { it.text }
-                val inputs = (if (needTitle) listOf(article.title) else emptyList()) + bodyInputs
-                val res = repository.translateBlocksWithDeepL(article.id, inputs)
-                if (res is dev.cpsaul.noticias.ai.DeepLResult.Failure) {
-                    fail(res.error, res.httpCode)
-                    return@launchCancellableAiTask
-                }
-                val translated = (res as dev.cpsaul.noticias.ai.DeepLResult.Success).data
-                val title = if (needTitle) {
-                    dev.cpsaul.noticias.ai.ArticleTranslationBlocks.cleanTitle(translated.texts.first())
+                if (chosen == dev.cpsaul.noticias.ai.ArticleTranslator.DEEPL) {
+                    translateWithDeepL(article.id, blocks, inputs, hasTitle)
                 } else {
-                    null
-                }
-                val fullText = dev.cpsaul.noticias.ai.DeepLArticleTranslator.join(
-                    blocks = blocks,
-                    indices = blocks.indices.filter { blocks[it].translatable },
-                    translations = translated.texts.drop(if (needTitle) 1 else 0)
-                )
-                // Uso del mes: si pasa del 80 % del límite, se avisa junto a la traducción. 1.25.0: ya no se
-                // pregunta a DeepL tras cada artículo; se suma lo enviado y se consulta como mucho una vez al día.
-                val usage = deepLUsageAfter(translated.charsSent)
-                updateArticleAi(article.id) {
-                    it.copy(
-                        isLoading = false,
-                        isTranslating = false,
-                        translatedTitle = title?.takeIf { t -> t.isNotBlank() } ?: it.translatedTitle,
-                        translatedBody = fullText,
-                        translationOrigin = origin,
-                        showTranslation = true,
-                        translationComplete = true,
-                        statusMessage = usage?.takeIf { u -> u.nearLimit }?.let { u -> deepLNearLimitMessage(u) }
-                    )
+                    translateWithGoogle(article.id, blocks, inputs, hasTitle, articleLang, targetLang)
                 }
             } finally {
                 updateArticleAi(article.id) { it.copy(isTranslating = false) }
             }
         }
+    }
+
+    /**
+     * 1.13.0: con la clave del usuario y sin pasar a la IA si falla. 1.13.1: lo que devuelve DeepL se enseña
+     * entero, sin la comprobación de la IA generativa (ver DeepLArticleTranslator).
+     */
+    private suspend fun translateWithDeepL(
+        articleId: String,
+        blocks: List<dev.cpsaul.noticias.ai.ArticleTranslationBlocks.Block>,
+        inputs: List<String>,
+        hasTitle: Boolean
+    ) {
+        when (val res = repository.translateBlocksWithDeepL(articleId, inputs)) {
+            is dev.cpsaul.noticias.ai.DeepLResult.Failure -> onDeepLTranslationFailed(articleId, res.error, res.httpCode)
+            is dev.cpsaul.noticias.ai.DeepLResult.Success -> {
+                // Uso del mes: si pasa del 80 % del límite, se avisa junto a la traducción. 1.25.0: ya no se
+                // pregunta a DeepL tras cada artículo; se suma lo enviado y se consulta como mucho una vez al día.
+                val usage = deepLUsageAfter(res.data.charsSent)
+                showTranslatedArticle(
+                    articleId, blocks, res.data.texts, hasTitle, ExecutionTarget.DEEPL,
+                    note = usage?.takeIf { it.nearLimit }?.let { deepLNearLimitMessage(it) }
+                )
+            }
+        }
+    }
+
+    private fun onDeepLTranslationFailed(articleId: String, error: dev.cpsaul.noticias.ai.DeepLError, httpCode: Int) {
+        // 1.13.3: los fallos de DeepL también van al informe de errores (salvo no tener clave o permiso).
+        if (error != dev.cpsaul.noticias.ai.DeepLError.NO_KEY && error != dev.cpsaul.noticias.ai.DeepLError.NO_CONSENT) {
+            ErrorLog.record(
+                appContext,
+                "Traducción con DeepL",
+                IllegalStateException("DeepL: $error" + if (httpCode > 0) " (HTTP $httpCode)" else "")
+            )
+        }
+        if (error == dev.cpsaul.noticias.ai.DeepLError.QUOTA_EXCEEDED) preferences.setDeepLQuotaExhausted(true)
+        updateArticleAi(articleId) {
+            it.copy(
+                isLoading = false,
+                isTranslating = false,
+                statusMessage = deepLErrorMessage(error),
+                translationOffer = dev.cpsaul.noticias.ai.TranslationOffer.UseGoogle
+                    .takeIf { dev.cpsaul.noticias.ai.TranslatorChoice.offersGoogle(error) }
+            )
+        }
+        if (error == dev.cpsaul.noticias.ai.DeepLError.QUOTA_EXCEEDED) {
+            refreshDeepLUsage()
+        }
+    }
+
+    /** ML Kit en el móvil (1.38.0). Si DeepL ya tradujo antes este artículo, se enseña lo suyo, que es mejor. */
+    private suspend fun translateWithGoogle(
+        articleId: String,
+        blocks: List<dev.cpsaul.noticias.ai.ArticleTranslationBlocks.Block>,
+        inputs: List<String>,
+        hasTitle: Boolean,
+        sourceLang: String,
+        targetLang: String
+    ) {
+        val saved = repository.translateBlocksWithDeepL(articleId, inputs, cacheOnly = true)
+        if (saved is dev.cpsaul.noticias.ai.DeepLResult.Success) {
+            showTranslatedArticle(articleId, blocks, saved.data.texts, hasTitle, ExecutionTarget.DEEPL, note = null)
+            return
+        }
+        when (val res = repository.translateBlocksOnDevice(articleId, inputs, sourceLang, targetLang)) {
+            is dev.cpsaul.noticias.ai.OnDeviceResult.Success -> {
+                val state = _uiState.value
+                val note = when {
+                    state.isOffline -> R.string.google_translation_offline_note
+                    state.settings.deepLQuotaExhausted -> R.string.google_translation_quota_note
+                    else -> R.string.google_translation_note
+                }
+                showTranslatedArticle(
+                    articleId, blocks, res.texts, hasTitle, ExecutionTarget.GOOGLE_ON_DEVICE, appContext.getString(note)
+                )
+            }
+            is dev.cpsaul.noticias.ai.OnDeviceResult.Failure -> onGoogleTranslationFailed(articleId, res)
+        }
+    }
+
+    private fun onGoogleTranslationFailed(articleId: String, failure: dev.cpsaul.noticias.ai.OnDeviceResult.Failure) {
+        failure.cause?.let { ErrorLog.record(appContext, "Traducción en el móvil", it) }
+        val missing = failure.missing
+        val canDownload = missing.isNotEmpty() && network.isOnline()
+        val message = when (failure.error) {
+            dev.cpsaul.noticias.ai.OnDeviceError.UNKNOWN_LANGUAGE -> appContext.getString(R.string.google_err_unknown_language)
+            dev.cpsaul.noticias.ai.OnDeviceError.FAILED -> appContext.getString(R.string.google_err_failed)
+            dev.cpsaul.noticias.ai.OnDeviceError.MISSING_LANGUAGE -> appContext.getString(
+                when {
+                    !canDownload -> R.string.google_err_missing_offline
+                    network.isMetered() -> R.string.google_err_missing_metered
+                    else -> R.string.google_err_missing
+                },
+                languageNames(missing),
+                missing.size * dev.cpsaul.noticias.ai.OnDeviceLanguages.DOWNLOAD_MB
+            )
+        }
+        updateArticleAi(articleId) {
+            it.copy(
+                isLoading = false,
+                isTranslating = false,
+                statusMessage = message,
+                translationOffer = if (canDownload) dev.cpsaul.noticias.ai.TranslationOffer.Download(missing) else null
+            )
+        }
+    }
+
+    private fun showTranslatedArticle(
+        articleId: String,
+        blocks: List<dev.cpsaul.noticias.ai.ArticleTranslationBlocks.Block>,
+        texts: List<String>,
+        hasTitle: Boolean,
+        origin: ExecutionTarget,
+        note: String?
+    ) {
+        val title = if (hasTitle) dev.cpsaul.noticias.ai.ArticleTranslationBlocks.cleanTitle(texts.first()) else ""
+        val body = dev.cpsaul.noticias.ai.DeepLArticleTranslator.join(
+            blocks = blocks,
+            indices = blocks.indices.filter { blocks[it].translatable },
+            translations = texts.drop(if (hasTitle) 1 else 0)
+        )
+        updateArticleAi(articleId) {
+            it.copy(
+                isLoading = false,
+                isTranslating = false,
+                translatedTitle = title.ifBlank { null },
+                translatedBody = body,
+                translationOrigin = origin,
+                showTranslation = true,
+                translationComplete = true,
+                statusMessage = note,
+                translationOffer = null
+            )
+        }
+    }
+
+    /** El botón que sale junto al aviso de la traducción. */
+    fun acceptTranslationOffer(article: ArticleEntity) {
+        when (val offer = _uiState.value.articleAiStates[article.id]?.translationOffer) {
+            null -> Unit
+            dev.cpsaul.noticias.ai.TranslationOffer.UseGoogle ->
+                translateArticle(article, dev.cpsaul.noticias.ai.ArticleTranslator.GOOGLE_ON_DEVICE)
+            is dev.cpsaul.noticias.ai.TranslationOffer.Download -> {
+                updateArticleAi(article.id) { it.copy(translationOffer = null) }
+                launchCancellableAiTask(article.id) {
+                    // El aviso ya dijo el tamaño y, si toca, que gasta datos: tocar el botón es aceptarlo.
+                    val ready = offer.languages.all { downloadLanguage(it, allowMobileData = true) }
+                    if (ready) {
+                        translateArticle(article, dev.cpsaul.noticias.ai.ArticleTranslator.GOOGLE_ON_DEVICE)
+                    } else {
+                        updateArticleAi(article.id) {
+                            it.copy(
+                                isLoading = false,
+                                statusMessage = appContext.getString(R.string.google_err_download),
+                                translationOffer = offer
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** Mira qué idiomas hay en el móvil (al abrir Ajustes › Traducción). Lo que se está descargando no se toca. */
+    fun refreshTranslationLanguages() {
+        viewModelScope.launch {
+            val downloaded = try {
+                onDeviceTranslator.downloadedLanguages()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ErrorLog.record(appContext, "Idiomas para traducir en el móvil", e)
+                return@launch
+            }
+            _uiState.update { state ->
+                val known = state.translationLanguages
+                val offered = dev.cpsaul.noticias.ai.OnDeviceLanguages.offered(repository.aiOutputLanguage())
+                state.copy(
+                    translationLanguages = offered.associateWith { language ->
+                        when {
+                            language in downloaded -> dev.cpsaul.noticias.ai.LanguageModelState.READY
+                            known[language] == dev.cpsaul.noticias.ai.LanguageModelState.READY || known[language] == null ->
+                                dev.cpsaul.noticias.ai.LanguageModelState.NOT_DOWNLOADED
+                            else -> known.getValue(language)
+                        }
+                    }
+                )
+            }
+        }
+    }
+
+    /** Descarga desde Ajustes. Con datos móviles, la pantalla ya ha preguntado antes ([allowMobileData]). */
+    fun downloadTranslationLanguage(language: String, allowMobileData: Boolean) {
+        if (_uiState.value.translationLanguages[language] == dev.cpsaul.noticias.ai.LanguageModelState.DOWNLOADING) return
+        if (!network.isOnline()) {
+            _uiState.update { it.copy(snackbarMessage = appContext.getString(R.string.offline_needs_network)) }
+            return
+        }
+        viewModelScope.launch { downloadLanguage(language, allowMobileData) }
+    }
+
+    fun deleteTranslationLanguage(language: String) {
+        viewModelScope.launch {
+            try {
+                onDeviceTranslator.delete(language)
+                setLanguageState(language, dev.cpsaul.noticias.ai.LanguageModelState.NOT_DOWNLOADED)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ErrorLog.record(appContext, "Borrar idioma del móvil", e)
+                _uiState.update { it.copy(snackbarMessage = appContext.getString(R.string.google_err_delete)) }
+            }
+        }
+    }
+
+    fun isNetworkMetered(): Boolean = network.isMetered()
+
+    /** true si el idioma queda listo. */
+    private suspend fun downloadLanguage(language: String, allowMobileData: Boolean): Boolean {
+        setLanguageState(language, dev.cpsaul.noticias.ai.LanguageModelState.DOWNLOADING)
+        return try {
+            onDeviceTranslator.download(language, allowMobileData)
+            setLanguageState(language, dev.cpsaul.noticias.ai.LanguageModelState.READY)
+            true
+        } catch (e: CancellationException) {
+            setLanguageState(language, dev.cpsaul.noticias.ai.LanguageModelState.NOT_DOWNLOADED)
+            throw e
+        } catch (e: Exception) {
+            ErrorLog.record(appContext, "Descargar idioma para traducir", e)
+            setLanguageState(language, dev.cpsaul.noticias.ai.LanguageModelState.ERROR)
+            false
+        }
+    }
+
+    private fun setLanguageState(language: String, value: dev.cpsaul.noticias.ai.LanguageModelState) =
+        _uiState.update { it.copy(translationLanguages = it.translationLanguages + (language to value)) }
+
+    /** «alemán y español», en el idioma de la app. */
+    private fun languageNames(codes: Set<String>): String {
+        val locale = appContext.resources.configuration.locales[0]
+        return android.icu.text.ListFormatter.getInstance(locale)
+            .format(codes.map { java.util.Locale.forLanguageTag(it).getDisplayLanguage(locale) })
     }
 
     /** Texto del error de DeepL: nombra DeepL y dice qué hacer. */
@@ -1491,6 +1705,8 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     fun setDeepLApiKey(key: String, consentAccepted: Boolean) {
         if (consentAccepted) preferences.setDeepLConsentAccepted(true)
         preferences.setDeepLApiKey(key)
+        // Otra clave es otro cupo.
+        preferences.setDeepLQuotaExhausted(false)
         _uiState.update { it.copy(deepLUsage = null) }
         refreshDeepLUsage()
     }
@@ -1515,9 +1731,28 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         val fetched = (repository.deepLUsage() as? dev.cpsaul.noticias.ai.DeepLResult.Success)?.data
         if (fetched != null) {
             deepLUsageCheckedAt = now
+            clearQuotaIfRenewed(fetched)
             _uiState.update { it.copy(deepLUsage = fetched) }
         }
         return fetched
+    }
+
+    /**
+     * Con el cupo agotado, mira como mucho una vez al día si se ha renovado: el plan gratis no dice cuándo
+     * (1.38.0). En cuanto se renueva, el lector vuelve a traducir con DeepL.
+     */
+    private fun recheckDeepLQuota() {
+        if (!preferences.state.value.deepLQuotaExhausted) return
+        val now = System.currentTimeMillis()
+        if (now - preferences.deepLQuotaCheckedAt < DEEPL_USAGE_MAX_AGE_MS) return
+        preferences.deepLQuotaCheckedAt = now
+        refreshDeepLUsage()
+    }
+
+    private fun clearQuotaIfRenewed(usage: dev.cpsaul.noticias.ai.DeepLUsage) {
+        if (preferences.state.value.deepLQuotaExhausted && dev.cpsaul.noticias.ai.TranslatorChoice.quotaRenewed(usage)) {
+            preferences.setDeepLQuotaExhausted(false)
+        }
     }
 
     /** Pide a DeepL los caracteres usados este mes (para Ajustes y el aviso del límite). */
@@ -1526,6 +1761,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             when (val res = repository.deepLUsage()) {
                 is dev.cpsaul.noticias.ai.DeepLResult.Success -> {
                     deepLUsageCheckedAt = System.currentTimeMillis()
+                    clearQuotaIfRenewed(res.data)
                     _uiState.update { it.copy(deepLUsage = res.data) }
                 }
                 is dev.cpsaul.noticias.ai.DeepLResult.Failure -> if (res.error == dev.cpsaul.noticias.ai.DeepLError.BAD_KEY) {
@@ -2043,7 +2279,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun launchCancellableAiTask(articleId: String, block: suspend () -> Unit) {
         activeAiJob?.cancel()
-        updateArticleAi(articleId) { it.copy(isLoading = true, statusMessage = null) }
+        updateArticleAi(articleId) { it.copy(isLoading = true, statusMessage = null, translationOffer = null) }
         activeAiArticleId = articleId
         activeAiJob = viewModelScope.launch {
             try {

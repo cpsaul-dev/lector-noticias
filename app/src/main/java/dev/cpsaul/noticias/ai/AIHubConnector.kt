@@ -105,7 +105,9 @@ enum class ExecutionTarget {
     CHATGPT_OAUTH,
     DETERMINISTIC_FALLBACK,
     /** Traducción con DeepL (1.13.0): no es IA generativa, pero el lector dice de dónde salió. */
-    DEEPL
+    DEEPL,
+    /** Traducción en el móvil con ML Kit de Google (1.38.0): sin conexión o sin cupo de DeepL. */
+    GOOGLE_ON_DEVICE
 }
 
 sealed class AIException(message: String) : Exception(message) {

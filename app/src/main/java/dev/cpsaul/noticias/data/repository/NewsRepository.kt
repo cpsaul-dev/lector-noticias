@@ -11,6 +11,9 @@ import dev.cpsaul.noticias.ai.DeepLError
 import dev.cpsaul.noticias.ai.DeepLMarkdown
 import dev.cpsaul.noticias.ai.DeepLResult
 import dev.cpsaul.noticias.ai.DeepLUsage
+import dev.cpsaul.noticias.ai.OnDeviceError
+import dev.cpsaul.noticias.ai.OnDeviceLanguages
+import dev.cpsaul.noticias.ai.OnDeviceResult
 import dev.cpsaul.noticias.ai.ExecutionTarget
 import dev.cpsaul.noticias.ai.StorySourceItem
 import dev.cpsaul.noticias.ai.StoredSummary
@@ -63,6 +66,7 @@ sealed interface AddFeedResult {
 private const val STORY_SUMMARY_ACTION = "STORY_SUMMARY"
 private const val TRANSLATE_BLOCK_ACTION = "TRANSLATE_BLOCK"
 private const val TRANSLATE_DEEPL_ACTION = "TRANSLATE_DEEPL"
+private const val TRANSLATE_GOOGLE_ACTION = "TRANSLATE_GOOGLE_ON_DEVICE"
 
 class NewsRepository(
     private val dao: NewsDao,
@@ -81,7 +85,9 @@ class NewsRepository(
     /** Lo que cada medio tiene arriba en su feed (1.31.0); null en tests que no lo miran. */
     private val prominenceStore: dev.cpsaul.noticias.data.local.FeedProminenceStore? = null,
     /** ¿Hay red? (1.34.0) Sin ella no se llama a DeepL. */
-    private val isOnline: () -> Boolean = { true }
+    private val isOnline: () -> Boolean = { true },
+    /** Traducción en el móvil (1.38.0), para cuando DeepL no puede. */
+    private val onDeviceTranslator: dev.cpsaul.noticias.ai.OnDeviceTranslator? = null
 ) {
     /** Corta las descargas de noticias en curso (al irse la red). */
     fun cancelPendingDownloads() = fetcher.cancelPending()
@@ -586,7 +592,9 @@ class NewsRepository(
     suspend fun translateBlocksWithDeepL(
         articleId: String,
         blocks: List<String>,
-        targetLanguage: String = aiOutputLanguage()
+        targetLanguage: String = aiOutputLanguage(),
+        /** Solo lo ya guardado: si falta algo, no se llama a DeepL (1.38.0, cupo agotado). */
+        cacheOnly: Boolean = false
     ): DeepLResult<DeepLTranslatedBlocks> {
         val lang = targetLanguage.lowercase().take(2)
         val hashes = blocks.map { sha256("deepl|$lang|$it").take(16) }
@@ -597,6 +605,7 @@ class NewsRepository(
         }
         val missing = blocks.indices.filter { out[it] == null }
         if (missing.isEmpty()) return DeepLResult.Success(DeepLTranslatedBlocks(out.map { it.orEmpty() }, charsSent = 0))
+        if (cacheOnly) return DeepLResult.Failure(DeepLError.NETWORK)
         val key = deepLApiKey().trim()
         if (key.isEmpty()) return DeepLResult.Failure(DeepLError.NO_KEY)
         if (!deepLConsent()) return DeepLResult.Failure(DeepLError.NO_CONSENT)
@@ -625,6 +634,58 @@ class NewsRepository(
             )
         }
         return DeepLResult.Success(DeepLTranslatedBlocks(out.map { it.orEmpty() }, charsSent))
+    }
+
+    /**
+     * Traduce los bloques en el móvil con ML Kit (1.38.0), línea a línea como con DeepL. Tiene su propia
+     * caché: nunca se guarda como si fuera de DeepL. Es un traductor, no IA generativa: su salida tampoco
+     * pasa por `GroundingChecker`. O salen todos los bloques o ninguno.
+     */
+    suspend fun translateBlocksOnDevice(
+        articleId: String,
+        blocks: List<String>,
+        sourceLanguage: String,
+        targetLanguage: String = aiOutputLanguage()
+    ): OnDeviceResult {
+        val hashes = blocks.map { sha256("mlkit|$sourceLanguage|$targetLanguage|$it").take(16) }
+        val out = hashes.map { dao.getQuickActionCache(articleId, TRANSLATE_GOOGLE_ACTION, it)?.outputResult }.toMutableList()
+        val pending = blocks.indices.filter { out[it] == null }
+        if (pending.isEmpty()) return OnDeviceResult.Success(out.map { it.orEmpty() })
+        if (sourceLanguage == "unknown") return OnDeviceResult.Failure(OnDeviceError.UNKNOWN_LANGUAGE)
+        val translator = onDeviceTranslator ?: return OnDeviceResult.Failure(OnDeviceError.FAILED)
+        try {
+            val missing = OnDeviceLanguages.missing(sourceLanguage, targetLanguage, translator.downloadedLanguages())
+            if (missing.isNotEmpty()) return OnDeviceResult.Failure(OnDeviceError.MISSING_LANGUAGE, missing)
+            val lines = pending.map { DeepLMarkdown.lines(blocks[it]) }
+            val texts = lines.map { DeepLMarkdown.textsToTranslate(it) }
+            val translated = translator.translate(texts.flatten(), sourceLanguage, targetLanguage)
+            check(translated.size == texts.sumOf { it.size }) { "ML Kit devolvió ${translated.size} textos" }
+            var next = 0
+            val now = System.currentTimeMillis()
+            pending.forEachIndexed { k, i ->
+                val text = DeepLMarkdown.rebuild(lines[k], translated.subList(next, next + texts[k].size))
+                next += texts[k].size
+                out[i] = text
+                dao.upsertQuickActionCache(
+                    QuickActionCacheEntity(
+                        id = "$articleId-$TRANSLATE_GOOGLE_ACTION-${hashes[i]}",
+                        articleId = articleId,
+                        actionType = TRANSLATE_GOOGLE_ACTION,
+                        inputHash = hashes[i],
+                        outputResult = text,
+                        createdAt = now
+                    )
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return OnDeviceResult.Failure(OnDeviceError.FAILED, cause = e)
+        } catch (e: LinkageError) {
+            // El emulador x86_64 no lleva la librería nativa (ver build.gradle.kts).
+            return OnDeviceResult.Failure(OnDeviceError.FAILED, cause = e)
+        }
+        return OnDeviceResult.Success(out.map { it.orEmpty() })
     }
 
     /** Uso del mes de la cuenta de DeepL (caracteres usados y límite); null sin clave. */

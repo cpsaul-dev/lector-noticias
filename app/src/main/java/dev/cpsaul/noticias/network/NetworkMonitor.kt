@@ -58,6 +58,9 @@ class NetworkMonitor(context: Context) {
 
     fun isOnline(): Boolean = current() != NetworkState.NONE
 
+    /** Con datos móviles (o una red de pago): las descargas grandes piden permiso antes. */
+    fun isMetered(): Boolean = runCatching { manager?.isActiveNetworkMetered }.getOrNull() ?: true
+
     val states: Flow<NetworkState> = callbackFlow {
         val cm = manager
         val callback = object : ConnectivityManager.NetworkCallback() {

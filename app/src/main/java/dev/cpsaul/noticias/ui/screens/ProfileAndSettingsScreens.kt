@@ -464,7 +464,12 @@ fun SettingsScreen(
     onOpenAiHub: () -> Unit = {},
     /** Guarda la clave de DeepL (vacía = quitarla); true si se acaba de aceptar el aviso. */
     onSaveDeepLKey: (key: String, consentAccepted: Boolean) -> Unit = { _, _ -> },
-    onRefreshDeepLUsage: () -> Unit = {}
+    onRefreshDeepLUsage: () -> Unit = {},
+    /** Idiomas para traducir en el móvil (1.38.0). */
+    onRefreshTranslationLanguages: () -> Unit = {},
+    onDownloadTranslationLanguage: (language: String, allowMobileData: Boolean) -> Unit = { _, _ -> },
+    onDeleteTranslationLanguage: (language: String) -> Unit = {},
+    isNetworkMetered: () -> Boolean = { true }
 ) {
     var showFactCheckDialog by remember { mutableStateOf(false) }
     // 1.13.0: clave de DeepL para traducir y aviso de una sola vez (el texto sale a DeepL).
@@ -672,6 +677,14 @@ fun SettingsScreen(
                     )
                     // 1.15.0: cuánto queda del cupo gratis de este mes, a la vista.
                     if (hasDeepLKey && usage != null) DeepLUsageBar(usage)
+                    SettingsDivider()
+                    OnDeviceTranslationRow(
+                        languages = uiState.translationLanguages,
+                        onRefresh = onRefreshTranslationLanguages,
+                        onDownload = onDownloadTranslationLanguage,
+                        onDelete = onDeleteTranslationLanguage,
+                        isMetered = isNetworkMetered
+                    )
                 }
             }
 
@@ -1975,6 +1988,14 @@ fun AboutScreen(onBack: () -> Unit) {
                         iconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         title = "OkHttp & Jsoup",
                         subtitle = "Apache 2.0 / MIT"
+                    )
+                    SettingsDivider()
+                    SettingsRow(
+                        icon = Icons.Default.Build,
+                        iconContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        iconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        title = "ML Kit Translation (Google Translate)",
+                        subtitle = stringResource(R.string.about_mlkit)
                     )
                 }
             }

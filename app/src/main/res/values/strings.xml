@@ -899,4 +899,36 @@
     </plurals>
     <string name="learn_more_settings">Más ajustes</string>
     <string name="learn_more_settings_sub">Explicaciones, cuántos repasos, notas, exportar y borrar</string>
+    <!-- 1.38.0: traducción en el móvil (ML Kit de Google), sin conexión o sin cupo de DeepL -->
+    <string name="translate_with_google">Traducir con Google</string>
+    <string name="translate_with_deepl">Traducir con DeepL</string>
+    <string name="google_download_languages">Descargar y traducir</string>
+    <string name="ai_origin_google_translate">Google Translate</string>
+    <string name="google_translation_offline_note">Traducido en el móvil, sin conexión. Puede ser menos preciso que DeepL.</string>
+    <string name="google_translation_quota_note">Traducido en el móvil: el cupo de DeepL de este mes está agotado. Puede ser menos preciso.</string>
+    <string name="google_translation_note">Traducido en el móvil. Puede ser menos preciso que DeepL.</string>
+    <string name="google_err_unknown_language">No se reconoce el idioma del artículo, así que no se puede traducir en el móvil.</string>
+    <string name="google_err_failed">Google Translate no pudo traducir en el móvil. Prueba otra vez.</string>
+    <string name="google_err_missing">Para traducir en el móvil falta descargar: %1$s (unos %2$d MB).</string>
+    <string name="google_err_missing_metered">Para traducir en el móvil falta descargar: %1$s (unos %2$d MB). Ahora se usarían tus datos móviles.</string>
+    <string name="google_err_missing_offline">Para traducir en el móvil falta descargar: %1$s (unos %2$d MB). Hazlo cuando tengas conexión, en Perfil › Ajustes › Traducción.</string>
+    <string name="google_err_download">No se pudieron descargar los idiomas. Mira la conexión y prueba otra vez.</string>
+    <string name="google_err_delete">No se pudo borrar el idioma. Prueba otra vez.</string>
+    <string name="settings_google_title">Traducción en el móvil</string>
+    <string name="settings_google_none">Descarga idiomas para traducir sin conexión</string>
+    <string name="settings_google_ready">Listos: %1$s</string>
+    <string name="settings_google_body">Con Google Translate, dentro del móvil. Se usa sin conexión o cuando se agota el cupo de DeepL. Hacen falta el idioma del artículo y el tuyo.</string>
+    <string name="settings_google_built_in">Incluido</string>
+    <string name="settings_google_state_ready">Descargado</string>
+    <string name="settings_google_state_downloading">Descargando…</string>
+    <string name="settings_google_state_error">No se pudo descargar</string>
+    <string name="settings_google_state_size">Unos %1$d MB</string>
+    <string name="settings_google_download">Descargar</string>
+    <string name="settings_google_delete">Borrar</string>
+    <string name="settings_google_open">Abrir Google Translate</string>
+    <string name="settings_google_mobile_data_title">¿Usar datos móviles?</string>
+    <string name="settings_google_mobile_data_body">%1$s ocupa unos %2$d MB y ahora no estás en una wifi.</string>
+    <string name="settings_google_privacy">La traducción se hace en el móvil. Google recibe datos de uso: idiomas, tamaño del texto y modelo del móvil.</string>
+    <string name="google_translate_disclaimer">Este servicio puede contener traducciones realizadas con la tecnología de Google. Google renuncia a todas las garantías relacionadas con las traducciones, expresas o implícitas, incluidas las de exactitud, fiabilidad y las implícitas de comerciabilidad, idoneidad para un fin determinado y no infracción.</string>
+    <string name="about_mlkit">Traduce en el móvil. Condiciones de ML Kit de Google</string>
 </resources>

@@ -92,6 +92,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalFloatingToolbar
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -118,6 +119,7 @@ import dev.cpsaul.noticias.ui.components.PagerGestureSlop
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -1336,6 +1338,13 @@ fun ArticleDetailScreen(
     showFloatingAiButton: Boolean = true,
     onShowOriginal: () -> Unit = {},
     onShowTranslation: () -> Unit = {},
+    /** Quién traduce si se toca «Traducir» (1.38.0): con Google, el botón lo dice. */
+    translator: dev.cpsaul.noticias.ai.ArticleTranslator = dev.cpsaul.noticias.ai.ArticleTranslator.DEEPL,
+    /** DeepL puede traducir ahora: una traducción de Google ofrece repetirla con DeepL. */
+    deepLAvailable: Boolean = false,
+    /** El botón junto al aviso de la traducción: «Traducir con Google» o «Descargar». */
+    onTranslationOffer: () -> Unit = {},
+    onTranslateWithDeepL: () -> Unit = {},
     onLearningSheetShown: () -> Unit = {},
     /** Palabras que aún no dominas (minúscula): se marcan en el texto al leer en modo aprender. */
     learningMarkedWords: Set<String> = emptySet(),
@@ -1747,6 +1756,23 @@ fun ArticleDetailScreen(
                 if (!aiState.statusMessage.isNullOrBlank()) {
                     item { ReaderNote(text = aiState.statusMessage) }
                 }
+                val translationAction: Pair<Int, () -> Unit>? = when {
+                    aiState.isLoading -> null
+                    aiState.translationOffer is dev.cpsaul.noticias.ai.TranslationOffer.UseGoogle ->
+                        R.string.translate_with_google to onTranslationOffer
+                    aiState.translationOffer is dev.cpsaul.noticias.ai.TranslationOffer.Download ->
+                        R.string.google_download_languages to onTranslationOffer
+                    aiState.showTranslation && deepLAvailable && aiState.translationOrigin == ExecutionTarget.GOOGLE_ON_DEVICE ->
+                        R.string.translate_with_deepl to onTranslateWithDeepL
+                    else -> null
+                }
+                if (translationAction != null) {
+                    item(key = "translation_action") {
+                        FilledTonalButton(onClick = translationAction.second) {
+                            Text(stringResource(translationAction.first), maxLines = 1, softWrap = false)
+                        }
+                    }
+                }
 
                 // Error de «Aprender», visible en el lector (mientras genera, solo gira el botón de IA)
                 if (learningPrefs.enabled && !learningState.isVariantLoading &&
@@ -1781,19 +1807,23 @@ fun ArticleDetailScreen(
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(18.dp)
                                 )
-                                Text(
-                                    text = buildString {
-                                        append(
-                                            if (aiState.showTranslation) stringResource(R.string.translation_label)
-                                            else stringResource(R.string.translation_available)
-                                        )
-                                        if (translationOriginLabel != null) append(" · ").append(translationOriginLabel)
-                                    },
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                if (aiState.showTranslation && aiState.translationOrigin == ExecutionTarget.GOOGLE_ON_DEVICE) {
+                                    GoogleTranslateBadge()
+                                } else {
+                                    Text(
+                                        text = buildString {
+                                            append(
+                                                if (aiState.showTranslation) stringResource(R.string.translation_label)
+                                                else stringResource(R.string.translation_available)
+                                            )
+                                            if (translationOriginLabel != null) append(" · ").append(translationOriginLabel)
+                                        },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                             if (hasTranslation) {
                                 TextButton(onClick = if (aiState.showTranslation) onShowOriginal else onShowTranslation) {
@@ -2091,6 +2121,7 @@ fun ArticleDetailScreen(
                         showFactCheckSheet = true
                     },
                     onStopAi = { onStopAi(cancelledText) },
+                    translator = translator,
                     onOpenTextReport = { showTextReportSheet = true },
                     onAsk = { showAskPanel = true },
                     onOpenLearning = if (learningPrefs.enabled) {
@@ -2680,6 +2711,22 @@ private fun TimelineCard(
     }
 }
 
+/**
+ * Insignia oficial «powered by Google Translate» (1.38.0): Google obliga a ponerla, sin modificar, junto a
+ * cada traducción suya, también sin conexión. Va a color sobre claro y en blanco sobre oscuro.
+ */
+@Composable
+private fun GoogleTranslateBadge() {
+    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    androidx.compose.foundation.Image(
+        painter = androidx.compose.ui.res.painterResource(
+            if (dark) R.drawable.google_translate_badge_white else R.drawable.google_translate_badge
+        ),
+        contentDescription = stringResource(R.string.translation_label) + " · " + stringResource(R.string.ai_origin_google_translate),
+        modifier = Modifier.height(16.dp)
+    )
+}
+
 /** Nombre de dónde salió un resultado de IA, o null si no salió de ninguna IA. */
 @Composable
 private fun aiOriginLabel(target: ExecutionTarget?): String? = when (target) {
@@ -2687,6 +2734,7 @@ private fun aiOriginLabel(target: ExecutionTarget?): String? = when (target) {
     ExecutionTarget.CLOUD_GATEWAY -> stringResource(R.string.ai_origin_cloud)
     ExecutionTarget.CHATGPT_OAUTH -> stringResource(R.string.ai_origin_chatgpt)
     ExecutionTarget.DEEPL -> stringResource(R.string.ai_origin_deepl)
+    ExecutionTarget.GOOGLE_ON_DEVICE -> stringResource(R.string.ai_origin_google_translate)
     ExecutionTarget.DETERMINISTIC_FALLBACK, null -> null
 }
 
@@ -3182,6 +3230,8 @@ fun FloatingAiActionHub(
     onCheckFactCheckers: () -> Unit,
     onStopAi: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Quién traduce ahora: Google pide que el botón lo nombre (1.38.0). */
+    translator: dev.cpsaul.noticias.ai.ArticleTranslator = dev.cpsaul.noticias.ai.ArticleTranslator.DEEPL,
     /** «Cómo está hecho» (1.22.0): señales del propio texto, sin IA. Nulo: no sale. */
     onOpenTextReport: (() -> Unit)? = null,
     /** Abre la hoja «Aprender» del artículo. Nulo si el modo aprender idiomas está apagado: no sale. */
@@ -3217,7 +3267,13 @@ fun FloatingAiActionHub(
             ) {
                 if (!verifyOpen) {
                     AiMenuPill(Icons.Default.AutoAwesome, stringResource(R.string.ai_tile_summary)) { act(onSummarize) }
-                    AiMenuPill(Icons.Default.Translate, stringResource(R.string.quick_action_translate)) {
+                    AiMenuPill(
+                        Icons.Default.Translate,
+                        stringResource(
+                            if (translator == dev.cpsaul.noticias.ai.ArticleTranslator.GOOGLE_ON_DEVICE) R.string.translate_with_google
+                            else R.string.quick_action_translate
+                        )
+                    ) {
                         act { onQuickAction(ActionKind.TRANSLATE) }
                     }
                     if (onAsk != null) {
