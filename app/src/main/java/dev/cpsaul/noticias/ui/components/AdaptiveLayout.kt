@@ -12,7 +12,6 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,25 +23,32 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
 /**
- * Cómo se reparte la pantalla (1.39.0). En un móvil en vertical es siempre [Phone]: píldora abajo, una
- * columna y el lector a pantalla completa.
+ * Cómo se reparte la pantalla (1.41.0, diseño «Una sola fila arriba»). En un móvil en vertical es siempre
+ * [Phone]: píldora abajo y una columna. El lector va siempre a pantalla completa.
  */
 data class AdaptiveLayout(
-    /** Portada, Artículos y Aprender en un carril a la izquierda en vez de la píldora. */
+    /** Móvil tumbado: Portada, Artículos y Aprender en un carril, porque de alto no sobra nada. */
     val useRail: Boolean = false,
-    /** Lista y artículo a la vez. */
-    val twoPane: Boolean = false,
-    /** Ancho de la lista cuando hay artículo al lado. */
-    val listPaneWidth: Dp = 0.dp,
-    /** Columnas de noticias en Portada y Artículos. */
+    /** Tablet y plegable abierto: Portada, cada categoría y Aprender en una fila arriba. */
+    val topTabs: Boolean = false,
+    /** La fila de pestañas va debajo del logo y los iconos porque a su lado no cabe. */
+    val stackedTopBar: Boolean = false,
+    /** Aprender en dos partes: el camino a la izquierda y el paso elegido a la derecha. */
+    val learnTwoPane: Boolean = false,
+    /** Columnas de noticias. */
     val newsColumns: Int = 1
 ) {
+    /** Portada compuesta: la principal en el centro y dos noticias a cada lado. */
+    val composedFront: Boolean get() = topTabs && newsColumns >= 3
+
+    /** Margen a los lados del contenido. */
+    val pageMargin: Dp get() = if (topTabs && !stackedTopBar) 40.dp else if (topTabs) 32.dp else 0.dp
+
     companion object {
         val Phone = AdaptiveLayout()
     }
@@ -55,63 +61,52 @@ val SINGLE_COLUMN_MAX_WIDTH = 720.dp
 val LEARN_MAX_WIDTH = 600.dp
 
 private const val WIDTH_MEDIUM = 600
+private const val WIDTH_LEARN_TWO_PANE = 720
 private const val WIDTH_EXPANDED = 840
+private const val WIDTH_ONE_ROW_BAR = 1000
+private const val WIDTH_FOUR_COLUMNS = 1100
 private const val HEIGHT_MEDIUM = 480
 private const val RAIL_WIDTH = 80
-private const val LIST_PANE_SHARE = 0.38f
-private const val LIST_PANE_MIN = 340f
-private const val LIST_PANE_MAX = 420f
 
 /**
  * Reparto según el tamaño de la ventana (los cortes de WindowSizeClass: 600 y 840 dp de ancho, 480 de
  * alto), no según el aparato: vale igual para tablet, plegable y pantalla dividida.
- *
- * [foldDp] es la distancia del borde izquierdo a un pliegue vertical a medio abrir; la lista y el
- * artículo quedan entonces cada uno en su mitad.
  */
-fun adaptiveLayoutFor(widthDp: Int, heightDp: Int, foldDp: Float? = null): AdaptiveLayout {
+fun adaptiveLayoutFor(widthDp: Int, heightDp: Int): AdaptiveLayout {
     if (widthDp < WIDTH_MEDIUM) return AdaptiveLayout.Phone
-    val content = (widthDp - RAIL_WIDTH).toFloat()
-    // Un móvil tumbado es ancho pero muy bajo: dos paneles no dejarían ver ni un titular entero.
-    val tallEnough = heightDp >= HEIGHT_MEDIUM
-    val foldList = foldDp?.minus(RAIL_WIDTH)?.takeIf { it >= content * 0.3f && it <= content * 0.7f }
-    val twoPane = tallEnough && (widthDp >= WIDTH_EXPANDED || foldList != null)
+    if (heightDp < HEIGHT_MEDIUM) {
+        return AdaptiveLayout(useRail = true, newsColumns = if (widthDp - RAIL_WIDTH >= WIDTH_MEDIUM) 2 else 1)
+    }
     return AdaptiveLayout(
-        useRail = true,
-        twoPane = twoPane,
-        listPaneWidth = when {
-            !twoPane -> 0.dp
-            foldList != null -> foldList.dp
-            else -> (content * LIST_PANE_SHARE).coerceIn(LIST_PANE_MIN, LIST_PANE_MAX).dp
-        },
-        newsColumns = if (!twoPane && content >= WIDTH_MEDIUM) 2 else 1
+        topTabs = true,
+        stackedTopBar = widthDp < WIDTH_ONE_ROW_BAR,
+        learnTwoPane = widthDp >= WIDTH_LEARN_TWO_PANE,
+        newsColumns = when {
+            widthDp >= WIDTH_FOUR_COLUMNS -> 4
+            widthDp >= WIDTH_EXPANDED -> 3
+            else -> 2
+        }
     )
 }
 
 @Composable
 fun rememberAdaptiveLayout(): AdaptiveLayout {
     val configuration = LocalConfiguration.current
-    val density = LocalDensity.current
-    val fold = currentWindowAdaptiveInfoV2().windowPosture.hingeList.firstOrNull { it.isVertical && it.isSeparating }
-    return remember(configuration.screenWidthDp, configuration.screenHeightDp, density, fold) {
-        adaptiveLayoutFor(
-            widthDp = configuration.screenWidthDp,
-            heightDp = configuration.screenHeightDp,
-            foldDp = fold?.let { it.bounds.left / density.density }
-        )
+    return remember(configuration.screenWidthDp, configuration.screenHeightDp) {
+        adaptiveLayoutFor(widthDp = configuration.screenWidthDp, heightDp = configuration.screenHeightDp)
     }
 }
 
 /** Reparto de la pantalla para las listas; sin nadie que lo ponga (pruebas de una pantalla suelta), móvil. */
 val LocalAdaptiveLayout = staticCompositionLocalOf { AdaptiveLayout.Phone }
 
-/** El artículo abierto en el panel de al lado, para marcarlo en la lista; null si no hay panel. */
-val LocalOpenArticleId = androidx.compose.runtime.compositionLocalOf<String?> { null }
-
 /** Lo que se puede poner en una [NewsList]: elementos a todo lo ancho y noticias, que van en columnas. */
 interface NewsListScope {
     fun wide(key: Any? = null, content: @Composable () -> Unit)
     fun <T> news(items: List<T>, key: (T) -> Any, content: @Composable (T) -> Unit)
+
+    /** Una noticia que ocupa [columns] columnas (todas si no hay tantas). */
+    fun lead(key: Any, columns: Int, content: @Composable () -> Unit)
 }
 
 /**
@@ -123,6 +118,8 @@ internal fun NewsList(
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
     columns: Int = LocalAdaptiveLayout.current.newsColumns,
+    /** Hueco entre columnas. */
+    columnGap: Dp = 0.dp,
     content: NewsListScope.() -> Unit
 ) {
     val position = rememberSaveable(saver = NewsListPosition.Saver) { NewsListPosition(0, 0) }
@@ -139,7 +136,8 @@ internal fun NewsList(
             columns = GridCells.Fixed(columns),
             state = position.grid,
             modifier = modifier,
-            contentPadding = contentPadding
+            contentPadding = contentPadding,
+            horizontalArrangement = Arrangement.spacedBy(columnGap)
         ) { GridNews(this).content() }
     }
 }
@@ -148,6 +146,7 @@ private class ColumnNews(private val scope: LazyListScope) : NewsListScope {
     override fun wide(key: Any?, content: @Composable () -> Unit) = scope.item(key = key) { content() }
     override fun <T> news(items: List<T>, key: (T) -> Any, content: @Composable (T) -> Unit) =
         scope.items(items, key = key, contentType = { "article_row" }) { content(it) }
+    override fun lead(key: Any, columns: Int, content: @Composable () -> Unit) = scope.item(key = key) { content() }
 }
 
 private class GridNews(private val scope: LazyGridScope) : NewsListScope {
@@ -155,6 +154,8 @@ private class GridNews(private val scope: LazyGridScope) : NewsListScope {
         scope.item(key = key, span = { GridItemSpan(maxLineSpan) }) { content() }
     override fun <T> news(items: List<T>, key: (T) -> Any, content: @Composable (T) -> Unit) =
         scope.items(items, key = key, contentType = { "article_row" }) { content(it) }
+    override fun lead(key: Any, columns: Int, content: @Composable () -> Unit) =
+        scope.item(key = key, span = { GridItemSpan(columns.coerceAtMost(maxLineSpan)) }) { content() }
 }
 
 /** Dónde está la lista, compartido entre la columna y la cuadrícula. */

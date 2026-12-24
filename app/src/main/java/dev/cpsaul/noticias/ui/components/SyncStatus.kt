@@ -88,11 +88,11 @@ fun SyncProgressLine(isSyncing: Boolean, modifier: Modifier = Modifier) {
 
 /** Aviso discreto, en una línea y dentro de la página (no flota): se ve lo guardado. */
 @Composable
-fun OfflineNotice(modifier: Modifier = Modifier) {
+fun OfflineNotice(modifier: Modifier = Modifier, sideMargin: androidx.compose.ui.unit.Dp = Fiordo.gutter) {
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = Fiordo.gutter, vertical = Fiordo.gapSmall)
+            .padding(horizontal = sideMargin, vertical = Fiordo.gapSmall)
             .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Fiordo.gapSmall)

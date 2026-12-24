@@ -890,6 +890,7 @@
     <string name="reader_share_short">Compartir</string>
     <string name="reader_more_short">Más</string>
     <!-- Aprender: camino de cuatro pasos (1.36.0) -->
+    <string name="learn_path_today">Camino de hoy</string>
     <string name="path_step_recall">Recordar</string>
     <string name="path_step_listen">Escuchar</string>
     <string name="path_step_build">Construir</string>

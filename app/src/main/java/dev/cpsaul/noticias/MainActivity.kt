@@ -1,12 +1,7 @@
 package dev.cpsaul.noticias
 
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.testTag
 import dev.cpsaul.noticias.ui.components.AppShortcut
 import dev.cpsaul.noticias.ui.components.AppShortcutEffect
 import dev.cpsaul.noticias.ui.components.appShortcutFor
@@ -354,7 +349,6 @@ private val NoLearningState = dev.cpsaul.noticias.ui.viewmodel.ArticleLearningSt
 private const val LEARN_TAB = 2
 
 /** El panel del artículo en pantallas anchas (pruebas). */
-const val READER_PANE_TAG = "reader_pane"
 
 /** Perfil, Ajustes, listas y prácticas: en pantallas anchas, una columna centrada en vez de filas kilométricas. */
 @Composable
@@ -445,41 +439,9 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
         else -> AppRoute.Home
     }
     // Vocabulario se abre desde Aprender o desde el Perfil y vuelve a donde estabas
-    // Panel del artículo en pantallas anchas: con cuál se abrió, por cuál vas y cuántas veces se ha abierto uno.
-    var paneOpenId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
-    var paneShownId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
-    var paneOpenSeq by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
-    // El que se lee a pantalla completa (no es el de la ruta si has pasado a otro deslizando).
-    var detailShownId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
-
-    fun openInPane(id: String) {
-        paneOpenId = id
-        paneShownId = id
-        paneOpenSeq++
-    }
-
     fun openDetail(id: String, origin: String) {
         detailOrigin = origin
-        detailShownId = id
         currentRoute = AppRoute.ArticleDetail(id)
-    }
-
-    // Al girar, plegar o cambiar el tamaño de la ventana lo que leías pasa del panel a la pantalla completa y
-    // al revés. Va en la composición, antes de leer la ruta, para que no se vea un fotograma de la otra.
-    remember(layout.twoPane) {
-        val route = currentRoute
-        val inPane = paneShownId
-        if (layout.twoPane) {
-            if (route is AppRoute.ArticleDetail && detailOrigin == "home") {
-                openInPane(detailShownId ?: route.articleId)
-                currentRoute = AppRoute.Home
-            }
-        } else {
-            if (inPane != null && route == AppRoute.Home && selectedTab != LEARN_TAB) openDetail(inPane, "home")
-            paneOpenId = null
-            paneShownId = null
-        }
-        layout.twoPane
     }
 
     val photoErrorText = stringResource(R.string.profile_photo_error)
@@ -705,17 +667,15 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
             AppShortcut.TAB_PORTADA -> if (atHome) selectedTab = 0
             AppShortcut.TAB_ARTICLES -> if (atHome) selectedTab = 1
             AppShortcut.TAB_LEARN -> if (atHome) selectedTab = LEARN_TAB
-            // Con un artículo abierto al lado, busca dentro de él (lo atiende el lector).
-            AppShortcut.FIND -> if (atHome && (paneOpenId == null || selectedTab == LEARN_TAB)) currentRoute = AppRoute.Search
+            // Con un artículo abierto, busca dentro de él (lo atiende el lector).
+            AppShortcut.FIND -> if (atHome) currentRoute = AppRoute.Search
             else -> Unit
         }
     }
 
     /**
-     * El lector con su paso de un artículo a otro y su botón de IA. El mismo a pantalla completa y en el panel
-     * de una tablet ([inPane]); antes el panel era una copia sin barra, sin deslizar y con medias funciones.
-     * [entered]: ya no se está moviendo la pantalla. [reading]: false en la noticia que se enseña de muestra
-     * en el panel antes de elegir una; ni cuenta como leída ni pide nada a la IA hasta que se toca.
+     * El lector con su paso de un artículo a otro y su botón de IA, siempre a pantalla completa.
+     * [entered]: ya no se está moviendo la pantalla.
      */
     @Composable
     fun ArticleReader(
@@ -723,15 +683,11 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
         openId: String,
         origin: String,
         entered: Boolean,
-        inPane: Boolean,
-        onShown: (String) -> Unit,
         onOpenRelated: (String) -> Unit,
         onBack: () -> Unit,
-        onMissing: () -> Unit,
-        reading: Boolean = true
+        onMissing: () -> Unit
     ) {
         var shownId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(openId) }
-        val currentOnShown by androidx.compose.runtime.rememberUpdatedState(onShown)
         // La lista que recorres se fija al abrir (1.37.0): antes se volvía a filtrar entera en el
         // hilo de la interfaz con cada cambio de estado, y al marcar el artículo como leído la
         // Portada se reordenaba y cambiaba el «siguiente» a mitad de lectura.
@@ -759,17 +715,15 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                 androidx.compose.foundation.pager.PagerState(currentPage = initialIndex) { pageCount }
             }
             // Página en la que se está leyendo: ni a mitad de gesto ni durante la entrada.
-            val activePage = if (entered && reading) articlePagerState.settledPage else -1
+            val activePage = if (entered) articlePagerState.settledPage else -1
             val currentArticle = rememberFullArticle(viewModel, pagerArticles.getOrNull(articlePagerState.currentPage))
             var showFixedAiMenu by remember { mutableStateOf(false) }
             val cancelledText = stringResource(R.string.ai_operation_cancelled)
             val appLocaleLang = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language.ifBlank { "es" }
 
-            LaunchedEffect(articlePagerState.settledPage, listIds, reading) {
-                if (!reading) return@LaunchedEffect
+            LaunchedEffect(articlePagerState.settledPage, listIds) {
                 pagerArticles.getOrNull(articlePagerState.settledPage)?.let {
                     shownId = it.id
-                    currentOnShown(it.id)
                     viewModel.markArticleRead(it)
                 }
             }
@@ -800,7 +754,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
             }
             // «Lectura continua» (1.21.0): al escuchar, el siguiente artículo es el de esta lista
             // y, cuando el audio pasa a él, la página pasa también.
-            LaunchedEffect(listIds, inPane && !entered) { if (!inPane || entered) viewModel.setListenQueue(listIds) }
+            LaunchedEffect(listIds) { viewModel.setListenQueue(listIds) }
             val staleListenAdvance = remember { uiState.listenAdvancedTo }
             LaunchedEffect(uiState.listenAdvancedTo) {
                 val target = uiState.listenAdvancedTo ?: return@LaunchedEffect
@@ -878,7 +832,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                 onTextReportShown = { viewModel.consumeTextReportRequest(article.id) },
                                 onCheckOriginalPage = { viewModel.checkOriginalPage(article) },
                                 cloudAllowed = uiState.cloudAllowedInAiHub || uiState.chatGptSession?.hasPlanUsagePermission == true,
-                                showBackButton = !inPane,
+                                showBackButton = true,
                                 showTopBar = true,
                                 onBack = onBack,
                                 onToggleBookmark = { viewModel.toggleBookmark(article) },
@@ -1034,7 +988,6 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
         if (homeOnScreen) homeOpened = true
         val homeState = remember { HomeStateHolder(uiState) }.pick(uiState, homeOnScreen, homeHidden)
 
-        val homeMoving = routeTransition.isRunning
         val homeContent: @Composable (dev.cpsaul.noticias.ui.viewmodel.NewsUiState) -> Unit = { uiState ->
             // La portada, Artículos y Aprender guardan su estado (posición de cada lista, página y
             // categoría) mientras se lee un artículo u otra pantalla: sin esto, al volver se recreaban
@@ -1042,11 +995,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
             homeStateHolder.SaveableStateProvider(HOME_STATE_KEY) {
                 val onSelectArticle: (String) -> Unit = { id ->
                     uiState.articles.firstOrNull { it.id == id }?.let { viewModel.markArticleRead(it) }
-                    if (layout.twoPane) {
-                        if (paneShownId != id) openInPane(id)
-                    } else {
-                        openDetail(id, "home")
-                    }
+                    openDetail(id, "home")
                 }
 
                 val feedTitlesById = uiState.feedTitlesById
@@ -1064,15 +1013,6 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     onStartDeck = { key -> startDeck(key, inPath = false) }
                 )
 
-                // El pager de las pestañas vive aquí para que el panel del artículo aparezca y desaparezca en el
-                // mismo fotograma en que cambia la pestaña.
-                val homePagerState = rememberPagerState(initialPage = selectedTab, pageCount = { 3 })
-                // Aprender va a todo lo ancho: no es una lista de artículos.
-                val showPane = layout.twoPane && homePagerState.currentPage != LEARN_TAB
-                // Hasta que eliges una, el panel enseña la primera de Portada.
-                val previewId = (uiState.briefingArticles.firstOrNull() ?: uiState.articles.firstOrNull())?.id
-                val paneId = paneOpenId ?: previewId
-
                 // Un solo sitio para las pestañas en todos los tamaños: al girar la pantalla recuperan su
                 // posición (con una rama para cada tamaño, Compose no encontraba el estado guardado).
                 Row(modifier = Modifier.fillMaxSize()) {
@@ -1083,29 +1023,21 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                             onSelect = { selectedTab = it }
                         )
                     }
-                    Box(
-                        modifier = (if (showPane) Modifier.width(layout.listPaneWidth) else Modifier.weight(1f)).fillMaxHeight()
-                    ) {
-                        androidx.compose.runtime.CompositionLocalProvider(
-                            dev.cpsaul.noticias.ui.components.LocalOpenArticleId provides paneShownId.takeIf { showPane }
-                        ) {
-                            HomeTabScaffold(
-                                pagerState = homePagerState,
-                                fixedTabs = layout.twoPane,
-                                selectedTab = selectedTab,
-                                onTabChange = { selectedTab = it },
-                                uiState = uiState,
-                                feedTitlesById = feedTitlesById,
-                                viewModel = viewModel,
-                                onSelectArticle = onSelectArticle,
-                                onShareArticle = ::shareArticle,
-                                onOpenUrl = ::openUrl,
-                                onProfileClick = { currentRoute = AppRoute.Profile },
-                                learnNav = learnNav,
-                                bottomPadding = outerPadding
-                            )
-                        }
-                        if (!layout.useRail) {
+                    Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                        HomeTabScaffold(
+                            selectedTab = selectedTab,
+                            onTabChange = { selectedTab = it },
+                            uiState = uiState,
+                            feedTitlesById = feedTitlesById,
+                            viewModel = viewModel,
+                            onSelectArticle = onSelectArticle,
+                            onShareArticle = ::shareArticle,
+                            onOpenUrl = ::openUrl,
+                            onProfileClick = { currentRoute = AppRoute.Profile },
+                            learnNav = learnNav,
+                            bottomPadding = outerPadding
+                        )
+                        if (!layout.useRail && !layout.topTabs) {
                             // Fiordo: píldora flotante con Edición, Artículos y Aprender; Buscar está en la cabecera
                             PillNavigationBar(
                                 destinations = destinations,
@@ -1116,51 +1048,6 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                     .navigationBarsPadding()
                                     .padding(horizontal = 16.dp, vertical = 14.dp)
                             )
-                        }
-                    }
-                    if (showPane) {
-                        androidx.compose.material3.VerticalDivider(
-                            thickness = 0.5.dp,
-                            color = androidx.compose.material3.MaterialTheme.colorScheme.outlineVariant
-                        )
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .testTag(READER_PANE_TAG)
-                                .then(
-                                    if (paneOpenId == null && previewId != null) {
-                                        // Tocar la noticia de muestra es elegirla.
-                                        Modifier.pointerInput(previewId) {
-                                            awaitEachGesture {
-                                                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                                                paneOpenId = previewId
-                                            }
-                                        }
-                                    } else {
-                                        Modifier
-                                    }
-                                )
-                        ) {
-                            if (paneId != null) {
-                                androidx.compose.runtime.key(paneOpenSeq, paneId) {
-                                    ArticleReader(
-                                        uiState = uiState,
-                                        openId = paneId,
-                                        origin = "home",
-                                        entered = dev.cpsaul.noticias.ui.components.LocalHomeOnScreen.current && !homeMoving,
-                                        inPane = true,
-                                        onShown = { paneShownId = it },
-                                        onOpenRelated = ::openInPane,
-                                        onBack = {},
-                                        onMissing = {
-                                            paneOpenId = null
-                                            paneShownId = null
-                                        },
-                                        reading = paneOpenId != null
-                                    )
-                                }
-                            }
                         }
                     }
                 }
@@ -1202,8 +1089,6 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     openId = route.articleId,
                     origin = detailOrigin,
                     entered = !routeTransition.isRunning,
-                    inPane = false,
-                    onShown = { detailShownId = it },
                     onOpenRelated = { openDetail(it, detailOrigin) },
                     onBack = { currentRoute = detailReturnRoute },
                     onMissing = { currentRoute = detailReturnRoute }
@@ -1721,9 +1606,6 @@ private class LearnNavigation(
 
 @Composable
 private fun HomeTabScaffold(
-    pagerState: androidx.compose.foundation.pager.PagerState,
-    /** Con dos paneles las pestañas cambian solo desde el carril: la de Aprender tiene otro ancho. */
-    fixedTabs: Boolean,
     selectedTab: Int,
     onTabChange: (Int) -> Unit,
     uiState: dev.cpsaul.noticias.ui.viewmodel.NewsUiState,
@@ -1737,13 +1619,24 @@ private fun HomeTabScaffold(
     bottomPadding: PaddingValues
 ) {
     val existingFeedUrls = remember(uiState.feeds) { uiState.feeds.map { it.url }.toSet() }
+    val topTabs = dev.cpsaul.noticias.ui.components.LocalAdaptiveLayout.current.topTabs
+    val pagerState = rememberPagerState(initialPage = selectedTab, pageCount = { 3 })
+    // El pager de categorías vive aquí para que la fila de arriba de la tablet mueva el mismo que Artículos.
+    val hasOpinion = uiState.opinionArticleIds.isNotEmpty()
+    val sections = remember(uiState.categories, hasOpinion) {
+        dev.cpsaul.noticias.ui.screens.articleSectionKeys(uiState.categories, hasOpinion)
+    }
+    val sectionPagerState = rememberPagerState(
+        initialPage = remember { sections.indexOf(uiState.selectedCategory).coerceAtLeast(0) },
+        pageCount = { sections.size }
+    )
 
     val currentSelectedTab by androidx.compose.runtime.rememberUpdatedState(selectedTab)
     val pagerScope = androidx.compose.runtime.rememberCoroutineScope()
 
     LaunchedEffect(selectedTab) {
         if (pagerState.currentPage != selectedTab || pagerState.currentPageOffsetFraction != 0f) {
-            if (fixedTabs) pagerState.scrollToPage(selectedTab) else pagerState.animateScrollToPage(selectedTab)
+            pagerState.animateScrollToPage(selectedTab)
         }
     }
     // La pestaña se sincroniza solo cuando el pager se asienta: reaccionar a currentPage
@@ -1810,111 +1703,158 @@ private fun HomeTabScaffold(
     Scaffold(
         contentWindowInsets = WindowInsets.statusBars
     ) { innerPadding ->
-        val contentModifier = Modifier.padding(top = innerPadding.calculateTopPadding())
-        // Siempre deslizable: en Artículos el pager de categorías va primero y, al pasar de la
-        // primera («Todas») o de la última categoría, el gesto sigue hacia Edición o Aprender.
-        // Antes estaba bloqueado en Artículos y desde ahí no se podía salir deslizando.
-        PagerGestureSlop(pagerState) { userScrollEnabled ->
-            HorizontalPager(
-                state = pagerState,
-                userScrollEnabled = userScrollEnabled && !fixedTabs,
-                flingBehavior = quickPagerFling(pagerState),
-                modifier = Modifier.fillMaxSize()
-            ) { page ->
-                PageContentSlop {
-                    when (page) {
-                        0 -> {
-                            val title = stringResource(R.string.app_name)
-                            BriefingScreen(
-                                articles = uiState.briefingArticles,
-                                feedTitlesById = feedTitlesById,
-                                existingFeedUrls = existingFeedUrls,
-                                isSyncing = uiState.isSyncing,
-                                isOffline = uiState.isOffline,
-                                isAddingFeed = uiState.isAddingFeed,
-                                onSelectArticle = { onSelectArticle(it.id) },
-                                onToggleBookmark = viewModel::toggleBookmark,
-                                onToggleRead = viewModel::toggleArticleRead,
-                                onShareArticle = onShareArticle,
-                                onOpenUrl = onOpenUrl,
-                                onSyncNow = viewModel::syncNow,
-                                onAddFeed = viewModel::addFeed,
-                                bottomPadding = bottomPadding,
-                                modifier = contentModifier,
-                                header = {
-                                    androidx.compose.foundation.layout.Column {
-                                        pageHeader(title, showBrand = true, listenPortada = true)
-                                        dev.cpsaul.noticias.ui.components.PortadaAudioStrip(
-                                            playback = uiState.playbackState,
-                                            onToggle = viewModel::togglePortadaAudio,
-                                            onNext = viewModel::nextPortadaStory,
-                                            onStop = viewModel::stopPortadaAudio
-                                        )
-                                    }
-                                },
-                                onDeleteArticle = viewModel::deleteArticle,
-                                stories = uiState.briefingStories,
-                                storySummaries = uiState.storySummaries,
-                                onSummarizeStory = viewModel::summarizeStory,
-                                compareStory = viewModel::compareStory,
-                                isLoading = !uiState.hasLoadedArticles
+        val contentModifier = if (topTabs) Modifier else Modifier.padding(top = innerPadding.calculateTopPadding())
+        androidx.compose.foundation.layout.Column(modifier = Modifier.fillMaxSize()) {
+            if (topTabs) {
+                dev.cpsaul.noticias.ui.components.TopTabsBar(
+                    title = stringResource(R.string.app_name),
+                    tabs = listOf(stringResource(R.string.nav_briefing)) +
+                        sections.map { dev.cpsaul.noticias.ui.screens.articleSectionLabel(it) } +
+                        stringResource(R.string.nav_learn),
+                    selectedIndex = when (pagerState.targetPage) {
+                        0 -> 0
+                        LEARN_TAB -> sections.size + 1
+                        else -> 1 + sectionPagerState.targetPage.coerceIn(0, sections.lastIndex)
+                    },
+                    onSelect = { index ->
+                        when (index) {
+                            0 -> onTabChange(0)
+                            sections.size + 1 -> onTabChange(LEARN_TAB)
+                            else -> if (pagerState.settledPage == 1 && !pagerState.isScrollInProgress) {
+                                pagerScope.launch { sectionPagerState.animateScrollToPage(index - 1) }
+                            } else {
+                                // Desde Portada o Aprender se entra ya en esa categoría, sin pasar por las demás.
+                                viewModel.selectCategory(sections[index - 1])
+                                sectionPagerState.requestScrollToPage(index - 1)
+                                onTabChange(1)
+                            }
+                        }
+                    },
+                    onProfileClick = onProfileClick,
+                    profilePhoto = uiState.settings.userProfile.photoBytes,
+                    profileName = uiState.settings.userProfile.displayName,
+                    modifier = Modifier.padding(top = innerPadding.calculateTopPadding()),
+                    actions = {
+                        if (pagerState.targetPage == 0) {
+                            dev.cpsaul.noticias.ui.components.PortadaListenButton(
+                                playback = uiState.playbackState,
+                                onToggle = viewModel::togglePortadaAudio
                             )
                         }
-                        1 -> {
-                            // Artículos lleva la misma mancheta que Portada: logo, «Pulse» y la fecha
-                            val title = stringResource(R.string.app_name)
-                            val feedCategoriesById = uiState.feedCategoriesById
-                            FeedScreen(
-                                articles = uiState.articles,
-                                feedTitlesById = feedTitlesById,
-                                existingFeedUrls = existingFeedUrls,
-                                categories = uiState.categories,
-                                selectedCategory = uiState.selectedCategory,
-                                searchQuery = "",
-                                isSyncing = uiState.isSyncing,
-                                isOffline = uiState.isOffline,
-                                isAddingFeed = uiState.isAddingFeed,
-                                onSearchChange = viewModel::setSearchQuery,
-                                onSelectCategory = viewModel::selectCategory,
-                                onSelectArticle = { onSelectArticle(it.id) },
-                                onToggleBookmark = viewModel::toggleBookmark,
-                                onToggleRead = viewModel::toggleArticleRead,
-                                onShareArticle = onShareArticle,
-                                onOpenUrl = onOpenUrl,
-                                onSyncNow = viewModel::syncNow,
-                                onAddFeed = viewModel::addFeed,
-                                bottomPadding = bottomPadding,
-                                modifier = contentModifier,
-                                header = { pageHeader(title, showBrand = true) },
-                                feedCategoriesById = feedCategoriesById,
-                                articleSections = uiState.articleSections,
-                                onDeleteArticle = viewModel::deleteArticle,
-                                opinionIds = uiState.opinionArticleIds,
-                                readLaterIds = remember(uiState.readingListItems) {
-                                    uiState.readingListItems[dev.cpsaul.noticias.data.local.ReadingLists.READ_LATER].orEmpty().toSet()
-                                },
-                                onToggleReadLater = { viewModel.toggleInReadingList(dev.cpsaul.noticias.data.local.ReadingLists.READ_LATER, it) }
-                            )
-                        }
-                        else -> {
-                            val title = stringResource(R.string.nav_learn)
-                            LearnHomeScreen(
-                                learningPrefs = uiState.settings.learning,
-                                progress = uiState.learningProgress,
-                                path = uiState.learningPathPlan(),
-                                onStartPractice = learnNav.onStartPractice,
-                                onStartDeck = learnNav.onStartDeck,
-                                onOpenVocabulary = learnNav.onOpenVocabulary,
-                                onOpenSettings = learnNav.onOpenSettings,
-                                bottomPadding = bottomPadding,
-                                modifier = contentModifier,
-                                header = { pageHeader(title) },
-                                onOpenPortada = { onTabChange(0) },
-                                resume = uiState.learningResume,
-                                practiceMinutes = uiState.practiceMinutes,
-                                grammarToPractise = uiState.grammarNotebook.toPractise,
-                                themeDecks = uiState.themeDecks
-                            )
+                        dev.cpsaul.noticias.ui.components.HeaderIconAction(
+                            icon = Icons.Outlined.Search,
+                            contentDescription = stringResource(R.string.search_open),
+                            onClick = learnNav.onSearch
+                        )
+                    }
+                )
+            }
+            // Siempre deslizable: en Artículos el pager de categorías va primero y, al pasar de la
+            // primera («Todas») o de la última categoría, el gesto sigue hacia Edición o Aprender.
+            // Antes estaba bloqueado en Artículos y desde ahí no se podía salir deslizando.
+            PagerGestureSlop(pagerState) { userScrollEnabled ->
+                HorizontalPager(
+                    state = pagerState,
+                    userScrollEnabled = userScrollEnabled,
+                    flingBehavior = quickPagerFling(pagerState),
+                    modifier = Modifier.fillMaxSize()
+                ) { page ->
+                    PageContentSlop {
+                        when (page) {
+                            0 -> {
+                                val title = stringResource(R.string.app_name)
+                                BriefingScreen(
+                                    articles = uiState.briefingArticles,
+                                    feedTitlesById = feedTitlesById,
+                                    existingFeedUrls = existingFeedUrls,
+                                    isSyncing = uiState.isSyncing,
+                                    isOffline = uiState.isOffline,
+                                    isAddingFeed = uiState.isAddingFeed,
+                                    onSelectArticle = { onSelectArticle(it.id) },
+                                    onToggleBookmark = viewModel::toggleBookmark,
+                                    onToggleRead = viewModel::toggleArticleRead,
+                                    onShareArticle = onShareArticle,
+                                    onOpenUrl = onOpenUrl,
+                                    onSyncNow = viewModel::syncNow,
+                                    onAddFeed = viewModel::addFeed,
+                                    bottomPadding = bottomPadding,
+                                    modifier = contentModifier,
+                                    header = {
+                                        androidx.compose.foundation.layout.Column {
+                                            if (!topTabs) pageHeader(title, showBrand = true, listenPortada = true)
+                                            dev.cpsaul.noticias.ui.components.PortadaAudioStrip(
+                                                playback = uiState.playbackState,
+                                                onToggle = viewModel::togglePortadaAudio,
+                                                onNext = viewModel::nextPortadaStory,
+                                                onStop = viewModel::stopPortadaAudio
+                                            )
+                                        }
+                                    },
+                                    onDeleteArticle = viewModel::deleteArticle,
+                                    stories = uiState.briefingStories,
+                                    storySummaries = uiState.storySummaries,
+                                    onSummarizeStory = viewModel::summarizeStory,
+                                    compareStory = viewModel::compareStory,
+                                    isLoading = !uiState.hasLoadedArticles
+                                )
+                            }
+                            1 -> {
+                                // Artículos lleva la misma mancheta que Portada: logo, «Pulse» y la fecha
+                                val title = stringResource(R.string.app_name)
+                                val feedCategoriesById = uiState.feedCategoriesById
+                                FeedScreen(
+                                    articles = uiState.articles,
+                                    feedTitlesById = feedTitlesById,
+                                    existingFeedUrls = existingFeedUrls,
+                                    categories = uiState.categories,
+                                    selectedCategory = uiState.selectedCategory,
+                                    searchQuery = "",
+                                    isSyncing = uiState.isSyncing,
+                                    isOffline = uiState.isOffline,
+                                    isAddingFeed = uiState.isAddingFeed,
+                                    onSearchChange = viewModel::setSearchQuery,
+                                    onSelectCategory = viewModel::selectCategory,
+                                    onSelectArticle = { onSelectArticle(it.id) },
+                                    onToggleBookmark = viewModel::toggleBookmark,
+                                    onToggleRead = viewModel::toggleArticleRead,
+                                    onShareArticle = onShareArticle,
+                                    onOpenUrl = onOpenUrl,
+                                    onSyncNow = viewModel::syncNow,
+                                    onAddFeed = viewModel::addFeed,
+                                    bottomPadding = bottomPadding,
+                                    modifier = contentModifier,
+                                    header = { if (!topTabs) pageHeader(title, showBrand = true) },
+                                    pagerState = sectionPagerState,
+                                    feedCategoriesById = feedCategoriesById,
+                                    articleSections = uiState.articleSections,
+                                    onDeleteArticle = viewModel::deleteArticle,
+                                    opinionIds = uiState.opinionArticleIds,
+                                    readLaterIds = remember(uiState.readingListItems) {
+                                        uiState.readingListItems[dev.cpsaul.noticias.data.local.ReadingLists.READ_LATER].orEmpty().toSet()
+                                    },
+                                    onToggleReadLater = { viewModel.toggleInReadingList(dev.cpsaul.noticias.data.local.ReadingLists.READ_LATER, it) }
+                                )
+                            }
+                            else -> {
+                                val title = stringResource(R.string.nav_learn)
+                                LearnHomeScreen(
+                                    learningPrefs = uiState.settings.learning,
+                                    progress = uiState.learningProgress,
+                                    path = uiState.learningPathPlan(),
+                                    onStartPractice = learnNav.onStartPractice,
+                                    onStartDeck = learnNav.onStartDeck,
+                                    onOpenVocabulary = learnNav.onOpenVocabulary,
+                                    onOpenSettings = learnNav.onOpenSettings,
+                                    bottomPadding = bottomPadding,
+                                    modifier = contentModifier,
+                                    header = { if (!topTabs) pageHeader(title) },
+                                    onOpenPortada = { onTabChange(0) },
+                                    resume = uiState.learningResume,
+                                    practiceMinutes = uiState.practiceMinutes,
+                                    grammarToPractise = uiState.grammarNotebook.toPractise,
+                                    themeDecks = uiState.themeDecks
+                                )
+                            }
                         }
                     }
                 }

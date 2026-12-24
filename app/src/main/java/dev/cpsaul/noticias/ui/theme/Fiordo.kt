@@ -110,6 +110,20 @@ object FiordoText {
             letterSpacing = (-0.2).sp
         )
 
+    /** Titular de la noticia principal en tablet, centrado bajo la foto (1.41.0). */
+    val frontHeadline: TextStyle
+        @Composable @ReadOnlyComposable
+        get() = MaterialTheme.typography.headlineLarge.copy(
+            fontSize = 32.sp,
+            lineHeight = 40.sp,
+            letterSpacing = (-0.4).sp
+        )
+
+    /** Titular de la primera noticia de una categoría en tablet, al lado de su foto (1.41.0). */
+    val sideLeadHeadline: TextStyle
+        @Composable @ReadOnlyComposable
+        get() = frontHeadline.copy(fontSize = 27.sp, lineHeight = 34.sp)
+
     /** Titular de una noticia en una lista (sans). */
     val storyHeadline: TextStyle
         @Composable @ReadOnlyComposable

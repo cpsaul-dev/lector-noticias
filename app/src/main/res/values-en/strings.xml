@@ -889,6 +889,7 @@
     <string name="reader_share_short">Share</string>
     <string name="reader_more_short">More</string>
     <!-- Learn: four-step path (1.36.0) -->
+    <string name="learn_path_today">Today\'s path</string>
     <string name="path_step_recall">Recall</string>
     <string name="path_step_listen">Listen</string>
     <string name="path_step_build">Build</string>

@@ -64,7 +64,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.unit.Dp
+import dev.cpsaul.noticias.ui.components.LocalAdaptiveLayout
+import dev.cpsaul.noticias.ui.components.LocalHomeOnScreen
 import dev.cpsaul.noticias.ui.components.LEARN_MAX_WIDTH
 import dev.cpsaul.noticias.R
 import dev.cpsaul.noticias.data.local.LearningPreferences
@@ -82,6 +92,7 @@ import dev.cpsaul.noticias.ui.viewmodel.LearningResume
 
 private val STEP_CIRCLE = 52.dp
 private val STEP_ROW = 88.dp
+private val LEARN_BUTTON_MAX_WIDTH = 400.dp
 
 /**
  * Portada de Aprender (1.36.0): el camino de hoy en cuatro pasos (Recordar, Escuchar, Construir y
@@ -111,7 +122,27 @@ fun LearnHomeScreen(
     val due = progress?.dueCardsCount ?: 0
     val isGerman = learningPrefs.targetLanguage.lowercase().startsWith("de")
 
-    val onScreen = dev.cpsaul.noticias.ui.components.LocalHomeOnScreen.current
+    // En tablet, el paso elegido va al lado; sin camino que enseñar (apagado o sin palabras), una sola columna.
+    if (LocalAdaptiveLayout.current.learnTwoPane && learningPrefs.enabled && progress != null && (progress.totalVocabulary > 0 || due > 0)) {
+        LearnTwoPane(
+            path = path,
+            due = due,
+            resume = resume,
+            practiceMinutes = practiceMinutes,
+            grammarToPractise = grammarToPractise,
+            themeDecks = themeDecks,
+            isGerman = isGerman,
+            nextReviewMillis = progress.nextReviewMillis,
+            onStartPractice = onStartPractice,
+            onStartDeck = onStartDeck,
+            onOpenVocabulary = onOpenVocabulary,
+            bottomInset = bottomPadding.calculateBottomPadding(),
+            modifier = modifier
+        )
+        return
+    }
+
+    val onScreen = LocalHomeOnScreen.current
     path.firstOrNull { it.step == openStep }?.takeIf { onScreen }?.let { plan ->
         StepSheet(
             plan = plan,
@@ -513,13 +544,6 @@ private fun StepSheet(
         ThemeDecksSheet(decks = themeDecks, onPick = onPickDeck, onDismiss = { showDecks = false })
         return
     }
-    val practices = plan.step.practices.filter {
-        when (it) {
-            LearningPractice.DECK -> themeDecks.isNotEmpty()
-            LearningPractice.NUMBERS -> isGerman
-            else -> true
-        }
-    }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
@@ -532,17 +556,204 @@ private fun StepSheet(
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(bottom = Fiordo.gapSmall)
             )
-            practices.forEach { practice ->
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                PracticeRow(
-                    icon = practiceIcon(practice),
-                    title = stringResource(practiceTitle(practice)),
-                    subtitle = practiceSubtitle(practice, dueCards, resume, grammarToPractise, themeDecks),
-                    isToday = practice == plan.practice && plan.status == StepStatus.PENDING,
-                    onClick = { if (practice == LearningPractice.DECK) showDecks = true else onPick(practice) },
-                    modifier = Modifier.testTag("practice_${practice.name}")
-                )
+            StepPractices(plan, dueCards, resume, grammarToPractise, themeDecks, isGerman, onPick, onShowDecks = { showDecks = true })
+        }
+    }
+}
+
+/** Las filas de ejercicios de un paso, en la hoja del móvil y en la tarjeta de la tablet. */
+@Composable
+private fun StepPractices(
+    plan: PathStepPlan,
+    dueCards: Int,
+    resume: LearningResume,
+    grammarToPractise: GrammarFamily?,
+    themeDecks: List<ThemeDecks.Deck>,
+    isGerman: Boolean,
+    onPick: (LearningPractice) -> Unit,
+    onShowDecks: () -> Unit
+) {
+    val practices = plan.step.practices.filter {
+        when (it) {
+            LearningPractice.DECK -> themeDecks.isNotEmpty()
+            LearningPractice.NUMBERS -> isGerman
+            else -> true
+        }
+    }
+    practices.forEach { practice ->
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        PracticeRow(
+            icon = practiceIcon(practice),
+            title = stringResource(practiceTitle(practice)),
+            subtitle = practiceSubtitle(practice, dueCards, resume, grammarToPractise, themeDecks),
+            isToday = practice == plan.practice && plan.status == StepStatus.PENDING,
+            onClick = { if (practice == LearningPractice.DECK) onShowDecks() else onPick(practice) },
+            modifier = Modifier.testTag("practice_${practice.name}")
+        )
+    }
+}
+
+/**
+ * Aprender en tablet (1.41.0): a la izquierda, el camino de hoy; a la derecha, en una tarjeta grande, el
+ * paso elegido con su botón y todos sus ejercicios. En el móvil eso mismo es una hoja que sube.
+ */
+@Composable
+private fun LearnTwoPane(
+    path: List<PathStepPlan>,
+    due: Int,
+    resume: LearningResume,
+    practiceMinutes: Map<String, Int>,
+    grammarToPractise: GrammarFamily?,
+    themeDecks: List<ThemeDecks.Deck>,
+    isGerman: Boolean,
+    nextReviewMillis: Long?,
+    onStartPractice: (LearningPractice, Boolean) -> Unit,
+    onStartDeck: (String) -> Unit,
+    onOpenVocabulary: () -> Unit,
+    bottomInset: Dp,
+    modifier: Modifier = Modifier
+) {
+    val layout = LocalAdaptiveLayout.current
+    val next = LearningPath.next(path)
+    var picked by rememberSaveable { mutableStateOf<PathStep?>(null) }
+    var showDecks by rememberSaveable { mutableStateOf(false) }
+    val plan = path.firstOrNull { it.step == picked } ?: next ?: path.firstOrNull() ?: return
+    if (showDecks && LocalHomeOnScreen.current) {
+        ThemeDecksSheet(
+            decks = themeDecks,
+            onPick = {
+                showDecks = false
+                onStartDeck(it)
+            },
+            onDismiss = { showDecks = false }
+        )
+    }
+    Row(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(start = layout.pageMargin, end = layout.pageMargin, top = Fiordo.gapLarge, bottom = bottomInset + Fiordo.gapLarge),
+        horizontalArrangement = Arrangement.spacedBy(if (layout.stackedTopBar) Fiordo.gapLarge else 40.dp)
+    ) {
+        Column(
+            modifier = Modifier.width(if (layout.stackedTopBar) 260.dp else 340.dp).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(Fiordo.gapSmall)
+        ) {
+            Text(
+                text = stringResource(R.string.learn_path_today),
+                style = MaterialTheme.typography.headlineSmall,
+                modifier = Modifier.padding(bottom = Fiordo.gapSmall).semantics { heading() }
+            )
+            Column(modifier = Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(Fiordo.gapSmall)) {
+                path.forEach { step ->
+                    StepTab(
+                        plan = step,
+                        isNext = step.step == next?.step,
+                        line = stepLine(step, due, practiceMinutes, resume),
+                        selected = step.step == plan.step,
+                        onClick = { picked = step.step }
+                    )
+                }
             }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(top = Fiordo.gapSmall))
+            PracticeRow(
+                icon = Icons.Default.Style,
+                title = stringResource(R.string.learn_words_title),
+                onClick = onOpenVocabulary,
+                modifier = Modifier.testTag("learn_words_row").padding(horizontal = Fiordo.gap)
+            )
+        }
+        Surface(
+            shape = Fiordo.cornerSheet,
+            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+            // En vertical la tarjeta mide lo que su contenido: a toda la altura quedaba casi vacía.
+            modifier = Modifier.weight(1f).then(if (layout.stackedTopBar) Modifier else Modifier.fillMaxHeight())
+        ) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()).padding(if (layout.stackedTopBar) Fiordo.gapLarge else 40.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(Fiordo.gapSmall, Alignment.CenterVertically)
+            ) {
+                Icon(
+                    if (plan.status == StepStatus.DONE) Icons.Default.Check else stepIcon(plan.step),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(bottom = Fiordo.gapSmall).size(64.dp)
+                )
+                PathTitle(stringResource(stepTitle(plan.step)))
+                PathNote(if (next == null) stringResource(R.string.path_complete) else stepLine(plan, due, practiceMinutes, resume))
+                val buttonModifier = Modifier.padding(vertical = Fiordo.gap).widthIn(max = LEARN_BUTTON_MAX_WIDTH).testTag("learn_start")
+                when {
+                    // El que toca: el mismo «Empezar» del móvil, que recorre el camino entero.
+                    plan.step == next?.step -> PathButton(
+                        text = stringResource(
+                            if (path.any { it.status == StepStatus.DONE }) R.string.path_continue else R.string.path_start,
+                            LearningPath.minutesLeft(path) { minutesOf(it, due, practiceMinutes) }
+                        ),
+                        onClick = { onStartPractice(plan.practice, true) },
+                        modifier = buttonModifier
+                    )
+                    plan.status == StepStatus.PENDING -> PathButton(
+                        text = stringResource(R.string.path_start, minutesOf(plan.practice, due, practiceMinutes)),
+                        onClick = { onStartPractice(plan.practice, false) },
+                        modifier = buttonModifier
+                    )
+                    next == null && due > 0 -> PathButton(
+                        text = stringResource(R.string.path_more_cards),
+                        onClick = { onStartPractice(LearningPractice.REVIEW, false) },
+                        modifier = buttonModifier
+                    )
+                    next == null -> NextReviewLine(nextReviewMillis = nextReviewMillis)
+                }
+                Column(modifier = Modifier.widthIn(max = LEARN_MAX_WIDTH)) {
+                    StepPractices(
+                        plan = plan,
+                        dueCards = due,
+                        resume = resume,
+                        grammarToPractise = grammarToPractise,
+                        themeDecks = themeDecks,
+                        isGerman = isGerman,
+                        onPick = { onStartPractice(it, false) },
+                        onShowDecks = { showDecks = true }
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Un paso en la columna de la izquierda; el elegido, sobre fondo azul claro. */
+@Composable
+private fun StepTab(plan: PathStepPlan, isNext: Boolean, line: String, selected: Boolean, onClick: () -> Unit) {
+    val nextLabel = stringResource(R.string.path_up_next)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 80.dp)
+            .clip(Fiordo.cornerCard)
+            .background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+            .semantics(mergeDescendants = true) { if (isNext) stateDescription = nextLabel }
+            .testTag("learn_step_${plan.step.name}")
+            .padding(horizontal = Fiordo.inset, vertical = Fiordo.gap),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Fiordo.inset)
+    ) {
+        StepCircle(plan = plan, isNext = isNext)
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = stringResource(stepTitle(plan.step)),
+                style = MaterialTheme.typography.titleMedium,
+                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = line,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

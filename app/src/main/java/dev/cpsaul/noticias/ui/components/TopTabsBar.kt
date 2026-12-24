@@ -1,0 +1,189 @@
+package dev.cpsaul.noticias.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import dev.cpsaul.noticias.R
+import dev.cpsaul.noticias.ui.theme.Fiordo
+import dev.cpsaul.noticias.ui.theme.FiordoText
+
+const val TOP_TABS_TAG = "top_tabs"
+
+private val BAR_HEIGHT = 68.dp
+private val TAB_HEIGHT = 52.dp
+
+/**
+ * Cabecera de la tablet (1.41.0, elegida por Saúl): en una sola fila el logo con la fecha debajo, las
+ * pestañas (Portada, cada categoría y Aprender) y los iconos. Si no cabe, las pestañas bajan a una segunda
+ * fila. Una raya fina separa Portada y Aprender de las categorías.
+ */
+@Composable
+fun TopTabsBar(
+    title: String,
+    /** Portada, las secciones de noticias y Aprender, en ese orden. */
+    tabs: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    onProfileClick: () -> Unit,
+    profilePhoto: ByteArray?,
+    profileName: String,
+    modifier: Modifier = Modifier,
+    actions: @Composable RowScope.() -> Unit = {}
+) {
+    val layout = LocalAdaptiveLayout.current
+    // El avatar toca en 48 dp y el dibujo es menor: así queda a la par del margen.
+    val endPadding = layout.pageMargin - 8.dp
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().height(BAR_HEIGHT).padding(start = layout.pageMargin, end = endPadding),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Brand(title, modifier = if (layout.stackedTopBar) Modifier.weight(1f) else Modifier)
+            if (!layout.stackedTopBar) {
+                Tabs(tabs, selectedIndex, onSelect, PaddingValues(horizontal = Fiordo.gap), Arrangement.Center, Modifier.weight(1f))
+            }
+            actions()
+            HeaderProfileAction(
+                photo = profilePhoto,
+                name = profileName,
+                contentDescription = stringResource(R.string.nav_profile),
+                onClick = onProfileClick,
+                modifier = Modifier.testTag(HEADER_PROFILE_TAG)
+            )
+        }
+        if (layout.stackedTopBar) {
+            Tabs(tabs, selectedIndex, onSelect, PaddingValues(horizontal = layout.pageMargin - TAB_PADDING), Arrangement.Start, Modifier.fillMaxWidth())
+        }
+        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+    }
+}
+
+@Composable
+private fun Brand(title: String, modifier: Modifier) {
+    val date = rememberHeaderDate()
+    Column(modifier = modifier) {
+        Row(
+            modifier = Modifier.testTag(HEADER_BRAND_TAG),
+            horizontalArrangement = Arrangement.spacedBy(HEADER_MARK_GAP),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            PulseMark()
+            Text(text = title, style = FiordoText.masthead, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+        }
+        if (date.isNotBlank()) {
+            Text(
+                text = date,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = HEADER_MARK_WIDTH + HEADER_MARK_GAP).testTag(HEADER_DATE_TAG)
+            )
+        }
+    }
+}
+
+private val TAB_PADDING = 14.dp
+
+@Composable
+private fun Tabs(
+    tabs: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    contentPadding: PaddingValues,
+    arrangement: Arrangement.Horizontal,
+    modifier: Modifier
+) {
+    val rowState = rememberLazyListState()
+    val selected by rememberUpdatedState(selectedIndex)
+    // Con muchas categorías la fila se desliza; la elegida queda siempre a la vista.
+    LaunchedEffect(rowState, tabs.size) {
+        var first = true
+        snapshotFlow { selected }.collect {
+            rowState.centerOnItem(it, animate = !first)
+            first = false
+        }
+    }
+    // La caja da el ancho: RowGestureLock mete la fila en otra y «weight» no llegaba.
+    Box(modifier = modifier) {
+        RowGestureLock { rowModifier ->
+            LazyRow(
+                state = rowState,
+                contentPadding = contentPadding,
+                horizontalArrangement = arrangement,
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = rowModifier.fillMaxWidth().height(TAB_HEIGHT).selectableGroup().testTag(TOP_TABS_TAG)
+            ) {
+                items(tabs.size) { index ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (index == 1 || index == tabs.lastIndex) {
+                            Box(
+                                modifier = Modifier
+                                    .padding(horizontal = Fiordo.gapSmall)
+                                    .width(1.dp)
+                                    .height(20.dp)
+                                    .background(MaterialTheme.colorScheme.outlineVariant)
+                            )
+                        }
+                        TopTab(label = tabs[index], selected = index == selectedIndex, onClick = { onSelect(index) })
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopTab(label: String, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxHeight()
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+            .padding(horizontal = TAB_PADDING),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1
+        )
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .padding(top = TAB_HEIGHT - 3.dp)
+                .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
+        )
+    }
+}
