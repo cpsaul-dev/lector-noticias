@@ -68,9 +68,18 @@ Lo que causaba tirones al cargar y actualizar, y cómo queda:
 - **Repintado acotado al sincronizar.** Mientras dura la sincronización, las listas se repintan como mucho cada 500 ms (`SYNC_UI_INTERVAL_MS`); lo que llega entretanto se junta.
 - **Tarjetas.** La entradilla se calcula una vez por artículo (`remember`) y las filas llevan `contentType` para reutilizarse al desplazar.
 
+## 5. Sin conexión (1.34.0)
+
+- **Causa del icono que tapaba la lista.** El icono flotante de «tirar para actualizar» estaba atado a toda la sincronización, también a la automática, y nadie miraba si había red: con wifi sin internet se esperaba el tiempo límite de cada fuente, de dos en dos.
+- **El icono flotante solo confirma el gesto** (`PullToSync`, 600 ms). El progreso se ve en la cabecera: el indicador pequeño de Portada y una línea de 2 dp en Artículos.
+- **`NetworkMonitor`** dice si hay red. Sin ella no empiezan la sincronización, la recuperación de fotos, ChatGPT ni DeepL. AiHub sigue con el modelo del móvil; el contraste, que va por la nube, no.
+- **Si la red se va a mitad**, se cortan las descargas y se quita el progreso al momento. Al volver, se hace la actualización pendiente.
+- **Wifi sin internet:** si las 4 primeras fuentes no contestan y ninguna lo ha hecho, no se piden las demás.
+- **Aviso:** una línea dentro de la página («Sin conexión. Ves lo guardado.»), nunca encima de las noticias.
+
 ---
 
-## 5. Lector sin tirones (1.35.0)
+## 6. Lector sin tirones (1.35.0)
 
 Qué causaba los tirones al entrar en un artículo, pasar al siguiente y volver, y cómo queda:
 

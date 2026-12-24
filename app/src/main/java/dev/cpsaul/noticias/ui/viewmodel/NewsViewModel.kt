@@ -293,6 +293,8 @@ data class NewsUiState(
     val searchQuery: String = "",
     val selectedCategory: String? = null,
     val isSyncing: Boolean = false,
+    /** Sin internet (1.34.0): se ve lo guardado y no se pide nada a la red. */
+    val isOffline: Boolean = false,
     val isAddingFeed: Boolean = false,
     val snackbarMessage: String? = null,
     val settings: AppSettingsState = AppSettingsState(),
@@ -403,6 +405,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
 
     private val appContext = application.applicationContext
     private val preferences = AppPreferences.get(appContext)
+    private val network = dev.cpsaul.noticias.network.NetworkMonitor(appContext)
     private val database = NewsDatabase.getInstance(appContext)
 
     /** Dictado o gramática a medias de hoy (declarado arriba: `init` ya lo puede leer). */
@@ -447,7 +450,8 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         aiHubConnector = aiHubConnector,
         chatGptConnector = chatGptConnector,
         activeSourceProvider = { preferences.state.value.aiSourceMode },
-        aiHubUnavailableReason = { aiHubConnector.unavailableReason() }
+        aiHubUnavailableReason = { aiHubConnector.unavailableReason() },
+        isOnline = network::isOnline
     )
     private val readingListDao = database.readingListDao()
     private val factCheckRepo = FactCheckRepository(database.newsDao())
@@ -459,7 +463,8 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         aiConnector = compositeAiConnector,
         deepLApiKey = { preferences.state.value.deepLApiKey },
         deepLConsent = { preferences.state.value.deepLConsentAccepted },
-        prominenceStore = dev.cpsaul.noticias.data.local.FeedProminenceStore.get(appContext)
+        prominenceStore = dev.cpsaul.noticias.data.local.FeedProminenceStore.get(appContext),
+        isOnline = network::isOnline
     )
 
     private val learningDatabase = LearningDatabase.getInstance(appContext)
@@ -473,7 +478,8 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         ),
         activeSourceProvider = { preferences.state.value.aiSourceMode },
         chatGptReady = { runCatching { chatGptConnector.checkHealth() }.getOrDefault(false) },
-        aiHubUnavailableReason = { aiHubConnector.unavailableReason() }
+        aiHubUnavailableReason = { aiHubConnector.unavailableReason() },
+        isOnline = network::isOnline
     )
     private val linguisticService = LinguisticService(
         connector = compositeLinguisticConnector,
@@ -525,6 +531,9 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     private var activeAiJob: Job? = null
     /** Último intento de actualización automática al abrir la app (para no repetirlo si falla). */
     private var lastAutoSyncAttempt = 0L
+    private var syncJob: Job? = null
+    /** Quedó una actualización sin hacer por falta de red: se hace al volver (1.34.0). */
+    private var syncWhenOnline = false
     private var activeAiArticleId: String? = null
     private val oldImagesRunning = java.util.concurrent.atomic.AtomicBoolean(false)
     private var activeLearningJob: Job? = null
@@ -544,7 +553,9 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         }
         ErrorLog.isEnabled = preferences.state.value.saveErrorReports
         // Las fotos que falten en disco se vuelven a bajar al mostrarlas (lista y lector).
-        dev.cpsaul.noticias.ui.components.ImageRecovery.recover = { path -> repository.recoverImage(path) }
+        dev.cpsaul.noticias.ui.components.ImageRecovery.recover = { path ->
+            network.isOnline() && repository.recoverImage(path)
+        }
         // Fotos perdidas de noticias de antes de la 1.3.2: poco a poco, sin frenar el arranque.
         viewModelScope.launch {
             kotlinx.coroutines.delay(OLD_IMAGES_START_DELAY_MS)
@@ -721,7 +732,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     /** Precarga de Portada: una tanda cada vez que cambian sus noticias, nunca dos a la vez. */
     private fun prefetchBriefingImages(leads: List<ArticleEntity>) {
         val key = leads.map { it.id }
-        if (key.isEmpty() || key == lastBriefingPrefetchKey) return
+        if (key.isEmpty() || key == lastBriefingPrefetchKey || !network.isOnline()) return
         if (!briefingPrefetchRunning.compareAndSet(false, true)) return
         lastBriefingPrefetchKey = key
         viewModelScope.launch {
@@ -804,6 +815,11 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun syncIfStale(now: Long = System.currentTimeMillis()) {
         if (_uiState.value.isSyncing) return
+        if (!network.isOnline()) {
+            // Sin gastar el intento: al volver la red se actualiza sin esperar 30 minutos.
+            _uiState.update { it.copy(isOffline = true) }
+            return
+        }
         viewModelScope.launch {
             // 1.26.0: primero lo guardado en pantalla y después la red, para que abrir no espere a
             // la sincronización ni compita con la primera carga.
@@ -817,10 +833,53 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
 
     fun syncNow() = runSync(announce = true)
 
+    /**
+     * Mira la red mientras la app está en pantalla (1.34.0). Al irse, corta la actualización en curso y
+     * pasa a «sin conexión»; al volver, quita el aviso y hace la actualización que quedó pendiente.
+     */
+    suspend fun watchNetwork() {
+        network.states.collect { state ->
+            if (state == dev.cpsaul.noticias.network.NetworkState.NONE) {
+                goOffline()
+                return@collect
+            }
+            val wasOffline = _uiState.value.isOffline
+            // Conectado sin internet confirmado: si ya se vio que nadie contesta, el aviso sigue.
+            if (state != dev.cpsaul.noticias.network.NetworkState.VALIDATED) {
+                if (!syncWhenOnline) _uiState.update { it.copy(isOffline = false) }
+                return@collect
+            }
+            _uiState.update { it.copy(isOffline = false) }
+            if (!wasOffline && !syncWhenOnline) return@collect
+            prefetchBriefingImages(_uiState.value.briefingArticles)
+            if (syncWhenOnline) runSync(announce = false) else syncIfStale()
+        }
+    }
+
+    private fun goOffline() {
+        if (_uiState.value.isSyncing) {
+            syncWhenOnline = true
+            syncJob?.cancel()
+            viewModelScope.launch(Dispatchers.IO) { repository.cancelPendingDownloads() }
+        }
+        _uiState.update { it.copy(isOffline = true, isSyncing = false) }
+    }
+
+    /** Sin red no se empieza nada: se avisa (si lo pidió el usuario) y queda pendiente. */
     private fun runSync(announce: Boolean) {
         if (_uiState.value.isSyncing) return
-        viewModelScope.launch {
-            _uiState.update { it.copy(isSyncing = true) }
+        if (!network.isOnline()) {
+            syncWhenOnline = true
+            _uiState.update {
+                it.copy(
+                    isOffline = true,
+                    snackbarMessage = if (announce) appContext.getString(R.string.offline_sync_later) else it.snackbarMessage
+                )
+            }
+            return
+        }
+        syncWhenOnline = false
+        launchSync {
             try {
                 val fcConfig = preferences.state.value.factCheckConfig
                 val summary = repository.syncAllFeeds(
@@ -828,19 +887,23 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                     syncOpenFactCheck = fcConfig.offlineCatalogEnabled,
                     ignoreBackoff = true
                 )
-                val msg = if (summary.errors.isEmpty()) {
-                    appContext.getString(R.string.sync_done_ok, summary.newArticlesCount)
-                } else {
-                    appContext.getString(R.string.sync_done_warnings, summary.newArticlesCount, summary.errors.size)
+                syncWhenOnline = summary.noConnection
+                val msg = when {
+                    summary.noConnection -> appContext.getString(R.string.offline_sync_later)
+                    summary.errors.isEmpty() -> appContext.getString(R.string.sync_done_ok, summary.newArticlesCount)
+                    else -> appContext.getString(R.string.sync_done_warnings, summary.newArticlesCount, summary.errors.size)
                 }
                 _uiState.update {
                     it.copy(
                         isSyncing = false,
+                        isOffline = summary.noConnection,
                         snackbarMessage = if (announce) msg else it.snackbarMessage,
                         cacheSizeBytes = repository.imageCacheSizeBytes()
                     )
                 }
-                recoverOldImages()
+                if (!summary.noConnection) recoverOldImages()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 ErrorLog.record(appContext, if (announce) "Sincronización manual" else "Sincronización al abrir", e)
                 _uiState.update {
@@ -853,10 +916,23 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Una sincronización cada vez: si la anterior se cortó al irse la red, se espera a que cierre. */
+    private fun launchSync(block: suspend () -> Unit) {
+        val previous = syncJob
+        _uiState.update { it.copy(isSyncing = true) }
+        syncJob = viewModelScope.launch {
+            previous?.join()
+            block()
+        }
+    }
+
     fun syncSingleFeed(feedId: String) {
         if (_uiState.value.isSyncing) return
-        viewModelScope.launch {
-            _uiState.update { it.copy(isSyncing = true) }
+        if (!network.isOnline()) {
+            _uiState.update { it.copy(isOffline = true, snackbarMessage = appContext.getString(R.string.offline_needs_network)) }
+            return
+        }
+        launchSync {
             try {
                 val summary = repository.syncSingleFeed(feedId)
                 val msg = if (summary.errors.isEmpty()) {
@@ -871,6 +947,8 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                         cacheSizeBytes = repository.imageCacheSizeBytes()
                     )
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 ErrorLog.record(appContext, "Sincronización de fuente", e)
                 _uiState.update {
@@ -882,6 +960,11 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
 
     fun addFeed(title: String, url: String, category: String, onDone: (Boolean) -> Unit = {}) {
         if (url.isBlank() || _uiState.value.isAddingFeed) return
+        if (!network.isOnline()) {
+            _uiState.update { it.copy(isOffline = true, snackbarMessage = appContext.getString(R.string.offline_needs_network)) }
+            onDone(false)
+            return
+        }
         val resolved = FeedCategories.resolve(category, existingCategories())
         viewModelScope.launch {
             _uiState.update { it.copy(isAddingFeed = true) }
@@ -3594,6 +3677,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Recupera en segundo plano unas pocas fotos antiguas; nunca dos tandas a la vez. */
     private fun recoverOldImages() {
+        if (!network.isOnline()) return
         if (!oldImagesRunning.compareAndSet(false, true)) return
         viewModelScope.launch {
             try {

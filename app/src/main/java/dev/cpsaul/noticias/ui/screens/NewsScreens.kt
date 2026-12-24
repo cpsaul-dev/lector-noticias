@@ -105,7 +105,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -261,7 +260,9 @@ fun BriefingScreen(
     onSummarizeStory: (BriefingStory, Boolean) -> Unit = { _, _ -> },
     compareStory: (BriefingStory) -> ClusterComparison = { ClusterComparison(it.lead.title, it.sourceCount, emptyList(), emptyMap()) },
     /** Aún no ha salido lo guardado (1.26.0): esqueleto en vez del aviso de Portada vacía. */
-    isLoading: Boolean = false
+    isLoading: Boolean = false,
+    /** Sin conexión (1.34.0): aviso en una línea y lo guardado. */
+    isOffline: Boolean = false
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
     var onlyUnread by rememberSaveable { mutableStateOf(false) }
@@ -274,11 +275,7 @@ fun BriefingScreen(
         if (onlyUnread) articles.filter { !it.isRead } else articles
     }
 
-    PullToRefreshBox(
-        isRefreshing = isSyncing,
-        onRefresh = onSyncNow,
-        modifier = modifier.fillMaxSize()
-    ) {
+    dev.cpsaul.noticias.ui.components.PullToSync(onSync = onSyncNow, modifier = modifier) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -288,7 +285,10 @@ fun BriefingScreen(
             verticalArrangement = Arrangement.spacedBy(0.dp)
         ) {
             item(key = "main_header") {
-                header()
+                Column {
+                    header()
+                    if (isOffline) dev.cpsaul.noticias.ui.components.OfflineNotice()
+                }
             }
 
             // Píldora nórdica interactiva: tocar filtra solo las lecturas pendientes
@@ -356,6 +356,7 @@ fun BriefingScreen(
                             text = when {
                                 isSyncing -> stringResource(R.string.sync_in_progress)
                                 onlyUnread && articles.isNotEmpty() -> stringResource(R.string.briefing_progress, readCount, totalCount)
+                                isOffline -> stringResource(R.string.offline_empty)
                                 else -> stringResource(R.string.briefing_empty)
                             },
                             style = MaterialTheme.typography.bodyMedium,
@@ -848,7 +849,9 @@ fun FeedScreen(
     readLaterIds: Set<String> = emptySet(),
     onToggleReadLater: ((ArticleEntity) -> Unit)? = null,
     /** Secciones ya calculadas por el ViewModel (1.33.0); null las calcula aquí. */
-    articleSections: Map<String?, List<ArticleEntity>>? = null
+    articleSections: Map<String?, List<ArticleEntity>>? = null,
+    /** Sin conexión (1.34.0): aviso en una línea y lo guardado. */
+    isOffline: Boolean = false
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
     val hasOpinion = opinionIds.isNotEmpty()
@@ -908,13 +911,11 @@ fun FeedScreen(
             }
     }
 
-    PullToRefreshBox(
-        isRefreshing = isSyncing,
-        onRefresh = onSyncNow,
-        modifier = modifier.fillMaxSize()
-    ) {
+    dev.cpsaul.noticias.ui.components.PullToSync(onSync = onSyncNow, modifier = modifier) {
         Column(modifier = Modifier.fillMaxSize()) {
             header()
+            dev.cpsaul.noticias.ui.components.SyncProgressLine(isSyncing)
+            if (isOffline) dev.cpsaul.noticias.ui.components.OfflineNotice()
 
             if (sections.size > 1) {
                 LazyRow(

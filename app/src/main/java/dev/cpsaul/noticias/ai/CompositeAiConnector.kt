@@ -16,7 +16,9 @@ class CompositeAiConnector(
     private val chatGptConnector: AIHubConnector,
     private val activeSourceProvider: () -> AiSourceMode,
     /** Motivo legible por el que AiHub no está disponible (sin instalar, sin conectar…); null si está lista. */
-    private val aiHubUnavailableReason: () -> String? = { null }
+    private val aiHubUnavailableReason: () -> String? = { null },
+    /** ¿Hay red? (1.34.0) Sin ella no se llama a la nube; el modelo del móvil de AiHub sí sigue. */
+    private val isOnline: () -> Boolean = { true }
 ) : AIHubConnector {
 
     override suspend fun checkHealth(): Boolean = when (activeSourceProvider()) {
@@ -35,10 +37,22 @@ class CompositeAiConnector(
         task: AITaskType,
         preference: AIExecutionPreference
     ): AIResult<String> = when (activeSourceProvider()) {
-        AiSourceMode.AIHUB -> label(aiHubConnector.executeTask(task, preference), SOURCE_AIHUB)
-        AiSourceMode.CHATGPT_OAUTH -> label(chatGptConnector.executeTask(task, preference), SOURCE_CHATGPT)
+        // El contraste de AiHub va siempre por la nube.
+        AiSourceMode.AIHUB -> if (task is AITaskType.ContrastSources && !isOnline()) {
+            offline(SOURCE_AIHUB)
+        } else {
+            label(aiHubConnector.executeTask(task, preference), SOURCE_AIHUB)
+        }
+        AiSourceMode.CHATGPT_OAUTH -> if (isOnline()) {
+            label(chatGptConnector.executeTask(task, preference), SOURCE_CHATGPT)
+        } else {
+            offline(SOURCE_CHATGPT)
+        }
         AiSourceMode.DISABLED -> DeterministicAiFallback.resolve(task, preference, cloudPolicyBlocked = true)
     }
+
+    private fun offline(sourceName: String): AIResult<String> =
+        AIResult.Error(AIException.RemoteError("$sourceName: $NO_CONNECTION"))
 
     private fun label(result: AIResult<String>, sourceName: String): AIResult<String> = when (result) {
         is AIResult.Success -> result
@@ -64,5 +78,6 @@ class CompositeAiConnector(
     companion object {
         const val SOURCE_AIHUB = "AiHub"
         const val SOURCE_CHATGPT = "ChatGPT"
+        const val NO_CONNECTION = "sin conexión a internet. Prueba otra vez cuando vuelva la red."
     }
 }

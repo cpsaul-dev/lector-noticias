@@ -88,7 +88,52 @@ class AiSourceRoutingTest {
         assertTrue(detail.contains("Ajustes"))
     }
 
+    // --- Sin conexión (1.34.0) ---
+
+    @Test
+    fun offline_chatGptIsNotCalledAndTheErrorNamesIt() = runBlocking {
+        val hub = FakeConnector(healthy = true, result = AIResult.Success("hub", ExecutionTarget.LOCAL_ONNX_GEMMA))
+        val gpt = FakeConnector(healthy = true, result = AIResult.Success("gpt", ExecutionTarget.CHATGPT_OAUTH))
+        val composite = CompositeAiConnector(hub, gpt, { AiSourceMode.CHATGPT_OAUTH }, isOnline = { false })
+
+        val res = composite.executeTask(translate, AIExecutionPreference.PREFER_LOCAL)
+
+        assertEquals(0, gpt.calls)
+        assertEquals(0, hub.calls)
+        val detail = ((res as AIResult.Error).exception as AIException.RemoteError).detail
+        assertTrue(detail.startsWith("ChatGPT"))
+        assertTrue(detail.contains("sin conexión"))
+    }
+
+    @Test
+    fun offline_aiHubStillAnswersWithThePhoneModel() = runBlocking {
+        val hub = FakeConnector(healthy = true, result = AIResult.Success("hub", ExecutionTarget.LOCAL_ONNX_GEMMA))
+        val gpt = FakeConnector(healthy = true, result = AIResult.Success("gpt", ExecutionTarget.CHATGPT_OAUTH))
+        val composite = CompositeAiConnector(hub, gpt, { AiSourceMode.AIHUB }, isOnline = { false })
+
+        assertTrue(composite.executeTask(translate, AIExecutionPreference.PREFER_LOCAL) is AIResult.Success)
+        assertEquals(1, hub.calls)
+
+        // El contraste va siempre por la nube: sin red no se pide.
+        val contrast = composite.executeTask(AITaskType.ContrastSources("c", emptyList()), AIExecutionPreference.PREFER_LOCAL)
+        assertTrue(contrast is AIResult.Error)
+        assertEquals(1, hub.calls)
+    }
+
     // --- Aprender idiomas ---
+
+    @Test
+    fun offline_learningDoesNotCallChatGpt() = runBlocking {
+        val gpt = FakeLinguistic { LinguisticResult("{}", "m", Origin.CLOUD, null) }
+        val composite = CompositeLinguisticConnector(gpt, gpt, { AiSourceMode.CHATGPT_OAUTH }, isOnline = { false })
+        try {
+            composite.run(request) {}
+            fail("debía fallar")
+        } catch (e: LinguisticException.Typed) {
+            assertEquals(0, gpt.calls)
+            assertTrue(e.reason!!.contains("sin conexión"))
+        }
+    }
 
     private class FakeLinguistic(private val outcome: () -> LinguisticResult) : LinguisticAiConnector {
         var calls = 0

@@ -50,7 +50,9 @@ import java.security.MessageDigest
 data class SyncSummary(
     val feedsSynced: Int,
     val newArticlesCount: Int,
-    val errors: List<String>
+    val errors: List<String>,
+    /** Ninguna fuente contestó (1.34.0): hay wifi o datos, pero no internet. */
+    val noConnection: Boolean = false
 )
 
 sealed interface AddFeedResult {
@@ -77,8 +79,13 @@ class NewsRepository(
     private val deepLApiKey: () -> String = { "" },
     private val deepLConsent: () -> Boolean = { false },
     /** Lo que cada medio tiene arriba en su feed (1.31.0); null en tests que no lo miran. */
-    private val prominenceStore: dev.cpsaul.noticias.data.local.FeedProminenceStore? = null
+    private val prominenceStore: dev.cpsaul.noticias.data.local.FeedProminenceStore? = null,
+    /** ¿Hay red? (1.34.0) Sin ella no se llama a DeepL. */
+    private val isOnline: () -> Boolean = { true }
 ) {
+    /** Corta las descargas de noticias en curso (al irse la red). */
+    fun cancelPendingDownloads() = fetcher.cancelPending()
+
     /** Idioma de salida de la IA para las tareas del lector (código ISO 639-1). */
     fun aiOutputLanguage(): String = outputLanguage().lowercase().take(2)
 
@@ -382,10 +389,23 @@ class NewsRepository(
         // de recetas, dejaba la app cargando sin mostrar nada). El cerrojo mantiene el guardado
         // de una en una: si dos fuentes traen la misma noticia, cada una se queda la suya.
         val saveLock = Mutex()
+        // 1.34.0: si las primeras fuentes no contestan y ninguna lo ha hecho, no hay internet: las
+        // demás no se piden. Antes se esperaba el tiempo límite de cada una, minutos enteros.
+        val silent = java.util.concurrent.atomic.AtomicInteger(0)
+        val anyAnswer = java.util.concurrent.atomic.AtomicBoolean(false)
+        fun looksOffline() = !anyAnswer.get() && silent.get() >= minOf(OFFLINE_AFTER_SILENT_FEEDS, feeds.size)
         feeds.map { feed ->
             val known = ArticleOwnership.knownItemIds(feed.id, owners)
             async {
-                val result = semaphore.withPermit { fetcher.fetchFeed(feed, known, ignoreBackoff = ignoreBackoff) }
+                val result = semaphore.withPermit {
+                    if (looksOffline()) {
+                        null
+                    } else {
+                        fetcher.fetchFeed(feed, known, ignoreBackoff = ignoreBackoff).also {
+                            if (it.error == FeedNetworkFetcher.NO_RESPONSE) silent.incrementAndGet() else anyAnswer.set(true)
+                        }
+                    }
+                } ?: return@async
                 saveLock.withLock {
                     if (result.error != null) {
                         errors += "${result.feed.title}: ${result.error}"
@@ -395,6 +415,10 @@ class NewsRepository(
                 }
             }
         }.awaitAll()
+
+        if (feeds.isNotEmpty() && looksOffline()) {
+            return@coroutineScope SyncSummary(feeds.size, 0, errors, noConnection = true)
+        }
 
         if (syncOpenFactCheck) {
             runCatching { factCheckRepository.syncOpenFactCheckFeeds() }
@@ -576,6 +600,7 @@ class NewsRepository(
         val key = deepLApiKey().trim()
         if (key.isEmpty()) return DeepLResult.Failure(DeepLError.NO_KEY)
         if (!deepLConsent()) return DeepLResult.Failure(DeepLError.NO_CONSENT)
+        if (!isOnline()) return DeepLResult.Failure(DeepLError.NETWORK)
         var charsSent = 0
         val res = DeepLMarkdown.translateBlocks(missing.map { blocks[it] }) { texts ->
             charsSent = texts.sumOf { it.length }
@@ -768,6 +793,9 @@ class NewsRepository(
     companion object {
         /** Fotos que baja como mucho cada precarga de Portada. */
         const val PREFETCH_IMAGES_MAX = 20
+
+        /** Fuentes seguidas sin respuesta (y ninguna con ella) para dar por hecho que no hay internet. */
+        const val OFFLINE_AFTER_SILENT_FEEDS = 4
 
         /** Non-bookmarked articles kept on the device (newest first). */
         /** Tope total de artículos no guardados (antes 600, todas las fuentes juntas). */
