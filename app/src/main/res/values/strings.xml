@@ -201,6 +201,10 @@
     <string name="settings_ai_status_fallback">Sin motor activo · modo determinista</string>
     <string name="sync_done_ok">Sincronización completada (+%1$d)</string>
     <string name="sync_done_warnings">Sincronizado (+%1$d), %2$d avisos</string>
+    <string name="offline_notice">Sin conexión. Ves lo guardado.</string>
+    <string name="offline_empty">Sin conexión y aún no hay noticias guardadas. Se actualizará al volver la red.</string>
+    <string name="offline_sync_later">Sin conexión. Se actualizará al volver la red.</string>
+    <string name="offline_needs_network">Sin conexión. Prueba otra vez cuando vuelva la red.</string>
     <string name="sync_error">Error al sincronizar</string>
     <string name="sync_feed_done">Fuente sincronizada (+%1$d)</string>
     <string name="sync_feed_error">Error al sincronizar la fuente</string>
