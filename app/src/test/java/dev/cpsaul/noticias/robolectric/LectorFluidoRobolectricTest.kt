@@ -56,7 +56,7 @@ private fun longBody(name: String) = (0 until 60).joinToString("\n\n") { p ->
     "Párrafo $p de $name. " + "Más texto para ocupar sitio en la pantalla. ".repeat(4)
 }
 
-/** 1.35.0: el lector solo prepara lo que se ve y no trabaja en páginas que aún no lees. */
+/** 1.37.0: el lector solo prepara lo que se ve y no trabaja en páginas que aún no lees. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "es-w360dp-h800dp-xxhdpi")
@@ -147,7 +147,7 @@ class LectorFluidoRobolectricTest {
     }
 }
 
-/** 1.35.0: entrar, pasar de artículo y volver, con la app entera. */
+/** 1.37.0: entrar, pasar de artículo y volver, con la app entera. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "es-w411dp-h891dp-xxhdpi")

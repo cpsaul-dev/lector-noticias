@@ -1366,7 +1366,7 @@ fun ArticleDetailScreen(
     onToggleInReadingList: (listId: String) -> Unit = {},
     onCreateReadingList: (name: String) -> Unit = {},
     /**
-     * false mientras la página aún está entrando o es la vecina de la que lees (1.35.0): se ve igual,
+     * false mientras la página aún está entrando o es la vecina de la que lees (1.37.0): se ve igual,
      * pero no pide verificaciones, resúmenes ni cálculos hasta que de verdad es la que lees.
      */
     isActive: Boolean = true
@@ -1464,7 +1464,7 @@ fun ArticleDetailScreen(
     var findIndex by remember(article.id) { mutableStateOf(0) }
     var showDisplaySheet by remember(article.id) { mutableStateOf(false) }
     androidx.activity.compose.BackHandler(enabled = findOpen && isActive) { findOpen = false }
-    // La página sigue montada al pasar a la de al lado (1.35.0): al dejarla se cierra lo que tenía abierto.
+    // La página sigue montada al pasar a la de al lado (1.37.0): al dejarla se cierra lo que tenía abierto.
     var wasActive by remember(article.id) { mutableStateOf(false) }
     LaunchedEffect(isActive) {
         if (isActive) {

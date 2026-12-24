@@ -187,6 +187,22 @@ data class DictationUi(
     val isFinished: Boolean get() = !isLoading && index >= exercises.size
 }
 
+/** El camino de Aprender de hoy, con lo que este móvil y tus datos permiten (1.36.0). */
+fun NewsUiState.learningPathPlan(today: Long = java.time.LocalDate.now().toEpochDay()): List<dev.cpsaul.noticias.learning.engine.PathStepPlan> =
+    dev.cpsaul.noticias.learning.engine.LearningPath.plan(
+        dev.cpsaul.noticias.learning.engine.PathInputs(
+            dueCards = learningProgress?.dueCardsCount ?: 0,
+            isGerman = settings.learning.targetLanguage.lowercase().startsWith("de"),
+            aiAvailable = settings.aiSourceMode != AiSourceMode.DISABLED,
+            speechAvailable = speechAvailable,
+            dictationLeft = learningResume.dictationLeft,
+            grammarLeft = learningResume.grammarLeft,
+            grammarNeedsPractice = grammarNotebook.toPractise != null,
+            epochDay = today
+        ),
+        if (pathDay == today) pathProgress else dev.cpsaul.noticias.learning.engine.PathProgress()
+    )
+
 /** Lo que queda de un dictado o de una ronda de gramática que dejaste a medias (0 = nada). */
 data class LearningResume(val dictationLeft: Int = 0, val grammarLeft: Int = 0)
 
@@ -330,6 +346,11 @@ data class NewsUiState(
     val dictation: DictationUi? = null,
     /** Prácticas que dejaste a medias hoy: cuántas preguntas quedan, para seguir donde lo dejaste. */
     val learningResume: LearningResume = LearningResume(),
+    /** Pasos del camino de Aprender hechos el día [pathDay] (1.36.0). */
+    val pathProgress: dev.cpsaul.noticias.learning.engine.PathProgress = dev.cpsaul.noticias.learning.engine.PathProgress(),
+    val pathDay: Long = -1L,
+    /** El móvil reconoce la voz sin conexión: sin eso, «Pronunciar» no se propone. */
+    val speechAvailable: Boolean = false,
     /** Minutos de cada práctica en la portada de Aprender (tus medianas, 1.22.0). */
     val grammarNotebook: GrammarNotebookUi = GrammarNotebookUi(),
     /** Práctica «Formas» (der/die/das, haben/sein), sin IA (1.24.0). */
@@ -414,6 +435,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Lo mismo en disco (semilla y posición), por si el sistema cierra la app entre medias. */
     private val resumeStore by lazy { dev.cpsaul.noticias.learning.data.PracticeResumeStore(appContext) }
+    private val pathStore by lazy { dev.cpsaul.noticias.learning.data.PathProgressStore(appContext) }
     private val practiceTimes by lazy { dev.cpsaul.noticias.learning.data.PracticeTimeStore(appContext) }
 
     /** Cuándo empezó cada práctica abierta («Otra ronda» sigue contando la misma sesión). */
@@ -515,7 +537,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Para el lector (1.35.0): el artículo entero con su texto ya limpio y partido en párrafos, todo
+     * Para el lector (1.37.0): el artículo entero con su texto ya limpio y partido en párrafos, todo
      * fuera del hilo de la interfaz. Se pide para el que se abre y para sus vecinos, así al pasar de
      * página no queda nada por preparar.
      */
@@ -1108,7 +1130,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     private val pendingRead = mutableSetOf<String>()
 
     /**
-     * Marca el artículo como leído un momento después (1.35.0). Escribirlo hace que Room vuelva a leer
+     * Marca el artículo como leído un momento después (1.37.0). Escribirlo hace que Room vuelva a leer
      * la lista entera y que se repinten Portada y Artículos: al instante, eso caía justo en medio de la
      * animación de abrir o de pasar de artículo.
      */
@@ -2118,6 +2140,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refreshLearningStats() {
         publishResume()
+        publishPath()
         viewModelScope.launch {
             val lang = preferences.state.value.learning.targetLanguage
             val summary = learningRepository.getProgressSummary(lang)
@@ -2150,6 +2173,32 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    // --- Sección Aprender: el camino de cuatro pasos (1.36.0) ---
+
+    private fun publishPath() {
+        val lang = preferences.state.value.learning.targetLanguage
+        val progress = runCatching { pathStore.load(today(), lang) }.getOrDefault(dev.cpsaul.noticias.learning.engine.PathProgress())
+        val speech = dev.cpsaul.noticias.learning.audio.OnDeviceSpeech(appContext).isAvailable
+        _uiState.update { it.copy(pathProgress = progress, pathDay = today(), speechAvailable = speech) }
+    }
+
+    /** Práctica terminada: su paso del camino queda hecho hoy, venga de «Empezar» o elegida a mano. */
+    fun markPracticeDone(practice: dev.cpsaul.noticias.learning.engine.LearningPractice) =
+        updatePath { it.withDone(dev.cpsaul.noticias.learning.engine.PathStep.of(practice)) }
+
+    /** Práctica sin frases ni palabras todavía: hoy el camino sigue por el paso siguiente. */
+    fun skipPracticeStep(practice: dev.cpsaul.noticias.learning.engine.LearningPractice) =
+        updatePath { it.withSkipped(dev.cpsaul.noticias.learning.engine.PathStep.of(practice)) }
+
+    private fun updatePath(
+        change: (dev.cpsaul.noticias.learning.engine.PathProgress) -> dev.cpsaul.noticias.learning.engine.PathProgress
+    ) {
+        val lang = preferences.state.value.learning.targetLanguage
+        val updated = change(pathStore.load(today(), lang))
+        pathStore.save(today(), lang, updated)
+        _uiState.update { it.copy(pathProgress = updated, pathDay = today()) }
+    }
+
     // --- Sección Aprender: repaso con tarjetas ---
 
     /** Empieza una ronda corta (como mucho 10 tarjetas); «Otra ronda» vuelve a llamarla. */
@@ -2157,11 +2206,10 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         val lang = preferences.state.value.learning.targetLanguage
         _uiState.update { it.copy(reviewSession = ReviewSessionUi(isLoading = true)) }
         viewModelScope.launch {
-            // Modo foco: rondas de 5 tarjetas en vez de 10
-            val focus = preferences.state.value.learning.focusMode
+            // Rondas de 10 (el modo foco se quitó en 1.36.0: la portada ya es un solo camino)
             val items = learningRepository.getReviewSessionItems(
                 lang,
-                sessionSize = if (focus) FOCUS_ROUND_SIZE else dev.cpsaul.noticias.learning.engine.ReviewSessionPlanner.SESSION_SIZE
+                sessionSize = dev.cpsaul.noticias.learning.engine.ReviewSessionPlanner.SESSION_SIZE
             )
             val session = dev.cpsaul.noticias.learning.engine.ReviewSessionState.start(items.map { it.vocab.id })
             val cards = items.associateBy { it.vocab.id }
@@ -2185,10 +2233,9 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         val deck = _uiState.value.themeDecks.firstOrNull { it.key == deckKey } ?: return
         _uiState.update { it.copy(reviewSession = ReviewSessionUi(isLoading = true)) }
         viewModelScope.launch {
-            val focus = preferences.state.value.learning.focusMode
             val items = learningRepository.deckReviewItems(
                 deck.vocabIds,
-                limit = if (focus) FOCUS_ROUND_SIZE else dev.cpsaul.noticias.learning.engine.ReviewSessionPlanner.SESSION_SIZE
+                limit = dev.cpsaul.noticias.learning.engine.ReviewSessionPlanner.SESSION_SIZE
             )
             val session = dev.cpsaul.noticias.learning.engine.ReviewSessionState.start(items.map { it.vocab.id })
             val cards = items.associateBy { it.vocab.id }
@@ -3668,6 +3715,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             pausedGrammar = null
             runCatching { resumeStore.clearAll() }
             runCatching { practiceTimes.clearAll() }
+            runCatching { pathStore.clearAll() }
             runCatching { grammarNotebookStore.clearAll() }
             publishResume()
             refreshLearningStats()
@@ -3710,9 +3758,6 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
 
         /** Más que lo que dura la animación de abrir o pasar de artículo. */
         const val MARK_READ_DELAY_MS = 900L
-
-        /** Tarjetas por ronda en el modo foco. */
-        const val FOCUS_ROUND_SIZE = 5
         const val MAX_WRITING_CHARS = 600
 
         /** Cada cuánto se vuelve a pedir a DeepL el uso del mes; entre medias se suma lo enviado. */

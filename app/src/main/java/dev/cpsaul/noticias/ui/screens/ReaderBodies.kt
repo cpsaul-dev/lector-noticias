@@ -4,7 +4,7 @@ import dev.cpsaul.noticias.ai.ArticleNotesBuilder
 import dev.cpsaul.noticias.data.local.ArticleEntity
 
 /**
- * El texto del artículo ya limpio y partido en párrafos para el lector (1.35.0).
+ * El texto del artículo ya limpio y partido en párrafos para el lector (1.37.0).
  *
  * Limpiarlo (menús de la web, titular repetido) recorre el artículo línea a línea, y el lector lo hacía
  * en el hilo de la interfaz cada vez que se repintaba. Ahora se prepara una vez, fuera de ese hilo, al

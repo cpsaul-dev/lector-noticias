@@ -75,7 +75,7 @@ data class PlaybackUiState(
     val finishedCount: Int = 0
 ) {
     /**
-     * Lo que necesita el lector de [readerArticleId] (1.35.0). Si suena otra cosa, sin la frase ni la
+     * Lo que necesita el lector de [readerArticleId] (1.37.0). Si suena otra cosa, sin la frase ni la
      * palabra del momento: cambian varias veces por segundo y repintaban artículos que no suenan.
      */
     fun forReader(readerArticleId: String): PlaybackUiState =

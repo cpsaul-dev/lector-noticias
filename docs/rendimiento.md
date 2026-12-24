@@ -79,7 +79,7 @@ Lo que causaba tirones al cargar y actualizar, y cómo queda:
 
 ---
 
-## 6. Lector sin tirones (1.35.0)
+## 6. Lector sin tirones (1.37.0)
 
 Qué causaba los tirones al entrar en un artículo, pasar al siguiente y volver, y cómo queda:
 
@@ -93,7 +93,7 @@ Qué causaba los tirones al entrar en un artículo, pasar al siguiente y volver,
 
 Medido con la app entera en la JVM (Robolectric, 1.200 artículos de 60 párrafos, mediana). Sirve para comparar, no son los milisegundos del móvil:
 
-| Peor fotograma | 1.33.0 | 1.35.0 |
+| Peor fotograma | 1.33.0 | 1.37.0 |
 |---|---|---|
 | Abrir un artículo | 103 ms | 31 ms (antes de que empiece a moverse) |
 | Pasar al siguiente, durante el gesto | 103 ms | 8 ms |

@@ -334,7 +334,7 @@ fun PillNavigationBar(
 }
 
 /**
- * Cuerpo en Markdown (encabezados H1–H3, citas, listas, párrafos y foto local) como elementos de la lista del lector, un párrafo por elemento (1.35.0). Antes el texto
+ * Cuerpo en Markdown (encabezados H1–H3, citas, listas, párrafos y foto local) como elementos de la lista del lector, un párrafo por elemento (1.37.0). Antes el texto
  * entero era un solo elemento: abrir o pasar a un artículo medía todos sus párrafos en un fotograma.
  * Así solo se preparan los que se ven. La clave de cada párrafo es la misma leyendo y buscando, para
  * que la lista no pierda el sitio al cambiar.

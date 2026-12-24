@@ -10,9 +10,12 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -31,7 +34,12 @@ import dev.cpsaul.noticias.learning.data.ReviewOutlook
 import dev.cpsaul.noticias.learning.data.VocabularyKnowledgeEntity
 import dev.cpsaul.noticias.learning.engine.DictationExercise
 import dev.cpsaul.noticias.learning.engine.GrammarExercise
-import dev.cpsaul.noticias.learning.engine.LearningDailyActivity
+import dev.cpsaul.noticias.learning.engine.LearningPath
+import dev.cpsaul.noticias.learning.engine.LearningPractice
+import dev.cpsaul.noticias.learning.engine.PathInputs
+import dev.cpsaul.noticias.learning.engine.PathProgress
+import dev.cpsaul.noticias.learning.engine.PathStep
+import dev.cpsaul.noticias.learning.engine.ThemeDecks
 import dev.cpsaul.noticias.learning.engine.ReviewSessionState
 import dev.cpsaul.noticias.learning.engine.WritingCorrection
 import dev.cpsaul.noticias.learning.engine.WritingFeedback
@@ -39,6 +47,7 @@ import dev.cpsaul.noticias.learning.model.FsrsRating
 import dev.cpsaul.noticias.ui.screens.DictationScreen
 import dev.cpsaul.noticias.ui.screens.GrammarPracticeScreen
 import dev.cpsaul.noticias.ui.screens.LearnHomeScreen
+import dev.cpsaul.noticias.ui.screens.PathNextScreen
 import dev.cpsaul.noticias.ui.screens.ReviewSessionScreen
 import dev.cpsaul.noticias.ui.screens.VocabularyAndProgressScreen
 import dev.cpsaul.noticias.ui.screens.LearningOptionsBottomSheet
@@ -78,90 +87,132 @@ class AprenderUiRobolectricTest {
     // ---------- Inicio de Aprender ----------
 
     @Test
-    fun inicio_conTarjetasPendientes_repasarEsLaAccionPrincipal() {
-        var review = 0
-        showHome(due = 7, onStartReview = { review++ })
-        capture("01-inicio-con-pendientes")
+    fun inicio_elCaminoEnCuatroPasos_yUnSoloBoton() {
+        val started = mutableListOf<Pair<LearningPractice, Boolean>>()
+        showHome(due = 7, onStartPractice = { p, inPath -> started += p to inPath })
+        capture("01-inicio-camino")
 
-        compose.onNodeWithText("7 tarjetas para repasar").assertIsDisplayed()
-        compose.onNodeWithText("Repasar").performClick()
-        assertEquals(1, review)
-        compose.onNodeWithText("4 de 10 prácticas hoy").assertIsDisplayed()
+        listOf("Recordar", "Escuchar", "Construir", "Usar").forEach { compose.onNodeWithText(it).assertIsDisplayed() }
+        compose.onNodeWithText("7 tarjetas · 3 min").assertIsDisplayed()
+        compose.onNodeWithText("Dictado · 2 min").assertIsDisplayed()
+        // 3 de tarjetas + 2 de dictado + 2 de formas + 3 de pronunciar
+        compose.onNodeWithText("Empezar · 10 min").performClick()
+        assertEquals(listOf(LearningPractice.REVIEW to true), started)
+        // Ni la lista de prácticas, ni palabras recientes, ni contadores sueltos
+        listOf("Gramática en contexto", "Regierung", "Racha", "prácticas hoy").forEach {
+            compose.onAllNodesWithText(it, substring = true).assertCountEquals(0)
+        }
     }
 
     @Test
-    fun inicio_sinPendientes_proponeUnDictado() {
-        var dictation = 0
-        showHome(due = 0, onStartDictation = { dictation++ })
-        capture("02-inicio-sin-pendientes")
-
-        compose.onNodeWithText("No tienes tarjetas pendientes").assertIsDisplayed()
-        compose.onNodeWithText("Haz un dictado").performClick()
-        assertEquals(1, dictation)
-        // Practicar tiene siempre las mismas filas (comité TDAH, 1.6.0): el dictado sigue en la lista
-        compose.onAllNodesWithText("Dictado").assertCountEquals(1)
-        compose.onNodeWithText("Gramática en contexto").assertExists()
-    }
-
-    @Test
-    fun inicio_cadaPracticaSeAbreTocandoSuFila() {
-        var dictation = 0
-        var grammar = 0
-        var writing = 0
+    fun inicio_aMedias_sigueConElPasoQueToca() {
+        val started = mutableListOf<LearningPractice>()
         showHome(
-            due = 3,
-            onStartDictation = { dictation++ },
-            onStartGrammar = { grammar++ },
-            onStartWriting = { writing++ }
+            due = 7,
+            pathProgress = PathProgress(done = setOf(PathStep.RECALL, PathStep.LISTEN)),
+            onStartPractice = { p, _ -> started += p }
         )
-        compose.onAllNodesWithText("Empezar").assertCountEquals(0)
-        compose.onNodeWithText("Dictado").performClick()
-        compose.onNodeWithText("Gramática en contexto").performClick()
-        compose.onNodeWithText("Escribir").performClick()
-        assertEquals(listOf(1, 1, 1), listOf(dictation, grammar, writing))
-        // 1.18.0: cuarta fila, Pronunciar (micrófono con reconocimiento solo en el móvil)
-        compose.onNodeWithText("Pronunciar").assertExists()
-        // 1.24.0: quinta fila, Formas (der/die/das y haben/sein, sin IA)
-        compose.onNodeWithText("Formas").assertExists()
-        // 1.27.0: Ordena la frase y Números al oído (este, solo con el alemán)
-        compose.onNodeWithText("Ordena la frase").assertExists()
-        compose.onNodeWithText("Números al oído").assertExists()
-        compose.onAllNodesWithText("≈ ", substring = true).assertCountEquals(7)
+        capture("02-inicio-a-medias")
+        compose.onAllNodesWithText("Hecho").assertCountEquals(2)
+        compose.onNodeWithText("Seguir · 5 min").performClick()
+        assertEquals(listOf(LearningPractice.FORMS), started)
     }
 
     @Test
-    fun inicio_palabrasRecientesYProgreso() {
+    fun inicio_sinPendientes_empiezaPorEscuchar() {
+        val started = mutableListOf<LearningPractice>()
+        showHome(due = 0, onStartPractice = { p, _ -> started += p })
+        capture("02c-inicio-sin-pendientes")
+        compose.onNodeWithText("Al día").assertIsDisplayed()
+        compose.onNodeWithTag("learn_start").performClick()
+        assertEquals(listOf(LearningPractice.DICTATION), started)
+    }
+
+    @Test
+    fun inicio_caminoHecho_cierraSinBotonDeEmpezar() {
+        showHome(due = 0, pathProgress = PathProgress(done = PathStep.entries.toSet()))
+        capture("02d-inicio-hecho")
+        compose.onNodeWithText("Camino hecho por hoy").assertIsDisplayed()
+        compose.onAllNodesWithTag("learn_start").assertCountEquals(0)
+    }
+
+    @Test
+    fun inicio_enOscuro() {
+        showHome(due = 7, pathProgress = PathProgress(done = setOf(PathStep.RECALL)), theme = ThemeMode.DARK)
+        capture("02e-inicio-oscuro")
+        compose.onNodeWithText("Seguir · 7 min").assertIsDisplayed()
+    }
+
+    @Test
+    fun inicio_cadaPracticaSeAbreDesdeSuPaso() {
+        val started = mutableListOf<Pair<LearningPractice, Boolean>>()
+        val decks = mutableListOf<String>()
+        showHome(due = 3, onStartPractice = { p, inPath -> started += p to inPath }, onStartDeck = { decks += it })
+        PathStep.entries.forEach { step ->
+            step.practices.forEach { practice ->
+                compose.onNodeWithTag("learn_step_${step.name}").performClick()
+                compose.waitForIdle()
+                if (practice == LearningPractice.FORMS) runCatching { capture("02b-paso-construir", root = -1) }
+                compose.onNodeWithTag("practice_${practice.name}").performScrollTo().performClick()
+                compose.waitForIdle()
+                if (practice == LearningPractice.DECK) {
+                    compose.onNodeWithTag("deck_politica").performClick()
+                    compose.waitForIdle()
+                }
+            }
+        }
+        // Las nueve siguen ahí. Elegidas a mano no encadenan el camino
+        assertEquals((LearningPractice.entries - LearningPractice.DECK).toSet(), started.map { it.first }.toSet())
+        assertTrue(started.none { it.second })
+        assertEquals(listOf("politica"), decks)
+    }
+
+    @Test
+    fun inicio_tusPalabras_enUnaFila() {
         var vocab = 0
-        val spoken = mutableListOf<String>()
-        showHome(due = 2, onOpenVocabulary = { vocab++ }, onSpeakWord = { w, _ -> spoken += w })
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Ver todas"))
-        capture("03-inicio-palabras")
-        compose.onNodeWithText("Ver todas").performClick()
+        showHome(due = 2, onOpenVocabulary = { vocab++ })
+        compose.onNode(hasScrollAction()).performScrollToNode(hasTestTag("learn_words_row"))
+        compose.onNodeWithTag("learn_words_row").performClick()
         assertEquals(1, vocab)
-        // Una sola línea de cifras (las del progreso) y sin la antigua sección «Vocabulario y progreso»
-        compose.onNodeWithText("42 palabras · 12 consolidadas").assertExists()
-        compose.onAllNodesWithText("retención", substring = true).assertCountEquals(0)
-        compose.onAllNodesWithText("VOCABULARIO Y PROGRESO").assertCountEquals(0)
-        // Solo las 3 últimas: el resto, en «Ver todas»
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Jänner"))
-        compose.onNodeWithText("Regierung").assertExists()
-        compose.onAllNodesWithText("Gesetz").assertCountEquals(0)
-        capture("04-inicio-palabras-final")
+    }
+
+    // ---------- Entre paso y paso ----------
+
+    @Test
+    fun siguientePaso_seguirCambiarODejarlo() {
+        val started = mutableListOf<LearningPractice>()
+        var left = 0
+        showPathNext(PathProgress(done = setOf(PathStep.RECALL, PathStep.LISTEN)), PathStep.LISTEN, started::add, { left++ })
+        capture("04-siguiente-paso")
+        compose.onNodeWithText("Escuchar, hecho. Ahora toca").assertIsDisplayed()
+        compose.onNodeWithText("Construir").assertIsDisplayed()
+        compose.onNodeWithText("Seguir").performClick()
+        compose.onNodeWithText("Cambiar ejercicio").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("practice_GRAMMAR").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Dejarlo por hoy").performClick()
+        assertEquals(listOf(LearningPractice.FORMS, LearningPractice.GRAMMAR), started)
+        assertEquals(1, left)
     }
 
     @Test
-    fun inicio_conRacha_seVeLaRachaYNoLosDiasDelMes() {
-        showHome(due = 2, activity = LearningDailyActivity(reviewsToday = 12, streakDays = 5, activeDaysThisMonth = 9))
-        compose.onNodeWithText("Racha de 5 días").assertExists()
-        compose.onAllNodesWithText("este mes", substring = true).assertCountEquals(0)
+    fun siguientePaso_trasUnoSinMaterial_noDiceQueEsteHecho() {
+        showPathNext(PathProgress(done = setOf(PathStep.RECALL), skipped = setOf(PathStep.LISTEN)), PathStep.LISTEN)
+        compose.onNodeWithText("Ahora toca").assertIsDisplayed()
+        compose.onAllNodesWithText("hecho.", substring = true).assertCountEquals(0)
     }
 
     @Test
-    fun inicio_rachaCortada_muestraLosDiasDelMesSinCero() {
-        showHome(due = 2, activity = LearningDailyActivity(reviewsToday = 0, streakDays = 0, activeDaysThisMonth = 6))
-        capture("05-inicio-racha-cortada")
-        compose.onAllNodesWithText("0 días", substring = true).assertCountEquals(0)
-        compose.onNodeWithText("6 días practicados este mes").assertExists()
+    fun siguientePaso_caminoCompleto_soloCierra() {
+        var left = 0
+        showPathNext(PathProgress(done = PathStep.entries.toSet()), PathStep.USE, onLeave = { left++ })
+        capture("05-camino-completo")
+        compose.onNodeWithText("Camino hecho por hoy").assertIsDisplayed()
+        compose.onNodeWithText("4 de 10 prácticas hoy").assertIsDisplayed()
+        compose.onAllNodesWithText("Cambiar ejercicio").assertCountEquals(0)
+        compose.onNodeWithText("Terminar").performClick()
+        assertEquals(1, left)
     }
 
     @Test
@@ -371,14 +422,8 @@ class AprenderUiRobolectricTest {
 
     @Test
     fun inicio_practicaAMedias_diceQueSiguesDondeLoDejaste() {
-        var dictation = 0
-        showHome(
-            due = 0,
-            resume = dev.cpsaul.noticias.ui.viewmodel.LearningResume(dictationLeft = 3, grammarLeft = 1),
-            onStartDictation = { dictation++ }
-        )
-        compose.onNodeWithText("Sigue donde lo dejaste: quedan 3").performClick()
-        assertEquals(1, dictation)
+        showHome(due = 0, resume = dev.cpsaul.noticias.ui.viewmodel.LearningResume(dictationLeft = 3, grammarLeft = 1))
+        compose.onNodeWithText("Sigue donde lo dejaste: quedan 3").assertExists()
         compose.onNodeWithText("Sigue donde lo dejaste: queda 1").assertExists()
     }
 
@@ -693,36 +738,73 @@ class AprenderUiRobolectricTest {
 
     // ---------- Montaje ----------
 
+    /** Día 0 del camino: dictado, formas y pronunciar. */
+    private fun pathOf(
+        due: Int,
+        progress: PathProgress,
+        resume: dev.cpsaul.noticias.ui.viewmodel.LearningResume = dev.cpsaul.noticias.ui.viewmodel.LearningResume()
+    ) = LearningPath.plan(
+        PathInputs(
+            dueCards = due,
+            isGerman = true,
+            aiAvailable = true,
+            speechAvailable = true,
+            dictationLeft = resume.dictationLeft,
+            grammarLeft = resume.grammarLeft,
+            epochDay = 0
+        ),
+        progress
+    )
+
     private fun showHome(
         due: Int,
         enabled: Boolean = true,
-        activity: LearningDailyActivity = LearningDailyActivity(reviewsToday = 4, streakDays = 3, activeDaysThisMonth = 8),
-        onStartReview: () -> Unit = {},
-        onStartDictation: () -> Unit = {},
-        onStartGrammar: () -> Unit = {},
-        onStartWriting: () -> Unit = {},
+        totalWords: Int = 42,
+        pathProgress: PathProgress = PathProgress(),
+        resume: dev.cpsaul.noticias.ui.viewmodel.LearningResume = dev.cpsaul.noticias.ui.viewmodel.LearningResume(),
+        theme: ThemeMode = ThemeMode.LIGHT,
+        onStartPractice: (LearningPractice, Boolean) -> Unit = { _, _ -> },
+        onStartDeck: (String) -> Unit = {},
         onOpenVocabulary: () -> Unit = {},
         onOpenSettings: () -> Unit = {},
-        onSpeakWord: (String, String) -> Unit = { _, _ -> },
-        totalWords: Int = 42,
-        onOpenPortada: () -> Unit = {},
-        resume: dev.cpsaul.noticias.ui.viewmodel.LearningResume = dev.cpsaul.noticias.ui.viewmodel.LearningResume()
-    ) = setContent {
+        onOpenPortada: () -> Unit = {}
+    ) = setContent(theme) {
         LearnHomeScreen(
             learningPrefs = LearningPreferences(enabled = enabled, targetLanguage = "de", dailyReviewGoal = 10),
             progress = progress(due).copy(totalVocabulary = totalWords),
-            activity = activity,
-            vocabulary = VOCAB,
-            onStartReview = onStartReview,
-            onStartDictation = onStartDictation,
-            onStartGrammar = onStartGrammar,
-            onStartWriting = onStartWriting,
+            path = pathOf(due, pathProgress, resume),
+            onStartPractice = onStartPractice,
+            onStartDeck = onStartDeck,
             onOpenVocabulary = onOpenVocabulary,
             onOpenSettings = onOpenSettings,
-            onSpeakWord = onSpeakWord,
             bottomPadding = PaddingValues(),
             onOpenPortada = onOpenPortada,
-            resume = resume
+            resume = resume,
+            themeDecks = DECKS
+        )
+    }
+
+    private fun showPathNext(
+        progress: PathProgress,
+        justDone: PathStep,
+        onStartPractice: (LearningPractice) -> Unit = {},
+        onLeave: () -> Unit = {}
+    ) = setContent {
+        PathNextScreen(
+            path = pathOf(due = 0, progress = progress),
+            justDone = justDone,
+            dueCards = 0,
+            goal = 10,
+            reviewsToday = 4,
+            nextReviewMillis = null,
+            practiceMinutes = dev.cpsaul.noticias.learning.data.PracticeTimeStore.DEFAULT_MINUTES,
+            resume = dev.cpsaul.noticias.ui.viewmodel.LearningResume(),
+            grammarToPractise = null,
+            themeDecks = DECKS,
+            isGerman = true,
+            onStartPractice = onStartPractice,
+            onStartDeck = {},
+            onLeave = onLeave
         )
     }
 
@@ -893,8 +975,8 @@ class AprenderUiRobolectricTest {
         }
     }
 
-    private fun setContent(content: @Composable () -> Unit) {
-        compose.setContent { PulsoTheme(themeMode = ThemeMode.LIGHT) { content() } }
+    private fun setContent(theme: ThemeMode = ThemeMode.LIGHT, content: @Composable () -> Unit) {
+        compose.setContent { PulsoTheme(themeMode = theme) { androidx.compose.material3.Surface { content() } } }
         compose.waitForIdle()
     }
 
@@ -925,6 +1007,8 @@ class AprenderUiRobolectricTest {
             word("v5", "Gesetz", "Gesetz", "ley", "noun", """{"article":"das","plural":"-e"}"""),
             word("v6", "Wahl", "Wahl", "elección", "noun", """{"article":"die","plural":"-en"}""")
         )
+
+        val DECKS = listOf(ThemeDecks.Deck("politica", "Política", listOf("v1", "v2")))
 
         fun word(id: String, lemma: String, surface: String, meaning: String, pos: String, grammar: String) =
             VocabularyKnowledgeEntity(
