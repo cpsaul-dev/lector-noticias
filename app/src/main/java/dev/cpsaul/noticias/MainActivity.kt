@@ -78,6 +78,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import androidx.compose.ui.semantics.semantics
@@ -146,6 +148,10 @@ class MainActivity : AppCompatActivity() {
         dev.cpsaul.noticias.diagnostics.StabilityMonitor.onLaunch(applicationContext)
         // 1.17.0: resumen diario e informe semanal, si están activados.
         dev.cpsaul.noticias.digest.DigestCenter.schedule(applicationContext)
+        // 1.34.0: con la app en pantalla se mira la red, para pasar a «sin conexión» y volver solo.
+        lifecycleScope.launch {
+            repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { viewModel.watchNetwork() }
+        }
 
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -1420,6 +1426,7 @@ private fun HomeTabScaffold(
                                 feedTitlesById = feedTitlesById,
                                 existingFeedUrls = existingFeedUrls,
                                 isSyncing = uiState.isSyncing,
+                                isOffline = uiState.isOffline,
                                 isAddingFeed = uiState.isAddingFeed,
                                 onSelectArticle = { onSelectArticle(it.id) },
                                 onToggleBookmark = viewModel::toggleBookmark,
@@ -1461,6 +1468,7 @@ private fun HomeTabScaffold(
                                 selectedCategory = uiState.selectedCategory,
                                 searchQuery = "",
                                 isSyncing = uiState.isSyncing,
+                                isOffline = uiState.isOffline,
                                 isAddingFeed = uiState.isAddingFeed,
                                 onSearchChange = viewModel::setSearchQuery,
                                 onSelectCategory = viewModel::selectCategory,

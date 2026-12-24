@@ -200,6 +200,10 @@
     <string name="settings_ai_status_fallback">No active engine · deterministic mode</string>
     <string name="sync_done_ok">Sync completed (+%1$d)</string>
     <string name="sync_done_warnings">Synced (+%1$d), %2$d warnings</string>
+    <string name="offline_notice">Offline. Showing saved news.</string>
+    <string name="offline_empty">You are offline and there are no saved news yet. They will update when the network is back.</string>
+    <string name="offline_sync_later">Offline. It will update when the network is back.</string>
+    <string name="offline_needs_network">Offline. Try again when the network is back.</string>
     <string name="sync_error">Sync failed</string>
     <string name="sync_feed_done">Source synced (+%1$d)</string>
     <string name="sync_feed_error">Failed to sync source</string>
