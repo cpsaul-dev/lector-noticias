@@ -276,12 +276,20 @@ class CompositeLinguisticConnector(
     private val chatGptConnector: LinguisticAiConnector,
     private val activeSourceProvider: () -> AiSourceMode,
     private val chatGptReady: suspend () -> Boolean = { true },
-    private val aiHubUnavailableReason: () -> String? = { null }
+    private val aiHubUnavailableReason: () -> String? = { null },
+    /** ¿Hay red? (1.34.0) Sin ella ChatGPT ni se llama; AiHub puede responder con el modelo del móvil. */
+    private val isOnline: () -> Boolean = { true }
 ) : LinguisticAiConnector {
     override suspend fun run(request: LinguisticRequest, onEvent: (AiProgress) -> Unit): LinguisticResult =
         when (activeSourceProvider()) {
             AiSourceMode.AIHUB -> runSource(SOURCE_AIHUB, request, onEvent)
             AiSourceMode.CHATGPT_OAUTH -> {
+                if (!isOnline()) {
+                    throw LinguisticException.Typed(
+                        "OFFLINE",
+                        "$SOURCE_CHATGPT: ${dev.cpsaul.noticias.ai.CompositeAiConnector.NO_CONNECTION}"
+                    )
+                }
                 if (request.noCloud || !runCatching { chatGptReady() }.getOrDefault(false)) {
                     throw LinguisticException.Typed(
                         "CHATGPT_OFF",

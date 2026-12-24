@@ -94,7 +94,7 @@ class FeedNetworkFetcher(
         }
         try {
             val response = downloadConditional(feed.url, feed.etag, feed.lastModified)
-                ?: return@withContext backoffResult(feed, nowMs, "Sin respuesta de red")
+                ?: return@withContext backoffResult(feed, nowMs, NO_RESPONSE)
 
             if (response.notModified) {
                 return@withContext FeedSyncResult(
@@ -401,7 +401,12 @@ class FeedNetworkFetcher(
     private fun hostLabel(url: String): String =
         url.toHttpUrlOrNull()?.host?.removePrefix("www.") ?: url
 
+    /** Corta lo que se esté bajando (1.34.0): al irse la red no se espera a cada tiempo límite. */
+    fun cancelPending() = httpClient.dispatcher.cancelAll()
+
     companion object {
+        /** El servidor no contestó nada (sin red o caído), distinto de una respuesta de error. */
+        const val NO_RESPONSE = "Sin respuesta de red"
         private const val USER_AGENT = "PulsoNewsReader/1.0 (+https://github.com/cpsaul-dev/lector-noticias)"
         private const val MAX_IMAGE_BYTES = 5 * 1024 * 1024
 
