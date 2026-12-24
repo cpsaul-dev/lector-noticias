@@ -22,7 +22,23 @@
     <string name="briefing_end">Fin de la edición de hoy</string>
     <string name="briefing_end_done">Edición leída. Ya estás al día.</string>
     <string name="briefing_end_hint">Lo demás está en Artículos, sin prisa.</string>
-    <string name="reading_time_min">%d min</string>
+    <string name="reading_time_long">%d min de lectura</string>
+    <string name="age_now">ahora</string>
+    <string name="age_minutes">%d min</string>
+    <string name="age_hours">%d h</string>
+    <string name="age_days">%d d</string>
+    <plurals name="age_minutes_spoken">
+        <item quantity="one">hace %d minuto</item>
+        <item quantity="other">hace %d minutos</item>
+    </plurals>
+    <plurals name="age_hours_spoken">
+        <item quantity="one">hace %d hora</item>
+        <item quantity="other">hace %d horas</item>
+    </plurals>
+    <plurals name="age_days_spoken">
+        <item quantity="one">hace %d día</item>
+        <item quantity="other">hace %d días</item>
+    </plurals>
     <string name="action_sync_now">Sincronizar</string>
     <string name="sync_in_progress">Sincronizando fuentes…</string>
     <string name="sync_done">Sincronización completada</string>

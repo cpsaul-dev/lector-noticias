@@ -21,7 +21,23 @@
     <string name="briefing_end">End of today\'s edition</string>
     <string name="briefing_end_done">Edition read. You\'re up to date.</string>
     <string name="briefing_end_hint">Everything else is in Articles, no rush.</string>
-    <string name="reading_time_min">%d min</string>
+    <string name="reading_time_long">%d min read</string>
+    <string name="age_now">now</string>
+    <string name="age_minutes">%d min</string>
+    <string name="age_hours">%d h</string>
+    <string name="age_days">%d d</string>
+    <plurals name="age_minutes_spoken">
+        <item quantity="one">%d minute ago</item>
+        <item quantity="other">%d minutes ago</item>
+    </plurals>
+    <plurals name="age_hours_spoken">
+        <item quantity="one">%d hour ago</item>
+        <item quantity="other">%d hours ago</item>
+    </plurals>
+    <plurals name="age_days_spoken">
+        <item quantity="one">%d day ago</item>
+        <item quantity="other">%d days ago</item>
+    </plurals>
     <string name="action_sync_now">Sync</string>
     <string name="sync_in_progress">Syncing feeds…</string>
     <string name="sync_done">Sync complete</string>
