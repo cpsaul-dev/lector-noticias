@@ -77,7 +77,7 @@ Lo que causaba tirones al cargar y actualizar, y cómo queda:
 - **Wifi sin internet:** si las 4 primeras fuentes no contestan y ninguna lo ha hecho, no se piden las demás.
 - **Aviso:** una línea dentro de la página («Sin conexión. Ves lo guardado.»), nunca encima de las noticias.
 
-## 6. Bajar sin que la pantalla se vaya de lado (1.34.1)
+## 6. Bajar sin que la pantalla se vaya de lado (1.36.1)
 
 Todo `HorizontalPager` va dentro de `PagerGestureSlop` ([`PagerGestures.kt`](../app/src/main/java/dev/cpsaul/noticias/ui/components/PagerGestures.kt)) y el contenido de cada página dentro de `PageContentSlop`:
 
