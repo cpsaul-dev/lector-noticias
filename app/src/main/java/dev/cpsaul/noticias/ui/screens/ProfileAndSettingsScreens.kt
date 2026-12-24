@@ -57,6 +57,8 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -720,6 +722,7 @@ fun SettingsScreen(
             // 6b. APRENDER IDIOMAS (§2, §19): sección propia desde 1.7.0, antes iba dentro de «Lectura»
             item {
                 val lp = uiState.settings.learning
+                var showMoreLearning by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
                 SettingsSectionLabel(stringResource(R.string.learn_settings_section))
                 SettingsGroup {
                     SettingsRow(
@@ -763,19 +766,6 @@ fun SettingsScreen(
                                 }
                             }
                             Text(
-                                text = stringResource(R.string.learning_explain_lang),
-                                style = MaterialTheme.typography.labelLarge
-                            )
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf("es" to "Español", "en" to "English", "de" to "Deutsch", "fr" to "Français").forEach { (code, name) ->
-                                    FilterChip(
-                                        selected = lp.explanationLanguage == code,
-                                        onClick = { onUpdateLearning { it.copy(explanationLanguage = code) } },
-                                        label = { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                                    )
-                                }
-                            }
-                            Text(
                                 text = stringResource(R.string.learning_cefr_level),
                                 style = MaterialTheme.typography.labelLarge
                             )
@@ -806,27 +796,57 @@ fun SettingsScreen(
                                     )
                                 }
                             }
-                            // Objetivo semanal de días (1.22.0): constancia, no puntos. «No» = sin objetivo
+                        }
+                        SettingsDivider()
+                        // Voz de Austria aunque pida red (1.22.0): por defecto gana una voz sin red de Alemania
+                        SettingsRow(
+                            icon = Icons.Default.School,
+                            iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                            iconContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                            title = stringResource(R.string.learn_austrian_voice_title),
+                            subtitle = stringResource(R.string.learn_austrian_voice_sub),
+                            trailing = {
+                                Switch(
+                                    checked = lp.preferAustrianVoice,
+                                    onCheckedChange = { on -> onUpdateLearning { it.copy(preferAustrianVoice = on) } }
+                                )
+                            }
+                        )
+                        SettingsDivider()
+                        // «Más ajustes» (1.28.0): a la vista solo idioma, nivel, objetivo y voz; el resto, plegado
+                        SettingsRow(
+                            icon = Icons.Default.Tune,
+                            iconContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            iconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            title = stringResource(R.string.learn_more_settings),
+                            subtitle = stringResource(R.string.learn_more_settings_sub),
+                            onClick = { showMoreLearning = !showMoreLearning },
+                            trailing = {
+                                Icon(
+                                    if (showMoreLearning) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        )
+                        if (showMoreLearning) {
+                        SettingsDivider()
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = Fiordo.gap, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             Text(
-                                text = stringResource(R.string.learn_weekly_title),
+                                text = stringResource(R.string.learning_explain_lang),
                                 style = MaterialTheme.typography.labelLarge
                             )
-                            Text(
-                                text = stringResource(R.string.learn_weekly_setting_sub),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                (listOf(0) + dev.cpsaul.noticias.learning.engine.WeeklyGoal.OPTIONS).forEach { days ->
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf("es" to "Español", "en" to "English", "de" to "Deutsch", "fr" to "Français").forEach { (code, name) ->
                                     FilterChip(
-                                        selected = lp.weeklyDaysGoal == days,
-                                        onClick = { onUpdateLearning { it.copy(weeklyDaysGoal = days) } },
-                                        label = {
-                                            Text(
-                                                if (days == 0) stringResource(R.string.learn_weekly_none) else days.toString(),
-                                                maxLines = 1
-                                            )
-                                        }
+                                        selected = lp.explanationLanguage == code,
+                                        onClick = { onUpdateLearning { it.copy(explanationLanguage = code) } },
+                                        label = { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                                     )
                                 }
                             }
@@ -855,21 +875,6 @@ fun SettingsScreen(
                             }
                         }
                         SettingsDivider()
-                        // Voz de Austria aunque pida red (1.22.0): por defecto gana una voz sin red de Alemania
-                        SettingsRow(
-                            icon = Icons.Default.School,
-                            iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                            iconContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                            title = stringResource(R.string.learn_austrian_voice_title),
-                            subtitle = stringResource(R.string.learn_austrian_voice_sub),
-                            trailing = {
-                                Switch(
-                                    checked = lp.preferAustrianVoice,
-                                    onCheckedChange = { on -> onUpdateLearning { it.copy(preferAustrianVoice = on) } }
-                                )
-                            }
-                        )
-                        SettingsDivider()
                         SettingsRow(
                             icon = Icons.Default.School,
                             iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
@@ -880,28 +885,6 @@ fun SettingsScreen(
                                 Switch(
                                     checked = lp.fourGrades,
                                     onCheckedChange = { four -> onUpdateLearning { it.copy(fourGrades = four) } }
-                                )
-                            }
-                        )
-                        SettingsDivider()
-                        // Modo foco (TDAH): rondas de 5 y un solo paso a la vista; al activarlo, objetivo de 5
-                        SettingsRow(
-                            icon = Icons.Default.School,
-                            iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                            iconContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                            title = stringResource(R.string.learn_focus_title),
-                            subtitle = stringResource(R.string.learn_focus_sub),
-                            trailing = {
-                                Switch(
-                                    checked = lp.focusMode,
-                                    onCheckedChange = { on ->
-                                        onUpdateLearning {
-                                            it.copy(
-                                                focusMode = on,
-                                                dailyReviewGoal = if (on) minOf(it.dailyReviewGoal, FOCUS_DAILY_GOAL) else it.dailyReviewGoal
-                                            )
-                                        }
-                                    }
                                 )
                             }
                         )
@@ -966,6 +949,7 @@ fun SettingsScreen(
                             // Borra palabras, tarjetas y progreso: se pregunta antes (antes era un solo toque).
                             onClick = { showDeleteLearningDialog = true }
                         )
+                        }
                     }
                 }
             }

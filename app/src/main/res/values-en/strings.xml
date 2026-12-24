@@ -870,4 +870,32 @@
     <string name="reader_display_short">Aa</string>
     <string name="reader_share_short">Share</string>
     <string name="reader_more_short">More</string>
+    <!-- Learn: four-step path (1.36.0) -->
+    <string name="path_step_recall">Recall</string>
+    <string name="path_step_listen">Listen</string>
+    <string name="path_step_build">Build</string>
+    <string name="path_step_use">Use</string>
+    <string name="path_start">Start · %1$d min</string>
+    <string name="path_continue">Continue · %1$d min</string>
+    <string name="path_line">%1$s · %2$d min</string>
+    <string name="path_done">Done</string>
+    <string name="path_up_to_date">Up to date</string>
+    <string name="path_not_today">Not today</string>
+    <string name="path_up_next">Next step</string>
+    <string name="path_today_chip">Today</string>
+    <string name="path_complete">Path done for today</string>
+    <string name="path_more_cards">Another round of cards</string>
+    <string name="path_cards">Cards</string>
+    <string name="path_now">Up next</string>
+    <string name="path_step_then">%1$s, done. Up next</string>
+    <string name="path_next">Continue</string>
+    <string name="path_change">Change exercise</string>
+    <string name="path_leave">Stop for today</string>
+    <string name="path_steps_a11y">%1$d of %2$d steps done</string>
+    <plurals name="path_cards_count">
+        <item quantity="one">%d card</item>
+        <item quantity="other">%d cards</item>
+    </plurals>
+    <string name="learn_more_settings">More settings</string>
+    <string name="learn_more_settings_sub">Explanations, how many reviews, grades, export and delete</string>
 </resources>
