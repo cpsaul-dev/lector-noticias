@@ -131,7 +131,7 @@ class ArticlesScrollRobolectricTest {
 
     @Test
     fun pagerNeedsAClearlyHorizontalGesture() {
-        assertEquals(2f, PAGER_TOUCH_SLOP_FACTOR)
+        assertEquals(3f, PAGER_TOUCH_SLOP_FACTOR)
     }
 
     @Test

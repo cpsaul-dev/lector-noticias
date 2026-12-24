@@ -100,3 +100,12 @@ Medido con la app entera en la JVM (Robolectric, 1.200 artículos de 60 párrafo
 | Volver a la lista | 35 ms | 7 ms |
 
 Preparar cada vecino cuesta un fotograma de unos 28 ms, con la pantalla quieta. Lo comprueban `LectorFluidoRobolectricTest` y `LectorNavegacionRobolectricTest`.
+
+## 7. Bajar sin que la pantalla se vaya de lado (1.37.1)
+
+Todo `HorizontalPager` va dentro de `PagerGestureSlop` ([`PagerGestures.kt`](../app/src/main/java/dev/cpsaul/noticias/ui/components/PagerGestures.kt)) y el contenido de cada página dentro de `PageContentSlop`:
+
+- **Dirección antes que distancia.** El pager solo se mueve si el dedo va a 30° o menos de la horizontal y recorre 24 dp. Si el gesto pasa a ser vertical, queda bloqueado hasta levantar el dedo, también en la cabecera, donde no hay lista que compita.
+- **Mientras la página se coloca.** Compose da al pager cualquier toque durante esa animación. En su tramo final `userScrollEnabled` es `false`, así que el dedo mueve la lista. `quickPagerFling` acorta la animación para que dos deslizamientos seguidos cuenten.
+- **Filas horizontales dentro de una página** (categorías): dentro de `RowGestureLock`, para que no se muevan al bajar ni arrastren la pestaña al llegar al tope.
+- **Tests:** `PagerGesturesRobolectricTest`. Usa el umbral de un móvil (8 dp); Robolectric trae 16 dp y con él no se veía el fallo.
