@@ -121,6 +121,18 @@ class IconosMediosRobolectricTest {
     }
 
     @Test
+    fun siSoloEstaEnElManifiestoTambienSeEncuentra() {
+        pages = mapOf(
+            "https://news.orf.example/" to """<link rel="manifest" href="/manifest.json">""".toByteArray(),
+            "https://news.orf.example/manifest.json" to
+                """{"icons":[{"src":"/s.svg","sizes":"any"},{"src":"/48.png","sizes":"48x48"},{"src":"/i/192.png","sizes":"192x192"}]}""".toByteArray(),
+            "https://news.orf.example/i/192.png" to solid(Color.GREEN)
+        )
+        refresh()
+        assertEquals(Color.GREEN, OutletIcons.ofFeed("orf").value!!.asAndroidBitmap().getPixel(48, 48))
+    }
+
+    @Test
     fun sinRedSeReintentaProntoYSinIconoAlaSemana() {
         online = false
         refresh(now = 0L)
@@ -149,7 +161,7 @@ class IconosMediosRobolectricTest {
         assertEquals(Color.WHITE, white.getPixel(48, 48))
         // Un logotipo alargado, uno diminuto o algo que no es imagen no sirven de icono.
         assertNull(OutletIcons.sideOf(png(300, 60) { it.drawColor(Color.RED) }))
-        assertNull(OutletIcons.sideOf(solid(Color.RED, side = 8)))
+        assertNull(OutletIcons.sideOf(solid(Color.RED, side = 16)))
         assertNull(OutletIcons.sideOf("<html>".toByteArray()))
     }
 

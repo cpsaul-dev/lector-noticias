@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Busca el icono de cada medio del catálogo como lo hace la app (OutletSites y OutletIconFetcher) y
 dice cuál sale y de qué tamaño. Solo para CI o un equipo con red abierta. Uso: python3 scripts/iconos_medios.py"""
-import collections, io, re, urllib.error, urllib.request
+import collections, io, itertools, json, re, urllib.error, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
 from pathlib import Path
@@ -62,10 +62,19 @@ def check(entry):
         best = lambda l: [u for _, u in sorted(l, key=lambda x: -x[0])][:2]
         urls = best(links.touch) + best(links.large) + [site + "apple-touch-icon.png"] + best(links.small) + [site + "favicon.ico"]
         side, chosen = 0, None
-        for u in dict.fromkeys(urls):
+        def manifest():
+            m = re.search(r'<link[^>]*rel="manifest"[^>]*href="([^"]+)"', html)
+            if not m: return
+            base = urljoin(site, m.group(1))
+            try: icons = json.loads(get(base, 64 * 1024)).get("icons", [])
+            except Exception as e: print("manifiesto", base, e); return
+            icons = [i for i in icons if "svg" not in i.get("type", "") + i["src"] and i.get("purpose") != "monochrome"]
+            icons.sort(key=lambda i: -int(re.match(r"\d*", i.get("sizes", "")).group() or 0))
+            yield from (urljoin(base, i["src"]) for i in icons[:2])
+        for u in itertools.chain(dict.fromkeys(urls), manifest()):
             try: w, h = Image.open(io.BytesIO(get(u, 1024 * 1024))).size
             except Exception: continue
-            if min(w, h) >= 16 and max(w, h) <= min(w, h) * 1.3 and min(w, h) > side: side, chosen = min(w, h), u
+            if min(w, h) >= 32 and max(w, h) <= min(w, h) * 1.3 and min(w, h) > side: side, chosen = min(w, h), u
             if side >= GOOD: break
         # Lo que declara la página, para entender por qué falta un icono bueno.
         why = "" if side >= GOOD else " | declara: " + " ".join(

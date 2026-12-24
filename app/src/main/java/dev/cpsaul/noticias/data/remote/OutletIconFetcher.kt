@@ -34,15 +34,25 @@ class OutletIconFetcher(
         if (!page.reachable) return@withContext page
         var best: ByteArray? = null
         var bestSide = 0
-        for (url in OutletSites.iconCandidates(page.bytes?.toString(Charsets.UTF_8), siteUrl)) {
-            coroutineContext.ensureActive()
-            val bytes = get(url, MAX_ICON_BYTES, truncate = false).bytes ?: continue
-            val side = sideOf(bytes) ?: continue
-            if (side > bestSide) {
-                best = bytes
-                bestSide = side
+        suspend fun tryAll(urls: List<String>) {
+            for (url in urls) {
+                if (bestSide >= OutletSites.MIN_GOOD_SIDE) return
+                coroutineContext.ensureActive()
+                val bytes = get(url, MAX_ICON_BYTES, truncate = false).bytes ?: continue
+                val side = sideOf(bytes) ?: continue
+                if (side > bestSide) {
+                    best = bytes
+                    bestSide = side
+                }
             }
-            if (bestSide >= OutletSites.MIN_GOOD_SIDE) break
+        }
+        val html = page.bytes?.toString(Charsets.UTF_8)
+        tryAll(OutletSites.iconCandidates(html, siteUrl))
+        if (bestSide < OutletSites.MIN_GOOD_SIDE) {
+            OutletSites.manifestUrl(html, siteUrl)?.let { url ->
+                get(url, MAX_FEED_BYTES, truncate = false).bytes
+                    ?.let { tryAll(OutletSites.manifestIcons(it.toString(Charsets.UTF_8), url)) }
+            }
         }
         Result(best, reachable = true)
     }

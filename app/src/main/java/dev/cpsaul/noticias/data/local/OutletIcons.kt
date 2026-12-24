@@ -40,6 +40,9 @@ object OutletIcons {
     /** Lado del icono guardado: 32 dp (el del lector) en una pantalla de 3x. */
     const val SIDE_PX = 96
 
+    /** Por debajo se vería borroso: mejor la inicial. */
+    private const val MIN_SIDE_PX = 32
+
     private const val DAY_MS = 24 * 3_600_000L
     private const val REFRESH_MS = 90 * DAY_MS
     private const val RETRY_NONE_MS = 7 * DAY_MS
@@ -167,7 +170,7 @@ object OutletIcons {
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         val min = minOf(bounds.outWidth, bounds.outHeight)
         val max = maxOf(bounds.outWidth, bounds.outHeight)
-        return min.takeIf { it >= 16 && max <= it * 1.3 }
+        return min.takeIf { it >= MIN_SIDE_PX && max <= it * 1.3 }
     }
 
     /**

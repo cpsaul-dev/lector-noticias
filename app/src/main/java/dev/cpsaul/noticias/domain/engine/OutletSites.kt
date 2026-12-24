@@ -75,6 +75,22 @@ object OutletSites {
             .distinct()
     }
 
+    /** El manifiesto de app web: algunos medios (Der Standard) solo declaran ahí su icono. */
+    fun manifestUrl(html: String?, siteUrl: String): String? = html?.let {
+        ImageUrls.normalize(Jsoup.parse(it, siteUrl).selectFirst("link[rel=manifest]")?.attr("href"), siteUrl)
+    }
+
+    /** Iconos de un manifiesto, de mayor a menor, sin SVG ni los de una sola tinta. */
+    fun manifestIcons(json: String, manifestUrl: String): List<String> = runCatching {
+        val icons = org.json.JSONObject(json).optJSONArray("icons") ?: return emptyList()
+        (0 until icons.length()).mapNotNull { icons.optJSONObject(it) }
+            .filter { !it.optString("type").contains("svg") && it.optString("purpose") != "monochrome" }
+            .sortedByDescending { it.optString("sizes").substringBefore('x').toIntOrNull() ?: 0 }
+            .mapNotNull { ImageUrls.normalize(it.optString("src"), manifestUrl) }
+            .filter { !it.substringBefore('?').endsWith(".svg", true) }
+            .take(2)
+    }.getOrDefault(emptyList())
+
     /** Un icono con este lado o más se ve nítido en la tarjeta; por debajo se sigue buscando uno mejor. */
     const val MIN_GOOD_SIDE = 64
 
