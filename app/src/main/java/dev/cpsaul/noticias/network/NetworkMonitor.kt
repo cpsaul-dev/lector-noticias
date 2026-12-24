@@ -39,7 +39,16 @@ class NetworkMonitor(context: Context) {
     private val manager: ConnectivityManager? =
         context.applicationContext.getSystemService(ConnectivityManager::class.java)
 
-    fun current(): NetworkState {
+    /**
+     * Lo último que avisó Android mientras se escucha. Manda sobre la consulta directa: justo al cambiar
+     * de red, `activeNetwork` puede ir por detrás del aviso y la app se quedaba en «sin conexión».
+     */
+    @Volatile
+    private var observed: NetworkState? = null
+
+    fun current(): NetworkState = observed ?: query()
+
+    private fun query(): NetworkState {
         val cm = manager ?: return NetworkState.VALIDATED
         return runCatching {
             val network = cm.activeNetwork
@@ -53,7 +62,7 @@ class NetworkMonitor(context: Context) {
         val cm = manager
         val callback = object : ConnectivityManager.NetworkCallback() {
             private var blocked = false
-            private var last = current()
+            private var last = query()
 
             override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
                 last = stateOf(true, networkCapabilities)
@@ -72,12 +81,17 @@ class NetworkMonitor(context: Context) {
             }
 
             private fun publish() {
-                trySend(if (blocked) NetworkState.NONE else last)
+                val state = if (blocked) NetworkState.NONE else last
+                observed = state
+                trySend(state)
             }
         }
-        trySend(current())
+        trySend(query())
         val registered = cm != null && runCatching { cm.registerDefaultNetworkCallback(callback) }.isSuccess
-        awaitClose { if (registered) runCatching { cm.unregisterNetworkCallback(callback) } }
+        awaitClose {
+            if (registered) runCatching { cm.unregisterNetworkCallback(callback) }
+            observed = null
+        }
     }.conflate().distinctUntilChanged()
 
     private fun stateOf(hasNetwork: Boolean, caps: NetworkCapabilities?): NetworkState = NetworkState.of(
