@@ -494,13 +494,28 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
      * rápido; el lector, la IA y el audio lo piden aquí.
      */
     suspend fun fullArticle(article: ArticleEntity): ArticleEntity {
-        if (!dev.cpsaul.noticias.data.local.ArticleBodies.isPartial(article)) return article
-        synchronized(fullBodies) { fullBodies[article.id] }?.let { cached ->
-            val probe = article.copy(contentMarkdown = cached)
-            if (!dev.cpsaul.noticias.data.local.ArticleBodies.isPartial(probe)) return probe
-        }
+        cachedFullArticle(article)?.let { return it }
         val full = withContext(Dispatchers.IO) { repository.withFullBody(article) }
         if (full !== article) synchronized(fullBodies) { fullBodies[article.id] = full.contentMarkdown }
+        return full
+    }
+
+    /** El artículo entero si ya se leyó (o no venía recortado), sin esperar a la base de datos. */
+    fun cachedFullArticle(article: ArticleEntity): ArticleEntity? {
+        if (!dev.cpsaul.noticias.data.local.ArticleBodies.isPartial(article)) return article
+        val cached = synchronized(fullBodies) { fullBodies[article.id] } ?: return null
+        return article.copy(contentMarkdown = cached)
+            .takeUnless { dev.cpsaul.noticias.data.local.ArticleBodies.isPartial(it) }
+    }
+
+    /**
+     * Para el lector (1.35.0): el artículo entero con su texto ya limpio y partido en párrafos, todo
+     * fuera del hilo de la interfaz. Se pide para el que se abre y para sus vecinos, así al pasar de
+     * página no queda nada por preparar.
+     */
+    suspend fun readerArticle(article: ArticleEntity): ArticleEntity {
+        val full = fullArticle(article)
+        withContext(Dispatchers.Default) { dev.cpsaul.noticias.ui.screens.ReaderBodies.warm(full) }
         return full
     }
 
@@ -1006,12 +1021,27 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Artículos con la marca de leído en camino, para no apuntarlos dos veces. */
+    private val pendingRead = mutableSetOf<String>()
+
+    /**
+     * Marca el artículo como leído un momento después (1.35.0). Escribirlo hace que Room vuelva a leer
+     * la lista entera y que se repinten Portada y Artículos: al instante, eso caía justo en medio de la
+     * animación de abrir o de pasar de artículo.
+     */
     fun markArticleRead(article: ArticleEntity) {
-        if (article.isRead) return
-        // 1.17.0: para el informe semanal (la tabla de artículos no guarda cuándo se leyó).
-        dev.cpsaul.noticias.digest.ReadingLog.record(appContext, article.id, article.feedId)
+        if (article.isRead || !pendingRead.add(article.id)) return
         viewModelScope.launch {
-            repository.markRead(article.id, true)
+            try {
+                // 1.17.0: para el informe semanal (la tabla de artículos no guarda cuándo se leyó).
+                withContext(Dispatchers.IO) {
+                    dev.cpsaul.noticias.digest.ReadingLog.record(appContext, article.id, article.feedId)
+                }
+                kotlinx.coroutines.delay(MARK_READ_DELAY_MS)
+                repository.markRead(article.id, true)
+            } finally {
+                pendingRead.remove(article.id)
+            }
         }
     }
 
@@ -3593,6 +3623,9 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         /** Intervalo mínimo entre repintados de las listas mientras se sincroniza (1.33.0). */
         const val SYNC_UI_INTERVAL_MS = 500L
         const val FULL_BODY_CACHE = 24
+
+        /** Más que lo que dura la animación de abrir o pasar de artículo. */
+        const val MARK_READ_DELAY_MS = 900L
 
         /** Tarjetas por ronda en el modo foco. */
         const val FOCUS_ROUND_SIZE = 5

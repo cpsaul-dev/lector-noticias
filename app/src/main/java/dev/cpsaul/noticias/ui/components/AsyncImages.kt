@@ -61,23 +61,30 @@ internal class SizedLruCache<V : Any>(
 fun rememberScaledFileBitmap(
     filePath: String?,
     maxDimensionPx: Int = 960
-): ImageBitmap? {
+): ImageBitmap? = rememberFilePhoto(filePath, maxDimensionPx).bitmap
+
+/** Foto de un archivo: [isLoading] mientras se lee o se recupera, y después la imagen (o nada). */
+internal data class FilePhoto(val bitmap: ImageBitmap?, val isLoading: Boolean)
+
+@Composable
+internal fun rememberFilePhoto(filePath: String?, maxDimensionPx: Int): FilePhoto {
     val cacheKey = filePath?.takeIf { it.isNotBlank() }?.let { DecodedImageCache.key(it, maxDimensionPx) }
-    val bitmap by produceState<ImageBitmap?>(
-        initialValue = cacheKey?.let { DecodedImageCache.get(it) },
+    val photo by produceState(
+        initialValue = cacheKey?.let { DecodedImageCache.get(it) }
+            .let { FilePhoto(it, isLoading = it == null && cacheKey != null) },
         key1 = filePath,
         key2 = maxDimensionPx
     ) {
         val path = filePath
         if (path.isNullOrBlank() || cacheKey == null) {
-            value = null
+            value = FilePhoto(null, isLoading = false)
             return@produceState
         }
         DecodedImageCache.get(cacheKey)?.let {
-            value = it
+            value = FilePhoto(it, isLoading = false)
             return@produceState
         }
-        value = withContext(Dispatchers.IO) {
+        val decoded = withContext(Dispatchers.IO) {
             decodeScaledFile(path, maxDimensionPx) ?: run {
                 // Sin archivo (caché borrada o llena, o la descarga falló) o archivo roto: se vuelve
                 // a bajar la foto de la web y se intenta otra vez. Una noticia con foto no se queda sin ella.
@@ -85,8 +92,9 @@ fun rememberScaledFileBitmap(
                 if (ImageRecovery.tryRecover(path)) decodeScaledFile(path, maxDimensionPx) else null
             }
         }?.also { DecodedImageCache.put(cacheKey, it) }
+        value = FilePhoto(decoded, isLoading = false)
     }
-    return bitmap
+    return photo
 }
 
 private fun decodeScaledFile(path: String, maxDimensionPx: Int): ImageBitmap? = runCatching {
@@ -96,7 +104,8 @@ private fun decodeScaledFile(path: String, maxDimensionPx: Int): ImageBitmap? = 
     BitmapFactory.decodeFile(file.absolutePath, bounds)
     val sample = calculateInSampleSize(bounds.outWidth, bounds.outHeight, maxDimensionPx)
     val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-    BitmapFactory.decodeFile(file.absolutePath, opts)?.asImageBitmap()
+    // Se sube a la gráfica antes de enseñarla: si no, la subida caía en el fotograma en que aparece.
+    BitmapFactory.decodeFile(file.absolutePath, opts)?.also { it.prepareToDraw() }?.asImageBitmap()
 }.getOrNull()
 
 /**

@@ -138,7 +138,7 @@ fun LearnHomeScreen(
     showNumbers: Boolean = true
 ) {
     var showDecks by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-    if (showDecks && themeDecks.isNotEmpty()) {
+    if (showDecks && themeDecks.isNotEmpty() && dev.cpsaul.noticias.ui.components.LocalHomeOnScreen.current) {
         ThemeDecksSheet(
             decks = themeDecks,
             onPick = { key ->

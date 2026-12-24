@@ -20,7 +20,7 @@ import dev.cpsaul.noticias.ui.components.HEADER_DATE_TAG
 import dev.cpsaul.noticias.ui.components.HEADER_PROFILE_TAG
 import dev.cpsaul.noticias.ui.components.ImageRecovery
 import dev.cpsaul.noticias.ui.components.MainHeader
-import dev.cpsaul.noticias.ui.components.MarkdownArticleBody
+import dev.cpsaul.noticias.ui.components.ArticlePhoto
 import dev.cpsaul.noticias.ui.screens.ComprehensionSectionCard
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -132,7 +132,7 @@ class InterfacePolishRobolectricTest {
         }
         compose.setContent {
             MaterialTheme {
-                MarkdownArticleBody(markdown = "Texto de la noticia.", imageLocalPath = path, imageContentDescription = "Foto")
+                ArticlePhoto(imageLocalPath = path, contentDescription = "Foto")
             }
         }
         compose.waitUntil(timeoutMillis = 5_000) {

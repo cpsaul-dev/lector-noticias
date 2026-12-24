@@ -5,7 +5,7 @@ import java.text.Normalizer
 /**
  * «Buscar en el artículo» (1.21.0): encuentra un texto dentro del cuerpo que pinta el lector.
  *
- * Trabaja sobre los mismos trozos que dibuja `MarkdownArticleBody`: cada bloque (párrafo, título,
+ * Trabaja sobre los mismos trozos que dibuja `MarkdownBlock`: cada bloque (párrafo, título,
  * cita o lista) se parte en los textos que se ven (sin `**`, `*`, `` ` `` ni enlaces en Markdown),
  * así las posiciones de cada coincidencia sirven tal cual para resaltarla en pantalla.
  * No distingue mayúsculas ni tildes: «ministerio» encuentra «Ministério» y «MINISTERIO».
