@@ -90,16 +90,7 @@ fun MainHeader(
     leadingActions: @Composable RowScope.() -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {}
 ) {
-    val configuration = LocalConfiguration.current
-    val locale = configuration.locales[0]
-    val datePattern = stringResource(R.string.fecha_cabecera)
-    val formattedDate = remember(locale, datePattern) {
-        runCatching {
-            LocalDate.now()
-                .format(DateTimeFormatter.ofPattern(datePattern, locale))
-                .replaceFirstChar { it.titlecase(locale) }
-        }.getOrDefault("")
-    }
+    val formattedDate = rememberHeaderDate()
     val profileLabel = stringResource(R.string.nav_profile)
 
     Column(
@@ -195,9 +186,23 @@ fun MainHeader(
     }
 }
 
+/** La fecha de hoy, como sale en la cabecera («Jueves 24 de diciembre»). */
+@Composable
+internal fun rememberHeaderDate(): String {
+    val locale = LocalConfiguration.current.locales[0]
+    val datePattern = stringResource(R.string.fecha_cabecera)
+    return remember(locale, datePattern) {
+        runCatching {
+            LocalDate.now()
+                .format(DateTimeFormatter.ofPattern(datePattern, locale))
+                .replaceFirstChar { it.titlecase(locale) }
+        }.getOrDefault("")
+    }
+}
+
 /** Ancho del logo de Pulse y hueco hasta el nombre: la fecha empieza justo bajo la «P». */
-private val HEADER_MARK_WIDTH = 26.dp
-private val HEADER_MARK_GAP = 8.dp
+internal val HEADER_MARK_WIDTH = 26.dp
+internal val HEADER_MARK_GAP = 8.dp
 
 /** Los iconos tocan en 48 dp: con 8 dp al borde, el dibujo queda a la par del margen de 20 dp. */
 private val HEADER_END_PADDING = 8.dp
@@ -333,7 +338,7 @@ fun PillNavigationBar(
     }
 }
 
-/** Las tres pestañas en un carril a la izquierda, para tablet, plegable y móvil tumbado (1.39.0). */
+/** Las tres pestañas en un carril a la izquierda, con el móvil tumbado (en tablet, [TopTabsBar]). */
 @Composable
 fun HomeNavigationRail(
     destinations: List<NavDestination>,
@@ -723,7 +728,7 @@ const val HEADER_PROFILE_TAG = "header_profile"
 
 /** Logo de Pulse (las líneas de titular del icono): cuerpo del color del texto, para que se vea en claro y oscuro, y el acento terracota. */
 @Composable
-private fun PulseMark() {
+internal fun PulseMark() {
     Box(modifier = Modifier.size(width = HEADER_MARK_WIDTH, height = 25.dp)) {
         androidx.compose.material3.Icon(
             painter = androidx.compose.ui.res.painterResource(R.drawable.ic_pulse_mark_body),

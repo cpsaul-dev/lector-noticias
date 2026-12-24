@@ -1,10 +1,8 @@
 package dev.cpsaul.noticias.ui.screens
 
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isSecondaryPressed
-import androidx.compose.ui.semantics.selected
 import dev.cpsaul.noticias.ui.components.NewsList
 import dev.cpsaul.noticias.domain.engine.BriefingStory
 import dev.cpsaul.noticias.domain.engine.ClusterComparison
@@ -183,6 +181,17 @@ import java.io.File
 /** Sección «Opinión» de Artículos: no es una categoría de fuentes, así que no puede chocar con un nombre. */
 internal const val OPINION_SECTION = "\u0001opinion"
 
+/** Las secciones de Artículos en su orden: «Todas» (null), las categorías y, si hay, «Opinión». */
+internal fun articleSectionKeys(categories: List<String>, hasOpinion: Boolean): List<String?> =
+    listOf<String?>(null) + categories + (if (hasOpinion) listOf(OPINION_SECTION) else emptyList())
+
+@Composable
+internal fun articleSectionLabel(section: String?): String = when (section) {
+    null -> stringResource(R.string.feed_all_categories)
+    OPINION_SECTION -> stringResource(R.string.feed_opinion_section)
+    else -> section
+}
+
 /**
  * Artículos de cada sección de Artículos (1.33.0): «Todas» (clave null) sin repetir una noticia que
  * traen dos fuentes, «Opinión» aparte y cada categoría solo con los de sus fuentes (estanca). Se
@@ -288,10 +297,66 @@ fun BriefingScreen(
         if (onlyUnread) articles.filter { !it.isRead } else articles
     }
 
+    val layout = dev.cpsaul.noticias.ui.components.LocalAdaptiveLayout.current
+    // Píldora nórdica interactiva: tocar filtra solo las lecturas pendientes
+    val progressRow: @Composable () -> Unit = {
+        Surface(
+            shape = Fiordo.cornerSmall,
+            color = if (onlyUnread) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp)
+                .clip(Fiordo.cornerSmall)
+                .clickable(enabled = totalCount > 0, role = Role.Button) { onlyUnread = !onlyUnread }
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = Fiordo.gap, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = when {
+                        onlyUnread -> stringResource(R.string.briefing_filter_unread)
+                        totalCount > 0 -> stringResource(R.string.briefing_progress, readCount, totalCount)
+                        else -> stringResource(R.string.briefing_title)
+                    },
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (onlyUnread) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                )
+                androidx.compose.material3.LinearProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier.weight(1f).height(2.dp),
+                    trackColor = MaterialTheme.colorScheme.outlineVariant,
+                    drawStopIndicator = {},
+                    gapSize = 0.dp
+                )
+                if (isSyncing) {
+                    LoadingIndicator(modifier = Modifier.size(24.dp))
+                } else {
+                    IconButton(
+                        onClick = onSyncNow,
+                        modifier = Modifier.size(Fiordo.minTouch)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Sync,
+                            contentDescription = stringResource(R.string.action_sync_now),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     dev.cpsaul.noticias.ui.components.PullToSync(onSync = onSyncNow, modifier = modifier) {
         NewsList(
             modifier = Modifier.fillMaxSize(),
+            columns = if (layout.composedFront) 3 else layout.newsColumns,
+            columnGap = if (layout.topTabs) Fiordo.gapLarge else 0.dp,
             contentPadding = PaddingValues(
+                start = layout.pageMargin,
+                end = layout.pageMargin,
                 top = 0.dp,
                 bottom = bottomPadding.calculateBottomPadding() + 96.dp
             )
@@ -299,66 +364,23 @@ fun BriefingScreen(
             wide(key = "main_header") {
                 Column {
                     header()
-                    if (isOffline) dev.cpsaul.noticias.ui.components.OfflineNotice()
+                    if (layout.topTabs) {
+                        dev.cpsaul.noticias.ui.components.SyncProgressLine(isSyncing)
+                        Spacer(modifier = Modifier.height(Fiordo.gapLarge))
+                    }
+                    if (isOffline) dev.cpsaul.noticias.ui.components.OfflineNotice(sideMargin = if (layout.topTabs) 0.dp else Fiordo.gutter)
                 }
             }
 
-            // Píldora nórdica interactiva: tocar filtra solo las lecturas pendientes
-            wide {
-                Surface(
-                    shape = Fiordo.cornerSmall,
-                    color = if (onlyUnread) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp)
-                        .clip(Fiordo.cornerSmall)
-                        .clickable(enabled = totalCount > 0, role = Role.Button) { onlyUnread = !onlyUnread }
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = Fiordo.gap, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Text(
-                            text = when {
-                                onlyUnread -> stringResource(R.string.briefing_filter_unread)
-                                totalCount > 0 -> stringResource(R.string.briefing_progress, readCount, totalCount)
-                                else -> stringResource(R.string.briefing_title)
-                            },
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (onlyUnread) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
-                        )
-                        androidx.compose.material3.LinearProgressIndicator(
-                            progress = { progress },
-                            modifier = Modifier.weight(1f).height(2.dp),
-                            trackColor = MaterialTheme.colorScheme.outlineVariant,
-                            drawStopIndicator = {},
-                            gapSize = 0.dp
-                        )
-                        if (isSyncing) {
-                            LoadingIndicator(modifier = Modifier.size(24.dp))
-                        } else {
-                            IconButton(
-                                onClick = onSyncNow,
-                                modifier = Modifier.size(Fiordo.minTouch)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Sync,
-                                    contentDescription = stringResource(R.string.action_sync_now),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+            // En tablet va al final: arriba manda la noticia principal.
+            if (!layout.topTabs) wide { progressRow() }
 
             if (displayedArticles.isEmpty() && isLoading) {
                 wide(key = "portada_skeleton") {
                     dev.cpsaul.noticias.ui.components.PortadaSkeleton()
                 }
             } else if (displayedArticles.isEmpty()) {
+                if (layout.topTabs) wide(key = "portada_progress") { progressRow() }
                 wide {
                     Column(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = Fiordo.gutter, vertical = 24.dp),
@@ -389,43 +411,16 @@ fun BriefingScreen(
                     }
                 }
             } else {
-                // Primera noticia como Tarjeta Hero editorial (24 dp)
-                wide(key = "hero-${displayedArticles.first().id}") {
-                    val hero = displayedArticles.first()
+                val item: @Composable (ArticleEntity, ArticleItemStyle) -> Unit = { article, style ->
                     Column(
-                        modifier = Modifier.padding(horizontal = Fiordo.gutter),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        ArticleListItem(
-                            article = hero,
-                            sourceName = feedTitlesById[hero.feedId] ?: hero.author.orEmpty(),
-                            style = ArticleItemStyle.LEAD,
-                            onSelect = { onSelectArticle(hero) },
-                            onToggleBookmark = { onToggleBookmark(hero) },
-                            onToggleRead = { onToggleRead(hero) },
-                            onDelete = { onDeleteArticle(hero) },
-                            onShare = { onShareArticle(hero) },
-                            onOpenOriginal = { onOpenUrl(hero.url) }
-                        )
-                        storyByLeadId[hero.id]?.let { story ->
-                            StorySourcesStrip(
-                                story = story,
-                                feedTitlesById = feedTitlesById,
-                                onClick = { openStoryLeadId = story.lead.id }
-                            )
-                        }
-                    }
-                }
-                // Resto de lecturas de la edición diaria en tarjetas horizontales con miniatura
-                news(displayedArticles.drop(1), key = { it.id }) { article ->
-                    Column(
-                        modifier = Modifier.padding(horizontal = Fiordo.gutter),
+                        modifier = Modifier.padding(horizontal = if (layout.topTabs) 0.dp else Fiordo.gutter),
+                        horizontalAlignment = if (style == ArticleItemStyle.FRONT) Alignment.CenterHorizontally else Alignment.Start,
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         ArticleListItem(
                             article = article,
                             sourceName = feedTitlesById[article.feedId] ?: article.author.orEmpty(),
-                            style = ArticleItemStyle.ROW,
+                            style = style,
                             onSelect = { onSelectArticle(article) },
                             onToggleBookmark = { onToggleBookmark(article) },
                             onToggleRead = { onToggleRead(article) },
@@ -442,6 +437,19 @@ fun BriefingScreen(
                         }
                     }
                 }
+                val hero = displayedArticles.first()
+                if (layout.composedFront) {
+                    wide(key = "hero-${hero.id}") { ComposedFront(displayedArticles.take(FRONT_STORIES), item) }
+                    news(displayedArticles.drop(FRONT_STORIES), key = { it.id }) { item(it, ArticleItemStyle.ROW) }
+                } else {
+                    // Primera noticia como Tarjeta Hero editorial (24 dp)
+                    wide(key = "hero-${hero.id}") { item(hero, if (layout.topTabs) ArticleItemStyle.FRONT else ArticleItemStyle.LEAD) }
+                    // Resto de lecturas de la edición diaria en tarjetas horizontales con miniatura
+                    news(displayedArticles.drop(1), key = { it.id }) {
+                        item(it, if (layout.topTabs) ArticleItemStyle.CARD else ArticleItemStyle.ROW)
+                    }
+                }
+                if (layout.topTabs) wide(key = "portada_progress") { progressRow() }
                 // Cierre de la edición: la lista termina, sin invitar a seguir haciendo scroll.
                 wide(key = "briefing_end") {
                     Column(
@@ -502,8 +510,12 @@ fun BriefingScreen(
     }
 }
 
-/** Cómo se pinta una noticia en una lista: la principal de Portada, o una fila con o sin entradilla. */
-internal enum class ArticleItemStyle { LEAD, ROW, ROW_WITH_EXCERPT }
+/**
+ * Cómo se pinta una noticia en una lista: la principal de Portada, o una fila con o sin entradilla. En
+ * tablet (1.41.0), además: tarjeta con la foto encima ([CARD], y [CARD_WIDE] a dos columnas), la principal
+ * de Portada con el titular centrado ([FRONT]) y la primera de una categoría, con la foto al lado ([SIDE_LEAD]).
+ */
+internal enum class ArticleItemStyle { LEAD, ROW, ROW_WITH_EXCERPT, CARD, CARD_WIDE, FRONT, SIDE_LEAD }
 
 /**
  * Una noticia en cualquier lista (Portada, Artículos, Guardados y Buscar): misma tarjeta, mismos
@@ -524,7 +536,9 @@ internal fun ArticleListItem(
     deleteLabel: Int = R.string.action_delete_article,
     /** «Leer luego» en el menú (1.16.0); null si no se ofrece aquí. */
     onToggleReadLater: (() -> Unit)? = null,
-    isInReadLater: Boolean = false
+    isInReadLater: Boolean = false,
+    /** Alto de la foto en las tarjetas de tablet; null, según su ancho. */
+    photoHeight: Dp? = null
 ) {
     SwipeableArticleWrapper(
         article = article,
@@ -539,15 +553,15 @@ internal fun ArticleListItem(
         onToggleReadLater = onToggleReadLater,
         isInReadLater = isInReadLater
     ) { cardModifier ->
-        if (style == ArticleItemStyle.LEAD) {
-            HeroArticleCard(article = article, sourceName = sourceName, modifier = cardModifier)
-        } else {
-            ScandinavianArticleCard(
+        when (style) {
+            ArticleItemStyle.LEAD -> HeroArticleCard(article = article, sourceName = sourceName, modifier = cardModifier)
+            ArticleItemStyle.ROW, ArticleItemStyle.ROW_WITH_EXCERPT -> ScandinavianArticleCard(
                 article = article,
                 sourceName = sourceName,
                 showExcerpt = style == ArticleItemStyle.ROW_WITH_EXCERPT,
                 modifier = cardModifier
             )
+            else -> TabletArticleCard(article = article, sourceName = sourceName, style = style, photoHeight = photoHeight, modifier = cardModifier)
         }
     }
 }
@@ -571,29 +585,9 @@ private fun SwipeableArticleWrapper(
     val haptics = LocalHapticFeedback.current
     var showMenu by remember { mutableStateOf(false) }
 
-    val isOpenBeside = dev.cpsaul.noticias.ui.components.LocalOpenArticleId.current == article.id
-    val openBesideColor = MaterialTheme.colorScheme.surfaceContainerHigh
     Box {
         content(
             Modifier
-                .then(
-                    if (isOpenBeside) {
-                        // La que se lee en el panel de al lado: fondo suave que sobresale un poco del texto.
-                        Modifier
-                            .semantics { selected = true }
-                            .drawBehind {
-                                val out = Fiordo.gap.toPx()
-                                drawRoundRect(
-                                    color = openBesideColor,
-                                    topLeft = androidx.compose.ui.geometry.Offset(-out, 0f),
-                                    size = androidx.compose.ui.geometry.Size(size.width + 2 * out, size.height),
-                                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(cornerRadius.toPx())
-                                )
-                            }
-                    } else {
-                        Modifier
-                    }
-                )
                 // Con ratón, el botón derecho abre el mismo menú que mantener pulsado.
                 .pointerInput(Unit) {
                     awaitPointerEventScope {
@@ -882,17 +876,18 @@ fun FeedScreen(
     /** Secciones ya calculadas por el ViewModel (1.33.0); null las calcula aquí. */
     articleSections: Map<String?, List<ArticleEntity>>? = null,
     /** Sin conexión (1.34.0): aviso en una línea y lo guardado. */
-    isOffline: Boolean = false
+    isOffline: Boolean = false,
+    /** El pager de categorías, si lo comparte con la fila de arriba de la tablet; null crea uno propio. */
+    pagerState: androidx.compose.foundation.pager.PagerState? = null
 ) {
+    val layout = dev.cpsaul.noticias.ui.components.LocalAdaptiveLayout.current
     var showAddDialog by remember { mutableStateOf(false) }
     val hasOpinion = opinionIds.isNotEmpty()
-    val sections = remember(categories, hasOpinion) {
-        listOf<String?>(null) + categories + (if (hasOpinion) listOf(OPINION_SECTION) else emptyList())
-    }
+    val sections = remember(categories, hasOpinion) { articleSectionKeys(categories, hasOpinion) }
     val initialPage = remember(sections, selectedCategory) {
         sections.indexOf(selectedCategory).coerceAtLeast(0)
     }
-    val sectionPagerState = androidx.compose.foundation.pager.rememberPagerState(
+    val sectionPagerState = pagerState ?: androidx.compose.foundation.pager.rememberPagerState(
         initialPage = initialPage,
         pageCount = { sections.size }
     )
@@ -946,9 +941,9 @@ fun FeedScreen(
         Column(modifier = Modifier.fillMaxSize()) {
             header()
             dev.cpsaul.noticias.ui.components.SyncProgressLine(isSyncing)
-            if (isOffline) dev.cpsaul.noticias.ui.components.OfflineNotice()
+            if (isOffline) dev.cpsaul.noticias.ui.components.OfflineNotice(sideMargin = if (layout.topTabs) layout.pageMargin else Fiordo.gutter)
 
-            if (sections.size > 1) {
+            if (sections.size > 1 && !layout.topTabs) {
                 RowGestureLock { rowModifier ->
                     LazyRow(
                         state = categoryRowState,
@@ -959,11 +954,7 @@ fun FeedScreen(
                         items(sections.size) { idx ->
                             val cat = sections[idx]
                             val isSelected = sectionPagerState.targetPage == idx
-                            val label = when (cat) {
-                                null -> stringResource(R.string.feed_all_categories)
-                                OPINION_SECTION -> stringResource(R.string.feed_opinion_section)
-                                else -> cat
-                            }
+                            val label = articleSectionLabel(cat)
                             Column(
                                 modifier = Modifier
                                     .selectable(
@@ -1022,8 +1013,11 @@ fun FeedScreen(
 
                         NewsList(
                             modifier = Modifier.fillMaxSize(),
+                            columnGap = if (layout.topTabs) Fiordo.gapLarge else 0.dp,
                             contentPadding = PaddingValues(
-                                top = 6.dp,
+                                start = layout.pageMargin,
+                                end = layout.pageMargin,
+                                top = if (layout.topTabs) Fiordo.gapLarge else 6.dp,
                                 bottom = bottomPadding.calculateBottomPadding() + 96.dp
                             )
                         ) {
@@ -1041,21 +1035,29 @@ fun FeedScreen(
                                     )
                                 }
                             } else {
-                                news(pageArticles, key = { it.id }) { article ->
-                                    Box(modifier = Modifier.padding(horizontal = Fiordo.gutter)) {
-                                        ArticleListItem(
-                                            article = article,
-                                            sourceName = feedTitlesById[article.feedId] ?: article.author.orEmpty(),
-                                            style = ArticleItemStyle.ROW_WITH_EXCERPT,
-                                            onSelect = { onSelectArticle(article) },
-                                            onToggleBookmark = { onToggleBookmark(article) },
-                                            onToggleRead = { onToggleRead(article) },
-                                            onDelete = { onDeleteArticle(article) },
-                                            onShare = { onShareArticle(article) },
-                                            onOpenOriginal = { onOpenUrl(article.url) },
-                                            onToggleReadLater = onToggleReadLater?.let { toggle -> { toggle(article) } },
-                                            isInReadLater = article.id in readLaterIds
-                                        )
+                                val item: @Composable (ArticleEntity, ArticleItemStyle, Dp?) -> Unit = { article, style, photoHeight ->
+                                    ArticleListItem(
+                                        article = article,
+                                        sourceName = feedTitlesById[article.feedId] ?: article.author.orEmpty(),
+                                        style = style,
+                                        onSelect = { onSelectArticle(article) },
+                                        onToggleBookmark = { onToggleBookmark(article) },
+                                        onToggleRead = { onToggleRead(article) },
+                                        onDelete = { onDeleteArticle(article) },
+                                        onShare = { onShareArticle(article) },
+                                        onOpenOriginal = { onOpenUrl(article.url) },
+                                        onToggleReadLater = onToggleReadLater?.let { toggle -> { toggle(article) } },
+                                        isInReadLater = article.id in readLaterIds,
+                                        photoHeight = photoHeight
+                                    )
+                                }
+                                if (layout.topTabs) {
+                                    tabletSection(pageArticles, isAll = pageCategory == null, columns = layout.newsColumns, item = item)
+                                } else {
+                                    news(pageArticles, key = { it.id }) { article ->
+                                        Box(modifier = Modifier.padding(horizontal = Fiordo.gutter)) {
+                                            item(article, ArticleItemStyle.ROW_WITH_EXCERPT, null)
+                                        }
                                     }
                                 }
                             }

@@ -22,8 +22,8 @@ android {
     applicationId = "dev.cpsaul.noticias"
     minSdk = 34
     targetSdk = 37
-    versionCode = 95
-    versionName = "1.40.0"
+    versionCode = 96
+    versionName = "1.41.0"
     versionNameSuffix = if (stage == "final") null else "-$stage"
     buildConfigField("String", "STAGE", "\"$stage\"")
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -124,7 +124,6 @@ dependencies {
   implementation(libs.androidx.compose.material.icons.extended)
   implementation(libs.androidx.compose.material3)
   implementation(libs.androidx.compose.material3.navigation.suite)
-  implementation(libs.androidx.compose.material3.adaptive)
 
   implementation(libs.androidx.room.runtime)
   implementation(libs.androidx.room.ktx)

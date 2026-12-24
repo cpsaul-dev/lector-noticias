@@ -14,7 +14,6 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
@@ -30,7 +29,6 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollToIndex
-import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
@@ -41,8 +39,10 @@ import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
 import dev.cpsaul.noticias.MainActivity
 import dev.cpsaul.noticias.R
-import dev.cpsaul.noticias.READER_PANE_TAG
 import dev.cpsaul.noticias.data.local.NewsDatabase
+import dev.cpsaul.noticias.ui.components.HEADER_BRAND_TAG
+import dev.cpsaul.noticias.ui.components.HEADER_PROFILE_TAG
+import dev.cpsaul.noticias.ui.components.TOP_TABS_TAG
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -57,7 +57,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 /**
- * Pulse en tablet (1.39.0): carril, columnas, lista y artículo a la vez, giro, teclado y ratón, con la
+ * Pulse en tablet (1.41.0): fila de pestañas arriba, tarjetas con foto, giro, teclado y ratón, con la
  * app entera arrancada. Las capturas van a `app/build/capturas-interfaz/` con las del móvil.
  */
 @OptIn(ExperimentalTestApi::class)
@@ -86,8 +86,8 @@ class TabletRobolectricTest {
             val now = System.currentTimeMillis()
             runBlocking {
                 val dao = NewsDatabase.getInstance(context).newsDao()
-                dao.upsertFeed(RobolectricDb.feed().copy(lastSyncedAt = now))
-                dao.upsertFeed(RobolectricDb.feed(id = "feed-2", title = "ORF News").copy(lastSyncedAt = now))
+                dao.upsertFeed(RobolectricDb.feed().copy(lastSyncedAt = now, category = POLITICS))
+                dao.upsertFeed(RobolectricDb.feed(id = "feed-2", title = "ORF News").copy(lastSyncedAt = now, category = ECONOMY))
                 dao.upsertArticles(
                     (0 until ARTICLES).map { i ->
                         val article = RobolectricDb.article(
@@ -112,9 +112,17 @@ class TabletRobolectricTest {
     private fun text(id: Int) = context.getString(id)
 
     private fun tab(id: Int): SemanticsNodeInteraction {
-        val matcher = hasContentDescription(text(id)) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected)
+        // El carril del móvil tumbado se busca por su descripción; la fila de la tablet, por su texto.
+        val matcher = (hasContentDescription(text(id)) or hasText(text(id))) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected)
         await(matcher)
         return compose.onAllNodes(matcher).onFirst()
+    }
+
+    /** Una pestaña de la fila de arriba. */
+    private fun topTab(label: String): SemanticsNodeInteraction {
+        val matcher = hasText(label) and hasAnyAncestor(hasTestTag(TOP_TABS_TAG))
+        await(matcher)
+        return compose.onNode(matcher)
     }
 
     private fun await(matcher: SemanticsMatcher) {
@@ -122,21 +130,24 @@ class TabletRobolectricTest {
         compose.waitForIdle()
     }
 
-    private val inPane = hasAnyAncestor(hasTestTag(READER_PANE_TAG))
-
     private fun displayed(matcher: SemanticsMatcher): List<SemanticsNodeInteraction> {
         val nodes = compose.onAllNodes(matcher)
         return nodes.fetchSemanticsNodes().indices.map { nodes[it] }.filter { it.isDisplayed() }
     }
 
+    private val hasTopTabs get() = compose.onAllNodes(hasTestTag(TOP_TABS_TAG)).fetchSemanticsNodes().isNotEmpty()
+
     private fun openArticles() {
-        tab(R.string.nav_feed).performClick()
-        await(hasText(title(1)) and !inPane)
+        if (hasTopTabs) topTab(text(R.string.feed_all_categories)).performClick() else tab(R.string.nav_feed).performClick()
+        compose.waitUntil(timeoutMillis = 10_000) { shows(1) }
+        compose.waitForIdle()
     }
 
-    private fun listRow(i: Int) = displayed(hasText(title(i)) and !inPane).first()
+    private fun row(i: Int) = displayed(hasText(title(i))).first()
 
-    private fun paneShows(i: Int) = displayed(hasText(title(i)) and inPane).isNotEmpty()
+    private fun shows(i: Int) = displayed(hasText(title(i))).isNotEmpty()
+
+    private val inReader get() = displayed(hasContentDescription(text(R.string.action_back))).isNotEmpty()
 
     private fun key(code: Int, meta: Int = 0) {
         compose.runOnUiThread {
@@ -153,68 +164,77 @@ class TabletRobolectricTest {
     }
 
     @Test
-    fun landscapeShowsTheListAndTheArticleTogether() {
+    fun theTopRowHasEveryCategoryAndNoArticlesTab() {
+        topTab(text(R.string.nav_briefing)).assertIsSelected()
+        topTab(text(R.string.feed_all_categories))
+        topTab(POLITICS)
+        topTab(ECONOMY)
+        topTab(text(R.string.nav_learn))
+        assertTrue(displayed(hasText(text(R.string.nav_feed))).isEmpty())
+        val brand = compose.onNode(hasTestTag(HEADER_BRAND_TAG)).getUnclippedBoundsInRoot()
+        val tabs = compose.onNode(hasTestTag(TOP_TABS_TAG)).getUnclippedBoundsInRoot()
+        assertTrue("Al lado del logo", tabs.left > brand.right && tabs.top < brand.bottom)
+        val profile = compose.onAllNodes(hasTestTag(HEADER_PROFILE_TAG))[0].getUnclippedBoundsInRoot()
+        assertTrue("Perfil, pegado al margen derecho", profile.right > 1230.dp)
+    }
+
+    @Test
+    fun aCategoryOpensFromAnyTabWithOnlyItsNews() {
+        topTab(ECONOMY).performClick()
+        compose.waitUntil(timeoutMillis = 10_000) { shows(1) }
+        compose.waitForIdle()
+        topTab(ECONOMY).assertIsSelected()
+        assertFalse("La 0 es de Política", shows(0))
+
+        topTab(POLITICS).performClick()
+        compose.waitUntil(timeoutMillis = 10_000) { shows(0) }
+        compose.waitForIdle()
+        topTab(POLITICS).assertIsSelected()
+
+        // Desde Aprender, con otra categoría recordada, se entra directamente en la que tocas.
+        topTab(text(R.string.nav_learn)).performClick()
+        compose.waitForIdle()
+        topTab(text(R.string.nav_learn)).assertIsSelected()
+        topTab(ECONOMY).performClick()
+        compose.waitUntil(timeoutMillis = 10_000) { shows(1) }
+        compose.waitForIdle()
+        topTab(ECONOMY).assertIsSelected()
+        assertFalse(shows(0))
+    }
+
+    @Test
+    fun theArticleOpensFullScreenWithTheTextCentred() {
         openArticles()
-        listRow(3).performClick()
+        row(3).performClick()
         compose.waitForIdle()
-        assertTrue("El artículo se abre al lado", paneShows(3))
-        assertTrue("La lista sigue a la vista", displayed(hasText(title(1)) and !inPane).isNotEmpty())
-        // La abierta queda marcada en la lista, y el panel tiene la barra del lector sin «Volver».
-        displayed(hasText(title(3)) and !inPane).first().assertIsSelected()
-        assertTrue(displayed(hasContentDescription(text(R.string.reader_display)) and inPane).isNotEmpty())
-        assertTrue(displayed(hasContentDescription(text(R.string.action_back))).isEmpty())
+        assertTrue(inReader)
+        assertFalse("La lista no queda al lado", shows(1))
+        val title = row(3).getUnclippedBoundsInRoot()
+        // Columna de 680 dp en el centro de 1280.
+        assertEquals(300f + 20f, title.left.value, 21f)
+        assertTrue(title.right <= 980.dp)
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+        assertTrue(shows(1))
+        topTab(text(R.string.feed_all_categories)).assertIsSelected()
     }
 
     @Test
-    fun theSampleArticleIsNotReadUntilTouched() {
-        await(hasTestTag(READER_PANE_TAG))
-        compose.waitUntil(timeoutMillis = 10_000) { displayed(hasText(BODY_START, substring = true) and inPane).isNotEmpty() }
-        val dao = NewsDatabase.getInstance(context).newsDao()
-        letTimePass()
-        assertEquals(0, runBlocking { dao.getAllArticlesOnce().count { it.isRead } })
-        compose.onNode(hasTestTag(READER_PANE_TAG)).performTouchInput { click() }
-        compose.waitUntil(timeoutMillis = 10_000) {
-            letTimePass()
-            runBlocking { dao.getAllArticlesOnce().count { it.isRead } } == 1
-        }
-    }
-
-    /** «Leído» se escribe casi un segundo después de abrir, con el reloj del sistema y no el de Compose. */
-    private fun letTimePass() {
-        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2))
-        compose.waitForIdle()
-    }
-
-    @Test
-    fun learnUsesTheWholeWidth() {
-        await(hasTestTag(READER_PANE_TAG))
-        tab(R.string.nav_learn).performClick()
-        compose.waitForIdle()
-        assertTrue(compose.onAllNodes(hasTestTag(READER_PANE_TAG)).fetchSemanticsNodes().isEmpty())
-        tab(R.string.nav_learn).assertIsSelected()
-        tab(R.string.nav_feed).performClick()
-        compose.waitForIdle()
-        assertTrue(compose.onAllNodes(hasTestTag(READER_PANE_TAG)).fetchSemanticsNodes().isNotEmpty())
-        tab(R.string.nav_feed).assertIsSelected()
-    }
-
-    @Test
-    fun turningTheTabletKeepsTheArticleAndTheList() {
+    fun turningTheTabletKeepsTheArticleAndTheTab() {
         openArticles()
-        listRow(2).performClick()
+        row(2).performClick()
         compose.waitForIdle()
         // Se pasa al siguiente: al girar manda el que lees, no el que abriste.
         key(KeyEvent.KEYCODE_J)
-        assertTrue(paneShows(3))
-
+        assertTrue(shows(3))
         rotate(PORTRAIT)
-        assertTrue("En vertical, a pantalla completa", compose.onAllNodes(hasTestTag(READER_PANE_TAG)).fetchSemanticsNodes().isEmpty())
-        assertTrue(displayed(hasContentDescription(text(R.string.action_back))).isNotEmpty())
-        assertTrue(displayed(hasText(title(3))).isNotEmpty())
-
+        compose.waitUntil(timeoutMillis = 10_000) { shows(3) }
+        assertTrue(inReader)
         rotate(LANDSCAPE)
-        compose.waitUntil(timeoutMillis = 10_000) { paneShows(3) }
-        tab(R.string.nav_feed).assertIsSelected()
+        compose.waitUntil(timeoutMillis = 10_000) { shows(3) }
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+        topTab(text(R.string.feed_all_categories)).assertIsSelected()
     }
 
     @Test
@@ -224,53 +244,68 @@ class TabletRobolectricTest {
         val list = displayed(hasScrollToIndexAction() and hasAnyDescendant(hasText(title(1)))).last()
         list.performScrollToIndex(FAR)
         compose.waitForIdle()
-        assertTrue(displayed(hasText(title(FAR))).isNotEmpty())
+        assertTrue(shows(FAR))
         rotate(LANDSCAPE)
-        compose.waitUntil(timeoutMillis = 10_000) { displayed(hasText(title(FAR)) and !inPane).isNotEmpty() }
+        compose.waitUntil(timeoutMillis = 10_000) { shows(FAR) }
         rotate(PORTRAIT)
-        compose.waitUntil(timeoutMillis = 10_000) { displayed(hasText(title(FAR))).isNotEmpty() }
+        compose.waitUntil(timeoutMillis = 10_000) { shows(FAR) }
+    }
+
+    @Test
+    fun allNewsOpensWithOneStoryOnTwoColumns() {
+        openArticles()
+        val first = row(0).getUnclippedBoundsInRoot()
+        val second = row(1).getUnclippedBoundsInRoot()
+        assertEquals("Misma fila", first.top.value, second.top.value, 1f)
+        assertTrue("La primera ocupa el doble", first.width > second.width * 1.9f)
     }
 
     @Test
     @Config(qualifiers = PORTRAIT)
-    fun portraitShowsNewsInTwoColumns() {
+    fun portraitShowsTheLeadAloneAndTwoColumnsBelow() {
+        val tabs = compose.onNode(hasTestTag(TOP_TABS_TAG)).getUnclippedBoundsInRoot()
+        assertTrue("Bajo el logo", tabs.top >= compose.onNode(hasTestTag(HEADER_BRAND_TAG)).getUnclippedBoundsInRoot().bottom)
         openArticles()
-        val first = listRow(0).getUnclippedBoundsInRoot()
-        val second = listRow(1).getUnclippedBoundsInRoot()
-        assertEquals("Misma fila", first.top.value, second.top.value, 1f)
-        assertTrue("La segunda, a la derecha", second.left > first.left + 200.dp)
-        assertTrue("Filas de lectura cómodas", first.width < 420.dp)
+        assertTrue(row(0).getUnclippedBoundsInRoot().width > 700.dp)
+        val second = row(1).getUnclippedBoundsInRoot()
+        val third = row(2).getUnclippedBoundsInRoot()
+        assertEquals("Misma fila", second.top.value, third.top.value, 1f)
+        assertTrue("A la derecha", third.left > second.left + 300.dp)
     }
 
     @Test
     @Config(qualifiers = PHONE_LANDSCAPE)
-    fun phoneOnItsSideReadsInOnePane() {
+    fun phoneOnItsSideKeepsTheRail() {
         openArticles()
-        assertTrue(compose.onAllNodes(hasTestTag(READER_PANE_TAG)).fetchSemanticsNodes().isEmpty())
-        listRow(0).performClick()
+        assertFalse(hasTopTabs)
+        row(0).performClick()
         compose.waitForIdle()
-        assertTrue(displayed(hasContentDescription(text(R.string.action_back))).isNotEmpty())
+        assertTrue(inReader)
     }
 
     @Test
     fun keyboardMovesAroundTheApp() {
-        await(hasTestTag(READER_PANE_TAG))
+        topTab(text(R.string.nav_briefing))
         key(KeyEvent.KEYCODE_2, KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON)
-        tab(R.string.nav_feed).assertIsSelected()
-        await(hasText(title(1)) and !inPane)
-        listRow(0).performClick()
+        compose.waitUntil(timeoutMillis = 10_000) { shows(1) }
+        compose.waitForIdle()
+        topTab(text(R.string.feed_all_categories)).assertIsSelected()
+        row(0).performClick()
         compose.waitForIdle()
         key(KeyEvent.KEYCODE_J)
-        assertTrue(paneShows(1))
+        assertTrue(shows(1))
         key(KeyEvent.KEYCODE_K)
-        assertTrue(paneShows(0))
+        assertTrue(shows(0))
         key(KeyEvent.KEYCODE_SPACE)
-        assertFalse("Espacio baja el artículo", paneShows(0))
+        assertFalse("Espacio baja el artículo", shows(0))
         // Con un artículo abierto, Ctrl+F busca en él.
         key(KeyEvent.KEYCODE_F, KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON)
-        assertTrue(displayed(hasSetTextAction() and inPane).isNotEmpty())
+        assertTrue(displayed(hasSetTextAction()).isNotEmpty())
         key(KeyEvent.KEYCODE_ESCAPE)
-        assertTrue(displayed(hasSetTextAction() and inPane).isEmpty())
+        assertTrue(displayed(hasSetTextAction()).isEmpty())
+        assertTrue(inReader)
+        key(KeyEvent.KEYCODE_ESCAPE)
+        assertFalse("Escape vuelve a la lista", inReader)
         // Sin nada que cerrar, Escape no cierra la app.
         key(KeyEvent.KEYCODE_ESCAPE)
         assertFalse(compose.activity.isFinishing)
@@ -279,10 +314,10 @@ class TabletRobolectricTest {
     @Test
     fun rightClickOpensTheArticleMenu() {
         openArticles()
-        listRow(1).performMouseInput { rightClick() }
+        row(1).performMouseInput { rightClick() }
         compose.waitForIdle()
         assertTrue(displayed(hasText(text(R.string.article_mark_read))).isNotEmpty())
-        assertFalse("El clic derecho no abre el artículo", paneShows(1))
+        assertFalse("El clic derecho no abre el artículo", inReader)
     }
 
     @Test
@@ -310,20 +345,23 @@ class TabletRobolectricTest {
         compose.waitUntil(timeoutMillis = 10_000) { (TITLES + "Noticia de Austria").any { displayed(hasText(it, substring = true)).isNotEmpty() } }
         capture("t1-portada-$mode")
         openArticles()
-        listRow(1).performClick()
-        capture("t2-articulo-$mode")
-        if (compose.onAllNodes(hasTestTag(READER_PANE_TAG)).fetchSemanticsNodes().isEmpty()) {
-            compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
-            compose.waitForIdle()
-            capture("t3-articulos-$mode")
+        capture("t2-todas-$mode")
+        if (hasTopTabs) {
+            topTab(POLITICS).performClick()
+            compose.waitUntil(timeoutMillis = 10_000) { shows(0) }
+            capture("t3-categoria-$mode")
         }
+        row(0).performClick()
+        capture("t4-articulo-$mode")
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
         tab(R.string.nav_learn).performClick()
-        capture("t4-aprender-$mode")
+        capture("t5-aprender-$mode")
         displayed(hasContentDescription(text(R.string.nav_profile))).first().performClick()
-        capture("t5-perfil-$mode")
+        capture("t6-perfil-$mode")
         if (displayed(hasText(text(R.string.nav_settings))).isEmpty()) return // Bajo y sin sitio: hay que bajar.
         displayed(hasText(text(R.string.nav_settings))).first().performClick()
-        capture("t6-ajustes-$mode")
+        capture("t7-ajustes-$mode")
     }
 
     private fun capture(name: String) {
@@ -368,6 +406,8 @@ class TabletRobolectricTest {
 
     private companion object {
         const val ARTICLES = 80
+        const val POLITICS = "Política"
+        const val ECONOMY = "Economía"
         const val FAR = 40
         const val BODY_START = "Die Meldung im Überblick:"
 

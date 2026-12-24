@@ -1,21 +1,25 @@
-# Pantallas grandes: tablet, plegable y móvil tumbado (1.39.0)
+# Pantallas grandes: tablet, plegable y móvil tumbado (1.41.0)
+
+Diseño «Una sola fila arriba», elegido por Saúl el 24 de diciembre de 2026; sustituye al carril con lista y artículo a la vez de 1.39.0.
 
 El reparto depende del tamaño de la ventana, no del aparato: vale también para pantalla dividida. Lo decide `adaptiveLayoutFor` ([`AdaptiveLayout.kt`](../app/src/main/java/dev/cpsaul/noticias/ui/components/AdaptiveLayout.kt)) con los cortes de `WindowSizeClass`.
 
-| Ventana | Pestañas | Portada y Artículos | Lector |
-|---|---|---|---|
-| Menos de 600 dp de ancho (móvil) | Píldora abajo | Una columna | Pantalla completa |
-| Desde 600 dp (tablet en vertical, móvil tumbado) | Carril a la izquierda | Dos columnas si caben (una en un plegable abierto en vertical) | Pantalla completa |
-| Desde 840 dp y al menos 480 de alto (tablet en horizontal) | Carril | Lista de 340–420 dp | Al lado de la lista |
-| Plegable a medio abrir, pliegue vertical | Carril | Hasta el pliegue | Desde el pliegue |
+| Ventana | Pestañas | Portada | Todas y categorías | Aprender |
+|---|---|---|---|---|
+| Menos de 600 dp de ancho (móvil) | Píldora abajo | Una columna | Una columna | Una columna |
+| Móvil tumbado (menos de 480 dp de alto) | Carril a la izquierda | Una o dos columnas | Una o dos columnas | Una columna |
+| 600–839 dp (tablet en vertical) | Arriba, bajo el logo | Principal a lo ancho y tarjetas a dos columnas | Dos columnas | Dos partes desde 720 dp |
+| Desde 840 dp (tablet en horizontal) | Arriba; en la misma fila que el logo desde 1000 dp | Principal en el centro, dos noticias a cada lado y el resto en tres columnas | Tres columnas, cuatro desde 1100 dp | Dos partes |
 
 ## Reglas
 
-- **Un solo lector.** `ArticleReader` (en `MainActivity.kt`) es el mismo a pantalla completa y en el panel. Lo nuevo del lector no se copia en dos sitios.
+- **Cada categoría es una pestaña.** En tablet no hay «Artículos»: la fila (`TopTabsBar`) lleva Portada, Todas, las categorías, Opinión si hay y Aprender. Mueve los mismos pagers que en el móvil (`HomeTabScaffold`); no hay otro estado.
+- **El lector, siempre a pantalla completa** y sin botones a los lados. Se pasa de artículo deslizando. `ArticleReader` (en `MainActivity.kt`) es uno solo.
 - **Un solo sitio para las pestañas.** `HomeTabScaffold` se llama una vez para todos los tamaños. Con una rama por tamaño, Compose no encuentra el estado guardado al girar.
-- **Girar no pierde nada.** Lo que lees pasa del panel a la pantalla completa y al revés. La lista sigue por el mismo elemento: `NewsList` guarda su número, igual en columna y en cuadrícula.
-- **La noticia de muestra no cuenta.** Antes de elegir una, el panel enseña la primera de Portada, pero no la marca como leída ni pide nada a la IA o a los verificadores hasta que la tocas.
-- **Anchura de lectura.** El artículo no pasa de 680 dp (`CenteredMargins`; los lados también desplazan). Aprender, 600 dp. Perfil, Ajustes, listas y prácticas, 720 dp.
+- **Girar no pierde el sitio.** `NewsList` guarda el número del primer elemento, igual en columna y en cuadrícula.
+- **Tarjetas.** Los estilos de tablet están en `TabletNews.kt` y pasan por `ArticleListItem`, con el mismo menú que en el móvil. Una noticia sin foto enseña su entradilla.
+- **El progreso de Portada** («3 de 12 leídas», solo no leídas y actualizar) va al final en tablet.
+- **Anchura de lectura.** El artículo no pasa de 680 dp (`CenteredMargins`; los lados también desplazan). Perfil, Ajustes, listas y prácticas, 720 dp.
 - **El móvil no cambia.** Con una columna `NewsList` es el `LazyColumn` de siempre.
 
 ## Teclado y ratón
@@ -24,4 +28,4 @@ El reparto depende del tamaño de la ventana, no del aparato: vale también para
 
 ## Tests
 
-`AdaptiveLayoutTest` (cortes) y `TabletRobolectricTest` (app entera a 1280×800, 800×1280, 841×673 y 891×411). Las capturas `t1`–`t6` van en el artefacto `capturas-interfaz` de la CI.
+`AdaptiveLayoutTest` (cortes) y `TabletRobolectricTest` (app entera a 1280×800, 800×1280, 841×673 y 891×411). Las capturas `t1`–`t7` van en el artefacto `capturas-interfaz` de la CI.

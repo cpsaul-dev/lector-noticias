@@ -1,7 +1,6 @@
 package dev.cpsaul.noticias.ui
 
 import android.view.KeyEvent
-import androidx.compose.ui.unit.dp
 import dev.cpsaul.noticias.ui.components.AdaptiveLayout
 import dev.cpsaul.noticias.ui.components.AppShortcut
 import dev.cpsaul.noticias.ui.components.adaptiveLayoutFor
@@ -22,41 +21,37 @@ class AdaptiveLayoutTest {
     }
 
     @Test
-    fun phoneOnItsSideHasRailButNotTwoPanes() {
+    fun phoneOnItsSideKeepsTheRail() {
         val layout = adaptiveLayoutFor(891, 411)
         assertTrue(layout.useRail)
-        assertFalse(layout.twoPane)
+        assertFalse(layout.topTabs)
         assertEquals(2, layout.newsColumns)
     }
 
     @Test
-    fun tabletPortraitHasTwoColumnsAndLandscapeTwoPanes() {
+    fun tabletHasItsTabsOnTop() {
         val portrait = adaptiveLayoutFor(800, 1280)
-        assertTrue(portrait.useRail)
-        assertFalse(portrait.twoPane)
+        assertTrue(portrait.topTabs)
+        assertFalse(portrait.useRail)
+        assertTrue("Las pestañas, bajo el logo", portrait.stackedTopBar)
+        assertFalse(portrait.composedFront)
         assertEquals(2, portrait.newsColumns)
 
         val landscape = adaptiveLayoutFor(1280, 800)
-        assertTrue(landscape.twoPane)
-        assertEquals(1, landscape.newsColumns)
-        assertEquals(420.dp, landscape.listPaneWidth)
+        assertTrue(landscape.topTabs)
+        assertFalse("Todo en una fila", landscape.stackedTopBar)
+        assertTrue(landscape.composedFront)
+        assertEquals(4, landscape.newsColumns)
     }
 
     @Test
-    fun theReaderAlwaysGetsMoreRoomThanTheList() {
-        for (width in 840..2000 step 10) {
-            val layout = adaptiveLayoutFor(width, 800)
-            assertTrue("$width", width.dp - 80.dp - layout.listPaneWidth > layout.listPaneWidth)
-        }
-    }
-
-    @Test
-    fun unfoldedPhoneIsOneColumnAndHalfOpenSplitsAtTheFold() {
-        assertEquals(1, adaptiveLayoutFor(673, 841).newsColumns)
-        assertFalse(adaptiveLayoutFor(673, 841).twoPane)
-        val book = adaptiveLayoutFor(673, 841, foldDp = 336.5f)
-        assertTrue(book.twoPane)
-        assertEquals(256.5f, book.listPaneWidth.value, 0.01f)
+    fun unfoldedPhoneIsASmallTablet() {
+        assertEquals(2, adaptiveLayoutFor(673, 841).newsColumns)
+        assertFalse(adaptiveLayoutFor(673, 841).learnTwoPane)
+        val wide = adaptiveLayoutFor(841, 673)
+        assertEquals(3, wide.newsColumns)
+        assertTrue(wide.learnTwoPane)
+        assertTrue(wide.stackedTopBar)
     }
 
     @Test
