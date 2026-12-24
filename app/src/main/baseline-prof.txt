@@ -7,5 +7,7 @@ HSPLdev/cpsaul/noticias/ui/**;->**(**)**
 HSPLdev/cpsaul/noticias/data/**;->**(**)**
 HSPLdev/cpsaul/noticias/domain/**;->**(**)**
 HSPLdev/cpsaul/noticias/diagnostics/**;->**(**)**
+HSPLdev/cpsaul/noticias/learning/**;->**(**)**
+HSPLdev/cpsaul/noticias/ai/**;->**(**)**
 HSPLdev/cpsaul/noticias/sync/**;->**(**)**
 Ldev/cpsaul/noticias/**;

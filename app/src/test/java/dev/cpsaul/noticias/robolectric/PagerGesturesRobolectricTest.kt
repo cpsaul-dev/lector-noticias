@@ -45,7 +45,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Bajar con el dedo no debe mover la pantalla de lado (Saúl, 1.36.1). Misma estructura que Artículos:
+ * Bajar con el dedo no debe mover la pantalla de lado (Saúl, 1.37.1). Misma estructura que Artículos:
  * pestañas > cabecera, fila de categorías y categorías > lista. El umbral es el de un móvil (8 dp):
  * Robolectric trae 16 dp y con él no se veía el fallo del pulgar en arco.
  */

@@ -77,7 +77,31 @@ Lo que causaba tirones al cargar y actualizar, y cómo queda:
 - **Wifi sin internet:** si las 4 primeras fuentes no contestan y ninguna lo ha hecho, no se piden las demás.
 - **Aviso:** una línea dentro de la página («Sin conexión. Ves lo guardado.»), nunca encima de las noticias.
 
-## 6. Bajar sin que la pantalla se vaya de lado (1.36.1)
+---
+
+## 6. Lector sin tirones (1.37.0)
+
+Qué causaba los tirones al entrar en un artículo, pasar al siguiente y volver, y cómo queda:
+
+- **El texto va por párrafos.** El cuerpo entero era un solo elemento de la lista: abrir un artículo medía todos sus párrafos en un fotograma. Ahora cada párrafo es un elemento (`markdownBodyItems`) y solo se preparan los que se ven.
+- **Limpiar el texto, una vez y fuera del hilo principal** (`ReaderBodies`). Quitar menús de la web y el titular repetido recorría el artículo entero en cada repintado, también con cada palabra leída en voz alta.
+- **Los vecinos, listos antes de deslizar.** Al pararte en un artículo se leen, se limpian y se montan el siguiente y el anterior, de uno en uno y con la pantalla quieta (`ScrollWatch`). No piden verificaciones, resúmenes ni se marcan como leídos hasta que los lees (`isActive`).
+- **Portada, Artículos y Aprender no se desmontan al leer.** Se rehacían enteras en el primer fotograma de la vuelta. Se quedan debajo, sin dibujarse, tocarse ni leerse con TalkBack (`homeLayer`), y solo se ponen al día si cambian las noticias (`HomeStateHolder`). Sus hojas y diálogos deben mirar `LocalHomeOnScreen`, o taparían el lector.
+- **«Leído» se escribe 0,9 s después.** La escritura hace releer la lista de artículos y caía en plena animación.
+- **La lista que recorres se fija al abrir.** Antes se filtraba en el hilo principal con cada cambio de estado, y al marcar uno como leído la Portada se reordenaba y cambiaba el «siguiente».
+- **La foto guarda su sitio** mientras se lee del disco, y se sube a la gráfica antes de enseñarla.
+
+Medido con la app entera en la JVM (Robolectric, 1.200 artículos de 60 párrafos, mediana). Sirve para comparar, no son los milisegundos del móvil:
+
+| Peor fotograma | 1.33.0 | 1.37.0 |
+|---|---|---|
+| Abrir un artículo | 103 ms | 31 ms (antes de que empiece a moverse) |
+| Pasar al siguiente, durante el gesto | 103 ms | 8 ms |
+| Volver a la lista | 35 ms | 7 ms |
+
+Preparar cada vecino cuesta un fotograma de unos 28 ms, con la pantalla quieta. Lo comprueban `LectorFluidoRobolectricTest` y `LectorNavegacionRobolectricTest`.
+
+## 7. Bajar sin que la pantalla se vaya de lado (1.37.1)
 
 Todo `HorizontalPager` va dentro de `PagerGestureSlop` ([`PagerGestures.kt`](../app/src/main/java/dev/cpsaul/noticias/ui/components/PagerGestures.kt)) y el contenido de cada página dentro de `PageContentSlop`:
 

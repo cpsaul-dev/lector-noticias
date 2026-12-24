@@ -109,7 +109,8 @@ fun LearnHomeScreen(
     val due = progress?.dueCardsCount ?: 0
     val isGerman = learningPrefs.targetLanguage.lowercase().startsWith("de")
 
-    path.firstOrNull { it.step == openStep }?.let { plan ->
+    val onScreen = dev.cpsaul.noticias.ui.components.LocalHomeOnScreen.current
+    path.firstOrNull { it.step == openStep }?.takeIf { onScreen }?.let { plan ->
         StepSheet(
             plan = plan,
             dueCards = due,
