@@ -68,7 +68,6 @@ import dev.cpsaul.noticias.R
 import dev.cpsaul.noticias.data.local.LearningPreferences
 import dev.cpsaul.noticias.learning.data.LearningProgressSummary
 import dev.cpsaul.noticias.learning.data.PracticeTimeStore
-import dev.cpsaul.noticias.learning.data.VocabularyKnowledgeEntity
 import dev.cpsaul.noticias.learning.engine.GrammarFamily
 import dev.cpsaul.noticias.learning.engine.LearningPath
 import dev.cpsaul.noticias.learning.engine.LearningPractice
@@ -90,7 +89,6 @@ private val STEP_ROW = 88.dp
 fun LearnHomeScreen(
     learningPrefs: LearningPreferences,
     progress: LearningProgressSummary?,
-    vocabulary: List<VocabularyKnowledgeEntity>,
     path: List<PathStepPlan>,
     /** El ejercicio y si forma parte del camino: con «Empezar», al acabar se sigue por el paso siguiente. */
     onStartPractice: (LearningPractice, Boolean) -> Unit,
@@ -149,9 +147,11 @@ fun LearnHomeScreen(
             return@LazyColumn
         }
 
+        // Sin contar todavía las tarjetas (un instante al abrir), «Empezar» se las saltaría
+        if (progress == null) return@LazyColumn
+
         // Primera vez, sin palabras: nada de prácticas vacías, solo el paso que funciona
-        val totalWords = progress?.totalVocabulary ?: vocabulary.size
-        if (progress != null && totalWords == 0 && due == 0) {
+        if (progress.totalVocabulary == 0 && due == 0) {
             item(key = "learn_empty") {
                 OneStep(
                     title = stringResource(R.string.learn_empty_title),
@@ -209,7 +209,7 @@ fun LearnHomeScreen(
                             onClick = { onStartPractice(LearningPractice.REVIEW, false) }
                         )
                     } else {
-                        NextReviewLine(nextReviewMillis = progress?.nextReviewMillis)
+                        NextReviewLine(nextReviewMillis = progress.nextReviewMillis)
                     }
                 }
             }

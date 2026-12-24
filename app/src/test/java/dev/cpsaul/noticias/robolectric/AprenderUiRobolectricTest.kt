@@ -772,7 +772,6 @@ class AprenderUiRobolectricTest {
         LearnHomeScreen(
             learningPrefs = LearningPreferences(enabled = enabled, targetLanguage = "de", dailyReviewGoal = 10),
             progress = progress(due).copy(totalVocabulary = totalWords),
-            vocabulary = VOCAB,
             path = pathOf(due, pathProgress, resume),
             onStartPractice = onStartPractice,
             onStartDeck = onStartDeck,

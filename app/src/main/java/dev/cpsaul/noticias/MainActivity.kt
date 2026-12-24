@@ -1605,7 +1605,6 @@ private fun HomeTabScaffold(
                             LearnHomeScreen(
                                 learningPrefs = uiState.settings.learning,
                                 progress = uiState.learningProgress,
-                                vocabulary = uiState.learningVocabulary,
                                 path = uiState.learningPathPlan(),
                                 onStartPractice = learnNav.onStartPractice,
                                 onStartDeck = learnNav.onStartDeck,

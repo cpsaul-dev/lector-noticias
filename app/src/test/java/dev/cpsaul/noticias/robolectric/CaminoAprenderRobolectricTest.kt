@@ -9,12 +9,15 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.work.Configuration
 import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
 import dev.cpsaul.noticias.MainActivity
+import dev.cpsaul.noticias.R
+import dev.cpsaul.noticias.data.local.AppPreferences
 import dev.cpsaul.noticias.data.local.NewsDatabase
 import dev.cpsaul.noticias.learning.data.LearningDatabase
 import dev.cpsaul.noticias.learning.data.ReviewCardEntity
@@ -28,9 +31,12 @@ import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
-/** El camino de Aprender (1.36.0) en la app entera: «Empezar», la tarjeta, el paso siguiente y volver. */
+/**
+ * El camino de Aprender (1.36.0) en la app entera: «Empezar», la tarjeta, el paso siguiente y volver.
+ * Los textos salen de los recursos y sin fijar idioma: el primer test que abre la app lo deja puesto para los demás.
+ */
 @RunWith(AndroidJUnit4::class)
-@Config(qualifiers = "es-w411dp-h891dp-xxhdpi")
+@Config(qualifiers = "w411dp-h891dp-xxhdpi")
 class CaminoAprenderRobolectricTest {
 
     private val context: Context get() = ApplicationProvider.getApplicationContext()
@@ -41,10 +47,11 @@ class CaminoAprenderRobolectricTest {
             listOf(NewsDatabase::class.java, LearningDatabase::class.java).forEach { type ->
                 runCatching { type.getDeclaredField("instance").apply { isAccessible = true }.set(null, null) }
             }
+            forgetViewModelApplication()
             val config = Configuration.Builder().setMinimumLoggingLevel(Log.DEBUG).setExecutor(SynchronousExecutor()).build()
             WorkManagerTestInitHelper.initializeTestWorkManager(context, config)
             RobolectricDb.skipRecipeSeed()
-            context.getSharedPreferences("pulso_app_prefs", Context.MODE_PRIVATE).edit().putBoolean("learn_enabled", true).commit()
+            AppPreferences.get(context).updateLearningPreferences { it.copy(enabled = true, targetLanguage = "de") }
             val now = System.currentTimeMillis()
             runBlocking {
                 // Una fuente y un artículo: así la app no sincroniza por red
@@ -83,41 +90,58 @@ class CaminoAprenderRobolectricTest {
                 )
             }
         }
+
+        override fun after() = forgetViewModelApplication()
+    }
+
+    /**
+     * La fábrica de ViewModel guarda en una variable estática la primera Application que ve. En los tests
+     * hay una por test, así que el NewsViewModel leía los ajustes de otro. En el móvil solo hay una.
+     */
+    private fun forgetViewModelApplication() {
+        ViewModelProvider.AndroidViewModelFactory::class.java.getDeclaredField("_instance")
+            .apply { isAccessible = true }
+            .set(null, null)
     }
 
     @get:Rule(order = 1)
     val compose = createAndroidComposeRule<MainActivity>()
+
+    private fun text(id: Int, vararg args: Any) = context.getString(id, *args)
+
+    /** «Empezar · » o «Seguir · », sin los minutos. */
+    private fun buttonStart(id: Int) = text(id, 0).substringBefore('0')
 
     private fun waitForText(text: String) {
         compose.waitUntil(WAIT_MS) { compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
     }
 
     private fun answerCard() {
-        waitForText("Ver respuesta")
-        compose.onNodeWithText("Ver respuesta").performClick()
+        waitForText(text(R.string.review_show_answer))
+        compose.onNodeWithText(text(R.string.review_show_answer)).performClick()
         compose.mainClock.advanceTimeBy(1_000)
-        compose.onNodeWithText("Bien").performClick()
+        compose.onNodeWithText(text(R.string.learning_rating_good)).performClick()
     }
 
     @Test
     fun empezar_encadenaElPasoSiguiente_yDeshacerVuelveALaTarjeta() {
         compose.waitForIdle()
-        compose.onAllNodesWithContentDescription("Aprender").onFirst().performClick()
-        waitForText("Empezar")
-        compose.onNodeWithText("1 tarjeta · 1 min").assertExists()
+        compose.onAllNodesWithContentDescription(text(R.string.nav_learn)).onFirst().performClick()
+        waitForText(buttonStart(R.string.path_start))
+        compose.onNodeWithText(context.resources.getQuantityString(R.plurals.path_cards_count, 1, 1), substring = true).assertExists()
         compose.onNodeWithTag("learn_start").performClick()
 
         answerCard()
-        waitForText("Recordar, hecho. Ahora toca")
+        waitForText(text(R.string.path_step_then, text(R.string.path_step_recall)))
 
         // Un toque impulsivo en la última tarjeta se puede deshacer desde el paso siguiente
-        compose.onNodeWithText("Deshacer").performClick()
+        compose.onNodeWithText(text(R.string.review_undo)).performClick()
         answerCard()
-        waitForText("Recordar, hecho. Ahora toca")
+        waitForText(text(R.string.path_step_then, text(R.string.path_step_recall)))
 
-        compose.onNodeWithText("Dejarlo por hoy").performClick()
-        waitForText("Seguir · ")
-        compose.onNodeWithText("Hecho").assertExists()
+        compose.onNodeWithText(text(R.string.path_leave)).performClick()
+        waitForText(buttonStart(R.string.path_continue))
+        compose.onNodeWithText(text(R.string.path_done)).assertExists()
     }
 
     private companion object {
