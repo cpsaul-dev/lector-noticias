@@ -58,6 +58,7 @@ class InterfaceScreenshotsRobolectricTest {
                 .build()
             WorkManagerTestInitHelper.initializeTestWorkManager(context, config)
             RobolectricDb.skipRecipeSeed()
+            seedOutletIcon()
             val photo = samplePhoto()
             val now = System.currentTimeMillis()
             runBlocking {
@@ -161,6 +162,20 @@ class InterfaceScreenshotsRobolectricTest {
         val file = File(context.filesDir, "captura-foto.png")
         file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
         return file.absolutePath
+    }
+
+    /** Un medio con icono (ORF News) y otro sin él, que lleva su inicial (1.40.0). */
+    private fun seedOutletIcon() {
+        dev.cpsaul.noticias.data.local.OutletIcons.resetForTests()
+        val icon = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(icon)
+        canvas.drawColor(Color.rgb(0, 70, 135))
+        canvas.drawCircle(48f, 48f, 22f, Paint().apply { color = Color.WHITE })
+        val dir = File(context.filesDir, "outlet_icons").apply { mkdirs() }
+        File(dir, "news.orf.at.png").outputStream().use { icon.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        context.getSharedPreferences("outlet_icons", Context.MODE_PRIVATE).edit()
+            .putString("feed_feed-2", "news.orf.at").commit()
+        dev.cpsaul.noticias.data.local.OutletIcons.load(context)
     }
 
     private fun resetSingleton(type: Class<*>) {

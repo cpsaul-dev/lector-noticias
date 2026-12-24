@@ -8,6 +8,9 @@ import androidx.compose.ui.semantics.selected
 import dev.cpsaul.noticias.ui.components.NewsList
 import dev.cpsaul.noticias.domain.engine.BriefingStory
 import dev.cpsaul.noticias.domain.engine.ClusterComparison
+import dev.cpsaul.noticias.ui.components.ArticleSourceRow
+import dev.cpsaul.noticias.ui.components.OutletIcon
+import dev.cpsaul.noticias.ui.components.ReaderSourceHeader
 import dev.cpsaul.noticias.ui.components.StoryGroupSheet
 import dev.cpsaul.noticias.ui.components.StorySourcesStrip
 import dev.cpsaul.noticias.ui.viewmodel.StorySummaryState
@@ -719,15 +722,8 @@ private fun HeroArticleCard(
     sourceName: String,
     modifier: Modifier = Modifier
 ) {
-    val minutes = remember(article.id, article.contentMarkdown.length) {
-        // 1.26.0: en las listas el cuerpo viene recortado; se escala a su largo entero.
-        estimateReadingMinutes(article.contentMarkdown, dev.cpsaul.noticias.data.local.ArticleBodies.lengthFactor(article))
-    }
-    val readingTime = stringResource(R.string.reading_time_min, minutes)
-
     val headline: @Composable (Modifier, Int) -> Unit = { textModifier, leadLines ->
         Column(modifier = textModifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SourceEyebrowRow(sourceName = sourceName, readingTime = readingTime, isHero = true, kindLabel = pieceKindLabel(article))
             Text(
                 text = article.title,
                 style = FiordoText.leadHeadline,
@@ -744,6 +740,7 @@ private fun HeroArticleCard(
                 maxLines = leadLines,
                 overflow = TextOverflow.Ellipsis
             )
+            ArticleSourceRow(article = article, sourceName = sourceName, kindLabel = pieceKindLabel(article))
         }
     }
     // En columnas, foto y titular a la par: a todo lo ancho la foto quedaba en una franja.
@@ -793,12 +790,6 @@ private fun ScandinavianArticleCard(
     showExcerpt: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val minutes = remember(article.id, article.contentMarkdown.length) {
-        // 1.26.0: en las listas el cuerpo viene recortado; se escala a su largo entero.
-        estimateReadingMinutes(article.contentMarkdown, dev.cpsaul.noticias.data.local.ArticleBodies.lengthFactor(article))
-    }
-    val readingTime = stringResource(R.string.reading_time_min, minutes)
-
     // §5.B: Interfaz editorial limpia sin semáforos invasivos
     // Fiordo: fila plana separada por una línea fina
     Column(modifier = modifier.fillMaxWidth()) {
@@ -815,7 +806,6 @@ private fun ScandinavianArticleCard(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                SourceEyebrowRow(sourceName = sourceName, readingTime = readingTime, isHero = false, kindLabel = pieceKindLabel(article))
                 Text(
                     text = article.title,
                     style = FiordoText.storyHeadline,
@@ -837,6 +827,7 @@ private fun ScandinavianArticleCard(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+                ArticleSourceRow(article = article, sourceName = sourceName, kindLabel = pieceKindLabel(article))
             }
             LocalThumbnail(
                 imageLocalPath = article.imageLocalPath,
@@ -856,32 +847,6 @@ internal fun pieceKindLabel(article: ArticleEntity): String? {
         dev.cpsaul.noticias.ai.PieceKind.SATIRE -> stringResource(R.string.piece_kind_satire)
         dev.cpsaul.noticias.ai.PieceKind.NEWS -> null
     }
-}
-
-@Composable
-private fun SourceEyebrowRow(
-    sourceName: String,
-    readingTime: String,
-    isHero: Boolean,
-    /** En el lector, tocar el medio abre su ficha (1.8.0). */
-    onOpenOutlet: (() -> Unit)? = null,
-    /** «Opinión» o «Sátira» delante del medio (1.15.0), para no leerla como noticia. */
-    kindLabel: String? = null
-) {
-    // Fiordo: antetítulo en versalitas discretas, sin píldoras de color
-    val text = listOfNotNull(kindLabel, sourceName.trim(), readingTime).filter { it.isNotBlank() }.joinToString(" · ")
-    val outletLabel = stringResource(R.string.outlet_open_profile, sourceName)
-    Text(
-        text = text.uppercase(),
-        style = FiordoText.eyebrow,
-        color = if (isHero) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = if (onOpenOutlet == null) Modifier else Modifier
-            .heightIn(min = 48.dp)
-            .wrapContentHeight(Alignment.CenterVertically)
-            .clickable(role = Role.Button, onClickLabel = outletLabel, onClick = onOpenOutlet)
-    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1563,10 +1528,6 @@ fun ArticleDetailScreen(
     val readingMins = remember(article.id, article.contentMarkdown.length) {
         estimateReadingMinutes(article.contentMarkdown)
     }
-    val topMeta = listOfNotNull(
-        sourceName.takeIf { it.isNotBlank() },
-        stringResource(R.string.reading_time_min, readingMins)
-    ).joinToString(" · ")
 
     // El resumen guardado solo vale en el idioma del móvil; si cambió, se pide otra vez.
     val storedSummary = article.summary?.takeIf { dev.cpsaul.noticias.ai.StoredSummary.isCurrent(article, localeLang) }
@@ -1785,12 +1746,12 @@ fun ArticleDetailScreen(
             ) {
                 // Titular editorial serif (§6.3)
                 item {
-                    SourceEyebrowRow(
+                    ReaderSourceHeader(
+                        article = article,
                         sourceName = sourceName,
-                        readingTime = stringResource(R.string.reading_time_min, readingMins),
-                        isHero = true,
-                        onOpenOutlet = { showOutletSheet = true },
-                        kindLabel = pieceKindLabel(article)
+                        readingMinutes = readingMins,
+                        kindLabel = pieceKindLabel(article),
+                        onOpenOutlet = { showOutletSheet = true }
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
@@ -2636,6 +2597,8 @@ private fun storyDate(publishedAt: Long, withTime: Boolean): String {
 /** Una fila de historia: medio y fecha arriba, titular debajo; la del artículo abierto no se toca. */
 @Composable
 private fun StoryRow(
+    article: ArticleEntity,
+    sourceName: String,
     eyebrow: String,
     title: String,
     isCurrent: Boolean,
@@ -2653,13 +2616,16 @@ private fun StoryRow(
             .padding(vertical = Fiordo.gap),
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        Text(
-            text = eyebrow,
-            style = MaterialTheme.typography.labelMedium,
-            color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            OutletIcon(article = article, name = sourceName, size = 18.dp)
+            Text(
+                text = eyebrow,
+                style = MaterialTheme.typography.labelMedium,
+                color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
         Text(
             text = title,
             style = MaterialTheme.typography.bodyMedium,
@@ -2705,7 +2671,7 @@ private fun CoverageCard(
             val origin = signals.origins[a.id]?.let { o -> listOfNotNull(o.country, o.language).joinToString(" · ") }.orEmpty()
             val eyebrow = listOf(name, origin, date, if (isCurrent) stringResource(R.string.story_you_are_reading) else "")
                 .filter { it.isNotBlank() }.joinToString(" · ")
-            StoryRow(eyebrow = eyebrow, title = a.title, isCurrent = isCurrent, onClick = { onSelect(a) })
+            StoryRow(article = a, sourceName = name, eyebrow = eyebrow, title = a.title, isCurrent = isCurrent, onClick = { onSelect(a) })
         }
         CoverageSignalsNotes(signals = signals, articles = articles, feedTitlesById = feedTitlesById)
         TextButton(onClick = onAnalyzeContrast, modifier = Modifier.padding(top = 4.dp)) {
@@ -2795,7 +2761,7 @@ private fun TimelineCard(
             val date = storyDate(step.publishedAt, withTime = false)
             val eyebrow = listOf(date, storySourceName(step, feedTitlesById), if (isCurrent) stringResource(R.string.story_you_are_reading) else "")
                 .filter { it.isNotBlank() }.joinToString(" · ")
-            StoryRow(eyebrow = eyebrow, title = step.title, isCurrent = isCurrent, onClick = { onSelect(step) })
+            StoryRow(article = step, sourceName = storySourceName(step, feedTitlesById), eyebrow = eyebrow, title = step.title, isCurrent = isCurrent, onClick = { onSelect(step) })
         }
     }
 }

@@ -136,7 +136,17 @@ object FiordoText {
         @Composable @ReadOnlyComposable
         get() = MaterialTheme.typography.titleMedium.copy(fontFamily = EditorialSerifFamily, fontWeight = FontWeight.SemiBold)
 
-    /** Antetítulo sobre un titular: medio y tiempo de lectura, en mayúsculas discretas. */
+    /** Nombre del medio junto a su icono, en las tarjetas y en el lector (1.40.0). */
+    val sourceName: TextStyle
+        @Composable @ReadOnlyComposable
+        get() = MaterialTheme.typography.labelLarge.copy(
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+            fontWeight = FontWeight.Medium,
+            letterSpacing = 0.sp
+        )
+
+    /** Rótulo pequeño de una sección, en mayúsculas discretas. */
     val eyebrow: TextStyle
         @Composable @ReadOnlyComposable
         get() = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)

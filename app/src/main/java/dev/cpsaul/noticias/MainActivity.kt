@@ -169,6 +169,10 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { viewModel.watchNetwork() }
         }
+        // 1.40.0: la antigüedad de las noticias («3 h») avanza con la app en pantalla.
+        lifecycleScope.launch {
+            repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { dev.cpsaul.noticias.ui.components.NewsClock.run() }
+        }
 
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()

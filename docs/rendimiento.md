@@ -109,3 +109,11 @@ Todo `HorizontalPager` va dentro de `PagerGestureSlop` ([`PagerGestures.kt`](../
 - **Mientras la página se coloca.** Compose da al pager cualquier toque durante esa animación. En su tramo final `userScrollEnabled` es `false`, así que el dedo mueve la lista. `quickPagerFling` acorta la animación para que dos deslizamientos seguidos cuenten.
 - **Filas horizontales dentro de una página** (categorías): dentro de `RowGestureLock`, para que no se muevan al bajar ni arrastren la pestaña al llegar al tope.
 - **Tests:** `PagerGesturesRobolectricTest`. Usa el umbral de un móvil (8 dp); Robolectric trae 16 dp y con él no se veía el fallo.
+
+## 8. Icono y nombre del medio (1.40.0)
+
+- **Un estado por medio** (`OutletIcons.ofFeed`). Al llegar un icono solo se repintan las tarjetas de ese medio; no pasa por `NewsUiState`, que repintaría la lista entera.
+- **En memoria y pequeños.** Un PNG de 96 px por web, leído una vez al abrir y fuera del hilo principal. Al desplazar no se lee ni se decodifica nada.
+- **Fuera de la caché de fotos** (`files/outlet_icons`): hacer sitio o vaciar la caché no los borra, así que salen sin conexión y en los guardados.
+- **Se piden a la web del medio**, nunca a un servicio de terceros, de cuatro en cuatro y después de sincronizar. Con icono se revisa a los 90 días; sin icono, a la semana; sin respuesta, a la hora.
+- **La antigüedad («3 h») avanza cada minuto** con `NewsClock`; con `derivedStateOf`, la tarjeta solo se repinta si cambia el texto.

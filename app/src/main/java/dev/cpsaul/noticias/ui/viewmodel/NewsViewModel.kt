@@ -574,6 +574,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     private var syncWhenOnline = false
     private var activeAiArticleId: String? = null
     private val oldImagesRunning = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val outletIconsRunning = java.util.concurrent.atomic.AtomicBoolean(false)
     private var activeLearningJob: Job? = null
     /** Adaptado o Traducido en curso: aparte, para que tocar una palabra no lo cancele. */
     private var variantJob: Job? = null
@@ -594,10 +595,13 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         dev.cpsaul.noticias.ui.components.ImageRecovery.recover = { path ->
             network.isOnline() && repository.recoverImage(path)
         }
+        // Iconos de los medios (1.40.0): los guardados, en cuanto abre la app.
+        viewModelScope.launch(Dispatchers.IO) { dev.cpsaul.noticias.data.local.OutletIcons.load(appContext) }
         // Fotos perdidas de noticias de antes de la 1.3.2: poco a poco, sin frenar el arranque.
         viewModelScope.launch {
             kotlinx.coroutines.delay(OLD_IMAGES_START_DELAY_MS)
             recoverOldImages()
+            refreshOutletIcons()
         }
         audioController.onArticleFinished = ::continueListening
         dev.cpsaul.noticias.learning.audio.LearningAudioController.preferRegionalVoice =
@@ -940,7 +944,10 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                         cacheSizeBytes = repository.imageCacheSizeBytes()
                     )
                 }
-                if (!summary.noConnection) recoverOldImages()
+                if (!summary.noConnection) {
+                    recoverOldImages()
+                    refreshOutletIcons()
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1017,6 +1024,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     }
                     onDone(true)
+                    refreshOutletIcons()
                 }
                 is dev.cpsaul.noticias.data.repository.AddFeedResult.Error -> {
                     _uiState.update {
@@ -3975,6 +3983,26 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Baja en segundo plano los iconos de medios que falten (1.40.0); nunca dos tandas a la vez. */
+    private fun refreshOutletIcons() {
+        if (!network.isOnline()) return
+        if (!outletIconsRunning.compareAndSet(false, true)) return
+        viewModelScope.launch {
+            try {
+                // Lo recién sincronizado llega a la pantalla con un pequeño retraso.
+                kotlinx.coroutines.delay(OUTLET_ICONS_DELAY_MS)
+                val state = _uiState.value
+                val urls = withContext(Dispatchers.Default) { state.articles.groupBy({ it.feedId }, { it.url }) }
+                dev.cpsaul.noticias.data.local.OutletIcons.refresh(appContext, state.feeds, urls)
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                ErrorLog.record(appContext, "Iconos de los medios", e)
+            } finally {
+                outletIconsRunning.set(false)
+            }
+        }
+    }
+
     override fun onCleared() {
         audioController.release()
         super.onCleared()
@@ -3983,6 +4011,8 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     private companion object {
         /** Espera tras abrir la app antes de buscar fotos antiguas: primero lo que se ve. */
         const val OLD_IMAGES_START_DELAY_MS = 20_000L
+
+        const val OUTLET_ICONS_DELAY_MS = 1_500L
 
         const val MAX_CLUSTERED_ARTICLES = 250
         /** Lo más que espera la sincronización al abrir a que salga lo guardado (1.26.0). */

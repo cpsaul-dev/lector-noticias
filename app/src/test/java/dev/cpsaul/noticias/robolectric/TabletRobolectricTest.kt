@@ -307,7 +307,7 @@ class TabletRobolectricTest {
     private fun walk(mode: String) {
         tab(R.string.nav_briefing)
         // Una noticia cualquiera: Portada decide el orden.
-        compose.waitUntil(timeoutMillis = 10_000) { displayed(hasText(" · 2 MIN", substring = true)).isNotEmpty() }
+        compose.waitUntil(timeoutMillis = 10_000) { (TITLES + "Noticia de Austria").any { displayed(hasText(it, substring = true)).isNotEmpty() } }
         capture("t1-portada-$mode")
         openArticles()
         listRow(1).performClick()
