@@ -203,7 +203,6 @@ internal fun ReaderSourceHeader(
 ) {
     val age = articleAge(article.publishedAt)
     val reading = stringResource(R.string.reading_time_long, readingMinutes)
-    val spoken = listOfNotNull(kindLabel, age.spoken, reading).filter { it.isNotBlank() }.joinToString(", ")
     Row(
         modifier = Modifier
             .heightIn(min = Fiordo.minTouch)
@@ -222,12 +221,12 @@ internal fun ReaderSourceHeader(
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = listOfNotNull(kindLabel, age.shown, reading).filter { it.isNotBlank() }.joinToString(" · "),
+                // «hace 3 min», para no confundirlo con los minutos de lectura.
+                text = listOfNotNull(kindLabel, age.spoken, reading).filter { it.isNotBlank() }.joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.semantics { contentDescription = spoken }
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
