@@ -67,6 +67,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import dev.cpsaul.noticias.ui.components.PageContentSlop
 import dev.cpsaul.noticias.ui.components.PagerGestureSlop
+import dev.cpsaul.noticias.ui.components.quickPagerFling
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -701,9 +702,11 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                             viewModel.consumeListenAdvance()
                         }
                         Box(modifier = Modifier.fillMaxSize()) {
-                            PagerGestureSlop {
+                            PagerGestureSlop(articlePagerState) { userScrollEnabled ->
                                 HorizontalPager(
                                     state = articlePagerState,
+                                    userScrollEnabled = userScrollEnabled,
+                                    flingBehavior = quickPagerFling(articlePagerState),
                                     key = { idx -> pagerArticles.getOrNull(idx)?.id ?: "empty_$idx" },
                                     modifier = Modifier.fillMaxSize()
                                 ) { page ->
@@ -1406,9 +1409,11 @@ private fun HomeTabScaffold(
         // Siempre deslizable: en Artículos el pager de categorías va primero y, al pasar de la
         // primera («Todas») o de la última categoría, el gesto sigue hacia Edición o Aprender.
         // Antes estaba bloqueado en Artículos y desde ahí no se podía salir deslizando.
-        PagerGestureSlop {
+        PagerGestureSlop(pagerState) { userScrollEnabled ->
             HorizontalPager(
                 state = pagerState,
+                userScrollEnabled = userScrollEnabled,
+                flingBehavior = quickPagerFling(pagerState),
                 modifier = Modifier.fillMaxSize()
             ) { page ->
                 PageContentSlop {

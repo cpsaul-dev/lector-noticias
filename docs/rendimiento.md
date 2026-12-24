@@ -67,3 +67,14 @@ Lo que causaba tirones al cargar y actualizar, y cómo queda:
 - **Mapas de fuentes estables.** `feedTitlesById` y `feedCategoriesById` viven en el estado y conservan la misma instancia si no cambian; antes cada sincronización de una fuente creaba mapas nuevos y repintaba todas las tarjetas.
 - **Repintado acotado al sincronizar.** Mientras dura la sincronización, las listas se repintan como mucho cada 500 ms (`SYNC_UI_INTERVAL_MS`); lo que llega entretanto se junta.
 - **Tarjetas.** La entradilla se calcula una vez por artículo (`remember`) y las filas llevan `contentType` para reutilizarse al desplazar.
+
+---
+
+## 5. Bajar sin que la pantalla se vaya de lado (1.33.1)
+
+Todo `HorizontalPager` va dentro de `PagerGestureSlop` ([`PagerGestures.kt`](../app/src/main/java/dev/cpsaul/noticias/ui/components/PagerGestures.kt)) y el contenido de cada página dentro de `PageContentSlop`:
+
+- **Dirección antes que distancia.** El pager solo se mueve si el dedo va a 30° o menos de la horizontal y recorre 24 dp. Si el gesto pasa a ser vertical, queda bloqueado hasta levantar el dedo, también en la cabecera, donde no hay lista que compita.
+- **Mientras la página se coloca.** Compose da al pager cualquier toque durante esa animación. En su tramo final `userScrollEnabled` es `false`, así que el dedo mueve la lista. `quickPagerFling` acorta la animación para que dos deslizamientos seguidos cuenten.
+- **Filas horizontales dentro de una página** (categorías): dentro de `RowGestureLock`, para que no se muevan al bajar ni arrastren la pestaña al llegar al tope.
+- **Tests:** `PagerGesturesRobolectricTest`. Usa el umbral de un móvil (8 dp); Robolectric trae 16 dp y con él no se veía el fallo.

@@ -116,6 +116,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import dev.cpsaul.noticias.ui.components.PageContentSlop
 import dev.cpsaul.noticias.ui.components.PagerGestureSlop
+import dev.cpsaul.noticias.ui.components.quickPagerFling
+import dev.cpsaul.noticias.ui.components.RowGestureLock
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
@@ -913,57 +915,61 @@ fun FeedScreen(
             header()
 
             if (sections.size > 1) {
-                LazyRow(
-                    state = categoryRowState,
-                    contentPadding = PaddingValues(horizontal = Fiordo.gutter),
-                    horizontalArrangement = Arrangement.spacedBy(20.dp),
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)
-                ) {
-                    items(sections.size) { idx ->
-                        val cat = sections[idx]
-                        val isSelected = sectionPagerState.targetPage == idx
-                        val label = when (cat) {
-                            null -> stringResource(R.string.feed_all_categories)
-                            OPINION_SECTION -> stringResource(R.string.feed_opinion_section)
-                            else -> cat
-                        }
-                        Column(
-                            modifier = Modifier
-                                .selectable(
-                                    selected = isSelected,
-                                    role = androidx.compose.ui.semantics.Role.Tab,
-                                    onClick = {
-                                        scope.launch { sectionPagerState.animateScrollToPage(idx) }
-                                    }
-                                )
-                                .padding(vertical = 8.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Box(
+                RowGestureLock { rowModifier ->
+                    LazyRow(
+                        state = categoryRowState,
+                        contentPadding = PaddingValues(horizontal = Fiordo.gutter),
+                        horizontalArrangement = Arrangement.spacedBy(20.dp),
+                        modifier = rowModifier.fillMaxWidth().padding(bottom = 6.dp)
+                    ) {
+                        items(sections.size) { idx ->
+                            val cat = sections[idx]
+                            val isSelected = sectionPagerState.targetPage == idx
+                            val label = when (cat) {
+                                null -> stringResource(R.string.feed_all_categories)
+                                OPINION_SECTION -> stringResource(R.string.feed_opinion_section)
+                                else -> cat
+                            }
+                            Column(
                                 modifier = Modifier
-                                    .width(24.dp)
-                                    .height(2.dp)
-                                    .background(
-                                        color = if (isSelected) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent,
-                                        shape = CircleShape
+                                    .selectable(
+                                        selected = isSelected,
+                                        role = androidx.compose.ui.semantics.Role.Tab,
+                                        onClick = {
+                                            scope.launch { sectionPagerState.animateScrollToPage(idx) }
+                                        }
                                     )
-                            )
+                                    .padding(vertical = 8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .width(24.dp)
+                                        .height(2.dp)
+                                        .background(
+                                            color = if (isSelected) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent,
+                                            shape = CircleShape
+                                        )
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            PagerGestureSlop {
+            PagerGestureSlop(sectionPagerState) { userScrollEnabled ->
                 androidx.compose.foundation.pager.HorizontalPager(
                     state = sectionPagerState,
+                    userScrollEnabled = userScrollEnabled,
+                    flingBehavior = quickPagerFling(sectionPagerState),
                     modifier = Modifier.fillMaxSize()
                 ) { page ->
                     PageContentSlop {
