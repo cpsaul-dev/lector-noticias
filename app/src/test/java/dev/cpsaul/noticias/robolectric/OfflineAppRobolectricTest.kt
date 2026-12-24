@@ -105,10 +105,15 @@ class OfflineAppRobolectricTest {
         val caps = ShadowNetworkCapabilities.newInstance()
         shadowOf(caps).addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
         shadowOf(caps).addCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        assertFalse("La app no escucha la red", shadow.networkCallbacks.isEmpty())
         compose.runOnUiThread {
             shadow.networkCallbacks.toList().forEach { it.onCapabilitiesChanged(network, caps) }
         }
-        compose.waitUntil(5_000) { !viewModel.uiState.value.isOffline }
+        // El flujo de red llega por el hilo principal: hay que dejarlo correr entre comprobaciones.
+        compose.waitUntil(5_000) {
+            compose.waitForIdle()
+            !viewModel.uiState.value.isOffline
+        }
         compose.waitForIdle()
         assertEquals(0, compose.onAllNodesWithText(text(R.string.offline_notice)).fetchSemanticsNodes().size)
     }

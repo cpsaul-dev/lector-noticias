@@ -77,7 +77,7 @@ class NetworkMonitor(context: Context) {
         }
         trySend(current())
         val registered = cm != null && runCatching { cm.registerDefaultNetworkCallback(callback) }.isSuccess
-        awaitClose { if (registered) runCatching { cm?.unregisterNetworkCallback(callback) } }
+        awaitClose { if (registered) runCatching { cm.unregisterNetworkCallback(callback) } }
     }.conflate().distinctUntilChanged()
 
     private fun stateOf(hasNetwork: Boolean, caps: NetworkCapabilities?): NetworkState = NetworkState.of(
