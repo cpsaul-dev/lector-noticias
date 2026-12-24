@@ -73,7 +73,24 @@ data class PlaybackUiState(
     val isRepeatGap: Boolean = false,
     /** Cuántas veces se ha leído un artículo hasta el final (sube en 1 al acabar): «Lectura continua». */
     val finishedCount: Int = 0
-)
+) {
+    /**
+     * Lo que necesita el lector de [readerArticleId] (1.37.0). Si suena otra cosa, sin la frase ni la
+     * palabra del momento: cambian varias veces por segundo y repintaban artículos que no suenan.
+     */
+    fun forReader(readerArticleId: String): PlaybackUiState =
+        if (articleId == readerArticleId) this
+        else copy(
+            currentIndex = 0,
+            currentSentenceId = null,
+            activeL2Text = "",
+            activeL1Subtitle = null,
+            spokenWordStart = -1,
+            spokenWordEnd = -1,
+            isRepeatGap = false,
+            isSpeakingL2 = true
+        )
+}
 
 /**
  * Controlador de síntesis de voz 100 % offline con Android System TTS (sin tokens IA ni TTS en nube)

@@ -154,7 +154,9 @@ import dev.cpsaul.noticias.data.local.ArticleEntity
 import dev.cpsaul.noticias.data.remote.FeedCatalog
 import dev.cpsaul.noticias.domain.engine.ClaimReviewEntry
 import dev.cpsaul.noticias.domain.engine.ReadabilityMarkdownExtractor
-import dev.cpsaul.noticias.ui.components.MarkdownArticleBody
+import dev.cpsaul.noticias.ui.components.articlePhotoItem
+import dev.cpsaul.noticias.ui.components.markdownBlockKey
+import dev.cpsaul.noticias.ui.components.markdownBodyItems
 import dev.cpsaul.noticias.ui.theme.Fiordo
 import dev.cpsaul.noticias.ui.theme.FiordoText
 import dev.cpsaul.noticias.ui.viewmodel.ArticleAiState
@@ -461,7 +463,9 @@ fun BriefingScreen(
         }
     }
 
-    openStoryLeadId?.let { storyByLeadId[it] }?.let { story ->
+    // Con un artículo abierto desde aquí la hoja se aparta (es una ventana: taparía el lector) y vuelve al salir.
+    val onScreen = dev.cpsaul.noticias.ui.components.LocalHomeOnScreen.current
+    openStoryLeadId?.takeIf { onScreen }?.let { storyByLeadId[it] }?.let { story ->
         val comparison = remember(story) { compareStory(story) }
         StoryGroupSheet(
             story = story,
@@ -1360,7 +1364,12 @@ fun ArticleDetailScreen(
     readingLists: List<dev.cpsaul.noticias.data.local.ReadingListEntity> = emptyList(),
     listsWithArticle: Set<String> = emptySet(),
     onToggleInReadingList: (listId: String) -> Unit = {},
-    onCreateReadingList: (name: String) -> Unit = {}
+    onCreateReadingList: (name: String) -> Unit = {},
+    /**
+     * false mientras la página aún está entrando o es la vecina de la que lees (1.37.0): se ve igual,
+     * pero no pide verificaciones, resúmenes ni cálculos hasta que de verdad es la que lees.
+     */
+    isActive: Boolean = true
 ) {
     var showAiMenu by remember(article.id) { mutableStateOf(false) }
     var showListPicker by remember(article.id) { mutableStateOf(false) }
@@ -1376,7 +1385,7 @@ fun ArticleDetailScreen(
     // «Preguntar» (1.12.4): cuadro flotante a la izquierda del botón de IA.
     var showAskPanel by remember(article.id) { mutableStateOf(false) }
     // El botón de IA fijo (fuera del lector) abre o cierra «Preguntar» a través del estado.
-    LaunchedEffect(showAskPanel) { onAskPanelVisibilityChanged(showAskPanel) }
+    LaunchedEffect(showAskPanel, isActive) { if (isActive) onAskPanelVisibilityChanged(showAskPanel) }
     LaunchedEffect(aiState.askPanelRequest) {
         aiState.askPanelRequest?.let { open ->
             showAskPanel = open
@@ -1385,8 +1394,8 @@ fun ArticleDetailScreen(
     }
     // En modo aprender se calcula al abrir qué parte del texto ya conoces
     // Se recalcula cuando cambian tus palabras (guardar, repasar o «Ya la conozco»)
-    LaunchedEffect(article.id, learningPrefs.enabled, learningMarkedWords) {
-        if (learningPrefs.enabled) onEstimateCoverage()
+    LaunchedEffect(article.id, learningPrefs.enabled, learningMarkedWords, isActive) {
+        if (learningPrefs.enabled && isActive) onEstimateCoverage()
     }
     var showFactCheckSheet by remember(article.id) { mutableStateOf(false) }
     var showOutletSheet by remember(article.id) { mutableStateOf(false) }
@@ -1400,11 +1409,8 @@ fun ArticleDetailScreen(
     }
     val appContext = androidx.compose.ui.platform.LocalContext.current
     // Ficha de medios (1.8.0): datos escritos a mano, con fuente y año; la IA no los toca.
-    val outletProfiles = remember {
-        runCatching {
-            appContext.assets.open(dev.cpsaul.noticias.domain.engine.OutletProfiles.ASSET_PATH).bufferedReader().use { it.readText() }
-                .let(dev.cpsaul.noticias.domain.engine.OutletProfiles::parse)
-        }.getOrDefault(emptyList())
+    val outletProfiles by androidx.compose.runtime.produceState(OutletProfilesCache.loaded.orEmpty()) {
+        value = OutletProfilesCache.load(appContext)
     }
     // El botón de IA fijo (fuera del lector) pide abrir los verificadores a través del estado.
     LaunchedEffect(factCheckState.sheetRequested) {
@@ -1457,7 +1463,18 @@ fun ArticleDetailScreen(
     var findQuery by remember(article.id) { mutableStateOf("") }
     var findIndex by remember(article.id) { mutableStateOf(0) }
     var showDisplaySheet by remember(article.id) { mutableStateOf(false) }
-    androidx.activity.compose.BackHandler(enabled = findOpen) { findOpen = false }
+    androidx.activity.compose.BackHandler(enabled = findOpen && isActive) { findOpen = false }
+    // La página sigue montada al pasar a la de al lado (1.37.0): al dejarla se cierra lo que tenía abierto.
+    var wasActive by remember(article.id) { mutableStateOf(false) }
+    LaunchedEffect(isActive) {
+        if (isActive) {
+            wasActive = true
+        } else if (wasActive) {
+            findOpen = false
+            showAskPanel = false
+            showAiMenu = false
+        }
+    }
     // Píldora del reproductor (1.14.0): mientras suena este artículo ocupa el sitio del botón de
     // auriculares, a la izquierda del de IA. En pausa sigue visible para poder reanudar; con
     // «Preguntar» abierto se aparta (el audio sigue) para no quedar debajo del cuadro.
@@ -1482,14 +1499,14 @@ fun ArticleDetailScreen(
     val originLabel = aiOriginLabel(aiState.summaryOrigin ?: persistedOrigin)
         ?: stringResource(R.string.summary_lead_fallback)
 
-    LaunchedEffect(article.id) {
-        if (!factCheckState.checkedOnce && !factCheckState.isChecking) {
+    LaunchedEffect(article.id, isActive) {
+        if (isActive && !factCheckState.checkedOnce && !factCheckState.isChecking) {
             onVerifyClaims(localeLang)
         }
     }
 
-    LaunchedEffect(article.id, localeLang) {
-        if (aiState.summaryText == null && !aiState.isLoading &&
+    LaunchedEffect(article.id, localeLang, isActive) {
+        if (isActive && aiState.summaryText == null && !aiState.isLoading &&
             dev.cpsaul.noticias.ai.StoredSummary.isStale(article, localeLang)
         ) {
             onSummarize()
@@ -1500,18 +1517,18 @@ fun ArticleDetailScreen(
 
     // Lo que se busca es el texto que estás leyendo: la traducción si está abierta, la versión de
     // «Aprender» si hay una activa o, si no, el artículo.
+    val readerBody = remember(article.id, article.contentMarkdown, article.title) { ReaderBodies.of(article) }
     val findMarkdown = when {
+        !findOpen -> ""
         !aiState.translatedBody.isNullOrBlank() && aiState.showTranslation -> aiState.translatedBody
         learningPrefs.enabled && learningState.variant != null &&
             learningState.activeVersion != dev.cpsaul.noticias.learning.model.ArticleVersionType.ORIGINAL ->
             learningState.variant?.paragraphs.orEmpty().joinToString("\n\n") { it.text }
-        else -> stripRepeatedTitle(article.contentMarkdown, article.title)
+        else -> readerBody.markdown
     }
-    val findHits = remember(findMarkdown, findQuery, findOpen) {
-        if (!findOpen) emptyList()
-        else dev.cpsaul.noticias.domain.engine.ReaderFind.hits(
-            dev.cpsaul.noticias.ai.ArticleNotesBuilder.blocks(findMarkdown), findQuery
-        )
+    val findBlocks = remember(findMarkdown) { dev.cpsaul.noticias.ai.ArticleNotesBuilder.blocks(findMarkdown) }
+    val findHits = remember(findBlocks, findQuery) {
+        dev.cpsaul.noticias.domain.engine.ReaderFind.hits(findBlocks, findQuery)
     }
     val findHitsCount = findHits.size
     val activeFindHit = findHits.getOrNull(findIndex.coerceAtMost(findHits.lastIndex))
@@ -1581,6 +1598,19 @@ fun ArticleDetailScreen(
                 initialFirstVisibleItemIndex = ReaderPositions.get(article.id)?.first ?: 0,
                 initialFirstVisibleItemScrollOffset = ReaderPositions.get(article.id)?.second ?: 0
             )
+            var positionRestored by remember(article.id) { mutableStateOf(false) }
+            // Si el artículo llega recortado de la lista, el párrafo donde lo dejaste puede no estar todavía:
+            // se va a él en cuanto llega el texto entero.
+            val savedPosition = remember(article.id) { ReaderPositions.get(article.id) }
+            val openedPartial = remember(article.id) { dev.cpsaul.noticias.data.local.ArticleBodies.isPartial(article) }
+            LaunchedEffect(article.id, article.contentMarkdown.length) {
+                if (savedPosition != null && openedPartial && !positionRestored &&
+                    !dev.cpsaul.noticias.data.local.ArticleBodies.isPartial(article)
+                ) {
+                    positionRestored = true
+                    articleListState.scrollToItem(savedPosition.first, savedPosition.second)
+                }
+            }
             androidx.compose.runtime.DisposableEffect(article.id) {
                 onDispose {
                     ReaderPositions.save(
@@ -1607,26 +1637,11 @@ fun ArticleDetailScreen(
             }
             // Notas bajo el párrafo (1.8.0): las de verificadores salen solas, sin IA; las demás, con
             // «Puntos discutibles». Solo en el texto original, que es donde están las frases.
-            val readerBody = remember(article.id, article.contentMarkdown, article.title) {
-                stripRepeatedTitle(article.contentMarkdown, article.title)
-            }
-            val articleNotes = remember(readerBody, aiState.debatablePoints, factCheckState.matches) {
-                val hits = factCheckState.matches.map { entry ->
-                    dev.cpsaul.noticias.ai.VerifierHit(
-                        publisher = entry.publisherName,
-                        url = entry.reviewUrl,
-                        verdict = entry.ratingLabel.trim().takeIf {
-                            it.isNotBlank() && it !in dev.cpsaul.noticias.data.factcheck.FactCheckMatch.NO_VERDICT_LABELS
-                        },
-                        articleSentence = dev.cpsaul.noticias.domain.engine.ClaimReviewMatcher
-                            .bestMatchingSentence(entry.claimText, readerBody)
-                    )
-                }
-                dev.cpsaul.noticias.ai.ArticleNotesBuilder.build(
-                    blocks = dev.cpsaul.noticias.ai.ArticleNotesBuilder.blocks(readerBody),
-                    points = aiState.debatablePoints?.points.orEmpty(),
-                    verifiers = hits
-                )
+            val articleNotes by androidx.compose.runtime.produceState(
+                emptyList<dev.cpsaul.noticias.ai.ArticleNote>(), readerBody, aiState.debatablePoints, factCheckState.matches
+            ) {
+                // Casar cada nota con su frase recorre todo el texto: fuera del hilo de la interfaz.
+                value = articleNotesOf(readerBody, aiState.debatablePoints?.points.orEmpty(), factCheckState.matches)
             }
             val notesByBlock = remember(articleNotes) { articleNotes.groupBy { it.blockIndex } }
             // «Buscar en el artículo»: al cambiar de coincidencia, se lleva a la vista una sola vez
@@ -1638,10 +1653,20 @@ fun ArticleDetailScreen(
             LaunchedEffect(findOpen, activeFindHit) {
                 if (!findOpen || activeFindHit == null) return@LaunchedEffect
                 pendingFindScroll = true
-                if (articleListState.layoutInfo.visibleItemsInfo.none { it.key == READER_FIND_BODY_KEY }) {
-                    articleListState.scrollToItem(1)
+                if (articleListState.layoutInfo.visibleItemsInfo.none { it.key == markdownBlockKey(activeFindHit.block) }) {
+                    // Buscando solo hay titular, foto (si tiene) y párrafos.
+                    val firstBlock = if (article.imageLocalPath.isNullOrBlank()) 1 else 2
+                    articleListState.scrollToItem(firstBlock + activeFindHit.block)
                 }
             }
+            // La lista se vuelve a describir con cada palabra que suena: partir el texto va fuera.
+            val shownTranslation = aiState.translatedBody?.takeIf { aiState.showTranslation && it.isNotBlank() }
+            val translatedBlocks = remember(shownTranslation) {
+                dev.cpsaul.noticias.ai.ArticleNotesBuilder.blocks(shownTranslation.orEmpty())
+            }
+            val audioLoadedHere = playbackState.articleId == article.id && playbackState.totalItems > 0
+            val readAlongText = if (audioLoadedHere) shownTranslation ?: readerBody.markdown else ""
+            val readAlongParagraphs = remember(readAlongText) { readAlongParagraphsOf(readAlongText) }
             val baseDensity = LocalDensity.current
             val readerDensity = remember(baseDensity, textScale) {
                 androidx.compose.ui.unit.Density(baseDensity.density, baseDensity.fontScale * textScale)
@@ -1687,25 +1712,23 @@ fun ArticleDetailScreen(
 
                 if (findOpen) {
                     // Buscando: solo el texto, sin tarjetas ni karaoke, con cada coincidencia resaltada.
-                    item(key = READER_FIND_BODY_KEY) {
-                        MarkdownArticleBody(
-                            markdown = findMarkdown,
-                            imageLocalPath = article.imageLocalPath,
-                            findQuery = findQuery,
-                            activeFindHit = activeFindHit,
-                            onActiveFindTop = { y ->
-                                if (pendingFindScroll) {
-                                    pendingFindScroll = false
-                                    val (top, bottom) = listBounds
-                                    val margin = findScrollMarginPx
-                                    // Solo se mueve si la coincidencia no se ve bien (arriba o tapada abajo).
-                                    if (y < top + margin || y > bottom - 2 * margin) {
-                                        readerScope.launch { articleListState.animateScrollBy(y - top - margin) }
-                                    }
+                    markdownBodyItems(
+                        blocks = findBlocks,
+                        imageLocalPath = article.imageLocalPath,
+                        findQuery = findQuery,
+                        activeFindHit = activeFindHit,
+                        onActiveFindTop = { y ->
+                            if (pendingFindScroll) {
+                                pendingFindScroll = false
+                                val (top, bottom) = listBounds
+                                val margin = findScrollMarginPx
+                                // Solo se mueve si la coincidencia no se ve bien (arriba o tapada abajo).
+                                if (y < top + margin || y > bottom - 2 * margin) {
+                                    readerScope.launch { articleListState.animateScrollBy(y - top - margin) }
                                 }
                             }
-                        )
-                    }
+                        }
+                    )
                 } else {
                 // Resumen IA solo si el usuario ya lo ha generado (sin duplicar el primer párrafo por defecto)
                 if (hasAiSummary) {
@@ -1816,11 +1839,10 @@ fun ArticleDetailScreen(
                     learningState.variant
                 } else null
 
-                val audioLoadedHere = playbackState.articleId == article.id && playbackState.totalItems > 0
                 if (hasTranslation && aiState.showTranslation && audioLoadedHere) {
                     // Mientras se escucha, el texto se muestra por párrafos para resaltar lo que suena.
                     readAlongItems(
-                        markdown = translatedBody.orEmpty(),
+                        paragraphs = readAlongParagraphs,
                         imageLocalPath = article.imageLocalPath,
                         playback = playbackState,
                         onActiveSentenceTop = { id, top -> readAlongTop = id to top }
@@ -1831,12 +1853,7 @@ fun ArticleDetailScreen(
                             ReaderNote(text = stringResource(R.string.notes_only_original))
                         }
                     }
-                    item {
-                        MarkdownArticleBody(
-                            markdown = translatedBody.orEmpty(),
-                            imageLocalPath = article.imageLocalPath
-                        )
-                    }
+                    markdownBodyItems(blocks = translatedBlocks, imageLocalPath = article.imageLocalPath)
                 } else if (learningPrefs.enabled && activeVariant != null) {
                     item {
                         Row(
@@ -1893,16 +1910,8 @@ fun ArticleDetailScreen(
                     }
                 } else if (learningPrefs.enabled) {
                     // Sin el titular repetido al principio del cuerpo, igual que en la lectura normal.
-                    val rawParagraphs = stripRepeatedTitle(article.contentMarkdown, article.title)
-                        .split(Regex("""\n{2,}"""))
-                        .map { it.trim() }
-                        .filter { it.isNotBlank() && !it.startsWith("![") }
-                    item {
-                        MarkdownArticleBody(
-                            markdown = "",
-                            imageLocalPath = article.imageLocalPath
-                        )
-                    }
+                    val rawParagraphs = readerBody.learningParagraphs
+                    articlePhotoItem(article.imageLocalPath)
                     item(key = "lp_known_words") {
                         KnownWordsChip(
                             stats = learningState.wordStats,
@@ -1910,7 +1919,7 @@ fun ArticleDetailScreen(
                             showNewLegend = learningNewWords.isNotEmpty()
                         )
                     }
-                    items(rawParagraphs.indices.toList(), key = { "lp_$it" }) { idx ->
+                    items(rawParagraphs.size, key = { "lp_$it" }, contentType = { "lp" }) { idx ->
                         val pText = rawParagraphs[idx]
                         InteractiveLearningParagraph(
                             text = pText,
@@ -1940,7 +1949,7 @@ fun ArticleDetailScreen(
                     }
                 } else if (audioLoadedHere) {
                     readAlongItems(
-                        markdown = stripRepeatedTitle(article.contentMarkdown, article.title),
+                        paragraphs = readAlongParagraphs,
                         imageLocalPath = article.imageLocalPath,
                         playback = playbackState,
                         onActiveSentenceTop = { id, top -> readAlongTop = id to top }
@@ -1954,17 +1963,15 @@ fun ArticleDetailScreen(
                         }
                     }
                     // Cuerpo Markdown offline completo como protagonista absoluto (§2 10.A)
-                    item {
-                        MarkdownArticleBody(
-                            markdown = readerBody,
-                            imageLocalPath = article.imageLocalPath,
-                            afterBlock = if (notesByBlock.isEmpty()) null else { index ->
-                                notesByBlock[index]?.forEach { note ->
-                                    dev.cpsaul.noticias.ui.components.ArticleNoteView(note = note, onOpenUrl = onOpenUrl)
-                                }
+                    markdownBodyItems(
+                        blocks = readerBody.blocks,
+                        imageLocalPath = article.imageLocalPath,
+                        afterBlock = if (notesByBlock.isEmpty()) null else { index ->
+                            notesByBlock[index]?.forEach { note ->
+                                dev.cpsaul.noticias.ui.components.ArticleNoteView(note = note, onOpenUrl = onOpenUrl)
                             }
-                        )
-                    }
+                        }
+                    )
                 }
 
                 if (learningPrefs.enabled) {
@@ -1995,7 +2002,7 @@ fun ArticleDetailScreen(
                 // Cómo lo cuentan otros medios (1.15.0): titulares y medios, sin IA y sin veredicto.
                 if (coverageArticles.size > 1) {
                     item {
-                        val coverageSignals = remember(coverageArticles) {
+                        val coverageSignals = remember(coverageArticles, outletProfiles) {
                             dev.cpsaul.noticias.domain.engine.CoverageSignalsEngine.analyze(coverageArticles, outletProfiles)
                         }
                         CoverageCard(
@@ -3551,18 +3558,13 @@ private fun AiMenuPill(
  */
 /** Cuerpo del artículo por párrafos, con la frase y la palabra que suenan resaltadas. */
 private fun androidx.compose.foundation.lazy.LazyListScope.readAlongItems(
-    markdown: String,
+    paragraphs: List<String>,
     imageLocalPath: String?,
     playback: dev.cpsaul.noticias.learning.audio.PlaybackUiState,
     onActiveSentenceTop: (sentenceId: String, topPx: Int) -> Unit
 ) {
-    val paragraphs = dev.cpsaul.noticias.learning.engine.VariantChunker.splitParagraphs(
-        contentMarkdown = markdown,
-        fallbackTitle = "",
-        limit = Int.MAX_VALUE
-    ).filter { it.isNotBlank() }
     item(key = "read_along_image") {
-        MarkdownArticleBody(markdown = "", imageLocalPath = imageLocalPath)
+        dev.cpsaul.noticias.ui.components.ArticlePhoto(imageLocalPath)
     }
     items(paragraphs.size, key = { "ra_$it" }) { idx ->
         ReadAlongParagraph(
@@ -3572,6 +3574,54 @@ private fun androidx.compose.foundation.lazy.LazyListScope.readAlongItems(
             onActiveSentenceTop = onActiveSentenceTop
         )
     }
+}
+
+/** Los párrafos que se leen en voz alta (los mismos índices que usa el audio). */
+private fun readAlongParagraphsOf(markdown: String): List<String> =
+    if (markdown.isBlank()) emptyList()
+    else dev.cpsaul.noticias.learning.engine.VariantChunker.splitParagraphs(
+        contentMarkdown = markdown,
+        fallbackTitle = "",
+        limit = Int.MAX_VALUE
+    ).filter { it.isNotBlank() }
+
+/** Notas bajo el párrafo: las de verificadores y las de «Puntos discutibles», con su bloque del texto. */
+private suspend fun articleNotesOf(
+    body: ReaderBodies.Body,
+    points: List<dev.cpsaul.noticias.ai.DebatablePoint>,
+    matches: List<dev.cpsaul.noticias.domain.engine.ClaimReviewEntry>
+): List<dev.cpsaul.noticias.ai.ArticleNote> {
+    if (points.isEmpty() && matches.isEmpty()) return emptyList()
+    return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+        val hits = matches.map { entry ->
+            dev.cpsaul.noticias.ai.VerifierHit(
+                publisher = entry.publisherName,
+                url = entry.reviewUrl,
+                verdict = entry.ratingLabel.trim().takeIf {
+                    it.isNotBlank() && it !in dev.cpsaul.noticias.data.factcheck.FactCheckMatch.NO_VERDICT_LABELS
+                },
+                articleSentence = dev.cpsaul.noticias.domain.engine.ClaimReviewMatcher
+                    .bestMatchingSentence(entry.claimText, body.markdown)
+            )
+        }
+        dev.cpsaul.noticias.ai.ArticleNotesBuilder.build(blocks = body.blocks, points = points, verifiers = hits)
+    }
+}
+
+/** Ficha de medios (datos escritos a mano): se lee del disco una vez, fuera del hilo de la interfaz. */
+private object OutletProfilesCache {
+    @Volatile
+    var loaded: List<dev.cpsaul.noticias.domain.engine.OutletProfile>? = null
+        private set
+
+    suspend fun load(context: android.content.Context): List<dev.cpsaul.noticias.domain.engine.OutletProfile> =
+        loaded ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                context.assets.open(dev.cpsaul.noticias.domain.engine.OutletProfiles.ASSET_PATH).bufferedReader()
+                    .use { it.readText() }
+                    .let(dev.cpsaul.noticias.domain.engine.OutletProfiles::parse)
+            }.getOrNull()?.also { loaded = it }.orEmpty()
+        }
 }
 
 /** Zona cómoda de la pantalla para la frase que suena: ni pegada arriba ni tapada por el minirreproductor. */
@@ -3684,7 +3734,6 @@ const val READER_FIND_TAG = "reader_find"
 const val READER_FIND_FIELD_TAG = "reader_find_field"
 const val READER_FIND_COUNT_TAG = "reader_find_count"
 const val READER_DISPLAY_TAG = "reader_display"
-internal const val READER_FIND_BODY_KEY = "reader_find_body"
 
 /**
  * Barra de «Buscar en el artículo» (1.21.0): ocupa el sitio de la barra del lector. Cerrar, el campo,
