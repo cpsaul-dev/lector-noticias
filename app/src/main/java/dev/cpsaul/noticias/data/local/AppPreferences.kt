@@ -79,6 +79,8 @@ data class AppSettingsState(
     val deepLApiKey: String = "",
     /** El usuario aceptó una vez que el texto que se traduce sale a DeepL. */
     val deepLConsentAccepted: Boolean = false,
+    /** DeepL respondió que el cupo del mes se agotó y aún no se ha renovado (1.38.0). */
+    val deepLQuotaExhausted: Boolean = false,
     val factCheckConfig: FactCheckConfig = FactCheckConfig(),
     val saveErrorReports: Boolean = true,
     /** «Lectura continua» (1.21.0): al acabar de escuchar un artículo, sigue con el siguiente de la lista. */
@@ -128,6 +130,20 @@ class AppPreferences(context: Context) {
         prefs.edit().putString(KEY_DEEPL_KEY, encryptSecret(clean)).apply()
         _state.value = _state.value.copy(deepLApiKey = clean)
     }
+
+    /** Marca o quita «cupo de DeepL agotado»; al marcarlo empieza a contar el día hasta volver a mirarlo. */
+    fun setDeepLQuotaExhausted(exhausted: Boolean) {
+        prefs.edit()
+            .putBoolean(KEY_DEEPL_QUOTA_EXHAUSTED, exhausted)
+            .putLong(KEY_DEEPL_QUOTA_CHECKED_AT, System.currentTimeMillis())
+            .apply()
+        _state.value = _state.value.copy(deepLQuotaExhausted = exhausted)
+    }
+
+    /** Cuándo se miró por última vez si el cupo agotado de DeepL se ha renovado. */
+    var deepLQuotaCheckedAt: Long
+        get() = prefs.getLong(KEY_DEEPL_QUOTA_CHECKED_AT, 0L)
+        set(value) = prefs.edit().putLong(KEY_DEEPL_QUOTA_CHECKED_AT, value).apply()
 
     fun setDeepLConsentAccepted(accepted: Boolean) {
         prefs.edit().putBoolean(KEY_DEEPL_CONSENT, accepted).apply()
@@ -323,6 +339,7 @@ class AppPreferences(context: Context) {
             chatGptModel = prefs.getString(KEY_CHATGPT_MODEL, "gpt-5.3-codex").orEmpty().ifBlank { "gpt-5.3-codex" },
             deepLApiKey = decryptSecret(prefs.getString(KEY_DEEPL_KEY, "").orEmpty()),
             deepLConsentAccepted = prefs.getBoolean(KEY_DEEPL_CONSENT, false),
+            deepLQuotaExhausted = prefs.getBoolean(KEY_DEEPL_QUOTA_EXHAUSTED, false),
             factCheckConfig = FactCheckConfig(
                 offlineCatalogEnabled = prefs.getBoolean(KEY_FC_OFFLINE, true),
                 fullFactEnabled = prefs.getBoolean(KEY_FC_FULLFACT_ENABLED, false),
@@ -398,6 +415,8 @@ class AppPreferences(context: Context) {
         private const val KEY_CHATGPT_MODEL = "chatgpt_model"
         private const val KEY_DEEPL_KEY = "deepl_api_key"
         private const val KEY_DEEPL_CONSENT = "deepl_consent_accepted"
+        private const val KEY_DEEPL_QUOTA_EXHAUSTED = "deepl_quota_exhausted"
+        private const val KEY_DEEPL_QUOTA_CHECKED_AT = "deepl_quota_checked_at"
         private const val KEY_ERROR_REPORTS = "save_error_reports"
         private const val KEY_CONTINUOUS_LISTENING = "continuous_listening"
         private const val KEY_READER_TEXT_SCALE = "reader_text_scale"

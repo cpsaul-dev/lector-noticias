@@ -22,8 +22,8 @@ android {
     applicationId = "dev.cpsaul.noticias"
     minSdk = 34
     targetSdk = 37
-    versionCode = 92
-    versionName = "1.37.1"
+    versionCode = 93
+    versionName = "1.38.0"
     versionNameSuffix = if (stage == "final") null else "-$stage"
     buildConfigField("String", "STAGE", "\"$stage\"")
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -76,6 +76,11 @@ android {
     unitTests {
       isIncludeAndroidResources = true
     }
+  }
+
+  packaging {
+    // ML Kit Translation: 16 MB por arquitectura. Solo para móviles; en el emulador no traduce en el móvil.
+    jniLibs.excludes += "lib/x86_64/libtranslate_jni.so"
   }
 
   sourceSets {
@@ -134,6 +139,7 @@ dependencies {
   implementation(libs.conectoria.client)
   implementation(libs.sherpa.onnx)
   implementation(libs.commons.compress)
+  implementation(libs.mlkit.translate)
 
   testImplementation(libs.junit)
   testImplementation(libs.kotlinx.coroutines.test)

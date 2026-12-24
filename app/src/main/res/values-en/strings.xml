@@ -898,4 +898,36 @@
     </plurals>
     <string name="learn_more_settings">More settings</string>
     <string name="learn_more_settings_sub">Explanations, how many reviews, grades, export and delete</string>
+    <!-- 1.38.0: on-device translation (Google ML Kit), offline or with no DeepL quota left -->
+    <string name="translate_with_google">Translate with Google</string>
+    <string name="translate_with_deepl">Translate with DeepL</string>
+    <string name="google_download_languages">Download and translate</string>
+    <string name="ai_origin_google_translate">Google Translate</string>
+    <string name="google_translation_offline_note">Translated on the phone, offline. It may be less accurate than DeepL.</string>
+    <string name="google_translation_quota_note">Translated on the phone: this month\'s DeepL quota is used up. It may be less accurate.</string>
+    <string name="google_translation_note">Translated on the phone. It may be less accurate than DeepL.</string>
+    <string name="google_err_unknown_language">The language of the article is not recognised, so it can\'t be translated on the phone.</string>
+    <string name="google_err_failed">Google Translate could not translate on the phone. Try again.</string>
+    <string name="google_err_missing">To translate on the phone you still need to download: %1$s (about %2$d MB).</string>
+    <string name="google_err_missing_metered">To translate on the phone you still need to download: %1$s (about %2$d MB). Right now it would use your mobile data.</string>
+    <string name="google_err_missing_offline">To translate on the phone you still need to download: %1$s (about %2$d MB). Do it when you are online, in Profile › Settings › Translation.</string>
+    <string name="google_err_download">The languages could not be downloaded. Check the connection and try again.</string>
+    <string name="google_err_delete">The language could not be deleted. Try again.</string>
+    <string name="settings_google_title">On-device translation</string>
+    <string name="settings_google_none">Download languages to translate offline</string>
+    <string name="settings_google_ready">Ready: %1$s</string>
+    <string name="settings_google_body">With Google Translate, inside the phone. Used offline or when the DeepL quota runs out. It needs the language of the article and yours.</string>
+    <string name="settings_google_built_in">Included</string>
+    <string name="settings_google_state_ready">Downloaded</string>
+    <string name="settings_google_state_downloading">Downloading…</string>
+    <string name="settings_google_state_error">Could not be downloaded</string>
+    <string name="settings_google_state_size">About %1$d MB</string>
+    <string name="settings_google_download">Download</string>
+    <string name="settings_google_delete">Delete</string>
+    <string name="settings_google_open">Open Google Translate</string>
+    <string name="settings_google_mobile_data_title">Use mobile data?</string>
+    <string name="settings_google_mobile_data_body">%1$s takes about %2$d MB and you are not on Wi-Fi right now.</string>
+    <string name="settings_google_privacy">The translation is done on the phone. Google receives usage data: languages, text size and phone model.</string>
+    <string name="google_translate_disclaimer">THIS SERVICE MAY CONTAIN TRANSLATIONS POWERED BY GOOGLE. GOOGLE DISCLAIMS ALL WARRANTIES RELATED TO THE TRANSLATIONS, EXPRESS OR IMPLIED, INCLUDING ANY WARRANTIES OF ACCURACY, RELIABILITY, AND ANY IMPLIED WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.</string>
+    <string name="about_mlkit">Translates on the phone. Google ML Kit terms</string>
 </resources>

@@ -100,6 +100,9 @@ class DeepLClient(
     private fun baseUrl(key: String): HttpUrl = baseUrlOverride ?: (if (isFreeKey(key)) FREE_URL else PRO_URL).toHttpUrl()
 
     companion object {
+        /** Los tests de la app entera ponen aquí un DeepL falso. */
+        var factory: () -> DeepLClient = { DeepLClient() }
+
         const val FREE_URL = "https://api-free.deepl.com/"
         const val PRO_URL = "https://api.deepl.com/"
 

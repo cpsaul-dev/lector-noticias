@@ -721,6 +721,10 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                     onSelectRelatedArticle = { selectedArticleIdForWide = it.id },
                                     onShowOriginal = { viewModel.showOriginalText(wideArticle.id) },
                                     onShowTranslation = { viewModel.translateArticle(wideArticle) },
+                                    translator = uiState.defaultTranslator,
+                                    deepLAvailable = uiState.deepLAvailable,
+                                    onTranslationOffer = { viewModel.acceptTranslationOffer(wideArticle) },
+                                    onTranslateWithDeepL = { viewModel.translateArticle(wideArticle, dev.cpsaul.noticias.ai.ArticleTranslator.DEEPL) },
                                     // Aprender también en tableta y pantalla ancha (antes no llegaba nada aquí).
                                     learningPrefs = uiState.settings.learning,
                                     learningState = uiState.articleLearningStates[wideArticle.id] ?: NoLearningState,
@@ -990,6 +994,10 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                             onEstimateCoverage = { viewModel.estimateCoverageForArticle(article) },
                                             onShowOriginal = { viewModel.showOriginalText(article.id) },
                                             onShowTranslation = { viewModel.translateArticle(article) },
+                                            translator = uiState.defaultTranslator,
+                                            deepLAvailable = uiState.deepLAvailable,
+                                            onTranslationOffer = { viewModel.acceptTranslationOffer(article) },
+                                            onTranslateWithDeepL = { viewModel.translateArticle(article, dev.cpsaul.noticias.ai.ArticleTranslator.DEEPL) },
                                             onLearningSheetShown = { viewModel.consumeLearningSheetRequest(article.id) },
                                             learningMarkedWords = uiState.learningMarkedWords,
                                             learningNewWords = uiState.learningNewWords,
@@ -1035,6 +1043,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                     },
                                     onOpenTextReport = { viewModel.openTextReport(currentArticle.id) },
                                     onStopAi = { viewModel.cancelActiveAiTask(currentArticle.id, cancelledText) },
+                                    translator = uiState.defaultTranslator,
                                     onAsk = { viewModel.requestAskPanel(currentArticle.id, open = true) },
                                     onOpenLearning = if (uiState.settings.learning.enabled) {
                                         { viewModel.openLearningOptions(currentArticle) }
@@ -1235,6 +1244,10 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     onSelectChatGptModel = viewModel::setChatGptModel,
                     onSaveDeepLKey = viewModel::setDeepLApiKey,
                     onRefreshDeepLUsage = viewModel::refreshDeepLUsage,
+                    onRefreshTranslationLanguages = viewModel::refreshTranslationLanguages,
+                    onDownloadTranslationLanguage = viewModel::downloadTranslationLanguage,
+                    onDeleteTranslationLanguage = viewModel::deleteTranslationLanguage,
+                    isNetworkMetered = viewModel::isNetworkMetered,
                     onConnectAiHub = {
                         val intent = viewModel.aiHubPairIntent()
                         if (intent != null) {
