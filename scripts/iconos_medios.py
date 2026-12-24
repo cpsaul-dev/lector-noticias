@@ -54,8 +54,11 @@ def check(entry):
         site = site_of(feed)
         if not site: return f"SIN WEB | {name} | {feed}"
         links = Links(site)
-        try: links.feed(get(site, 384 * 1024).decode("utf-8", "replace"))
-        except urllib.error.HTTPError: pass
+        html = ""
+        try:
+            html = get(site, 384 * 1024).decode("utf-8", "replace")
+            links.feed(html)
+        except urllib.error.HTTPError as e: html = f"HTTP {e.code}"
         best = lambda l: [u for _, u in sorted(l, key=lambda x: -x[0])][:2]
         urls = best(links.touch) + best(links.large) + [site + "apple-touch-icon.png"] + best(links.small) + [site + "favicon.ico"]
         side, chosen = 0, None
@@ -64,7 +67,10 @@ def check(entry):
             except Exception: continue
             if min(w, h) >= 16 and max(w, h) <= min(w, h) * 1.3 and min(w, h) > side: side, chosen = min(w, h), u
             if side >= GOOD: break
-        return f"{'OK   ' if side >= GOOD else 'BAJO ' if side else 'LETRA'} {side:4d} px | {name} | {site} | {chosen}"
+        # Lo que declara la página, para entender por qué falta un icono bueno.
+        why = "" if side >= GOOD else " | declara: " + " ".join(
+            re.findall(r"<(?:link|meta)[^>]*(?:icon|manifest|TileImage)[^>]*>", html)[:8] or [repr(html[:300])])
+        return f"{'OK   ' if side >= GOOD else 'BAJO ' if side else 'LETRA'} {side:4d} px | {name} | {site} | {chosen}{why}"
     except Exception as e:
         return f"FALLA {type(e).__name__}: {e} | {name} | {feed}"
 
