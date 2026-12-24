@@ -64,6 +64,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.widthIn
+import dev.cpsaul.noticias.ui.components.LEARN_MAX_WIDTH
 import dev.cpsaul.noticias.R
 import dev.cpsaul.noticias.data.local.LearningPreferences
 import dev.cpsaul.noticias.learning.data.LearningProgressSummary
@@ -132,6 +134,7 @@ fun LearnHomeScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
         contentPadding = PaddingValues(bottom = bottomPadding.calculateBottomPadding() + 96.dp)
     ) {
         item(key = "learn_header") { header() }
@@ -166,7 +169,7 @@ fun LearnHomeScreen(
 
         val next = LearningPath.next(path)
         item(key = "learn_path") {
-            Column(modifier = Modifier.padding(horizontal = Fiordo.gutter, vertical = Fiordo.gapSmall)) {
+            Column(modifier = Modifier.widthIn(max = LEARN_MAX_WIDTH).padding(horizontal = Fiordo.gutter, vertical = Fiordo.gapSmall)) {
                 path.forEachIndexed { index, plan ->
                     PathStepRow(
                         plan = plan,
@@ -184,7 +187,7 @@ fun LearnHomeScreen(
 
         item(key = "learn_action") {
             Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = Fiordo.gutter, vertical = Fiordo.gapSmall),
+                modifier = Modifier.widthIn(max = LEARN_MAX_WIDTH).fillMaxWidth().padding(horizontal = Fiordo.gutter, vertical = Fiordo.gapSmall),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(Fiordo.gapSmall)
             ) {
@@ -217,7 +220,7 @@ fun LearnHomeScreen(
         }
 
         item(key = "learn_words") {
-            Column(modifier = Modifier.padding(horizontal = Fiordo.gutter, vertical = Fiordo.gapSmall)) {
+            Column(modifier = Modifier.widthIn(max = LEARN_MAX_WIDTH).padding(horizontal = Fiordo.gutter, vertical = Fiordo.gapSmall)) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 PracticeRow(
                     icon = Icons.Default.Style,
@@ -342,7 +345,7 @@ fun PathNextScreen(
 @Composable
 private fun OneStep(title: String, body: String, button: String, onClick: () -> Unit) {
     Column(
-        modifier = Modifier.padding(horizontal = Fiordo.gutter, vertical = Fiordo.inset),
+        modifier = Modifier.widthIn(max = LEARN_MAX_WIDTH).padding(horizontal = Fiordo.gutter, vertical = Fiordo.inset),
         verticalArrangement = Arrangement.spacedBy(Fiordo.gap)
     ) {
         Text(text = title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)

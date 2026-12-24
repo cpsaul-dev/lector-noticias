@@ -342,6 +342,8 @@
     <string name="settings_aihub_open">Abrir</string>
     <!-- Sección Aprender -->
     <string name="nav_learn">Aprender</string>
+    <string name="shortcut_find">Buscar</string>
+    <string name="shortcut_page_down">Bajar una pantalla</string>
     <string name="search_open">Buscar artículos</string>
     <string name="learn_disabled_title">Activa el modo aprender</string>
     <string name="learn_disabled_body">Elige en Ajustes el idioma que aprendes. Al leer podrás tocar palabras y guardarlas, y aquí las repasarás con tarjetas.</string>
