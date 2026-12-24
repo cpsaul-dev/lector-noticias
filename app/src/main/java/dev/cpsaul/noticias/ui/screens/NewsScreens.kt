@@ -1,5 +1,11 @@
 package dev.cpsaul.noticias.ui.screens
 
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.semantics.selected
+import dev.cpsaul.noticias.ui.components.NewsList
 import dev.cpsaul.noticias.domain.engine.BriefingStory
 import dev.cpsaul.noticias.domain.engine.ClusterComparison
 import dev.cpsaul.noticias.ui.components.ArticleSourceRow
@@ -283,15 +289,14 @@ fun BriefingScreen(
     }
 
     dev.cpsaul.noticias.ui.components.PullToSync(onSync = onSyncNow, modifier = modifier) {
-        LazyColumn(
+        NewsList(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 top = 0.dp,
                 bottom = bottomPadding.calculateBottomPadding() + 96.dp
-            ),
-            verticalArrangement = Arrangement.spacedBy(0.dp)
+            )
         ) {
-            item(key = "main_header") {
+            wide(key = "main_header") {
                 Column {
                     header()
                     if (isOffline) dev.cpsaul.noticias.ui.components.OfflineNotice()
@@ -299,7 +304,7 @@ fun BriefingScreen(
             }
 
             // Píldora nórdica interactiva: tocar filtra solo las lecturas pendientes
-            item {
+            wide {
                 Surface(
                     shape = Fiordo.cornerSmall,
                     color = if (onlyUnread) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent,
@@ -350,11 +355,11 @@ fun BriefingScreen(
             }
 
             if (displayedArticles.isEmpty() && isLoading) {
-                item(key = "portada_skeleton") {
+                wide(key = "portada_skeleton") {
                     dev.cpsaul.noticias.ui.components.PortadaSkeleton()
                 }
             } else if (displayedArticles.isEmpty()) {
-                item {
+                wide {
                     Column(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = Fiordo.gutter, vertical = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -385,7 +390,7 @@ fun BriefingScreen(
                 }
             } else {
                 // Primera noticia como Tarjeta Hero editorial (24 dp)
-                item(key = "hero-${displayedArticles.first().id}") {
+                wide(key = "hero-${displayedArticles.first().id}") {
                     val hero = displayedArticles.first()
                     Column(
                         modifier = Modifier.padding(horizontal = Fiordo.gutter),
@@ -412,7 +417,7 @@ fun BriefingScreen(
                     }
                 }
                 // Resto de lecturas de la edición diaria en tarjetas horizontales con miniatura
-                items(displayedArticles.drop(1), key = { it.id }, contentType = { "article_row" }) { article ->
+                news(displayedArticles.drop(1), key = { it.id }) { article ->
                     Column(
                         modifier = Modifier.padding(horizontal = Fiordo.gutter),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -438,7 +443,7 @@ fun BriefingScreen(
                     }
                 }
                 // Cierre de la edición: la lista termina, sin invitar a seguir haciendo scroll.
-                item(key = "briefing_end") {
+                wide(key = "briefing_end") {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -566,9 +571,42 @@ private fun SwipeableArticleWrapper(
     val haptics = LocalHapticFeedback.current
     var showMenu by remember { mutableStateOf(false) }
 
+    val isOpenBeside = dev.cpsaul.noticias.ui.components.LocalOpenArticleId.current == article.id
+    val openBesideColor = MaterialTheme.colorScheme.surfaceContainerHigh
     Box {
         content(
             Modifier
+                .then(
+                    if (isOpenBeside) {
+                        // La que se lee en el panel de al lado: fondo suave que sobresale un poco del texto.
+                        Modifier
+                            .semantics { selected = true }
+                            .drawBehind {
+                                val out = Fiordo.gap.toPx()
+                                drawRoundRect(
+                                    color = openBesideColor,
+                                    topLeft = androidx.compose.ui.geometry.Offset(-out, 0f),
+                                    size = androidx.compose.ui.geometry.Size(size.width + 2 * out, size.height),
+                                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(cornerRadius.toPx())
+                                )
+                            }
+                    } else {
+                        Modifier
+                    }
+                )
+                // Con ratón, el botón derecho abre el mismo menú que mantener pulsado.
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            // En la pasada inicial: si no, el clic llegaba antes a «abrir».
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
+                                event.changes.forEach { it.consume() }
+                                showMenu = true
+                            }
+                        }
+                    }
+                }
                 .clip(RoundedCornerShape(cornerRadius))
                 .combinedClickable(
                     onClickLabel = stringResource(R.string.article_open_label),
@@ -684,40 +722,64 @@ private fun HeroArticleCard(
     sourceName: String,
     modifier: Modifier = Modifier
 ) {
+    val headline: @Composable (Modifier, Int) -> Unit = { textModifier, leadLines ->
+        Column(modifier = textModifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = article.title,
+                style = FiordoText.leadHeadline,
+                fontWeight = if (article.isRead) FontWeight.Normal else FontWeight.SemiBold,
+                color = if (article.isRead) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
+            )
+            val lead = remember(article.id, article.summary, article.contentMarkdown.length) {
+                article.summary ?: ReadabilityMarkdownExtractor.extractLeadParagraph(article.contentMarkdown)
+            }
+            Text(
+                text = lead,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = leadLines,
+                overflow = TextOverflow.Ellipsis
+            )
+            ArticleSourceRow(article = article, sourceName = sourceName, kindLabel = pieceKindLabel(article))
+        }
+    }
+    // En columnas, foto y titular a la par: a todo lo ancho la foto quedaba en una franja.
+    val sideBySide = dev.cpsaul.noticias.ui.components.LocalAdaptiveLayout.current.newsColumns > 1
+    val sidePhoto = dev.cpsaul.noticias.ui.components.rememberFilePhoto(article.imageLocalPath.takeIf { sideBySide }, maxDimensionPx = 960)
+    if (sidePhoto.bitmap != null || sidePhoto.isLoading) {
+        Row(
+            modifier = modifier.fillMaxWidth().padding(top = 8.dp, bottom = Fiordo.gapLarge),
+            horizontalArrangement = Arrangement.spacedBy(Fiordo.gapLarge),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Guarda su sitio mientras se lee del disco: el titular no salta de lado cuando aparece.
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(220.dp)
+                    .clip(Fiordo.cornerSmall)
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+            ) {
+                sidePhoto.bitmap?.let {
+                    Image(bitmap = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+                }
+            }
+            headline(Modifier.weight(1f), 4)
+        }
+        return
+    }
+
     // Fiordo: sin tarjeta, imagen con esquinas suaves y titular sans en negrita
     Column(modifier = modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp)) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            LocalThumbnail(
-                imageLocalPath = article.imageLocalPath,
-                cornerRadius = 8.dp,
-                large = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(196.dp)
-            )
-            Column(
-                modifier = Modifier.padding(top = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = article.title,
-                    style = FiordoText.leadHeadline,
-                    fontWeight = if (article.isRead) FontWeight.Normal else FontWeight.SemiBold,
-                    color = if (article.isRead) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
-                )
-                val lead = remember(article.id, article.summary, article.contentMarkdown.length) {
-                    article.summary ?: ReadabilityMarkdownExtractor.extractLeadParagraph(article.contentMarkdown)
-                }
-                Text(
-                    text = lead,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                ArticleSourceRow(article = article, sourceName = sourceName, kindLabel = pieceKindLabel(article))
-            }
-        }
+        LocalThumbnail(
+            imageLocalPath = article.imageLocalPath,
+            cornerRadius = 8.dp,
+            large = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(196.dp)
+        )
+        headline(Modifier.padding(top = 12.dp), 2)
     }
 }
 
@@ -958,16 +1020,15 @@ fun FeedScreen(
                         }
                         val pageArticles = (articleSections ?: computedSections).orEmpty()[pageCategory].orEmpty()
 
-                        LazyColumn(
+                        NewsList(
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(
                                 top = 6.dp,
                                 bottom = bottomPadding.calculateBottomPadding() + 96.dp
-                            ),
-                            verticalArrangement = Arrangement.spacedBy(0.dp)
+                            )
                         ) {
                             if (pageArticles.isEmpty()) {
-                                item {
+                                wide {
                                     Text(
                                         text = if (searchQuery.isNotBlank() || pageCategory != null) {
                                             stringResource(R.string.feed_search_empty)
@@ -980,7 +1041,7 @@ fun FeedScreen(
                                     )
                                 }
                             } else {
-                                items(pageArticles, key = { it.id }, contentType = { "article_row" }) { article ->
+                                news(pageArticles, key = { it.id }) { article ->
                                     Box(modifier = Modifier.padding(horizontal = Fiordo.gutter)) {
                                         ArticleListItem(
                                             article = article,
@@ -1273,6 +1334,8 @@ fun ArticleDetailScreen(
     cloudAllowed: Boolean,
     showBackButton: Boolean,
     onBack: () -> Unit,
+    /** En el panel de una tablet hay barra (Aa, Guardar, Más) pero no «Volver»: la lista está al lado. */
+    showTopBar: Boolean = showBackButton,
     onToggleBookmark: () -> Unit,
     onSummarize: () -> Unit,
     onQuickAction: (ActionKind) -> Unit,
@@ -1527,9 +1590,9 @@ fun ArticleDetailScreen(
                     onClose = { findOpen = false }
                 )
             } else {
-                AnimatedVisibility(visible = showBackButton && !isZenMode, enter = fadeIn(), exit = fadeOut()) {
+                AnimatedVisibility(visible = showTopBar && !isZenMode, enter = fadeIn(), exit = fadeOut()) {
                     ReaderTopBar(
-                        onBack = onBack,
+                        onBack = onBack.takeIf { showBackButton },
                         scrollBehavior = scrollBehavior,
                         actions = { compact ->
                             ReaderTopActions(
@@ -1607,6 +1670,20 @@ fun ArticleDetailScreen(
                 val top = readAlongTop?.takeIf { it.first == playbackState.currentSentenceId }?.second
                 followReadAlong(articleListState, readAlongParagraph, top)
             }
+            // Teclado: buscar en el artículo y pasar de pantalla en pantalla, dejando un par de líneas ya leídas.
+            dev.cpsaul.noticias.ui.components.AppShortcutEffect(enabled = isActive) { shortcut ->
+                val screen = articleListState.layoutInfo.viewportSize.height * 0.85f
+                when (shortcut) {
+                    dev.cpsaul.noticias.ui.components.AppShortcut.FIND -> {
+                        showAiMenu = false
+                        showAskPanel = false
+                        findOpen = true
+                    }
+                    dev.cpsaul.noticias.ui.components.AppShortcut.PAGE_DOWN -> articleListState.animateScrollBy(screen)
+                    dev.cpsaul.noticias.ui.components.AppShortcut.PAGE_UP -> articleListState.animateScrollBy(-screen)
+                    else -> Unit
+                }
+            }
             // Progreso de lectura: una línea fina arriba, como en los lectores de «leer después».
             val readProgress by remember(articleListState) {
                 derivedStateOf { readingProgressOf(articleListState) }
@@ -1643,6 +1720,7 @@ fun ArticleDetailScreen(
             val audioLoadedHere = playbackState.articleId == article.id && playbackState.totalItems > 0
             val readAlongText = if (audioLoadedHere) shownTranslation ?: readerBody.markdown else ""
             val readAlongParagraphs = remember(readAlongText) { readAlongParagraphsOf(readAlongText) }
+            val readerMargins = remember { dev.cpsaul.noticias.ui.components.CenteredMargins(maxWidth = 680.dp, minMargin = Fiordo.gutter) }
             val baseDensity = LocalDensity.current
             val readerDensity = remember(baseDensity, textScale) {
                 androidx.compose.ui.unit.Density(baseDensity.density, baseDensity.fontScale * textScale)
@@ -1652,16 +1730,14 @@ fun ArticleDetailScreen(
                 state = articleListState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .widthIn(max = 680.dp)
+                    .then(readerMargins.measured)
                     .onGloballyPositioned { coords ->
                         val top = coords.positionInRoot().y
                         listBounds = top to top + coords.size.height
                     },
                 // Abajo: botón de IA (60 dp + 14 dp de margen), un hueco de 34 dp y la barra de gestos del
                 // sistema, que el botón ya respeta; así la última tarjeta nunca queda debajo del botón.
-                contentPadding = PaddingValues(
-                    start = Fiordo.gutter,
-                    end = Fiordo.gutter,
+                contentPadding = readerMargins.padding(
                     top = 6.dp,
                     bottom = 108.dp + androidx.compose.foundation.layout.WindowInsets.navigationBars
                         .asPaddingValues().calculateBottomPadding()
@@ -2366,7 +2442,7 @@ const val READER_MORE_TAG = "reader_more"
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun ReaderTopBar(
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     scrollBehavior: androidx.compose.material3.TopAppBarScrollBehavior,
     actions: @Composable (compact: Boolean) -> Unit
 ) {
@@ -2376,7 +2452,7 @@ private fun ReaderTopBar(
         androidx.compose.material3.TopAppBar(
             title = {},
             navigationIcon = {
-                dev.cpsaul.noticias.ui.components.EditorialTextAction(
+                if (onBack != null) dev.cpsaul.noticias.ui.components.EditorialTextAction(
                     text = stringResource(R.string.reader_back_label),
                     onClick = onBack,
                     contentDescription = stringResource(R.string.action_back),

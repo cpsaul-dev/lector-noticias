@@ -333,6 +333,33 @@ fun PillNavigationBar(
     }
 }
 
+/** Las tres pestañas en un carril a la izquierda, para tablet, plegable y móvil tumbado (1.39.0). */
+@Composable
+fun HomeNavigationRail(
+    destinations: List<NavDestination>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    androidx.compose.material3.NavigationRail(
+        modifier = modifier,
+        containerColor = MaterialTheme.colorScheme.background
+    ) {
+        Spacer(modifier = Modifier.weight(1f))
+        destinations.forEach { dest ->
+            val label = stringResource(dest.labelRes)
+            androidx.compose.material3.NavigationRailItem(
+                selected = dest.index == selectedIndex,
+                onClick = { onSelect(dest.index) },
+                icon = { Icon(dest.icon, contentDescription = null) },
+                label = { Text(label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
+                modifier = Modifier.semantics { contentDescription = label }
+            )
+        }
+        Spacer(modifier = Modifier.weight(1f))
+    }
+}
+
 /**
  * Cuerpo en Markdown (encabezados H1–H3, citas, listas, párrafos y foto local) como elementos de la lista del lector, un párrafo por elemento (1.37.0). Antes el texto
  * entero era un solo elemento: abrir o pasar a un artículo medía todos sus párrafos en un fotograma.
@@ -388,6 +415,9 @@ private val TightParagraph = Modifier.layout { measurable, constraints ->
     layout(placeable.width, (placeable.height - tight).coerceAtLeast(0)) { placeable.place(0, -tight) }
 }
 
+/** Alto de la foto del artículo en un móvil. */
+private val PHOTO_HEIGHT = 210.dp
+
 /**
  * Foto del artículo. Guarda su sitio mientras se lee del disco, para que el texto no dé un salto
  * cuando aparece; si no hay forma de enseñarla, no deja hueco.
@@ -396,9 +426,14 @@ private val TightParagraph = Modifier.layout { measurable, constraints ->
 internal fun ArticlePhoto(imageLocalPath: String?, contentDescription: String? = null) {
     if (imageLocalPath.isNullOrBlank()) return
     val photo = rememberFilePhoto(imageLocalPath, maxDimensionPx = 1080)
+    // En una columna ancha la foto crece con ella (si no, era una franja), sin pasar de media pantalla.
+    val tallest = maxOf(PHOTO_HEIGHT, (LocalConfiguration.current.screenHeightDp * 0.45f).dp)
     val shape = Modifier
-        .fillMaxWidth()
-        .height(210.dp)
+        .layout { measurable, constraints ->
+            val height = (constraints.maxWidth / 2).coerceIn(PHOTO_HEIGHT.roundToPx(), tallest.roundToPx())
+            val placeable = measurable.measure(constraints.copy(minWidth = constraints.maxWidth, minHeight = height, maxHeight = height))
+            layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+        }
         .clip(Fiordo.cornerCard)
     val bitmap = photo.bitmap
     if (bitmap != null) {
