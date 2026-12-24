@@ -1,5 +1,15 @@
 package dev.cpsaul.noticias
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
+import dev.cpsaul.noticias.ui.components.AppShortcut
+import dev.cpsaul.noticias.ui.components.AppShortcutEffect
+import dev.cpsaul.noticias.ui.components.appShortcutFor
 import dev.cpsaul.noticias.data.local.AiSourceMode
 import android.content.Intent
 import android.net.Uri
@@ -51,8 +61,6 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -170,10 +178,47 @@ class MainActivity : AppCompatActivity() {
             }
             PulsoTheme(themeMode = uiState.settings.themeMode) {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    PulsoAppShell(viewModel = viewModel)
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        dev.cpsaul.noticias.ui.components.LocalAppShortcuts provides shortcuts
+                    ) { PulsoAppShell(viewModel = viewModel) }
                 }
             }
         }
+    }
+
+    /** Atajos de teclado (1.39.0). Llega aquí solo lo que no ha usado nadie: ni un campo de texto ni un botón. */
+    private val shortcuts = kotlinx.coroutines.flow.MutableSharedFlow<AppShortcut>(extraBufferCapacity = 8)
+
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        val shortcut = appShortcutFor(keyCode, event.isCtrlPressed, event.isShiftPressed, event.isAltPressed, event.isMetaPressed)
+            ?: return super.onKeyDown(keyCode, event)
+        // En las pestañas Escape no hace nada: no debe cerrar la app.
+        if (shortcut == AppShortcut.BACK) {
+            if (onBackPressedDispatcher.hasEnabledCallbacks()) onBackPressedDispatcher.onBackPressed()
+        } else {
+            shortcuts.tryEmit(shortcut)
+        }
+        return true
+    }
+
+    /** Los atajos, en la ayuda de teclado del sistema (Meta + /). */
+    override fun onProvideKeyboardShortcuts(data: MutableList<android.view.KeyboardShortcutGroup>, menu: android.view.Menu?, deviceId: Int) {
+        super.onProvideKeyboardShortcuts(data, menu, deviceId)
+        val ctrl = android.view.KeyEvent.META_CTRL_ON
+        fun item(label: Int, key: Int, modifiers: Int = 0) = android.view.KeyboardShortcutInfo(getString(label), key, modifiers)
+        data += android.view.KeyboardShortcutGroup(
+            getString(R.string.app_name),
+            listOf(
+                item(R.string.nav_briefing, android.view.KeyEvent.KEYCODE_1, ctrl),
+                item(R.string.nav_feed, android.view.KeyEvent.KEYCODE_2, ctrl),
+                item(R.string.nav_learn, android.view.KeyEvent.KEYCODE_3, ctrl),
+                item(R.string.shortcut_find, android.view.KeyEvent.KEYCODE_F, ctrl),
+                item(R.string.reader_next_article, android.view.KeyEvent.KEYCODE_J),
+                item(R.string.reader_previous_article, android.view.KeyEvent.KEYCODE_K),
+                item(R.string.shortcut_page_down, android.view.KeyEvent.KEYCODE_SPACE),
+                item(R.string.action_back, android.view.KeyEvent.KEYCODE_ESCAPE)
+            )
+        )
     }
 
     override fun onStart() {
@@ -301,12 +346,35 @@ private val NoAiState = ArticleAiState()
 private val NoFactCheckState = ArticleFactCheckState()
 private val NoLearningState = dev.cpsaul.noticias.ui.viewmodel.ArticleLearningState()
 
+/** Pestaña de Aprender. */
+private const val LEARN_TAB = 2
+
+/** El panel del artículo en pantallas anchas (pruebas). */
+const val READER_PANE_TAG = "reader_pane"
+
+/** Perfil, Ajustes, listas y prácticas: en pantallas anchas, una columna centrada en vez de filas kilométricas. */
+@Composable
+private fun RouteColumn(limited: Boolean, content: @Composable () -> Unit) {
+    val wide = limited && LocalConfiguration.current.screenWidthDp.dp > dev.cpsaul.noticias.ui.components.SINGLE_COLUMN_MAX_WIDTH
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .then(if (wide) Modifier.background(androidx.compose.material3.MaterialTheme.colorScheme.background) else Modifier),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        Box(
+            modifier = (if (wide) Modifier.widthIn(max = dev.cpsaul.noticias.ui.components.SINGLE_COLUMN_MAX_WIDTH) else Modifier)
+                .fillMaxSize()
+        ) { content() }
+    }
+}
+
 @Composable
 private fun PulsoAppShell(viewModel: NewsViewModel) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
-    val isExpandedWidth = LocalConfiguration.current.screenWidthDp >= 840
+    val layout = dev.cpsaul.noticias.ui.components.rememberAdaptiveLayout()
 
     var selectedTab by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
     // Aprender (1.36.0): la práctica abierta desde su portada y si forma parte del camino («Empezar»)
@@ -373,7 +441,42 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
         else -> AppRoute.Home
     }
     // Vocabulario se abre desde Aprender o desde el Perfil y vuelve a donde estabas
-    var selectedArticleIdForWide by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    // Panel del artículo en pantallas anchas: con cuál se abrió, por cuál vas y cuántas veces se ha abierto uno.
+    var paneOpenId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    var paneShownId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    var paneOpenSeq by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
+    // El que se lee a pantalla completa (no es el de la ruta si has pasado a otro deslizando).
+    var detailShownId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+
+    fun openInPane(id: String) {
+        paneOpenId = id
+        paneShownId = id
+        paneOpenSeq++
+    }
+
+    fun openDetail(id: String, origin: String) {
+        detailOrigin = origin
+        detailShownId = id
+        currentRoute = AppRoute.ArticleDetail(id)
+    }
+
+    // Al girar, plegar o cambiar el tamaño de la ventana lo que leías pasa del panel a la pantalla completa y
+    // al revés. Va en la composición, antes de leer la ruta, para que no se vea un fotograma de la otra.
+    remember(layout.twoPane) {
+        val route = currentRoute
+        val inPane = paneShownId
+        if (layout.twoPane) {
+            if (route is AppRoute.ArticleDetail && detailOrigin == "home") {
+                openInPane(detailShownId ?: route.articleId)
+                currentRoute = AppRoute.Home
+            }
+        } else {
+            if (inPane != null && route == AppRoute.Home && selectedTab != LEARN_TAB) openDetail(inPane, "home")
+            paneOpenId = null
+            paneShownId = null
+        }
+        layout.twoPane
+    }
 
     val photoErrorText = stringResource(R.string.profile_photo_error)
 
@@ -592,6 +695,311 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
         )
     }
 
+    AppShortcutEffect { shortcut ->
+        val atHome = currentRoute == AppRoute.Home
+        when (shortcut) {
+            AppShortcut.TAB_PORTADA -> if (atHome) selectedTab = 0
+            AppShortcut.TAB_ARTICLES -> if (atHome) selectedTab = 1
+            AppShortcut.TAB_LEARN -> if (atHome) selectedTab = LEARN_TAB
+            // Con un artículo abierto al lado, busca dentro de él (lo atiende el lector).
+            AppShortcut.FIND -> if (atHome && (paneOpenId == null || selectedTab == LEARN_TAB)) currentRoute = AppRoute.Search
+            else -> Unit
+        }
+    }
+
+    /**
+     * El lector con su paso de un artículo a otro y su botón de IA. El mismo a pantalla completa y en el panel
+     * de una tablet ([inPane]); antes el panel era una copia sin barra, sin deslizar y con medias funciones.
+     * [entered]: ya no se está moviendo la pantalla. [reading]: false en la noticia que se enseña de muestra
+     * en el panel antes de elegir una; ni cuenta como leída ni pide nada a la IA hasta que se toca.
+     */
+    @Composable
+    fun ArticleReader(
+        uiState: dev.cpsaul.noticias.ui.viewmodel.NewsUiState,
+        openId: String,
+        origin: String,
+        entered: Boolean,
+        inPane: Boolean,
+        onShown: (String) -> Unit,
+        onOpenRelated: (String) -> Unit,
+        onBack: () -> Unit,
+        onMissing: () -> Unit,
+        reading: Boolean = true
+    ) {
+        var shownId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(openId) }
+        val currentOnShown by androidx.compose.runtime.rememberUpdatedState(onShown)
+        // La lista que recorres se fija al abrir (1.37.0): antes se volvía a filtrar entera en el
+        // hilo de la interfaz con cada cambio de estado, y al marcar el artículo como leído la
+        // Portada se reordenaba y cambiaba el «siguiente» a mitad de lectura.
+        val listIds = remember(uiState.hasLoadedArticles) {
+            val opened = when {
+                origin == "search" -> uiState.articlesMatchingSearch()
+                origin.startsWith("list:") -> uiState.readingListArticles(origin.removePrefix("list:"))
+                origin != "home" -> uiState.bookmarkedArticles
+                selectedTab == 0 -> uiState.briefingArticles
+                else -> uiState.filteredArticles()
+            }
+            (if (opened.any { it.id == shownId }) opened else uiState.articles).map { it.id }
+        }
+        val pagerArticles = remember(listIds, uiState.articles) {
+            val byId = uiState.articles.associateBy { it.id }
+            listIds.mapNotNull { byId[it] }
+        }
+        val initialIndex = pagerArticles.indexOfFirst { it.id == shownId }
+        if (initialIndex >= 0 && pagerArticles.isNotEmpty()) {
+            val feedTitlesById = uiState.feedTitlesById
+            // Sin guardar el número de página (1.39.0): al girar la pantalla la Portada puede venir en
+            // otro orden y ese número sería otro artículo. Se vuelve por [shownId].
+            val pageCount by androidx.compose.runtime.rememberUpdatedState(pagerArticles.size)
+            val articlePagerState = remember {
+                androidx.compose.foundation.pager.PagerState(currentPage = initialIndex) { pageCount }
+            }
+            // Página en la que se está leyendo: ni a mitad de gesto ni durante la entrada.
+            val activePage = if (entered && reading) articlePagerState.settledPage else -1
+            val currentArticle = rememberFullArticle(viewModel, pagerArticles.getOrNull(articlePagerState.currentPage))
+            var showFixedAiMenu by remember { mutableStateOf(false) }
+            val cancelledText = stringResource(R.string.ai_operation_cancelled)
+            val appLocaleLang = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language.ifBlank { "es" }
+
+            LaunchedEffect(articlePagerState.settledPage, listIds, reading) {
+                if (!reading) return@LaunchedEffect
+                pagerArticles.getOrNull(articlePagerState.settledPage)?.let {
+                    shownId = it.id
+                    currentOnShown(it.id)
+                    viewModel.markArticleRead(it)
+                }
+            }
+            AppShortcutEffect(enabled = activePage >= 0) { shortcut ->
+                val step = when (shortcut) {
+                    AppShortcut.NEXT_ARTICLE -> 1
+                    AppShortcut.PREVIOUS_ARTICLE -> -1
+                    else -> 0
+                }
+                val target = articlePagerState.currentPage + step
+                if (step != 0 && target in pagerArticles.indices) articlePagerState.animateScrollToPage(target)
+            }
+            // Los artículos vecinos se dejan listos (leídos, limpios y montados fuera de la vista) en
+            // cuanto te paras en uno, de uno en uno: al deslizar solo hay que moverlos. Montar uno
+            // cuesta un fotograma largo, así que se espera a que la pantalla esté quieta.
+            val scrollWatch = remember { ScrollWatch() }
+            val readyPages = remember { androidx.compose.runtime.mutableStateSetOf<Int>() }
+            LaunchedEffect(activePage, listIds) {
+                if (activePage < 0) return@LaunchedEffect
+                readyPages.removeAll { kotlin.math.abs(it - activePage) > 1 }
+                readyPages.add(activePage)
+                for (near in listOf(activePage + 1, activePage - 1)) {
+                    val article = pagerArticles.getOrNull(near) ?: continue
+                    runCatching { viewModel.readerArticle(article) }
+                    scrollWatch.awaitStill()
+                    readyPages.add(near)
+                }
+            }
+            // «Lectura continua» (1.21.0): al escuchar, el siguiente artículo es el de esta lista
+            // y, cuando el audio pasa a él, la página pasa también.
+            LaunchedEffect(listIds, inPane && !entered) { if (!inPane || entered) viewModel.setListenQueue(listIds) }
+            val staleListenAdvance = remember { uiState.listenAdvancedTo }
+            LaunchedEffect(uiState.listenAdvancedTo) {
+                val target = uiState.listenAdvancedTo ?: return@LaunchedEffect
+                if (target != staleListenAdvance) {
+                    val idx = pagerArticles.indexOfFirst { it.id == target }
+                    if (idx >= 0 && idx != articlePagerState.currentPage) {
+                        articlePagerState.animateScrollToPage(idx)
+                    }
+                }
+                viewModel.consumeListenAdvance()
+            }
+            Box(modifier = Modifier.fillMaxSize().nestedScroll(scrollWatch)) {
+                PagerGestureSlop(articlePagerState) { userScrollEnabled ->
+                    HorizontalPager(
+                        state = articlePagerState,
+                        beyondViewportPageCount = 1,
+                        userScrollEnabled = userScrollEnabled,
+                        flingBehavior = quickPagerFling(articlePagerState),
+                        key = { idx -> pagerArticles.getOrNull(idx)?.id ?: "empty_$idx" },
+                        modifier = Modifier.fillMaxSize()
+                    ) { page ->
+                        // Una vecina aún sin preparar no se monta a mitad de gesto: solo si ya asoma.
+                        val shown by remember(page) {
+                            androidx.compose.runtime.derivedStateOf {
+                                val position = articlePagerState.currentPage + articlePagerState.currentPageOffsetFraction
+                                page in readyPages || kotlin.math.abs(page - position) < 1f
+                            }
+                        }
+                        if (!shown) {
+                            Box(modifier = Modifier.fillMaxSize())
+                            return@HorizontalPager
+                        }
+                        val article = rememberFullArticle(viewModel, pagerArticles.getOrNull(page))
+                            ?: return@HorizontalPager
+                        // TalkBack (1.21.0): deslizar entre artículos también como acciones del lector.
+                        val nextArticleLabel = stringResource(R.string.reader_next_article)
+                        val prevArticleLabel = stringResource(R.string.reader_previous_article)
+                        val readerPagerScope = androidx.compose.runtime.rememberCoroutineScope()
+                        val pageActions = remember(page, pagerArticles.lastIndex, nextArticleLabel, prevArticleLabel) {
+                            buildList {
+                                if (page < pagerArticles.lastIndex) add(
+                                    androidx.compose.ui.semantics.CustomAccessibilityAction(nextArticleLabel) {
+                                        readerPagerScope.launch { articlePagerState.animateScrollToPage(page + 1) }
+                                        true
+                                    }
+                                )
+                                if (page > 0) add(
+                                    androidx.compose.ui.semantics.CustomAccessibilityAction(prevArticleLabel) {
+                                        readerPagerScope.launch { articlePagerState.animateScrollToPage(page - 1) }
+                                        true
+                                    }
+                                )
+                            }
+                        }
+                        PageContentSlop {
+                            val story = rememberStoryContext(viewModel, article, uiState.articles)
+                            ArticleDetailScreen(
+                                modifier = Modifier.semantics { customActions = pageActions },
+                                article = article,
+                                sourceName = feedTitlesById[article.feedId] ?: article.author.orEmpty(),
+                                textScale = uiState.settings.readerTextScale,
+                                onSetTextScale = viewModel::setReaderTextScale,
+                                themeMode = uiState.settings.themeMode,
+                                onSetThemeMode = viewModel::setThemeMode,
+                                timelineArticles = story.chronology,
+                                coverageArticles = story.coverage,
+                                feedTitlesById = feedTitlesById,
+                                readingLists = uiState.readingLists,
+                                listsWithArticle = remember(uiState.readingListItems, article.id) { uiState.listsContaining(article.id) },
+                                onToggleInReadingList = { viewModel.toggleInReadingList(it, article) },
+                                onCreateReadingList = { viewModel.createReadingList(it, article) },
+                                aiState = uiState.articleAiStates[article.id] ?: NoAiState,
+                                factCheckState = uiState.articleFactCheckStates[article.id] ?: NoFactCheckState,
+                                onFactCheckSheetShown = { viewModel.consumeFactCheckSheetRequest(article.id) },
+                                onTextReportShown = { viewModel.consumeTextReportRequest(article.id) },
+                                onCheckOriginalPage = { viewModel.checkOriginalPage(article) },
+                                cloudAllowed = uiState.cloudAllowedInAiHub || uiState.chatGptSession?.hasPlanUsagePermission == true,
+                                showBackButton = !inPane,
+                                showTopBar = true,
+                                onBack = onBack,
+                                onToggleBookmark = { viewModel.toggleBookmark(article) },
+                                onSummarize = { viewModel.summarizeArticle(article) },
+                                onQuickAction = { viewModel.runQuickAction(article, it) },
+                                onAskQuestion = { viewModel.askArticle(article, it) },
+                                onAskPanelRequestHandled = { viewModel.consumeAskPanelRequest(article.id) },
+                                onAskPanelVisibilityChanged = { viewModel.setAskPanelOpen(article.id, it) },
+                                onAnalyzeContrast = { viewModel.analyzeContrast(article) },
+                                onStopAi = { viewModel.cancelActiveAiTask(article.id, it) },
+                                onVerifyClaims = { viewModel.verifyArticle(article, it) },
+                                onRecheckFactCheckers = { viewModel.recheckWithFactCheckers(article, it) },
+                                onOpenUrl = ::openUrl,
+                                onShareArticle = ::shareArticle,
+                                onSelectRelatedArticle = { onOpenRelated(it.id) },
+                                learningPrefs = uiState.settings.learning,
+                                learningState = uiState.articleLearningStates[article.id] ?: NoLearningState,
+                                playbackState = uiState.playbackState.forReader(article.id),
+                                isActive = page == activePage,
+                                onSelectVersion = { v, c -> viewModel.requestArticleVariant(article, v, c) },
+                                onTapWord = { w, s, e, sent -> viewModel.lookupWordInArticle(article, w, s, e, sent) },
+                                onLongPressSentence = { sent, ctx -> viewModel.analyzeSentenceInArticle(article, sent, ctx) },
+                                onDismissLookup = { viewModel.dismissLookupAndSentence(article.id) },
+                                onToggleSaveWord = { vocabId, save -> viewModel.toggleSaveLookupWord(article.id, vocabId, save) },
+                                onMarkWordKnown = { vocabId -> viewModel.markVocabularyKnown(vocabId, true) },
+                                onSpeakWord = viewModel::speakWord,
+                                onPlayAudio = { viewModel.playArticleAudio(article) },
+                                onListenArticle = { viewModel.playArticleAudio(article, podcast = true) },
+                                onPauseAudio = viewModel::pauseArticleAudio,
+                                onNextSentence = viewModel::nextAudioSentence,
+                                onStopAudio = viewModel::stopArticleAudio,
+                                onSetAudioSpeed = viewModel::setAudioSpeed,
+                                onPrevSentence = viewModel::previousAudioSentence,
+                                onSelectBimodal = viewModel::setBimodalMode,
+                                onGenerateComprehension = { viewModel.loadComprehensionQuestions(article) },
+                                onReviewArticleWords = {
+                                    viewModel.startArticleReview(article.id)
+                                    currentRoute = AppRoute.Review
+                                },
+                                onAddArticleWords = { viewModel.addArticleWords(article) },
+                                onEstimateCoverage = { viewModel.estimateCoverageForArticle(article) },
+                                onShowOriginal = { viewModel.showOriginalText(article.id) },
+                                onShowTranslation = { viewModel.translateArticle(article) },
+                                translator = uiState.defaultTranslator,
+                                deepLAvailable = uiState.deepLAvailable,
+                                onTranslationOffer = { viewModel.acceptTranslationOffer(article) },
+                                onTranslateWithDeepL = { viewModel.translateArticle(article, dev.cpsaul.noticias.ai.ArticleTranslator.DEEPL) },
+                                onLearningSheetShown = { viewModel.consumeLearningSheetRequest(article.id) },
+                                learningMarkedWords = uiState.learningMarkedWords,
+                                learningNewWords = uiState.learningNewWords,
+                                onLookupWithAi = viewModel::lookupLastWordWithAi,
+                                onSelectKaraoke = viewModel::setKaraokeMode,
+                                onPlaySentence = { viewModel.playSentenceInArticle(article, it) },
+                                showFloatingAiButton = false
+                            )
+                        }
+                    }
+                }
+                // Con el menú de IA abierto, el artículo se oscurece y tocar fuera lo cierra (G12)
+                if (showFixedAiMenu) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(androidx.compose.material3.MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f))
+                            .clickable(
+                                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                                indication = null,
+                                onClick = { showFixedAiMenu = false }
+                            )
+                    )
+                }
+                if (currentArticle != null) {
+                    dev.cpsaul.noticias.ui.screens.FloatingAiActionHub(
+                        aiState = uiState.articleAiStates[currentArticle.id] ?: NoAiState,
+                        isWorking = uiState.articleAiStates[currentArticle.id]?.isLoading == true ||
+                            uiState.articleLearningStates[currentArticle.id]?.isVariantLoading == true,
+                        cancelledText = cancelledText,
+                        expanded = showFixedAiMenu,
+                        onToggleExpanded = {
+                            showFixedAiMenu = !showFixedAiMenu
+                            // Con el menú abierto, «Preguntar» se cierra para no quedar debajo.
+                            if (showFixedAiMenu) viewModel.requestAskPanel(currentArticle.id, open = false)
+                        },
+                        onDismiss = { showFixedAiMenu = false },
+                        onSummarize = { viewModel.summarizeArticle(currentArticle) },
+                        onQuickAction = { viewModel.runQuickAction(currentArticle, it) },
+                        onAnalyzeContrast = { viewModel.analyzeContrast(currentArticle) },
+                        onCheckFactCheckers = {
+                            viewModel.openFactCheckers(currentArticle, appLocaleLang)
+                        },
+                        onOpenTextReport = { viewModel.openTextReport(currentArticle.id) },
+                        onStopAi = { viewModel.cancelActiveAiTask(currentArticle.id, cancelledText) },
+                        translator = uiState.defaultTranslator,
+                        onAsk = { viewModel.requestAskPanel(currentArticle.id, open = true) },
+                        onOpenLearning = if (uiState.settings.learning.enabled) {
+                            { viewModel.openLearningOptions(currentArticle) }
+                        } else null,
+                        // «Escuchar» a la izquierda del botón de IA; mientras suena, el minirreproductor ocupa su sitio
+                        // y con «Preguntar» abierto se oculta para no tapar el cuadro.
+                        onListen = if ((uiState.playbackState.articleId == currentArticle.id && uiState.playbackState.totalItems > 0) ||
+                            uiState.articleAiStates[currentArticle.id]?.askPanelOpen == true
+                        ) {
+                            null
+                        } else {
+                            { viewModel.playArticleAudio(currentArticle, podcast = true) }
+                        },
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .navigationBarsPadding()
+                            // Con «Preguntar» abierto sube con el teclado, justo debajo del cuadro (1.12.5).
+                            .then(
+                                if (uiState.articleAiStates[currentArticle.id]?.askPanelOpen == true) Modifier.imePadding() else Modifier
+                            )
+                            .padding(horizontal = 16.dp, vertical = 14.dp)
+                    )
+                }
+            }
+        } else {
+            // Sin las noticias cargadas aún (la app se recupera tras cerrarla el sistema), se espera.
+            LaunchedEffect(openId, uiState.hasLoadedArticles) {
+                if (uiState.hasLoadedArticles) onMissing()
+            }
+        }
+    }
+
     val snackbarBottomOffset = if (currentRoute == AppRoute.Home || currentRoute is AppRoute.ArticleDetail) 76.dp else 0.dp
 
     Scaffold(
@@ -622,6 +1030,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
         if (homeOnScreen) homeOpened = true
         val homeState = remember { HomeStateHolder(uiState) }.pick(uiState, homeOnScreen, homeHidden)
 
+        val homeMoving = routeTransition.isRunning
         val homeContent: @Composable (dev.cpsaul.noticias.ui.viewmodel.NewsUiState) -> Unit = { uiState ->
             // La portada, Artículos y Aprender guardan su estado (posición de cada lista, página y
             // categoría) mientras se lee un artículo u otra pantalla: sin esto, al volver se recreaban
@@ -629,11 +1038,10 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
             homeStateHolder.SaveableStateProvider(HOME_STATE_KEY) {
                 val onSelectArticle: (String) -> Unit = { id ->
                     uiState.articles.firstOrNull { it.id == id }?.let { viewModel.markArticleRead(it) }
-                    if (isExpandedWidth) {
-                        selectedArticleIdForWide = id
+                    if (layout.twoPane) {
+                        if (paneShownId != id) openInPane(id)
                     } else {
-                        detailOrigin = "home"
-                        currentRoute = AppRoute.ArticleDetail(id)
+                        openDetail(id, "home")
                     }
                 }
 
@@ -652,20 +1060,34 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     onStartDeck = { key -> startDeck(key, inPath = false) }
                 )
 
-                if (isExpandedWidth) {
-                    Row(modifier = Modifier.fillMaxSize()) {
-                        NavigationRail(modifier = Modifier.fillMaxHeight()) {
-                            destinations.forEach { dest ->
-                                NavigationRailItem(
-                                    selected = selectedTab == dest.index,
-                                    onClick = { selectedTab = dest.index },
-                                    icon = { Icon(dest.icon, contentDescription = stringResource(dest.labelRes)) },
-                                    label = { Text(stringResource(dest.labelRes)) }
-                                )
-                            }
-                        }
-                        Box(modifier = Modifier.weight(0.45f).fillMaxHeight()) {
+                // El pager de las pestañas vive aquí para que el panel del artículo aparezca y desaparezca en el
+                // mismo fotograma en que cambia la pestaña.
+                val homePagerState = rememberPagerState(initialPage = selectedTab, pageCount = { 3 })
+                // Aprender va a todo lo ancho: no es una lista de artículos.
+                val showPane = layout.twoPane && homePagerState.currentPage != LEARN_TAB
+                // Hasta que eliges una, el panel enseña la primera de Portada.
+                val previewId = (uiState.briefingArticles.firstOrNull() ?: uiState.articles.firstOrNull())?.id
+                val paneId = paneOpenId ?: previewId
+
+                // Un solo sitio para las pestañas en todos los tamaños: al girar la pantalla recuperan su
+                // posición (con una rama para cada tamaño, Compose no encontraba el estado guardado).
+                Row(modifier = Modifier.fillMaxSize()) {
+                    if (layout.useRail) {
+                        dev.cpsaul.noticias.ui.components.HomeNavigationRail(
+                            destinations = destinations,
+                            selectedIndex = selectedTab,
+                            onSelect = { selectedTab = it }
+                        )
+                    }
+                    Box(
+                        modifier = (if (showPane) Modifier.width(layout.listPaneWidth) else Modifier.weight(1f)).fillMaxHeight()
+                    ) {
+                        androidx.compose.runtime.CompositionLocalProvider(
+                            dev.cpsaul.noticias.ui.components.LocalOpenArticleId provides paneShownId.takeIf { showPane }
+                        ) {
                             HomeTabScaffold(
+                                pagerState = homePagerState,
+                                fixedTabs = layout.twoPane,
                                 selectedTab = selectedTab,
                                 onTabChange = { selectedTab = it },
                                 uiState = uiState,
@@ -679,113 +1101,63 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                 bottomPadding = outerPadding
                             )
                         }
-                        val wideArticle = rememberFullArticle(
-                            viewModel,
-                            uiState.articles.firstOrNull { it.id == selectedArticleIdForWide }
-                                ?: uiState.briefingArticles.firstOrNull()
-                        )
-                        if (wideArticle != null) {
-                            Box(modifier = Modifier.weight(0.55f).fillMaxHeight()) {
-                                val story = rememberStoryContext(viewModel, wideArticle, uiState.articles)
-                                ArticleDetailScreen(
-                                    article = wideArticle,
-                                    sourceName = feedTitlesById[wideArticle.feedId] ?: wideArticle.author.orEmpty(),
-                                    textScale = uiState.settings.readerTextScale,
-                                    onSetTextScale = viewModel::setReaderTextScale,
-                                    themeMode = uiState.settings.themeMode,
-                                    onSetThemeMode = viewModel::setThemeMode,
-                                    timelineArticles = story.chronology,
-                                    coverageArticles = story.coverage,
-                                    feedTitlesById = feedTitlesById,
-                                    readingLists = uiState.readingLists,
-                                    listsWithArticle = uiState.listsContaining(wideArticle.id),
-                                    onToggleInReadingList = { viewModel.toggleInReadingList(it, wideArticle) },
-                                    onCreateReadingList = { viewModel.createReadingList(it, wideArticle) },
-                                    aiState = uiState.articleAiStates[wideArticle.id] ?: NoAiState,
-                                    factCheckState = uiState.articleFactCheckStates[wideArticle.id] ?: NoFactCheckState,
-                                    cloudAllowed = uiState.cloudAllowedInAiHub || uiState.chatGptSession?.hasPlanUsagePermission == true,
-                                    showBackButton = false,
-                                    onBack = {},
-                                    onToggleBookmark = { viewModel.toggleBookmark(wideArticle) },
-                                    onSummarize = { viewModel.summarizeArticle(wideArticle) },
-                                    onQuickAction = { viewModel.runQuickAction(wideArticle, it) },
-                                    onAskQuestion = { viewModel.askArticle(wideArticle, it) },
-                                    onAskPanelRequestHandled = { viewModel.consumeAskPanelRequest(wideArticle.id) },
-                                    onAskPanelVisibilityChanged = { viewModel.setAskPanelOpen(wideArticle.id, it) },
-                                    onAnalyzeContrast = { viewModel.analyzeContrast(wideArticle) },
-                                    onStopAi = { viewModel.cancelActiveAiTask(wideArticle.id, it) },
-                                    onVerifyClaims = { viewModel.verifyArticle(wideArticle, it) },
-                                    onRecheckFactCheckers = { viewModel.recheckWithFactCheckers(wideArticle, it) },
-                                    onOpenUrl = ::openUrl,
-                                    onShareArticle = ::shareArticle,
-                                    onSelectRelatedArticle = { selectedArticleIdForWide = it.id },
-                                    onShowOriginal = { viewModel.showOriginalText(wideArticle.id) },
-                                    onShowTranslation = { viewModel.translateArticle(wideArticle) },
-                                    translator = uiState.defaultTranslator,
-                                    deepLAvailable = uiState.deepLAvailable,
-                                    onTranslationOffer = { viewModel.acceptTranslationOffer(wideArticle) },
-                                    onTranslateWithDeepL = { viewModel.translateArticle(wideArticle, dev.cpsaul.noticias.ai.ArticleTranslator.DEEPL) },
-                                    // Aprender también en tableta y pantalla ancha (antes no llegaba nada aquí).
-                                    learningPrefs = uiState.settings.learning,
-                                    learningState = uiState.articleLearningStates[wideArticle.id] ?: NoLearningState,
-                                    playbackState = uiState.playbackState,
-                                    onSelectVersion = { v, c -> viewModel.requestArticleVariant(wideArticle, v, c) },
-                                    onTapWord = { w, s, e, sent -> viewModel.lookupWordInArticle(wideArticle, w, s, e, sent) },
-                                    onLongPressSentence = { sent, ctx -> viewModel.analyzeSentenceInArticle(wideArticle, sent, ctx) },
-                                    onDismissLookup = { viewModel.dismissLookupAndSentence(wideArticle.id) },
-                                    onToggleSaveWord = { vocabId, save -> viewModel.toggleSaveLookupWord(wideArticle.id, vocabId, save) },
-                                    onMarkWordKnown = { vocabId -> viewModel.markVocabularyKnown(vocabId, true) },
-                                    onSpeakWord = viewModel::speakWord,
-                                    onPlayAudio = { viewModel.playArticleAudio(wideArticle) },
-                                    onListenArticle = { viewModel.playArticleAudio(wideArticle, podcast = true) },
-                                    onPauseAudio = viewModel::pauseArticleAudio,
-                                    onNextSentence = viewModel::nextAudioSentence,
-                                    onStopAudio = viewModel::stopArticleAudio,
-                                    onSetAudioSpeed = viewModel::setAudioSpeed,
-                                    onPrevSentence = viewModel::previousAudioSentence,
-                                    onSelectBimodal = viewModel::setBimodalMode,
-                                    onGenerateComprehension = { viewModel.loadComprehensionQuestions(wideArticle) },
-                                    onReviewArticleWords = {
-                                        viewModel.startArticleReview(wideArticle.id)
-                                        currentRoute = AppRoute.Review
-                                    },
-                                    onAddArticleWords = { viewModel.addArticleWords(wideArticle) },
-                                    onEstimateCoverage = { viewModel.estimateCoverageForArticle(wideArticle) },
-                                    onLearningSheetShown = { viewModel.consumeLearningSheetRequest(wideArticle.id) },
-                                    onSelectKaraoke = viewModel::setKaraokeMode,
-                                    onPlaySentence = { viewModel.playSentenceInArticle(wideArticle, it) },
-                                    learningMarkedWords = uiState.learningMarkedWords,
-                                    learningNewWords = uiState.learningNewWords,
-                                    onLookupWithAi = viewModel::lookupLastWordWithAi
-                                )
-                            }
+                        if (!layout.useRail) {
+                            // Fiordo: píldora flotante con Edición, Artículos y Aprender; Buscar está en la cabecera
+                            PillNavigationBar(
+                                destinations = destinations,
+                                selectedIndex = selectedTab,
+                                onSelect = { selectedTab = it },
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .navigationBarsPadding()
+                                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                            )
                         }
                     }
-                } else {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        HomeTabScaffold(
-                            selectedTab = selectedTab,
-                            onTabChange = { selectedTab = it },
-                            uiState = uiState,
-                            feedTitlesById = feedTitlesById,
-                            viewModel = viewModel,
-                            onSelectArticle = onSelectArticle,
-                            onShareArticle = ::shareArticle,
-                            onOpenUrl = ::openUrl,
-                            onProfileClick = { currentRoute = AppRoute.Profile },
-                            learnNav = learnNav,
-                            bottomPadding = outerPadding
+                    if (showPane) {
+                        androidx.compose.material3.VerticalDivider(
+                            thickness = 0.5.dp,
+                            color = androidx.compose.material3.MaterialTheme.colorScheme.outlineVariant
                         )
-                        // Fiordo: píldora flotante con Edición, Artículos y Aprender; Buscar está en la cabecera
-                        PillNavigationBar(
-                            destinations = destinations,
-                            selectedIndex = selectedTab,
-                            onSelect = { selectedTab = it },
+                        Box(
                             modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .navigationBarsPadding()
-                                .padding(horizontal = 16.dp, vertical = 14.dp)
-                        )
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .testTag(READER_PANE_TAG)
+                                .then(
+                                    if (paneOpenId == null && previewId != null) {
+                                        // Tocar la noticia de muestra es elegirla.
+                                        Modifier.pointerInput(previewId) {
+                                            awaitEachGesture {
+                                                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                                paneOpenId = previewId
+                                            }
+                                        }
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                        ) {
+                            if (paneId != null) {
+                                androidx.compose.runtime.key(paneOpenSeq, paneId) {
+                                    ArticleReader(
+                                        uiState = uiState,
+                                        openId = paneId,
+                                        origin = "home",
+                                        entered = dev.cpsaul.noticias.ui.components.LocalHomeOnScreen.current && !homeMoving,
+                                        inPane = true,
+                                        onShown = { paneShownId = it },
+                                        onOpenRelated = ::openInPane,
+                                        onBack = {},
+                                        onMissing = {
+                                            paneOpenId = null
+                                            paneShownId = null
+                                        },
+                                        reading = paneOpenId != null
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -798,7 +1170,8 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     .homeLayer(hidden = homeHidden, shift = homeShift)
             ) {
                 androidx.compose.runtime.CompositionLocalProvider(
-                    dev.cpsaul.noticias.ui.components.LocalHomeOnScreen provides homeOnScreen
+                    dev.cpsaul.noticias.ui.components.LocalHomeOnScreen provides homeOnScreen,
+                    dev.cpsaul.noticias.ui.components.LocalAdaptiveLayout provides layout
                 ) { homeContent(homeState) }
             }
         }
@@ -815,266 +1188,22 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
             },
             modifier = Modifier.fillMaxSize()
         ) { route ->
+            RouteColumn(limited = route != AppRoute.Home && route !is AppRoute.ArticleDetail) {
             when (route) {
                 // Su sitio en la animación; lo que se ve es la capa de debajo.
                 AppRoute.Home -> Box(modifier = Modifier.fillMaxSize())
 
-                is AppRoute.ArticleDetail -> {
-                    // La lista que recorres se fija al abrir (1.37.0): antes se volvía a filtrar entera en el
-                    // hilo de la interfaz con cada cambio de estado, y al marcar el artículo como leído la
-                    // Portada se reordenaba y cambiaba el «siguiente» a mitad de lectura.
-                    val listIds = remember(uiState.hasLoadedArticles) {
-                        val opened = when {
-                            detailOrigin == "search" -> uiState.articlesMatchingSearch()
-                            detailOrigin.startsWith("list:") -> uiState.readingListArticles(detailOrigin.removePrefix("list:"))
-                            detailOrigin != "home" -> uiState.bookmarkedArticles
-                            selectedTab == 0 -> uiState.briefingArticles
-                            else -> uiState.filteredArticles()
-                        }
-                        (if (opened.any { it.id == route.articleId }) opened else uiState.articles).map { it.id }
-                    }
-                    val pagerArticles = remember(listIds, uiState.articles) {
-                        val byId = uiState.articles.associateBy { it.id }
-                        listIds.mapNotNull { byId[it] }
-                    }
-                    val initialIndex = pagerArticles.indexOfFirst { it.id == route.articleId }
-                    if (initialIndex >= 0 && pagerArticles.isNotEmpty()) {
-                        val feedTitlesById = uiState.feedTitlesById
-                        val articlePagerState = rememberPagerState(
-                            initialPage = initialIndex.coerceIn(0, pagerArticles.lastIndex),
-                            pageCount = { pagerArticles.size }
-                        )
-                        // Página en la que se está leyendo: ni a mitad de gesto ni durante la entrada.
-                        val entered = !routeTransition.isRunning
-                        val activePage = if (entered) articlePagerState.settledPage else -1
-                        val currentArticle = rememberFullArticle(viewModel, pagerArticles.getOrNull(articlePagerState.currentPage))
-                        var showFixedAiMenu by remember { mutableStateOf(false) }
-                        val cancelledText = stringResource(R.string.ai_operation_cancelled)
-                        val appLocaleLang = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language.ifBlank { "es" }
-
-                        LaunchedEffect(articlePagerState.settledPage, listIds) {
-                            pagerArticles.getOrNull(articlePagerState.settledPage)?.let { viewModel.markArticleRead(it) }
-                        }
-                        // Los artículos vecinos se dejan listos (leídos, limpios y montados fuera de la vista) en
-                        // cuanto te paras en uno, de uno en uno: al deslizar solo hay que moverlos. Montar uno
-                        // cuesta un fotograma largo, así que se espera a que la pantalla esté quieta.
-                        val scrollWatch = remember { ScrollWatch() }
-                        val readyPages = remember { androidx.compose.runtime.mutableStateSetOf<Int>() }
-                        LaunchedEffect(activePage, listIds) {
-                            if (activePage < 0) return@LaunchedEffect
-                            readyPages.removeAll { kotlin.math.abs(it - activePage) > 1 }
-                            readyPages.add(activePage)
-                            for (near in listOf(activePage + 1, activePage - 1)) {
-                                val article = pagerArticles.getOrNull(near) ?: continue
-                                runCatching { viewModel.readerArticle(article) }
-                                scrollWatch.awaitStill()
-                                readyPages.add(near)
-                            }
-                        }
-                        // «Lectura continua» (1.21.0): al escuchar, el siguiente artículo es el de esta lista
-                        // y, cuando el audio pasa a él, la página pasa también.
-                        LaunchedEffect(listIds) { viewModel.setListenQueue(listIds) }
-                        val staleListenAdvance = remember { uiState.listenAdvancedTo }
-                        LaunchedEffect(uiState.listenAdvancedTo) {
-                            val target = uiState.listenAdvancedTo ?: return@LaunchedEffect
-                            if (target != staleListenAdvance) {
-                                val idx = pagerArticles.indexOfFirst { it.id == target }
-                                if (idx >= 0 && idx != articlePagerState.currentPage) {
-                                    articlePagerState.animateScrollToPage(idx)
-                                }
-                            }
-                            viewModel.consumeListenAdvance()
-                        }
-                        Box(modifier = Modifier.fillMaxSize().nestedScroll(scrollWatch)) {
-                            PagerGestureSlop(articlePagerState) { userScrollEnabled ->
-                                HorizontalPager(
-                                    state = articlePagerState,
-                                    beyondViewportPageCount = 1,
-                                    userScrollEnabled = userScrollEnabled,
-                                    flingBehavior = quickPagerFling(articlePagerState),
-                                    key = { idx -> pagerArticles.getOrNull(idx)?.id ?: "empty_$idx" },
-                                    modifier = Modifier.fillMaxSize()
-                                ) { page ->
-                                    // Una vecina aún sin preparar no se monta a mitad de gesto: solo si ya asoma.
-                                    val shown by remember(page) {
-                                        androidx.compose.runtime.derivedStateOf {
-                                            val position = articlePagerState.currentPage + articlePagerState.currentPageOffsetFraction
-                                            page in readyPages || kotlin.math.abs(page - position) < 1f
-                                        }
-                                    }
-                                    if (!shown) {
-                                        Box(modifier = Modifier.fillMaxSize())
-                                        return@HorizontalPager
-                                    }
-                                    val article = rememberFullArticle(viewModel, pagerArticles.getOrNull(page))
-                                        ?: return@HorizontalPager
-                                    // TalkBack (1.21.0): deslizar entre artículos también como acciones del lector.
-                                    val nextArticleLabel = stringResource(R.string.reader_next_article)
-                                    val prevArticleLabel = stringResource(R.string.reader_previous_article)
-                                    val readerPagerScope = androidx.compose.runtime.rememberCoroutineScope()
-                                    val pageActions = remember(page, pagerArticles.lastIndex, nextArticleLabel, prevArticleLabel) {
-                                        buildList {
-                                            if (page < pagerArticles.lastIndex) add(
-                                                androidx.compose.ui.semantics.CustomAccessibilityAction(nextArticleLabel) {
-                                                    readerPagerScope.launch { articlePagerState.animateScrollToPage(page + 1) }
-                                                    true
-                                                }
-                                            )
-                                            if (page > 0) add(
-                                                androidx.compose.ui.semantics.CustomAccessibilityAction(prevArticleLabel) {
-                                                    readerPagerScope.launch { articlePagerState.animateScrollToPage(page - 1) }
-                                                    true
-                                                }
-                                            )
-                                        }
-                                    }
-                                    PageContentSlop {
-                                        val story = rememberStoryContext(viewModel, article, uiState.articles)
-                                        ArticleDetailScreen(
-                                            modifier = Modifier.semantics { customActions = pageActions },
-                                            article = article,
-                                            sourceName = feedTitlesById[article.feedId] ?: article.author.orEmpty(),
-                                            textScale = uiState.settings.readerTextScale,
-                                            onSetTextScale = viewModel::setReaderTextScale,
-                                            themeMode = uiState.settings.themeMode,
-                                            onSetThemeMode = viewModel::setThemeMode,
-                                            timelineArticles = story.chronology,
-                                            coverageArticles = story.coverage,
-                                            feedTitlesById = feedTitlesById,
-                                            readingLists = uiState.readingLists,
-                                            listsWithArticle = remember(uiState.readingListItems, article.id) { uiState.listsContaining(article.id) },
-                                            onToggleInReadingList = { viewModel.toggleInReadingList(it, article) },
-                                            onCreateReadingList = { viewModel.createReadingList(it, article) },
-                                            aiState = uiState.articleAiStates[article.id] ?: NoAiState,
-                                            factCheckState = uiState.articleFactCheckStates[article.id] ?: NoFactCheckState,
-                                            onFactCheckSheetShown = { viewModel.consumeFactCheckSheetRequest(article.id) },
-                                            onTextReportShown = { viewModel.consumeTextReportRequest(article.id) },
-                                            onCheckOriginalPage = { viewModel.checkOriginalPage(article) },
-                                            cloudAllowed = uiState.cloudAllowedInAiHub || uiState.chatGptSession?.hasPlanUsagePermission == true,
-                                            showBackButton = true,
-                                            onBack = { currentRoute = detailReturnRoute },
-                                            onToggleBookmark = { viewModel.toggleBookmark(article) },
-                                            onSummarize = { viewModel.summarizeArticle(article) },
-                                            onQuickAction = { viewModel.runQuickAction(article, it) },
-                                            onAskQuestion = { viewModel.askArticle(article, it) },
-                                            onAskPanelRequestHandled = { viewModel.consumeAskPanelRequest(article.id) },
-                                            onAskPanelVisibilityChanged = { viewModel.setAskPanelOpen(article.id, it) },
-                                            onAnalyzeContrast = { viewModel.analyzeContrast(article) },
-                                            onStopAi = { viewModel.cancelActiveAiTask(article.id, it) },
-                                            onVerifyClaims = { viewModel.verifyArticle(article, it) },
-                                            onRecheckFactCheckers = { viewModel.recheckWithFactCheckers(article, it) },
-                                            onOpenUrl = ::openUrl,
-                                            onShareArticle = ::shareArticle,
-                                            onSelectRelatedArticle = { currentRoute = AppRoute.ArticleDetail(it.id) },
-                                            learningPrefs = uiState.settings.learning,
-                                            learningState = uiState.articleLearningStates[article.id] ?: NoLearningState,
-                                            playbackState = uiState.playbackState.forReader(article.id),
-                                            isActive = page == activePage,
-                                            onSelectVersion = { v, c -> viewModel.requestArticleVariant(article, v, c) },
-                                            onTapWord = { w, s, e, sent -> viewModel.lookupWordInArticle(article, w, s, e, sent) },
-                                            onLongPressSentence = { sent, ctx -> viewModel.analyzeSentenceInArticle(article, sent, ctx) },
-                                            onDismissLookup = { viewModel.dismissLookupAndSentence(article.id) },
-                                            onToggleSaveWord = { vocabId, save -> viewModel.toggleSaveLookupWord(article.id, vocabId, save) },
-                                            onMarkWordKnown = { vocabId -> viewModel.markVocabularyKnown(vocabId, true) },
-                                            onSpeakWord = viewModel::speakWord,
-                                            onPlayAudio = { viewModel.playArticleAudio(article) },
-                                            onListenArticle = { viewModel.playArticleAudio(article, podcast = true) },
-                                            onPauseAudio = viewModel::pauseArticleAudio,
-                                            onNextSentence = viewModel::nextAudioSentence,
-                                            onStopAudio = viewModel::stopArticleAudio,
-                                            onSetAudioSpeed = viewModel::setAudioSpeed,
-                                            onPrevSentence = viewModel::previousAudioSentence,
-                                            onSelectBimodal = viewModel::setBimodalMode,
-                                            onGenerateComprehension = { viewModel.loadComprehensionQuestions(article) },
-                                            onReviewArticleWords = {
-                                                viewModel.startArticleReview(article.id)
-                                                currentRoute = AppRoute.Review
-                                            },
-                                            onAddArticleWords = { viewModel.addArticleWords(article) },
-                                            onEstimateCoverage = { viewModel.estimateCoverageForArticle(article) },
-                                            onShowOriginal = { viewModel.showOriginalText(article.id) },
-                                            onShowTranslation = { viewModel.translateArticle(article) },
-                                            translator = uiState.defaultTranslator,
-                                            deepLAvailable = uiState.deepLAvailable,
-                                            onTranslationOffer = { viewModel.acceptTranslationOffer(article) },
-                                            onTranslateWithDeepL = { viewModel.translateArticle(article, dev.cpsaul.noticias.ai.ArticleTranslator.DEEPL) },
-                                            onLearningSheetShown = { viewModel.consumeLearningSheetRequest(article.id) },
-                                            learningMarkedWords = uiState.learningMarkedWords,
-                                            learningNewWords = uiState.learningNewWords,
-                                            onLookupWithAi = viewModel::lookupLastWordWithAi,
-                                            onSelectKaraoke = viewModel::setKaraokeMode,
-                                            onPlaySentence = { viewModel.playSentenceInArticle(article, it) },
-                                            showFloatingAiButton = false
-                                        )
-                                    }
-                                }
-                            }
-                            // Con el menú de IA abierto, el artículo se oscurece y tocar fuera lo cierra (G12)
-                            if (showFixedAiMenu) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .background(androidx.compose.material3.MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f))
-                                        .clickable(
-                                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                                            indication = null,
-                                            onClick = { showFixedAiMenu = false }
-                                        )
-                                )
-                            }
-                            if (currentArticle != null) {
-                                dev.cpsaul.noticias.ui.screens.FloatingAiActionHub(
-                                    aiState = uiState.articleAiStates[currentArticle.id] ?: NoAiState,
-                                    isWorking = uiState.articleAiStates[currentArticle.id]?.isLoading == true ||
-                                        uiState.articleLearningStates[currentArticle.id]?.isVariantLoading == true,
-                                    cancelledText = cancelledText,
-                                    expanded = showFixedAiMenu,
-                                    onToggleExpanded = {
-                                        showFixedAiMenu = !showFixedAiMenu
-                                        // Con el menú abierto, «Preguntar» se cierra para no quedar debajo.
-                                        if (showFixedAiMenu) viewModel.requestAskPanel(currentArticle.id, open = false)
-                                    },
-                                    onDismiss = { showFixedAiMenu = false },
-                                    onSummarize = { viewModel.summarizeArticle(currentArticle) },
-                                    onQuickAction = { viewModel.runQuickAction(currentArticle, it) },
-                                    onAnalyzeContrast = { viewModel.analyzeContrast(currentArticle) },
-                                    onCheckFactCheckers = {
-                                        viewModel.openFactCheckers(currentArticle, appLocaleLang)
-                                    },
-                                    onOpenTextReport = { viewModel.openTextReport(currentArticle.id) },
-                                    onStopAi = { viewModel.cancelActiveAiTask(currentArticle.id, cancelledText) },
-                                    translator = uiState.defaultTranslator,
-                                    onAsk = { viewModel.requestAskPanel(currentArticle.id, open = true) },
-                                    onOpenLearning = if (uiState.settings.learning.enabled) {
-                                        { viewModel.openLearningOptions(currentArticle) }
-                                    } else null,
-                                    // «Escuchar» a la izquierda del botón de IA; mientras suena, el minirreproductor ocupa su sitio
-                                    // y con «Preguntar» abierto se oculta para no tapar el cuadro.
-                                    onListen = if ((uiState.playbackState.articleId == currentArticle.id && uiState.playbackState.totalItems > 0) ||
-                                        uiState.articleAiStates[currentArticle.id]?.askPanelOpen == true
-                                    ) {
-                                        null
-                                    } else {
-                                        { viewModel.playArticleAudio(currentArticle, podcast = true) }
-                                    },
-                                    modifier = Modifier
-                                        .align(Alignment.BottomEnd)
-                                        .navigationBarsPadding()
-                                        // Con «Preguntar» abierto sube con el teclado, justo debajo del cuadro (1.12.5).
-                                        .then(
-                                            if (uiState.articleAiStates[currentArticle.id]?.askPanelOpen == true) Modifier.imePadding() else Modifier
-                                        )
-                                        .padding(horizontal = 16.dp, vertical = 14.dp)
-                                )
-                            }
-                        }
-                    } else {
-                        // Sin las noticias cargadas aún (la app se recupera tras cerrarla el sistema), se espera.
-                        LaunchedEffect(route.articleId, uiState.hasLoadedArticles) {
-                            if (uiState.hasLoadedArticles) currentRoute = detailReturnRoute
-                        }
-                    }
-                }
+                is AppRoute.ArticleDetail -> ArticleReader(
+                    uiState = uiState,
+                    openId = route.articleId,
+                    origin = detailOrigin,
+                    entered = !routeTransition.isRunning,
+                    inPane = false,
+                    onShown = { detailShownId = it },
+                    onOpenRelated = { openDetail(it, detailOrigin) },
+                    onBack = { currentRoute = detailReturnRoute },
+                    onMissing = { currentRoute = detailReturnRoute }
+                )
 
                 AppRoute.Profile -> ProfileScreen(
                     profile = uiState.settings.userProfile,
@@ -1092,8 +1221,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     feedTitlesById = uiState.feedTitlesById,
                     onOpenSavedArticle = { article ->
                         viewModel.markArticleRead(article)
-                        detailOrigin = "profile"
-                        currentRoute = AppRoute.ArticleDetail(article.id)
+                        openDetail(article.id, "profile")
                     },
                     onOpenAllSaved = { currentRoute = AppRoute.Saved },
                     readingLists = uiState.readingLists,
@@ -1117,8 +1245,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                             feedTitlesById = listTitles,
                             onSelectArticle = { article ->
                                 viewModel.markArticleRead(article)
-                                detailOrigin = "list:$listId"
-                                currentRoute = AppRoute.ArticleDetail(article.id)
+                                openDetail(article.id, "list:$listId")
                             },
                             onToggleBookmark = viewModel::toggleBookmark,
                             onToggleRead = viewModel::toggleArticleRead,
@@ -1188,8 +1315,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                             feedTitlesById = savedTitles,
                             onSelectArticle = { article ->
                                 viewModel.markArticleRead(article)
-                                detailOrigin = "saved"
-                                currentRoute = AppRoute.ArticleDetail(article.id)
+                                openDetail(article.id, "saved")
                             },
                             onToggleBookmark = viewModel::toggleBookmark,
                             onToggleRead = viewModel::toggleArticleRead,
@@ -1306,8 +1432,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                             onSelectArticle = { article ->
                                 viewModel.rememberSearch(uiState.searchQuery)
                                 viewModel.markArticleRead(article)
-                                detailOrigin = "search"
-                                currentRoute = AppRoute.ArticleDetail(article.id)
+                                openDetail(article.id, "search")
                             },
                             onToggleBookmark = viewModel::toggleBookmark,
                             onToggleRead = viewModel::toggleArticleRead,
@@ -1576,6 +1701,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     onBack = { currentRoute = AppRoute.Settings }
                 )
             }
+            }
         }
     }
 }
@@ -1591,6 +1717,9 @@ private class LearnNavigation(
 
 @Composable
 private fun HomeTabScaffold(
+    pagerState: androidx.compose.foundation.pager.PagerState,
+    /** Con dos paneles las pestañas cambian solo desde el carril: la de Aprender tiene otro ancho. */
+    fixedTabs: Boolean,
     selectedTab: Int,
     onTabChange: (Int) -> Unit,
     uiState: dev.cpsaul.noticias.ui.viewmodel.NewsUiState,
@@ -1604,14 +1733,13 @@ private fun HomeTabScaffold(
     bottomPadding: PaddingValues
 ) {
     val existingFeedUrls = remember(uiState.feeds) { uiState.feeds.map { it.url }.toSet() }
-    val pagerState = rememberPagerState(initialPage = selectedTab, pageCount = { 3 })
 
     val currentSelectedTab by androidx.compose.runtime.rememberUpdatedState(selectedTab)
     val pagerScope = androidx.compose.runtime.rememberCoroutineScope()
 
     LaunchedEffect(selectedTab) {
         if (pagerState.currentPage != selectedTab || pagerState.currentPageOffsetFraction != 0f) {
-            pagerState.animateScrollToPage(selectedTab)
+            if (fixedTabs) pagerState.scrollToPage(selectedTab) else pagerState.animateScrollToPage(selectedTab)
         }
     }
     // La pestaña se sincroniza solo cuando el pager se asienta: reaccionar a currentPage
@@ -1685,7 +1813,7 @@ private fun HomeTabScaffold(
         PagerGestureSlop(pagerState) { userScrollEnabled ->
             HorizontalPager(
                 state = pagerState,
-                userScrollEnabled = userScrollEnabled,
+                userScrollEnabled = userScrollEnabled && !fixedTabs,
                 flingBehavior = quickPagerFling(pagerState),
                 modifier = Modifier.fillMaxSize()
             ) { page ->
