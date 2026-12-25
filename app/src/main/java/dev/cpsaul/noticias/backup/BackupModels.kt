@@ -195,7 +195,7 @@ object BackupJson {
         } catch (e: Exception) {
             throw BackupFormatException("No es JSON", e)
         }
-        if (root.optString("format") != BackupDoc.FORMAT) throw BackupFormatException("No es una copia de Pulse")
+        if (root.optString("format") != BackupDoc.FORMAT) throw BackupFormatException("No es una copia de The Voile")
         val version = root.optInt("version", 0)
         if (version < 1 || version > BackupDoc.VERSION) throw BackupFormatException("Versión de copia no admitida: $version")
         return BackupDoc(

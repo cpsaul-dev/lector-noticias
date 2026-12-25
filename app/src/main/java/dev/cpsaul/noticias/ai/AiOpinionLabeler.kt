@@ -25,7 +25,7 @@ object AiOpinionLabeler {
         val clean = detail.trim()
         val labeled = clean.startsWith(CompositeAiConnector.SOURCE_AIHUB) ||
             clean.startsWith(CompositeAiConnector.SOURCE_CHATGPT) ||
-            clean.startsWith("Pulso ")
+            clean.startsWith("The Voile ")
         return if (labeled && !clean.contains("Exception")) clean.take(300) else friendlyNucleoUnavailableMessage()
     }
 }

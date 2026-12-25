@@ -36,7 +36,7 @@ class AppLaunchRobolectricTest {
 
     private val context: Context get() = ApplicationProvider.getApplicationContext()
 
-    private val articleTitle = "Robolectric prueba el lector de Pulse"
+    private val articleTitle = "Robolectric prueba el lector de The Voile"
 
     @get:Rule(order = 0)
     val seed = object : ExternalResource() {
