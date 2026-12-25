@@ -574,7 +574,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
         runCatching {
             val sendIntent = Intent(Intent.ACTION_SEND).apply {
                 type = "text/xml"
-                putExtra(Intent.EXTRA_SUBJECT, "pulso-feeds.opml")
+                putExtra(Intent.EXTRA_SUBJECT, "the-voile-feeds.opml")
                 putExtra(Intent.EXTRA_TEXT, opmlXml)
             }
             context.startActivity(Intent.createChooser(sendIntent, null))
@@ -1235,7 +1235,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     onSignOutChatGpt = viewModel::signOutChatGpt,
                     onSelectAiSource = { mode ->
                         viewModel.setAiSourceMode(mode)
-                        // Elegir AiHub sin estar emparejada abre directamente el «¿Añadir Pulso?» de AiHub.
+                        // Elegir AiHub sin estar emparejada abre directamente el «¿Añadir The Voile?» de AiHub.
                         if (mode == AiSourceMode.AIHUB && uiState.aiHubInstalled && !uiState.aiHubConnected) {
                             viewModel.aiHubPairIntent()?.let { intent ->
                                 runCatching { aiHubPairLauncher.launch(intent) }
@@ -1253,8 +1253,8 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     onSyncNow = viewModel::syncNow,
                     onUpdateLearning = viewModel::updateLearningPreferences,
                     onDeleteLearningData = viewModel::deleteAllLearningData,
-                    onExportLearningJson = { viewModel.exportLearningData(asJson = true) { shareText(it, "pulse-aprender.json", "application/json") } },
-                    onExportLearningCsv = { viewModel.exportLearningData(asJson = false) { shareText(it, "pulse-aprender.csv", "text/csv") } },
+                    onExportLearningJson = { viewModel.exportLearningData(asJson = true) { shareText(it, "the-voile-aprender.json", "application/json") } },
+                    onExportLearningCsv = { viewModel.exportLearningData(asJson = false) { shareText(it, "the-voile-aprender.csv", "text/csv") } },
                     onSetChatGptEnabled = viewModel::setChatGptEnabled,
                     onSetChatGptConsent = viewModel::setChatGptConsentAccepted,
                     onSelectChatGptModel = viewModel::setChatGptModel,
@@ -1800,7 +1800,7 @@ private fun HomeTabScaffold(
                                 )
                             }
                             1 -> {
-                                // Artículos lleva la misma mancheta que Portada: logo, «Pulse» y la fecha
+                                // Artículos lleva la misma mancheta que Portada: logo, «The Voile» y la fecha
                                 val title = stringResource(R.string.app_name)
                                 val feedCategoriesById = uiState.feedCategoriesById
                                 FeedScreen(

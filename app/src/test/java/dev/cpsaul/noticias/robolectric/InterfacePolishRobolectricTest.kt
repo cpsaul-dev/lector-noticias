@@ -1,6 +1,7 @@
 package dev.cpsaul.noticias.robolectric
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
@@ -99,24 +100,64 @@ class InterfacePolishRobolectricTest {
             }
         }
         compose.waitForIdle()
-        compose.onNodeWithText("Pulse").assertExists()
+        compose.onNodeWithText("The Voile").assertExists()
         val brand = compose.onNodeWithTag(HEADER_BRAND_TAG).fetchSemanticsNode().boundsInRoot
         val date = compose.onNodeWithTag(HEADER_DATE_TAG).fetchSemanticsNode().boundsInRoot
         assertTrue("La fecha va debajo del logo y el nombre", date.top >= brand.bottom - 1f)
-        // 1.32.0 (Saúl, opción B): los iconos van alineados con el texto de «Pulse», en su misma línea,
-        // y la fecha empieza justo bajo la «P».
-        val name = compose.onNodeWithText("Pulse", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        // 1.32.0 (Saúl, opción B): los iconos van alineados con el texto de «The Voile», en su misma línea,
+        // y la fecha empieza justo bajo la «T».
+        val name = compose.onNodeWithText("The Voile", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         val profile = compose.onNodeWithTag(HEADER_PROFILE_TAG).fetchSemanticsNode().boundsInRoot
         val nameCenter = (name.top + name.bottom) / 2f
         val profileCenter = (profile.top + profile.bottom) / 2f
         assertTrue(
-            "Perfil va centrado con «Pulse» ($nameCenter vs $profileCenter)",
+            "Perfil va centrado con «The Voile» ($nameCenter vs $profileCenter)",
             kotlin.math.abs(nameCenter - profileCenter) <= 2f
         )
         assertTrue("La foto de perfil toca en 48 dp", profile.height >= 47f && profile.width >= 47f)
         assertTrue("La fecha va por debajo de los iconos", date.top >= profile.bottom - 1f)
-        assertTrue("La fecha empieza bajo la «P» (${date.left} vs ${name.left})", kotlin.math.abs(date.left - name.left) <= 1.5f)
+        assertTrue("La fecha empieza bajo la «T» (${date.left} vs ${name.left})", kotlin.math.abs(date.left - name.left) <= 1.5f)
         compose.onAllNodesWithContentDescription(text(R.string.nav_profile)).assertCountEquals(1)
+    }
+
+    /** En un móvil estrecho, con los tres iconos de Portada, «The Voile» se lee entero también con letra grande. */
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "w360dp-h780dp-xhdpi")
+    fun appNameIsNeverCutOnANarrowPhone() {
+        val fontScale = androidx.compose.runtime.mutableFloatStateOf(1f)
+        compose.setContent {
+            val density = androidx.compose.ui.platform.LocalDensity.current.density
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalDensity provides
+                    androidx.compose.ui.unit.Density(density, fontScale.floatValue)
+            ) {
+                MaterialTheme {
+                    MainHeader(
+                        title = text(R.string.app_name),
+                        onProfileClick = {},
+                        applyStatusBarsPadding = false,
+                        showBrand = true,
+                        actions = {
+                            repeat(2) {
+                                androidx.compose.foundation.layout.Spacer(
+                                    androidx.compose.ui.Modifier.size(48.dp)
+                                )
+                            }
+                        }
+                    )
+                }
+            }
+        }
+        listOf(1f, 1.3f, 1.6f).forEach { scale ->
+            fontScale.floatValue = scale
+            compose.waitForIdle()
+            val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            compose.onNodeWithText(text(R.string.app_name), useUnmergedTree = true).fetchSemanticsNode()
+                .config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts)
+            val layout = layouts.single()
+            assertTrue("Una sola línea con letra x$scale", layout.lineCount == 1)
+            assertTrue("El nombre no se corta con letra x$scale", !layout.isLineEllipsized(0) && !layout.didOverflowWidth)
+        }
     }
 
     @Test

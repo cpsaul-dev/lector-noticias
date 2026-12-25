@@ -60,4 +60,4 @@ La IA nunca decide sola lo que ve el lector: propone y la app comprueba sin IA (
 - **Ficha del medio:** datos de `assets/medios/perfiles.json`, cada uno con fuente y año, o «Sin dato». La IA no interviene.
 - **Idioma:** los verificadores consultados publican en español e inglés. Con un artículo en otro idioma (p. ej. alemán), la hoja de verificadores lo avisa (`VerifierCoverage`).
 
-Sigue siendo análisis, no verificación: estas funciones no consultan bases de hechos. Pulse no muestra semáforos de sesgo ni etiquetas partidistas, y la orientación de un medio nunca la pone la IA.
+Sigue siendo análisis, no verificación: estas funciones no consultan bases de hechos. The Voile no muestra semáforos de sesgo ni etiquetas partidistas, y la orientación de un medio nunca la pone la IA.

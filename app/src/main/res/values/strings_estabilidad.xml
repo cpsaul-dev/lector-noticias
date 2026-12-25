@@ -5,6 +5,6 @@
     <string name="estabilidad_sub">Arranque: %1$s · cierres en 7 días: %2$d</string>
     <string name="estabilidad_sub_empty">Aún sin datos de arranque · cierres en 7 días: %1$d</string>
     <string name="estabilidad_seconds">%1$.1f s</string>
-    <string name="estabilidad_crash_notice">Pulse se cerró por un error la última vez. ¿Mandas el informe?</string>
+    <string name="estabilidad_crash_notice">The Voile se cerró por un error la última vez. ¿Mandas el informe?</string>
     <string name="estabilidad_crash_action">Mandar</string>
 </resources>

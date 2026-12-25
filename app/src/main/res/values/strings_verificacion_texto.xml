@@ -46,14 +46,14 @@
     <string name="text_report_primary_home">%1$s · web oficial</string>
     <string name="text_report_linked_site">Enlace del artículo · %1$s</string>
     <string name="text_report_section_photo">La foto</string>
-    <string name="text_report_photo_note">Busca dónde más apareció la foto. Se abre el buscador con su dirección; Pulse no la sube. Si no sale nada, eso no demuestra que sea original.</string>
+    <string name="text_report_photo_note">Busca dónde más apareció la foto. Se abre el buscador con su dirección; The Voile no la sube. Si no sale nada, eso no demuestra que sea original.</string>
     <string name="text_report_footer">Esto no es una verificación. Un verificador además va al documento original, pregunta a quien hizo la afirmación y consulta a expertos.</string>
 
     <!-- Cómo lo cuentan (1.22.0): señales al poner juntos los medios, sin veredicto -->
     <string name="coverage_same_text">%1$s publican casi el mismo texto: no son fuentes independientes.</string>
     <string name="coverage_same_text_agency">%1$s publican casi el mismo texto de %2$s: no son fuentes independientes.</string>
     <string name="coverage_figures_differ">Las cifras no coinciden («%1$s»):</string>
-    <string name="coverage_figures_differ_note">Pulse no dice cuál es la buena. Suele deberse a la hora: los primeros datos cambian.</string>
+    <string name="coverage_figures_differ_note">The Voile no dice cuál es la buena. Suele deberse a la hora: los primeros datos cambian.</string>
     <string name="coverage_single_country">Todos los medios son de %1$s. Contrastar enfoques busca también fuera.</string>
 
     <!-- Comprobar la página original (1.22.0), sin IA -->
