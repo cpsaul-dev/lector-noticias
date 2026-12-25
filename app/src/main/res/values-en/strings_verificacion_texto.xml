@@ -46,14 +46,14 @@
     <string name="text_report_primary_home">%1$s · official site</string>
     <string name="text_report_linked_site">Article link · %1$s</string>
     <string name="text_report_section_photo">The photo</string>
-    <string name="text_report_photo_note">Find where else the photo appeared. The search engine opens with its address; Pulse does not upload it. No results does not prove it is original.</string>
+    <string name="text_report_photo_note">Find where else the photo appeared. The search engine opens with its address; The Voile does not upload it. No results does not prove it is original.</string>
     <string name="text_report_footer">This is not a fact-check. A fact-checker also goes to the original document, asks whoever made the claim and consults experts.</string>
 
     <!-- How they tell it (1.22.0): signals from putting outlets side by side, no verdict -->
     <string name="coverage_same_text">%1$s run almost the same text: they are not independent sources.</string>
     <string name="coverage_same_text_agency">%1$s run almost the same %2$s text: they are not independent sources.</string>
     <string name="coverage_figures_differ">The figures differ (“%1$s”):</string>
-    <string name="coverage_figures_differ_note">Pulse does not say which is right. Timing is the usual reason: early figures change.</string>
+    <string name="coverage_figures_differ_note">The Voile does not say which is right. Timing is the usual reason: early figures change.</string>
     <string name="coverage_single_country">All outlets are from %1$s. Contrast approaches also searches abroad.</string>
 
     <!-- Check the original page (1.22.0), no AI -->

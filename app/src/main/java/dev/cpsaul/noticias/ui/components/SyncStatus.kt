@@ -76,7 +76,7 @@ fun PullToSync(
 internal const val SYNC_RING_TAG = "sync_ring"
 
 /**
- * Círculo a la derecha de «Pulse» mientras se actualiza (1.42.1, lo eligió Saúl). Reserva siempre su
+ * Círculo a la derecha del nombre mientras se actualiza (1.43.1, lo eligió Saúl). Reserva siempre su
  * sitio: al empezar y al acabar de cargar no se mueve nada, ni las noticias ni las pestañas de tablet.
  */
 @Composable

@@ -108,6 +108,6 @@ jobs:
             gh release upload "$RELEASE_TAG" "${ASSETS[@]}" --clobber
           else
             gh release create "$RELEASE_TAG" "${ASSETS[@]}" \
-              --title "Pulso $RELEASE_TAG" \
+              --title "The Voile $RELEASE_TAG" \
               --generate-notes
           fi

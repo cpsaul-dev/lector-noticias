@@ -42,7 +42,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
-/** 1.42.1: el progreso es un círculo a la derecha del nombre y, al cargar, nada cambia de sitio. */
+/** 1.43.1: el progreso es un círculo a la derecha del nombre y, al cargar, nada cambia de sitio. */
 @RunWith(AndroidJUnit4::class)
 class SyncRingRobolectricTest {
 
