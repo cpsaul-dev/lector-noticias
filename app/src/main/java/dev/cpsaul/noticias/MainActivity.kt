@@ -725,6 +725,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                 pagerArticles.getOrNull(articlePagerState.settledPage)?.let {
                     shownId = it.id
                     viewModel.markArticleRead(it)
+                    viewModel.completeOpenedArticle(it)
                 }
             }
             AppShortcutEffect(enabled = activePage >= 0) { shortcut ->

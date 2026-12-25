@@ -2,6 +2,8 @@ package dev.cpsaul.noticias.domain.engine
 
 import dev.cpsaul.noticias.data.local.ArticleEntity
 import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
+import org.jsoup.nodes.Element
 import kotlin.math.sqrt
 
 /**
@@ -10,12 +12,14 @@ import kotlin.math.sqrt
  */
 object ReadabilityMarkdownExtractor {
 
-    fun htmlToMarkdown(html: String): String {
-        val doc = Jsoup.parse(html)
+    fun htmlToMarkdown(html: String): String = htmlToMarkdown(Jsoup.parse(html))
+
+    /** Modifica [doc]: le quita guiones, menús y avisos. */
+    fun htmlToMarkdown(doc: Document): String {
         doc.select("script, style, nav, footer, iframe, aside, noscript").remove()
         // 1.13.2: menús y avisos de la web (escuchar, favoritos, compartir, suscripción…)
         PageChromeFilter.removeChrome(doc)
-        val root = doc.selectFirst("article, main, [role=main]") ?: doc.body()
+        val root = articleRoot(doc)
         val blocks = mutableListOf<String>()
         for (el in root.select("h1, h2, h3, p, blockquote, li")) {
             val text = el.text().trim()
@@ -35,6 +39,20 @@ object ReadabilityMarkdownExtractor {
             root.text().trim()
         }
     }
+
+    /**
+     * El elemento con el texto de la noticia (1.42.0). Antes era el primer `<article>`, que en muchas
+     * webs es la tarjeta de otra noticia: ahora, el que tiene más texto en párrafos.
+     */
+    private fun articleRoot(doc: Document): Element {
+        val best = doc.select("article, [itemprop=articleBody]").maxByOrNull(::paragraphChars)
+        val main = doc.selectFirst("main, [role=main]")
+        if (best == null) return main ?: doc.body()
+        // Un <article> con solo una parte (el texto va fuera o en varios trozos): el contenedor entero.
+        return if (main != null && paragraphChars(best) * 2 < paragraphChars(main)) main else best
+    }
+
+    private fun paragraphChars(el: Element): Int = el.select("p").sumOf { it.text().length }
 
     /**
      * Extrae el primer párrafo informativo (lead) como fallback determinista (§2.1 y §4).

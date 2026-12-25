@@ -3,6 +3,7 @@ package dev.cpsaul.noticias.data.remote
 import dev.cpsaul.noticias.data.local.ArticleEntity
 import dev.cpsaul.noticias.data.local.FeedEntity
 import dev.cpsaul.noticias.data.local.ImageDiskCache
+import dev.cpsaul.noticias.domain.engine.ArticlePage
 import dev.cpsaul.noticias.domain.engine.ReadabilityMarkdownExtractor
 import dev.cpsaul.noticias.domain.engine.RecipeExtractor
 import dev.cpsaul.noticias.domain.engine.RecipeFeeds
@@ -151,13 +152,18 @@ class FeedNetworkFetcher(
             // el feed no puede contestar «sin cambios» y dejarlas fuera para siempre).
             var deferred = allFresh.size > freshItems.size
             var imagePageFetches = 0
+            // Textos del feed que parecen un extracto (1.42.0): se bajan sus páginas con tope de tiempo.
+            // Las que no quepan se completan al abrir el artículo (ver [fetchFullText]).
+            val excerptDeadline = System.nanoTime() + EXCERPT_PAGE_BUDGET_MS * 1_000_000L
             val articles = freshItems.mapNotNull { item ->
                 if (onlyRecipes && item.id in notRecipeIds) return@mapNotNull null
                 var markdown = ReadabilityMarkdownExtractor.htmlToMarkdown(item.contentHtml)
                 var truncated = false
                 val canDownload = fetchFullHtmlIfShort && item.url.startsWith("http")
                 var fullHtml: String? = null
-                if (canDownload && (markdown.length < 240 || recipeFeed)) {
+                val excerpt = !recipeFeed && markdown.length >= 240 && looksLikeExcerpt(markdown)
+                val readExcerptPage = excerpt && System.nanoTime() < excerptDeadline
+                if (canDownload && (markdown.length < 240 || recipeFeed || readExcerptPage)) {
                     if (recipeFeed) {
                         if (recipePages >= MAX_RECIPE_PAGES_PER_SYNC || System.nanoTime() > recipeDeadline) {
                             // Sin tiempo para la ficha: la receta espera a la próxima sincronización.
@@ -168,14 +174,18 @@ class FeedNetworkFetcher(
                     }
                     fullHtml = downloadText(item.url, pageClient)
                 }
-                if (!fullHtml.isNullOrBlank() && markdown.length < 240) {
-                    val extracted = ReadabilityMarkdownExtractor.htmlToMarkdown(fullHtml)
-                    if (extracted.length > markdown.length) {
-                        markdown = extracted
+                if (!fullHtml.isNullOrBlank() && (markdown.length < 240 || readExcerptPage)) {
+                    val page = ArticlePage.extract(fullHtml)
+                    val samePiece = !excerpt || ArticlePage.covers(page.markdown, markdown)
+                    if (page.markdown.length > markdown.length && samePiece) {
+                        markdown = page.markdown
                     }
-                    if (looksPaywalledOrTruncated(fullHtml, markdown)) {
+                    if (looksPaywalledOrTruncated(fullHtml, page, markdown) || (!samePiece && endsCut(markdown))) {
                         truncated = true
                     }
+                } else if (excerpt) {
+                    // Sin su página no se sabe si el feed lo trae todo: solo se marca si acaba cortado.
+                    truncated = endsCut(markdown)
                 } else if (canDownload && markdown.length < 240) {
                     truncated = true
                 } else if (!canDownload && markdown.length < 180) {
@@ -252,7 +262,22 @@ class FeedNetworkFetcher(
         )
     }
 
-    private fun looksPaywalledOrTruncated(html: String, markdown: String): Boolean {
+    /** Artículo completo sacado de su página: [text] y si aun así el medio solo enseña una parte. */
+    data class FullText(val text: String, val truncated: Boolean)
+
+    /**
+     * Baja la página del artículo y saca su texto entero (1.42.0). Se usa al abrir uno que llegó
+     * cortado. Null si la página no contesta.
+     */
+    fun fetchFullText(pageUrl: String): FullText? {
+        if (!pageUrl.startsWith("http")) return null
+        val html = downloadText(pageUrl, pageClient)?.takeIf { it.isNotBlank() } ?: return null
+        val page = ArticlePage.extract(html)
+        return FullText(page.markdown.take(MAX_MARKDOWN_CHARS), looksPaywalledOrTruncated(html, page, page.markdown))
+    }
+
+    private fun looksPaywalledOrTruncated(html: String, page: ArticlePage, markdown: String): Boolean {
+        if (page.subscribersOnly && markdown.length < EXCERPT_CHARS) return true
         if (markdown.length >= 900) return false
         val lower = html.lowercase()
         return PAYWALL_MARKERS.any { it in lower } || markdown.length < 240
@@ -415,6 +440,24 @@ class FeedNetworkFetcher(
         private const val MAX_TEXT_BYTES = 2 * 1024 * 1024
         /** Longest article body stored; longer extractions are page boilerplate, not the story. */
         const val MAX_MARKDOWN_CHARS = 40_000
+
+        /** Un texto de feed más corto que esto puede ser solo la entradilla o los primeros párrafos. */
+        const val EXCERPT_CHARS = 1_500
+
+        /** Tiempo total por fuente y sincronización para bajar las páginas de los extractos. */
+        const val EXCERPT_PAGE_BUDGET_MS = 20_000L
+
+        private val cutEnding = Regex(
+            """(\.\.\.|…|\[…]|\[\.\.\.]|seguir leyendo|leer m[aá]s|sigue leyendo|read more|continue reading|weiterlesen|mehr lesen)\W*$""",
+            RegexOption.IGNORE_CASE
+        )
+
+        /** El texto acaba en «…», «Seguir leyendo», «Weiterlesen»… */
+        fun endsCut(markdown: String): Boolean = cutEnding.containsMatchIn(markdown.trimEnd().takeLast(80))
+
+        /** ¿Puede faltarle texto a lo que trae el feed? */
+        fun looksLikeExcerpt(markdown: String): Boolean = markdown.length < EXCERPT_CHARS || endsCut(markdown)
+
         private const val BASE_BACKOFF_MS = 60_000L
         private const val MAX_BACKOFF_MS = 24 * 60 * 60_000L
         private val PAYWALL_MARKERS = listOf(

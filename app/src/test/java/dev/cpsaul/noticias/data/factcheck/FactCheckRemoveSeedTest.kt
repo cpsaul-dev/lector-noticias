@@ -88,6 +88,7 @@ private class FakeNewsDaoForSeed : NewsDao {
     override suspend fun getArticleOwners() = emptyList<dev.cpsaul.noticias.data.local.ArticleOwner>()
     override suspend fun insertNewArticles(articles: List<ArticleEntity>) {}
     override fun observeArticleList(): Flow<List<dev.cpsaul.noticias.data.local.ArticleListRow>> = MutableStateFlow(emptyList())
+    override suspend fun updateArticleBody(articleId: String, body: String, isTruncated: Boolean) = Unit
     override suspend fun getArticleBody(articleId: String): String? = null
     override fun observeArticles(): Flow<List<ArticleEntity>> = MutableStateFlow(emptyList())
     override fun observeBookmarkedArticles(): Flow<List<ArticleEntity>> = MutableStateFlow(emptyList())
