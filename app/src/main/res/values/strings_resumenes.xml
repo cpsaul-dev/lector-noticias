@@ -8,14 +8,14 @@
     <string name="resumen_hour_action">Hora</string>
     <string name="resumen_weekly_row">Informe semanal</string>
     <string name="resumen_weekly_sub">Los lunes, lo que leíste y aprendiste en la semana.</string>
-    <string name="resumen_weekly_title">Tu semana en The Voile</string>
+    <string name="resumen_weekly_title">Tu semana en DeVoile</string>
     <string name="resumen_weekly_view">Ver mi semana</string>
     <string name="resumen_weekly_view_sub">Los últimos 7 días, solo con datos de este móvil.</string>
     <string name="resumen_weekly_view_action">Ver</string>
     <string name="resumen_weekly_empty">Esta semana aún no has leído ni repasado nada.</string>
     <string name="resumen_channel_daily">Resumen diario</string>
     <string name="resumen_channel_weekly">Informe semanal</string>
-    <string name="resumen_notifications_off">The Voile no tiene permiso para avisar. Actívalo en los ajustes de Android.</string>
+    <string name="resumen_notifications_off">DeVoile no tiene permiso para avisar. Actívalo en los ajustes de Android.</string>
     <plurals name="resumen_read">
         <item quantity="one">Leíste %1$d artículo (la semana anterior, %2$d).</item>
         <item quantity="other">Leíste %1$d artículos (la semana anterior, %2$d).</item>

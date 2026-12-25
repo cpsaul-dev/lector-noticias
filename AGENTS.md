@@ -1,6 +1,6 @@
 # Lector de Noticias — AI Software Factory Memory (`AGENTS.md` / `CLAUDE.md`)
 
-App Android **The Voile** (antes Pulse): **Lector de Noticias Híbrido Local-First con IA y Núcleo Hub** (`cpsaul-dev/lector-noticias`, paquete `dev.cpsaul.noticias`).
+App Android **DeVoile** (antes The Voile y Pulse): **Lector de Noticias Híbrido Local-First con IA y Núcleo Hub** (`cpsaul-dev/lector-noticias`, paquete `dev.cpsaul.noticias`).
 **Documento fundacional:** [`docs/MANIFIESTO_TECNICO.md`](docs/MANIFIESTO_TECNICO.md) ([Google Doc original](https://docs.google.com/document/d/1WS93lBJrWWi9k4QurEK6lP5N_ITcPUOoCGu7tBvei3g/edit)).
 
 ## 1. Principio de Operación (5-Layer Software Factory)

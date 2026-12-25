@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <plurals name="portada_audio_intro">
-        <item quantity="one">The Voile front page, %1$s. Today, %2$d story.</item>
-        <item quantity="other">The Voile front page, %1$s. Today, %2$d stories.</item>
+        <item quantity="one">DeVoile front page, %1$s. Today, %2$d story.</item>
+        <item quantity="other">DeVoile front page, %1$s. Today, %2$d stories.</item>
     </plurals>
     <string name="portada_audio_story">Story %1$d of %2$d, from %3$s.</string>
     <string name="portada_audio_story_no_source">Story %1$d of %2$d.</string>

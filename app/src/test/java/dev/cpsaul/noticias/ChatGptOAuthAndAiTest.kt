@@ -52,7 +52,7 @@ class ChatGptOAuthAndAiTest {
         )
 
         assertTrue(url.contains("client_id=${ChatGptOAuthConfig.DYNAMIC_CLIENT_ID}"))
-        assertTrue(url.contains("agent_name_hint=The+Voile"))
+        assertTrue(url.contains("agent_name_hint=DeVoile"))
         assertTrue(url.contains("ext_agent_host_id=urn%3Auuid%3A"))
         assertTrue(url.contains("chatgpt.tokens.use.direct"))
         assertTrue(url.contains("code_challenge_method=S256"))

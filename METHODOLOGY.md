@@ -1,16 +1,16 @@
-# How The Voile checks the news
+# How DeVoile checks the news
 
-Public, auditable sheet for The Voile, an Android news reader. It is written for journalists, fact-checkers, librarians and researchers who want to review how the app works and help improve it. No programming knowledge needed.
+Public, auditable sheet for DeVoile, an Android news reader. It is written for journalists, fact-checkers, librarians and researchers who want to review how the app works and help improve it. No programming knowledge needed.
 
 - App version described: **1.8.0**. Last review of this sheet: **8 December 2026**.
 - License of this sheet and of the outlet table (`app/src/main/assets/medios/perfiles.json`): **CC BY 4.0** (see [LICENSE-DOCS.md](LICENSE-DOCS.md)).
 - Spanish version (reference): [METODOLOGIA.md](METODOLOGIA.md).
 
-## 1. What The Voile is and is not
+## 1. What DeVoile is and is not
 
-The Voile helps you see the same story from several points of view. **It is not a fact-checker** and **gives no verdicts of its own**. When it shows a verdict, it is a named fact-checker's, with link and date.
+DeVoile helps you see the same story from several points of view. **It is not a fact-checker** and **gives no verdicts of its own**. When it shows a verdict, it is a named fact-checker's, with link and date.
 
-Starting point: **nobody is neutral**. No outlet, no measurement method, no fact-checker and not The Voile's AI either is free of bias. The Voile does not promise "unbiased news": it tries to show different angles, where each one speaks from, and the limits of what is known.
+Starting point: **nobody is neutral**. No outlet, no measurement method, no fact-checker and not DeVoile's AI either is free of bias. DeVoile does not promise "unbiased news": it tries to show different angles, where each one speaks from, and the limits of what is known.
 
 ## 2. Principles
 
@@ -30,11 +30,11 @@ Starting point: **nobody is neutral**. No outlet, no measurement method, no fact
 | P8 | Leaning as sourced data | A measurement with method, author and year, or nothing. |
 | P9 | Fail honestly | No network, no AI or only one outlet: the app says so and does not fill the gap. |
 
-## 3. What the AI does and what The Voile checks afterwards
+## 3. What the AI does and what DeVoile checks afterwards
 
 Every request carries the rule "use only the text; do not add figures, dates, names, roles, places or facts; never label outlets or people politically or ideologically". Exact prompts: [`templates_empty.json`](app/src/main/assets/ai-templates/templates_empty.json).
 
-| Feature | What The Voile asks the AI | What The Voile checks without AI | If it fails |
+| Feature | What DeVoile asks the AI | What DeVoile checks without AI | If it fails |
 |---|---|---|---|
 | Summary | Three points and the figures and deadlines as written | Every figure (with its scale), proper name, label, judgement word and quotation is in the article | Line removed and flagged; if over a third is lost, nothing is shown |
 | Context | What you need to know to understand the text, **according to the text itself**, each point with a verbatim quote | Quote appears word for word; no new data | Point removed and flagged |
@@ -55,11 +55,11 @@ With **Verify › Debatable points**, a discreet note appears **under the paragr
 
 ## 5. Fact-checkers consulted
 
-Maldita.es (Spain, Spanish; no ClaimReview on its pages, so The Voile shows "Related fact-check" without verdict), Newtral (Spain), Chequeado (Argentina), Full Fact (UK), and Google Fact Check Tools with the user's own API key. Matching is **by words, without AI**, and The Voile shows the article sentence it matched. **Known gap:** no German-language fact-checkers yet; for Austrian stories the app says so.
+Maldita.es (Spain, Spanish; no ClaimReview on its pages, so DeVoile shows "Related fact-check" without verdict), Newtral (Spain), Chequeado (Argentina), Full Fact (UK), and Google Fact Check Tools with the user's own API key. Matching is **by words, without AI**, and DeVoile shows the article sentence it matched. **Known gap:** no German-language fact-checkers yet; for Austrian stories the app says so.
 
-## 6. How an outlet's leaning is measured (and what The Voile uses)
+## 6. How an outlet's leaning is measured (and what DeVoile uses)
 
-Audience position surveys (Pew 2017, Reuters DNR 2017), public perception, expert surveys, content analysis by balanced panels (Ad Fontes, AllSides), crowdsourced content analysis (Budak, Goel & Rao 2016: differences between mainstream outlets are small; bias lies mostly in story selection and whom they criticise), automated text measures (Groseclose & Milyo 2005; Gentzkow & Shapiro 2010), editorial ratings (Media Bias/Fact Check — **not used** by The Voile), and legal self-declaration (Austria's § 25 (4) MedienG "grundlegende Richtung").
+Audience position surveys (Pew 2017, Reuters DNR 2017), public perception, expert surveys, content analysis by balanced panels (Ad Fontes, AllSides), crowdsourced content analysis (Budak, Goel & Rao 2016: differences between mainstream outlets are small; bias lies mostly in story selection and whom they criticise), automated text measures (Groseclose & Milyo 2005; Gentzkow & Shapiro 2010), editorial ratings (Media Bias/Fact Check — **not used** by DeVoile), and legal self-declaration (Austria's § 25 (4) MedienG "grundlegende Richtung").
 
 The **outlet profile** (tap the outlet's name in the reader) shows, from most to least solid: verifiable facts (ownership, publisher), what the outlet says about itself (verbatim), published measurements with author, year and method, or "No data". No colours, no single bias score, no sorting or filtering by leaning.
 

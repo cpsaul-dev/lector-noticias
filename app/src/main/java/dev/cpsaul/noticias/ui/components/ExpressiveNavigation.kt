@@ -75,8 +75,8 @@ data class NavDestination(
 
 /**
  * §1 y §2 Cabecera principal, Fiordo sobrio con botones escritos (sin iconos de Material).
- * Con [showBrand] (Portada y Artículos): logo y «The Voile» solos en la primera línea; debajo, la fecha a la
- * izquierda y [leadingActions], [actions] y «Perfil» a la derecha. «The Voile» queda por encima de los botones. Sin filetes ni tipografía de diario
+ * Con [showBrand] (Portada y Artículos): logo y «DeVoile» solos en la primera línea; debajo, la fecha a la
+ * izquierda y [leadingActions], [actions] y «Perfil» a la derecha. «DeVoile» queda por encima de los botones. Sin filetes ni tipografía de diario
  * (1.29.1: a Saúl no le gustó la mancheta de periódico de 1.29.0).
  * Sin él (Aprender), el título de la sección con la fecha encima y las acciones escritas a la derecha.
  */
@@ -102,8 +102,8 @@ fun MainHeader(
             .let { if (applyStatusBarsPadding) it.statusBarsPadding() else it }
     ) {
         if (showBrand) {
-            // 1.32.0 (Saúl, opción B): iconos de trazo fino en la línea de «The Voile», centrados con su
-            // texto, y Perfil con tu foto en círculo. Debajo, solo la fecha, empezando bajo la «T».
+            // 1.32.0 (Saúl, opción B): iconos de trazo fino en la línea de «DeVoile», centrados con su
+            // texto, y Perfil con tu foto en círculo. Debajo, solo la fecha, empezando bajo la «D».
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -206,7 +206,7 @@ internal fun rememberHeaderDate(): String {
     }
 }
 
-/** Ancho del logo de Pulse y hueco hasta el nombre: la fecha empieza justo bajo la «T». */
+/** Ancho del logo de Pulse y hueco hasta el nombre: la fecha empieza justo bajo la «D». */
 internal val HEADER_MARK_WIDTH = 26.dp
 internal val HEADER_MARK_GAP = 8.dp
 

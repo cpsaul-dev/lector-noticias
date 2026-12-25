@@ -1,5 +1,5 @@
 name: Revisión de la metodología
-description: Para periodistas, verificadores e investigadores que revisan cómo verifica The Voile.
+description: Para periodistas, verificadores e investigadores que revisan cómo verifica DeVoile.
 title: "[Revisión] "
 labels: ["verificación", "metodología"]
 body:
@@ -25,7 +25,7 @@ body:
   - type: textarea
     id: hoy
     attributes:
-      label: Qué hace The Voile hoy
+      label: Qué hace DeVoile hoy
     validations:
       required: true
   - type: textarea
