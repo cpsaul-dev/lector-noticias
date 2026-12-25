@@ -69,7 +69,7 @@ fun TopTabsBar(
             modifier = Modifier.fillMaxWidth().height(BAR_HEIGHT).padding(start = layout.pageMargin, end = endPadding),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Brand(title, isSyncing, modifier = if (layout.stackedTopBar) Modifier.weight(1f) else Modifier)
+            Brand(title, isSyncing, modifier = if (layout.stackedTopBar) Modifier.weight(1f) else Modifier.padding(end = Fiordo.gapSmall))
             if (!layout.stackedTopBar) {
                 Tabs(tabs, selectedIndex, onSelect, PaddingValues(horizontal = Fiordo.gap), Arrangement.Center, Modifier.weight(1f))
             }

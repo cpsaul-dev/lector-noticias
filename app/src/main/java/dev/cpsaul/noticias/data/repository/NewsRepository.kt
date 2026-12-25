@@ -419,27 +419,32 @@ class NewsRepository(
         val silent = java.util.concurrent.atomic.AtomicInteger(0)
         val anyAnswer = java.util.concurrent.atomic.AtomicBoolean(false)
         fun looksOffline() = !anyAnswer.get() && silent.get() >= minOf(OFFLINE_AFTER_SILENT_FEEDS, feeds.size)
-        feeds.map { feed ->
+        /** true si la fuente se ha pedido; false si se ha saltado porque parecía que no había internet. */
+        suspend fun syncOne(feed: FeedEntity): Boolean {
             val known = ArticleOwnership.knownItemIds(feed.id, owners)
-            async {
-                val result = semaphore.withPermit {
-                    if (looksOffline()) {
-                        null
-                    } else {
-                        fetcher.fetchFeed(feed, known, ignoreBackoff = ignoreBackoff).also {
-                            if (it.error == FeedNetworkFetcher.NO_RESPONSE) silent.incrementAndGet() else anyAnswer.set(true)
-                        }
-                    }
-                } ?: return@async
-                saveLock.withLock {
-                    if (result.error != null) {
-                        errors += "${result.feed.title}: ${result.error}"
-                    } else {
-                        totalNew += saveSyncResult(feed, result.feed, result.newArticles, owners, result.editorialTopItemIds)
+            val result = semaphore.withPermit {
+                if (looksOffline()) {
+                    null
+                } else {
+                    fetcher.fetchFeed(feed, known, ignoreBackoff = ignoreBackoff).also {
+                        if (it.error == FeedNetworkFetcher.NO_RESPONSE) silent.incrementAndGet() else anyAnswer.set(true)
                     }
                 }
+            } ?: return false
+            saveLock.withLock {
+                if (result.error != null) {
+                    errors += "${result.feed.title}: ${result.error}"
+                } else {
+                    totalNew += saveSyncResult(feed, result.feed, result.newArticles, owners, result.editorialTopItemIds)
+                }
             }
-        }.awaitAll()
+            return true
+        }
+        val asked = feeds.map { feed -> async { syncOne(feed) } }.awaitAll()
+        // Si al final sí contestó una fuente lenta, había internet: se piden las que se saltaron (1.43.1).
+        if (anyAnswer.get()) {
+            feeds.filterIndexed { index, _ -> !asked[index] }.map { feed -> async { syncOne(feed) } }.awaitAll()
+        }
 
         if (feeds.isNotEmpty() && looksOffline()) {
             return@coroutineScope SyncSummary(feeds.size, 0, errors, noConnection = true)

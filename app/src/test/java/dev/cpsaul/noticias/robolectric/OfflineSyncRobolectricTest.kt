@@ -101,6 +101,17 @@ class OfflineSyncRobolectricTest {
         assertEquals(12, requests.get())
     }
 
+    /** Una fuente lenta contesta cuando las demás ya parecían «sin internet»: no se salta ninguna. */
+    @Test
+    fun aSlowAnswerDoesNotSkipTheOtherFeeds() = runBlocking {
+        addFeeds(12)
+        val slow = { url: String -> ("/f0.xml" in url).also { if (it) Thread.sleep(500) } }
+        val summary = repository(answers = slow).syncAllFeeds(syncOpenFactCheck = false, ignoreBackoff = true)
+
+        assertFalse(summary.noConnection)
+        assertEquals(12, requests.get())
+    }
+
     @Test
     fun deepLIsNotCalledOffline() = runBlocking {
         val res = repository(online = false).translateBlocksWithDeepL("a", listOf("Guten Tag"), "es")
