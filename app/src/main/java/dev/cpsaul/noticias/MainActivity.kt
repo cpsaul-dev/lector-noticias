@@ -1680,6 +1680,7 @@ private fun HomeTabScaffold(
             applyStatusBarsPadding = false,
             profilePhoto = uiState.settings.userProfile.photoBytes,
             profileName = uiState.settings.userProfile.displayName,
+            isSyncing = uiState.isSyncing,
             // 1.32.0: iconos de trazo fino (auriculares, lupa) y Perfil con tu foto en círculo.
             // 1.18.0: en Portada, «Escuchar» el resumen hablado (tipo pódcast), a la izquierda.
             leadingActions = {
@@ -1734,6 +1735,7 @@ private fun HomeTabScaffold(
                     onProfileClick = onProfileClick,
                     profilePhoto = uiState.settings.userProfile.photoBytes,
                     profileName = uiState.settings.userProfile.displayName,
+                    isSyncing = uiState.isSyncing,
                     modifier = Modifier.padding(top = innerPadding.calculateTopPadding()),
                     actions = {
                         if (pagerState.targetPage == 0) {
@@ -1810,7 +1812,6 @@ private fun HomeTabScaffold(
                                     categories = uiState.categories,
                                     selectedCategory = uiState.selectedCategory,
                                     searchQuery = "",
-                                    isSyncing = uiState.isSyncing,
                                     isOffline = uiState.isOffline,
                                     isAddingFeed = uiState.isAddingFeed,
                                     onSearchChange = viewModel::setSearchQuery,

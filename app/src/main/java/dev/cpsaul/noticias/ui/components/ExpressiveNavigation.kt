@@ -87,6 +87,8 @@ fun MainHeader(
     showBrand: Boolean = false,
     profilePhoto: ByteArray? = null,
     profileName: String = "",
+    /** Con [showBrand], gira un círculo a la derecha de «Pulse» (1.42.1). */
+    isSyncing: Boolean = false,
     leadingActions: @Composable RowScope.() -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {}
 ) {
@@ -122,6 +124,7 @@ fun MainHeader(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    SyncRing(isSyncing, Modifier.padding(start = 4.dp))
                 }
                 leadingActions()
                 actions()
