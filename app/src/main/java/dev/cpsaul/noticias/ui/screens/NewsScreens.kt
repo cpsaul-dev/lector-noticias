@@ -330,20 +330,19 @@ fun BriefingScreen(
                     drawStopIndicator = {},
                     gapSize = 0.dp
                 )
-                if (isSyncing) {
-                    LoadingIndicator(modifier = Modifier.size(24.dp))
-                } else {
-                    IconButton(
-                        onClick = onSyncNow,
-                        modifier = Modifier.size(Fiordo.minTouch)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Sync,
-                            contentDescription = stringResource(R.string.action_sync_now),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
+                // El botón no se cambia por un indicador: era más bajo y las noticias saltaban 24 dp.
+                // El progreso se ve en la cabecera (SyncRing).
+                IconButton(
+                    onClick = onSyncNow,
+                    enabled = !isSyncing,
+                    modifier = Modifier.size(Fiordo.minTouch)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Sync,
+                        contentDescription = stringResource(R.string.action_sync_now),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
             }
         }
@@ -365,7 +364,6 @@ fun BriefingScreen(
                 Column {
                     header()
                     if (layout.topTabs) {
-                        dev.cpsaul.noticias.ui.components.SyncProgressLine(isSyncing)
                         Spacer(modifier = Modifier.height(Fiordo.gapLarge))
                     }
                     if (isOffline) dev.cpsaul.noticias.ui.components.OfflineNotice(sideMargin = if (layout.topTabs) 0.dp else Fiordo.gutter)
@@ -852,7 +850,6 @@ fun FeedScreen(
     categories: List<String>,
     selectedCategory: String?,
     searchQuery: String,
-    isSyncing: Boolean,
     isAddingFeed: Boolean,
     onSearchChange: (String) -> Unit,
     onSelectCategory: (String?) -> Unit,
@@ -940,7 +937,6 @@ fun FeedScreen(
     dev.cpsaul.noticias.ui.components.PullToSync(onSync = onSyncNow, modifier = modifier) {
         Column(modifier = Modifier.fillMaxSize()) {
             header()
-            dev.cpsaul.noticias.ui.components.SyncProgressLine(isSyncing)
             if (isOffline) dev.cpsaul.noticias.ui.components.OfflineNotice(sideMargin = if (layout.topTabs) layout.pageMargin else Fiordo.gutter)
 
             if (sections.size > 1 && !layout.topTabs) {

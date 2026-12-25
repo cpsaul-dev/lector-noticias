@@ -58,6 +58,7 @@ fun TopTabsBar(
     profilePhoto: ByteArray?,
     profileName: String,
     modifier: Modifier = Modifier,
+    isSyncing: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {}
 ) {
     val layout = LocalAdaptiveLayout.current
@@ -68,7 +69,7 @@ fun TopTabsBar(
             modifier = Modifier.fillMaxWidth().height(BAR_HEIGHT).padding(start = layout.pageMargin, end = endPadding),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Brand(title, modifier = if (layout.stackedTopBar) Modifier.weight(1f) else Modifier)
+            Brand(title, isSyncing, modifier = if (layout.stackedTopBar) Modifier.weight(1f) else Modifier.padding(end = Fiordo.gapSmall))
             if (!layout.stackedTopBar) {
                 Tabs(tabs, selectedIndex, onSelect, PaddingValues(horizontal = Fiordo.gap), Arrangement.Center, Modifier.weight(1f))
             }
@@ -89,7 +90,7 @@ fun TopTabsBar(
 }
 
 @Composable
-private fun Brand(title: String, modifier: Modifier) {
+private fun Brand(title: String, isSyncing: Boolean, modifier: Modifier) {
     val date = rememberHeaderDate()
     Column(modifier = modifier) {
         Row(
@@ -99,6 +100,7 @@ private fun Brand(title: String, modifier: Modifier) {
         ) {
             PulseMark()
             Text(text = title, style = FiordoText.masthead, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+            SyncRing(isSyncing, Modifier.padding(start = 4.dp))
         }
         if (date.isNotBlank()) {
             Text(

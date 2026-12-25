@@ -88,6 +88,8 @@ fun MainHeader(
     showBrand: Boolean = false,
     profilePhoto: ByteArray? = null,
     profileName: String = "",
+    /** Con [showBrand], gira un círculo a la derecha del nombre (1.43.1). */
+    isSyncing: Boolean = false,
     leadingActions: @Composable RowScope.() -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {}
 ) {
@@ -125,6 +127,7 @@ fun MainHeader(
                         // Con letra grande el nombre se reduce un poco antes que cortarse.
                         autoSize = TextAutoSize.StepBased(minFontSize = 18.sp, maxFontSize = FiordoText.masthead.fontSize)
                     )
+                    SyncRing(isSyncing, Modifier.padding(start = 4.dp))
                 }
                 leadingActions()
                 actions()

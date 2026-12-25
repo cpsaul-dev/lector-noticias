@@ -10,10 +10,8 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshState
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -61,7 +59,7 @@ class OfflineUiRobolectricTest {
         assertEquals(0f, state.distanceFraction, 0.001f)
     }
 
-    private fun showArticles(isSyncing: Boolean, isOffline: Boolean) = compose.setContent {
+    private fun showArticles(isOffline: Boolean) = compose.setContent {
         MaterialTheme {
             FeedScreen(
                 articles = listOf(RobolectricDb.article(id = "a", title = "Noticia guardada", body = "Texto.")),
@@ -70,7 +68,6 @@ class OfflineUiRobolectricTest {
                 categories = emptyList(),
                 selectedCategory = null,
                 searchQuery = "",
-                isSyncing = isSyncing,
                 isAddingFeed = false,
                 onSearchChange = {},
                 onSelectCategory = {},
@@ -89,17 +86,8 @@ class OfflineUiRobolectricTest {
 
     @Test
     fun offlineShowsTheNoticeAndTheSavedNews() {
-        showArticles(isSyncing = false, isOffline = true)
+        showArticles(isOffline = true)
         compose.onNodeWithText(text(R.string.offline_notice)).assertIsDisplayed()
-        compose.onAllNodesWithText("Noticia guardada").onFirst().assertIsDisplayed()
-        compose.onAllNodesWithTag("sync_line").assertCountEquals(0)
-    }
-
-    @Test
-    fun syncingShowsOnlyAThinLine() {
-        showArticles(isSyncing = true, isOffline = false)
-        compose.onNodeWithTag("sync_line").assertExists()
-        compose.onAllNodesWithText(text(R.string.offline_notice)).assertCountEquals(0)
         compose.onAllNodesWithText("Noticia guardada").onFirst().assertIsDisplayed()
     }
 }
