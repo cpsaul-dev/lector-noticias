@@ -563,6 +563,26 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         return full
     }
 
+    /** Artículos cuya página ya se miró en esta sesión: no se vuelve a pedir cada vez que se abren. */
+    private val fullTextTried: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
+
+    /**
+     * Al abrir un artículo que llegó cortado, baja el texto entero de su página (1.42.0). Al guardarlo,
+     * la lista se relee y el lector pasa solo al texto nuevo. Sin red no hace nada y se reintenta luego.
+     */
+    fun completeOpenedArticle(article: ArticleEntity) {
+        if (!network.isOnline() || !fullTextTried.add(article.id)) return
+        viewModelScope.launch {
+            try {
+                repository.completeArticle(article)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                fullTextTried.remove(article.id)
+            }
+        }
+    }
+
     private val _uiState = MutableStateFlow(NewsUiState())
     val uiState: StateFlow<NewsUiState> = _uiState.asStateFlow()
 

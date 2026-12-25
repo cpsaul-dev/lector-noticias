@@ -1,7 +1,7 @@
 package dev.cpsaul.noticias.data.remote
 
 import dev.cpsaul.noticias.data.local.ArticleEntity
-import dev.cpsaul.noticias.domain.engine.ReadabilityMarkdownExtractor
+import dev.cpsaul.noticias.domain.engine.ArticlePage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -140,7 +140,7 @@ class WebNewsSearch(
                 src.buffer.readUtf8(minOf(src.buffer.size, MAX_PAGE_BYTES))
             }
         }
-        val markdown = ReadabilityMarkdownExtractor.htmlToMarkdown(html).trim()
+        val markdown = ArticlePage.extract(html).markdown.trim()
         if (markdown.length < MIN_TEXT_CHARS) return null
         return ArticleEntity(
             // País e idioma del ámbito en el id, para enseñarlos en el contraste: «web:AT:de:…».

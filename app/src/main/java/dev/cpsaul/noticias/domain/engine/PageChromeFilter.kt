@@ -36,9 +36,16 @@ object PageChromeFilter {
             // Un envoltorio con casi todo el texto (un <form> que envuelve la página, una clase rara en
             // el <article>) no es un menú: se deja.
             if (bodyLength > 0 && el.text().length * 100 > bodyLength * 40) return@forEach
+            // 1.42.0: en páginas con muchas otras noticias, el artículo entero no llega al 40 %.
+            if (holdsArticleText(el)) return@forEach
             el.remove()
         }
     }
+
+    /** Varios párrafos largos: es el texto de la noticia aunque su clase diga «paywall» o «share». */
+    private fun holdsArticleText(el: Element): Boolean =
+        !el.hasAttr("hidden") && el.tagName() != "template" &&
+            el.select("p").count { it.text().length >= 120 } >= 4
 
     private fun looksLikeChrome(el: Element): Boolean {
         val names = (el.classNames() + el.id()).filter { it.isNotBlank() }

@@ -403,6 +403,10 @@ interface NewsDao {
     @Query("SELECT content_markdown FROM articles WHERE id = :articleId LIMIT 1")
     suspend fun getArticleBody(articleId: String): String?
 
+    /** El texto entero de un artículo que llegó cortado (1.42.0). */
+    @Query("UPDATE articles SET content_markdown = :body, is_truncated = :isTruncated WHERE id = :articleId")
+    suspend fun updateArticleBody(articleId: String, body: String, isTruncated: Boolean)
+
     @Query("SELECT * FROM articles WHERE is_bookmarked = 1 ORDER BY published_at DESC")
     fun observeBookmarkedArticles(): Flow<List<ArticleEntity>>
 

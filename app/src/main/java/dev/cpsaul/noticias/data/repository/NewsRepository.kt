@@ -110,6 +110,25 @@ class NewsRepository(
         val body = runCatching { dao.getArticleBody(article.id) }.getOrNull() ?: return article
         return article.copy(contentMarkdown = body)
     }
+    /**
+     * Si al artículo le falta texto, lo baja de su página y lo guarda (1.42.0): el feed traía solo un
+     * extracto, o no dio tiempo a bajar la página al sincronizar. Solo cambia el texto si el nuevo es
+     * bastante más largo. Devuelve el artículo completo, o null si se queda como estaba.
+     */
+    suspend fun completeArticle(article: ArticleEntity): ArticleEntity? =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val stored = withFullBody(article)
+            if (!needsFullText(stored)) return@withContext null
+            val page = fetcher.fetchFullText(stored.url) ?: return@withContext null
+            if (page.text.length < stored.contentMarkdown.length * FULL_TEXT_MIN_GAIN ||
+                !dev.cpsaul.noticias.domain.engine.ArticlePage.covers(page.text, stored.contentMarkdown)
+            ) {
+                return@withContext null
+            }
+            dao.updateArticleBody(stored.id, page.text, page.truncated)
+            stored.copy(contentMarkdown = page.text, isTruncated = page.truncated)
+        }
+
     fun observeBookmarkedArticles(): Flow<List<ArticleEntity>> =
         dao.observeBookmarkedArticles().healingCursorFailures()
 
@@ -852,6 +871,15 @@ class NewsRepository(
     }
 
     companion object {
+        /** El texto de la página tiene que ser al menos un 20 % más largo para cambiar el guardado. */
+        private const val FULL_TEXT_MIN_GAIN = 1.2
+
+        /** ¿Puede faltarle texto? Las recetas ya traen su ficha y no se tocan. */
+        fun needsFullText(article: ArticleEntity): Boolean =
+            article.url.startsWith("http") &&
+                (article.isTruncated || FeedNetworkFetcher.looksLikeExcerpt(article.contentMarkdown)) &&
+                !dev.cpsaul.noticias.domain.engine.RecipeExtractor.looksLikeRecipe(article.contentMarkdown)
+
         /** Fotos que baja como mucho cada precarga de Portada. */
         const val PREFETCH_IMAGES_MAX = 20
 
