@@ -2,8 +2,8 @@
 <!-- 1.18.0: resumen hablado de Portada. Archivo aparte para no chocar con otros cambios. -->
 <resources>
     <plurals name="portada_audio_intro">
-        <item quantity="one">Portada de The Voile, %1$s. Hoy, %2$d historia.</item>
-        <item quantity="other">Portada de The Voile, %1$s. Hoy, %2$d historias.</item>
+        <item quantity="one">Portada de DeVoile, %1$s. Hoy, %2$d historia.</item>
+        <item quantity="other">Portada de DeVoile, %1$s. Hoy, %2$d historias.</item>
     </plurals>
     <string name="portada_audio_story">Historia %1$d de %2$d, de %3$s.</string>
     <string name="portada_audio_story_no_source">Historia %1$d de %2$d.</string>

@@ -100,27 +100,27 @@ class InterfacePolishRobolectricTest {
             }
         }
         compose.waitForIdle()
-        compose.onNodeWithText("The Voile").assertExists()
+        compose.onNodeWithText("DeVoile").assertExists()
         val brand = compose.onNodeWithTag(HEADER_BRAND_TAG).fetchSemanticsNode().boundsInRoot
         val date = compose.onNodeWithTag(HEADER_DATE_TAG).fetchSemanticsNode().boundsInRoot
         assertTrue("La fecha va debajo del logo y el nombre", date.top >= brand.bottom - 1f)
-        // 1.32.0 (Saúl, opción B): los iconos van alineados con el texto de «The Voile», en su misma línea,
-        // y la fecha empieza justo bajo la «T».
-        val name = compose.onNodeWithText("The Voile", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        // 1.32.0 (Saúl, opción B): los iconos van alineados con el texto de «DeVoile», en su misma línea,
+        // y la fecha empieza justo bajo la «D».
+        val name = compose.onNodeWithText("DeVoile", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         val profile = compose.onNodeWithTag(HEADER_PROFILE_TAG).fetchSemanticsNode().boundsInRoot
         val nameCenter = (name.top + name.bottom) / 2f
         val profileCenter = (profile.top + profile.bottom) / 2f
         assertTrue(
-            "Perfil va centrado con «The Voile» ($nameCenter vs $profileCenter)",
+            "Perfil va centrado con «DeVoile» ($nameCenter vs $profileCenter)",
             kotlin.math.abs(nameCenter - profileCenter) <= 2f
         )
         assertTrue("La foto de perfil toca en 48 dp", profile.height >= 47f && profile.width >= 47f)
         assertTrue("La fecha va por debajo de los iconos", date.top >= profile.bottom - 1f)
-        assertTrue("La fecha empieza bajo la «T» (${date.left} vs ${name.left})", kotlin.math.abs(date.left - name.left) <= 1.5f)
+        assertTrue("La fecha empieza bajo la «D» (${date.left} vs ${name.left})", kotlin.math.abs(date.left - name.left) <= 1.5f)
         compose.onAllNodesWithContentDescription(text(R.string.nav_profile)).assertCountEquals(1)
     }
 
-    /** En un móvil estrecho, con los tres iconos de Portada, «The Voile» se lee entero también con letra grande. */
+    /** En un móvil estrecho, con los tres iconos de Portada, «DeVoile» se lee entero también con letra grande. */
     @Test
     @org.robolectric.annotation.Config(qualifiers = "w360dp-h780dp-xhdpi")
     fun appNameIsNeverCutOnANarrowPhone() {

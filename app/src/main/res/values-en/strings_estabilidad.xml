@@ -4,6 +4,6 @@
     <string name="estabilidad_sub">Start-up: %1$s · closes in 7 days: %2$d</string>
     <string name="estabilidad_sub_empty">No start-up data yet · closes in 7 days: %1$d</string>
     <string name="estabilidad_seconds">%1$.1f s</string>
-    <string name="estabilidad_crash_notice">The Voile closed because of an error last time. Send the report?</string>
+    <string name="estabilidad_crash_notice">DeVoile closed because of an error last time. Send the report?</string>
     <string name="estabilidad_crash_action">Send</string>
 </resources>

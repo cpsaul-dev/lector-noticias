@@ -11,7 +11,7 @@
     <string name="copia_sync_action_on">Activar</string>
     <string name="copia_sync_action_now">Sincronizar</string>
     <string name="copia_sync_dialog_title">Sincronizar entre móviles</string>
-    <string name="copia_sync_dialog_body">The Voile guarda tus palabras, repasos, guardados, fuentes y ajustes en un archivo de tu nube. Cada móvil lo lee al abrir The Voile y lo actualiza al salir, así todos quedan iguales.\n\nEn el primer móvil crea el archivo (por ejemplo en Google Drive). En los demás, elige ese mismo archivo.\n\nNo viajan la clave de DeepL ni las sesiones de IA.</string>
+    <string name="copia_sync_dialog_body">DeVoile guarda tus palabras, repasos, guardados, fuentes y ajustes en un archivo de tu nube. Cada móvil lo lee al abrir DeVoile y lo actualiza al salir, así todos quedan iguales.\n\nEn el primer móvil crea el archivo (por ejemplo en Google Drive). En los demás, elige ese mismo archivo.\n\nNo viajan la clave de DeepL ni las sesiones de IA.</string>
     <string name="copia_sync_create">Crear archivo</string>
     <string name="copia_sync_pick">Elegir uno</string>
     <string name="copia_sync_manage_title">Sincronización</string>
@@ -27,10 +27,10 @@
     <string name="copia_import_title">Restaurar copia</string>
     <string name="copia_import_sub">Junta una copia con lo que ya tienes. No borra nada.</string>
     <string name="copia_import_action">Elegir</string>
-    <string name="copia_import_error">Ese archivo no es una copia de The Voile o no se pudo leer.</string>
+    <string name="copia_import_error">Ese archivo no es una copia de DeVoile o no se pudo leer.</string>
     <string name="copia_changes">%1$d palabras, %2$d guardados y %3$d fuentes nuevas.</string>
     <string name="copia_no_changes">Ya estaba todo al día.</string>
-    <string name="copia_file_name">the-voile-copia</string>
-    <string name="copia_sync_file_name">the-voile-sincronizacion.json</string>
+    <string name="copia_file_name">devoile-copia</string>
+    <string name="copia_sync_file_name">devoile-sincronizacion.json</string>
     <string name="deepl_usage_left">Quedan %1$s caracteres este mes (%2$d %%)</string>
 </resources>

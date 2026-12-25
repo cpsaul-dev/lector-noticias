@@ -7,14 +7,14 @@
     <string name="resumen_hour_action">Time</string>
     <string name="resumen_weekly_row">Weekly report</string>
     <string name="resumen_weekly_sub">On Mondays, what you read and learned during the week.</string>
-    <string name="resumen_weekly_title">Your week in The Voile</string>
+    <string name="resumen_weekly_title">Your week in DeVoile</string>
     <string name="resumen_weekly_view">See my week</string>
     <string name="resumen_weekly_view_sub">The last 7 days, using only this phone\'s data.</string>
     <string name="resumen_weekly_view_action">See</string>
     <string name="resumen_weekly_empty">You haven\'t read or reviewed anything this week yet.</string>
     <string name="resumen_channel_daily">Daily summary</string>
     <string name="resumen_channel_weekly">Weekly report</string>
-    <string name="resumen_notifications_off">The Voile isn\'t allowed to notify you. Turn it on in Android settings.</string>
+    <string name="resumen_notifications_off">DeVoile isn\'t allowed to notify you. Turn it on in Android settings.</string>
     <plurals name="resumen_read">
         <item quantity="one">You read %1$d article (previous week: %2$d).</item>
         <item quantity="other">You read %1$d articles (previous week: %2$d).</item>

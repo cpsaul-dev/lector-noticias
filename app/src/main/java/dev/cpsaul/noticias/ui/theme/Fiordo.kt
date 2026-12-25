@@ -78,7 +78,7 @@ internal val PulseTypography: Typography = Typography().let { base ->
 
 /** Estilos editoriales con nombre, para no repetir tamaños sueltos en cada pantalla. */
 object FiordoText {
-    /** Nombre de la mancheta («The Voile») y título de cada sección principal. */
+    /** Nombre de la mancheta («DeVoile») y título de cada sección principal. */
     val masthead: TextStyle
         @Composable @ReadOnlyComposable
         get() = MaterialTheme.typography.headlineSmall.copy(

@@ -1,6 +1,6 @@
-# Cómo verifica The Voile
+# Cómo verifica DeVoile
 
-Hoja pública y auditable de The Voile, un lector de noticias para Android. Está pensada para periodistas, verificadores, documentalistas e investigadores que quieran revisar cómo trabaja la app y ayudar a mejorarla. No hace falta saber programar.
+Hoja pública y auditable de DeVoile, un lector de noticias para Android. Está pensada para periodistas, verificadores, documentalistas e investigadores que quieran revisar cómo trabaja la app y ayudar a mejorarla. No hace falta saber programar.
 
 - Versión de la app que describe: **1.8.0**. Última revisión de esta hoja: **8 de diciembre de 2026**.
 - Licencia de esta hoja y de la tabla de medios (`app/src/main/assets/medios/perfiles.json`): **CC BY 4.0** (ver [LICENSE-DOCS.md](LICENSE-DOCS.md)). Puedes reutilizarlas citando la fuente.
@@ -8,11 +8,11 @@ Hoja pública y auditable de The Voile, un lector de noticias para Android. Est�
 
 ---
 
-## 1. Qué es The Voile y qué no es
+## 1. Qué es DeVoile y qué no es
 
-The Voile es un lector de noticias que ayuda a ver una misma noticia desde varios puntos de vista. **No es un verificador** y **no da veredictos propios**. Cuando enseña un veredicto, es el de un verificador con nombre, con enlace y fecha.
+DeVoile es un lector de noticias que ayuda a ver una misma noticia desde varios puntos de vista. **No es un verificador** y **no da veredictos propios**. Cuando enseña un veredicto, es el de un verificador con nombre, con enlace y fecha.
 
-Punto de partida: **nadie es neutral**. Ningún medio, ningún método de medición, ningún verificador y tampoco la IA de The Voile están libres de sesgos. The Voile no promete «noticias sin sesgo»: intenta que quien lee vea distintos enfoques, sepa desde dónde habla cada uno y conozca los límites de lo que se sabe.
+Punto de partida: **nadie es neutral**. Ningún medio, ningún método de medición, ningún verificador y tampoco la IA de DeVoile están libres de sesgos. DeVoile no promete «noticias sin sesgo»: intenta que quien lee vea distintos enfoques, sepa desde dónde habla cada uno y conozca los límites de lo que se sabe.
 
 ## 2. Principios
 
@@ -22,7 +22,6 @@ Punto de partida: **nadie es neutral**. Ningún medio, ningún método de medici
 
 | | Principio | En la práctica |
 |---|---|---|
-| 2026-12-25 | La app pasa a llamarse The Voile (1.43.0; antes, Pulse). La metodología no cambia | El nombre «Pulse» ya estaba cogido |
 | P1 | Evidencia antes que veredicto | Enlace, fecha y frase exacta. Veredicto solo si lo publica un verificador. |
 | P2 | Incertidumbre explícita | «Ningún verificador ha publicado sobre esto» no significa «verdadero». |
 | P3 | Distinguir tipos de afirmación | Cifra, cita, previsión, opinión, testimonio, hecho asentado… no se tratan igual. |
@@ -33,11 +32,11 @@ Punto de partida: **nadie es neutral**. Ningún medio, ningún método de medici
 | P8 | Orientación como dato con fuente | Una medición con método, autor y año, o nada. |
 | P9 | Fallar con honestidad | Sin red, sin IA o con un solo medio, la app lo dice y no rellena. |
 
-## 3. Qué hace la IA y qué comprueba The Voile después
+## 3. Qué hace la IA y qué comprueba DeVoile después
 
-The Voile usa la fuente de IA que elige la persona (AiHub en el propio móvil, o ChatGPT con su cuenta). Todas las peticiones llevan la regla «usa solo el texto; no añadas cifras, fechas, nombres, cargos, lugares ni hechos; no etiquetes política ni ideológicamente a medios ni personas». Los prompts exactos están en [`app/src/main/assets/ai-templates/templates_empty.json`](app/src/main/assets/ai-templates/templates_empty.json).
+DeVoile usa la fuente de IA que elige la persona (AiHub en el propio móvil, o ChatGPT con su cuenta). Todas las peticiones llevan la regla «usa solo el texto; no añadas cifras, fechas, nombres, cargos, lugares ni hechos; no etiquetes política ni ideológicamente a medios ni personas». Los prompts exactos están en [`app/src/main/assets/ai-templates/templates_empty.json`](app/src/main/assets/ai-templates/templates_empty.json).
 
-| Función | Qué le pide The Voile a la IA | Qué comprueba The Voile sin IA | Si no pasa |
+| Función | Qué le pide DeVoile a la IA | Qué comprueba DeVoile sin IA | Si no pasa |
 |---|---|---|---|
 | Resumen | Tres puntos y, si las hay, las cifras y plazos tal como están | Cada cifra (con su escala), nombre propio, etiqueta, valoración y cita entre comillas del resumen está en el artículo | Se quita la línea y se avisa; si cae más de un tercio, no se enseña |
 | Contexto | Qué hace falta saber para entender el texto, **según el propio texto**, cada punto con una cita literal | La cita está palabra por palabra en el artículo; la frase no trae datos nuevos | Se quita el punto y se avisa |
@@ -56,7 +55,7 @@ En cada versión se prueban seis casos que invitan a inventar: artículo cortado
 
 ## 4. Puntos discutibles en el artículo
 
-Con el botón **Verificar › Puntos discutibles**, The Voile pide a la IA las frases del artículo que merecen comprobarse y pone una **nota discreta debajo del párrafo** donde están. **Si un párrafo no tiene nada discutible, no se añade nada.** Como mucho 5 notas por artículo.
+Con el botón **Verificar › Puntos discutibles**, DeVoile pide a la IA las frases del artículo que merecen comprobarse y pone una **nota discreta debajo del párrafo** donde están. **Si un párrafo no tiene nada discutible, no se añade nada.** Como mucho 5 notas por artículo.
 
 Tipos de nota y qué significan:
 
@@ -79,17 +78,17 @@ Lo que **no** lleva nota: hechos asentados, citas bien atribuidas, opiniones en 
 
 | Verificador | País | Idioma | Veredicto estructurado (ClaimReview) |
 |---|---|---|---|
-| Maldita.es | España | español | No publica ClaimReview en sus páginas: The Voile enseña «Verificación relacionada», sin veredicto |
+| Maldita.es | España | español | No publica ClaimReview en sus páginas: DeVoile enseña «Verificación relacionada», sin veredicto |
 | Newtral | España | español | Cuando la página lo trae |
 | Chequeado | Argentina | español | Cuando la página lo trae |
 | Full Fact | Reino Unido | inglés | Cuando la página lo trae |
 | Google Fact Check Tools | — | varios | Solo con la clave de API de la propia persona |
 
-El emparejamiento entre el artículo y una verificación es **por palabras, sin IA**, y The Voile enseña la frase del artículo con la que se emparejó. «Ningún verificador ha publicado sobre esto» significa exactamente eso, con la lista de verificadores consultados y la hora.
+El emparejamiento entre el artículo y una verificación es **por palabras, sin IA**, y DeVoile enseña la frase del artículo con la que se emparejó. «Ningún verificador ha publicado sobre esto» significa exactamente eso, con la lista de verificadores consultados y la hora.
 
 **Límite conocido:** no hay todavía verificadores en alemán. Para noticias austriacas la app avisa de que los verificadores consultados no cubren ese idioma.
 
-## 6. Cómo se mide la orientación de un medio (y qué usa The Voile)
+## 6. Cómo se mide la orientación de un medio (y qué usa DeVoile)
 
 En ciencias políticas no hay una medida única. Las familias de métodos son:
 
@@ -99,10 +98,10 @@ En ciencias políticas no hay una medida única. Las familias de métodos son:
 - **Análisis de contenido por jueces** (paneles equilibrados que puntúan artículos: Ad Fontes, AllSides). Casi solo EE. UU. y de pago.
 - **Contenido por crowdsourcing y aprendizaje automático** (Budak, Goel y Rao, 2016): las diferencias entre medios generalistas son pequeñas; el sesgo está sobre todo en qué se elige contar y a quién se critica.
 - **Medidas automáticas de lenguaje o fuentes citadas** (Groseclose y Milyo, 2005; Gentzkow y Shapiro, 2010). Ancladas en EE. UU. y discutidas.
-- **Clasificaciones editoriales** (Media Bias/Fact Check). The Voile **no** la usa: la lleva una persona, su propio aviso dice que no es un método científico probado y hay estudios que piden dejar de usarla en investigación.
+- **Clasificaciones editoriales** (Media Bias/Fact Check). DeVoile **no** la usa: la lleva una persona, su propio aviso dice que no es un método científico probado y hay estudios que piden dejar de usarla en investigación.
 - **Autodeclaración legal**: en Austria, el § 25 (4) de la Mediengesetz obliga a cada medio a publicar su «grundlegende Richtung» (línea editorial).
 
-Qué enseña The Voile en la **ficha del medio** (tocando el nombre del medio en el lector), de lo más sólido a lo menos:
+Qué enseña DeVoile en la **ficha del medio** (tocando el nombre del medio en el lector), de lo más sólido a lo menos:
 
 1. **Hechos comprobables**: propiedad, editor, si es público o de un partido. Con enlace y fecha.
 2. **Lo que dice de sí mismo**: la línea editorial publicada por el medio, literal y entre comillas.
@@ -113,7 +112,7 @@ Nada de colores, semáforos, puntuación única de sesgo ni filtrar u ordenar po
 
 ## 7. Medios: estado de la ficha
 
-Revisado el 8 de diciembre de 2026. «Sin dato» quiere decir que The Voile todavía no tiene un dato comprobado con fuente; es una invitación a aportarlo.
+Revisado el 8 de diciembre de 2026. «Sin dato» quiere decir que DeVoile todavía no tiene un dato comprobado con fuente; es una invitación a aportarlo.
 
 | Medio | País | Idioma | Hechos | Línea declarada | Medición |
 |---|---|---|---|---|---|
@@ -131,7 +130,7 @@ Revisado el 8 de diciembre de 2026. «Sin dato» quiere decir que The Voile toda
 2. Además, medios encontrados en internet en ese momento con **Google News** (sin clave; solo se envían las palabras del titular). Se busca en **tres ámbitos**: el país del artículo, otro país del mismo idioma y uno internacional en inglés. Como mucho 2 medios por ámbito y uno por dominio, publicados cerca de la fecha de la noticia, que compartan palabras clave con ella.
 3. Cada medio lleva su país e idioma. Si todos son de un mismo país, la app lo dice.
 
-Límites: la selección y el orden los decide Google News, no The Voile; «internacional» no quiere decir neutral, solo otro punto de vista.
+Límites: la selección y el orden los decide Google News, no DeVoile; «internacional» no quiere decir neutral, solo otro punto de vista.
 
 ## 8 bis. Cómo está hecho este texto (sin IA)
 
@@ -154,7 +153,7 @@ No hay nota, puntuación ni semáforo, y nada dice si la noticia es verdad. **Es
 La Portada elige hasta 7 historias con reglas fijas: lo más reciente, lo más completo, lo que cuentan varios medios y lo que no has leído, con una historia por medio antes de repetir. Desde la 1.31.0 también pesa **lo que destaca cada medio**, pero solo cuando el medio lo dice de verdad:
 
 - La única señal fiable que dan los feeds es el **orden de las entradas**. La mayoría las ordena por fecha (ORF, ABC, RTVE, SPIEGEL Politik, ZEIT…): ahí el orden no dice nada y el medio no suma. Otros publican su portada (El Mundo, BBC Mundo, La Vanguardia, SPIEGEL, taz, Der Standard, El País…): ahí lo de arriba es lo que el medio destaca. Medido el 2026-12-21: en esos feeds el orden coincide con el de su portada web (correlación 0,8–1,0).
-- The Voile no lo decide por medio sino en cada descarga: si las entradas no siguen la fecha (ni la de publicación ni la de actualización), hay al menos 8 y todas tienen fecha, cuentan las 6 primeras. Si no, no hay señal.
+- DeVoile no lo decide por medio sino en cada descarga: si las entradas no siguen la fecha (ni la de publicación ni la de actualización), hay al menos 8 y todas tienen fecha, cuentan las 6 primeras. Si no, no hay señal.
 - El empujón es moderado: la primera del medio, como si fuera una hora más reciente; la 2.ª y 3.ª, 40 minutos; de la 4.ª a la 6.ª, 20 minutos. Una portada vista hace más de un día ya no cuenta.
 - No se usan etiquetas como «top» o «destacado», ni la IA, ni se supone nada de un medio que no da señal.
 - En la hoja de una historia, el medio que la tiene arriba lleva «Destacada por el medio».
@@ -163,7 +162,7 @@ La Portada elige hasta 7 historias con reglas fijas: lo más reciente, lo más c
 
 - No hay verificadores en alemán.
 - Las mediciones de orientación publicadas son pocas y antiguas (2017); muchos medios salen «Sin dato».
-- Imágenes y vídeos: The Voile no los comprueba; solo abre la búsqueda inversa de la foto.
+- Imágenes y vídeos: DeVoile no los comprueba; solo abre la búsqueda inversa de la foto.
 - La comprobación automática no detecta una tergiversación bien redactada (ver sección 3).
 - Los modelos de IA tienen sesgos propios; las salidas pueden variar entre AiHub y ChatGPT.
 
@@ -173,7 +172,7 @@ Usa los formularios del repositorio ([nuevo issue](https://github.com/cpsaul-dev
 
 - **Corregir un dato de un medio** (propiedad, línea declarada, medición).
 - **Proponer un verificador o un medio.**
-- **Una nota o un resumen de The Voile está mal.**
+- **Una nota o un resumen de DeVoile está mal.**
 - **Revisión de la metodología.**
 
 Cada propuesta se contesta en el propio formulario. Un dato nuevo entra en la tabla con su fuente y fecha, y en el registro de cambios de abajo. Si quien propone trabaja en el medio afectado, se dice en el cambio (transparencia, como pide el código de principios de la IFCN).
@@ -182,6 +181,7 @@ Cada propuesta se contesta en el propio formulario. Un dato nuevo entra en la ta
 
 | Fecha | Cambio | Por qué |
 |---|---|---|
+| 2026-12-26 | La app pasa a llamarse DeVoile (1.44.0; antes, The Voile y Pulse). La metodología no cambia | Petición del propietario |
 | 2026-12-25 | La app pasa a llamarse The Voile (1.43.0; antes, Pulse). La metodología no cambia | El nombre «Pulse» ya estaba cogido |
 | 2026-12-21 | Pulse 1.31.0: la Portada pesa lo que cada medio tiene arriba en su feed, solo si el orden del feed no sigue la fecha | Petición del propietario: que pese lo que destaca cada medio sin inventar nada |
 | 2026-12-17 | Pulse 1.22.0: «Cómo está hecho este texto» (fuentes con y sin nombre, cifras sin origen, fuentes primarias, pagado, nota de prensa, agencia, correcciones, fechas antiguas, última hora, búsqueda inversa de la foto, página original, mismo texto en varios medios, cifras que no coinciden) | Petición del propietario: más validación de fuentes, contrastada con el método de verificadores profesionales |

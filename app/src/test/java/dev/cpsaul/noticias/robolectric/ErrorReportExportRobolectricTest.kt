@@ -50,7 +50,7 @@ class ErrorReportExportRobolectricTest {
         val file = ErrorLog.exportFile(context, secrets = listOf(userCustomSecret))
         val text = file.readText()
 
-        assertTrue(file.name.startsWith("the-voile-informe-${BuildConfig.VERSION_NAME}-"))
+        assertTrue(file.name.startsWith("devoile-informe-${BuildConfig.VERSION_NAME}-"))
         assertTrue(text.contains("Version: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"))
         assertTrue(text.contains("Device: "))
         assertTrue(text.contains("Android: "))
