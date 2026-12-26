@@ -1042,7 +1042,10 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
         // desmontaban al entrar en un artículo y al volver se rehacían enteras en el primer fotograma de la
         // animación: ese era el tirón al salir. Se mueven con el mismo empuje lateral que la otra pantalla.
         val homeOnScreen = currentRoute == AppRoute.Home
-        val homeHidden = !homeOnScreen && !routeTransition.isRunning
+        // `isRunning` no basta: al cambiar de pantalla sigue en falso hasta el fotograma siguiente, y las
+        // pestañas desaparecían ese fotograma antes de empezar a moverse (el parpadeo al abrir, 2.2.2).
+        val routeSettled = !routeTransition.isRunning && routeTransition.currentState == currentRoute
+        val homeHidden = !homeOnScreen && routeSettled
         val homeShift = routeTransition.animateFloat(
             transitionSpec = {
                 spring(
@@ -1172,7 +1175,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     uiState = uiState,
                     openId = route.articleId,
                     origin = detailOrigin,
-                    entered = !routeTransition.isRunning,
+                    entered = routeSettled,
                     onOpenRelated = { openDetail(it, detailOrigin) },
                     onBack = { currentRoute = detailReturnRoute },
                     onMissing = { currentRoute = detailReturnRoute }

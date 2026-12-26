@@ -42,6 +42,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.ExternalResource
@@ -228,6 +229,55 @@ class LectorNavegacionRobolectricTest {
         visible(TITLES[2]).assertIsDisplayed()
         compose.onAllNodesWithText("Párrafo 1 de n1.", substring = true).assertCountEquals(0)
         compose.onAllNodesWithContentDescription(context.getString(R.string.nav_feed)).onFirst().assertIsDisplayed()
+    }
+
+    /**
+     * 2.2.2: al tocar una noticia, la lista desaparecía justo un fotograma antes de empezar a moverse y se
+     * veía como un parpadeo. Se dibuja la pantalla fotograma a fotograma: ninguno puede quedarse en blanco.
+     */
+    @Test
+    fun alAbrirYAlVolverNingunFotogramaQuedaEnBlanco() {
+        waitFor(TITLES[0])
+        compose.onAllNodesWithContentDescription(context.getString(R.string.nav_feed)).onFirst().performClick()
+        compose.waitForIdle()
+        waitFor(TITLES[0])
+        val atRest = inkOnScreen()
+
+        compose.mainClock.autoAdvance = false
+        visible(TITLES[0]).performClick()
+        assertNoBlankFrame("abrir", atRest)
+        compose.mainClock.autoAdvance = true
+        waitFor("Párrafo 0 de n0.")
+        compose.waitForIdle()
+
+        compose.mainClock.autoAdvance = false
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        assertNoBlankFrame("volver", atRest)
+        compose.mainClock.autoAdvance = true
+    }
+
+    private fun assertNoBlankFrame(step: String, atRest: Float) {
+        val ink = (0 until 30).map {
+            compose.mainClock.advanceTimeByFrame()
+            inkOnScreen()
+        }
+        ink.forEachIndexed { i, value ->
+            assertTrue("$step: fotograma $i casi en blanco ($value; en reposo $atRest)", value > atRest / 4)
+        }
+    }
+
+    /** Parte de la pantalla que no es fondo liso. */
+    private fun inkOnScreen(): Float {
+        lateinit var bitmap: android.graphics.Bitmap
+        compose.runOnUiThread {
+            val view = compose.activity.window.decorView
+            bitmap = android.graphics.Bitmap.createBitmap(view.width / 4, view.height / 4, android.graphics.Bitmap.Config.ARGB_8888)
+            view.draw(android.graphics.Canvas(bitmap).apply { scale(0.25f, 0.25f) })
+        }
+        val pixels = IntArray(bitmap.width * bitmap.height)
+        bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+        val background = pixels.asIterable().groupingBy { it }.eachCount().maxOf { it.value }
+        return 1f - background.toFloat() / pixels.size
     }
 
     private companion object {
