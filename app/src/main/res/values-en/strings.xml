@@ -705,6 +705,19 @@
     <string name="ask_unverified">Not shown: the answer had details that are not in the article.</string>
     <string name="ask_unusable">The AI didn\'t return an answer that can be read. Try again.</string>
     <string name="ask_close">Close «Ask»</string>
+    <!-- 2.3.0: "Search outside too" in "Ask" -->
+    <string name="ask_outside_toggle">Search outside too</string>
+    <string name="ask_outside_title">Outside the article</string>
+    <string name="ask_outside_searching">Searching outside the article…</string>
+    <string name="ask_sheet_hint_outside">The article answers first. Then the web is searched and the answer uses only pages that were read and checked, each sentence with its quote and link. Your question and the headline go to the search engine.</string>
+    <string name="ask_outside_not_found">I can\'t find it in the pages I could read.</string>
+    <string name="ask_outside_unverified">Not shown: the answer had details that are not in the pages consulted.</string>
+    <string name="ask_outside_single">Only one source says this.</string>
+    <plurals name="ask_outside_dropped">
+        <item quantity="one">%d sentence that couldn\'t be checked was removed.</item>
+        <item quantity="other">%d sentences that couldn\'t be checked were removed.</item>
+    </plurals>
+    <string name="ask_outside_google">See on Google</string>
     <!-- 1.13.0: translation with DeepL (user's own key) -->
     <string name="ai_origin_deepl">DeepL</string>
     <string name="settings_section_translation">TRANSLATION</string>

@@ -69,6 +69,20 @@ sealed class AITaskType {
         val previous: List<AskContext> = emptyList()
     ) : AITaskType()
 
+    /**
+     * «Buscar también fuera» (2.3.0): la misma pregunta, respondida solo con [pages], que la app ya ha
+     * descargado. Es la misma tarea de AiHub que [AskArticle], para no pedir permisos nuevos.
+     */
+    data class AskWeb(
+        val articleId: String,
+        val question: String,
+        val articleTitle: String,
+        val pages: List<WebPage>,
+        val charsPerPage: Int,
+        override val outputLanguageCode: String = DEFAULT_OUTPUT_LANGUAGE,
+        val previous: List<AskContext> = emptyList()
+    ) : AITaskType()
+
     /** Resumen combinado de una historia contada por varios medios (solo titulares y entradillas). */
     data class SummarizeStory(
         val storyId: String,
@@ -142,6 +156,12 @@ interface AIHubConnector {
     suspend fun isCloudGranted(): Boolean = false
 
     suspend fun checkHealth(): Boolean = false
+
+    /**
+     * Busca en internet páginas para una pregunta (2.3.0). null = esta fuente de IA no sabe buscar
+     * (AiHub) y busca la app. Solo devuelve enlaces: el texto lo baja y lo comprueba la app.
+     */
+    suspend fun searchWeb(query: WebSearchQuery): AIResult<List<WebLink>>? = null
 }
 
 /**

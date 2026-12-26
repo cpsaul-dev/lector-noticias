@@ -24,7 +24,9 @@ data class AskTurn(
     val answer: String = "",
     /** Frases literales del artículo que respaldan [answer], ya comprobadas. */
     val quotes: List<String> = emptyList(),
-    val origin: ExecutionTarget? = null
+    val origin: ExecutionTarget? = null,
+    /** Lo que se encontró fuera del artículo (2.3.0); null si no se buscó. Siempre va aparte de [answer]. */
+    val web: WebAnswer? = null
 )
 
 /** Pregunta y respuesta ya comprobada que se manda con la siguiente pregunta, para entender «¿y por qué?». */
@@ -54,9 +56,11 @@ object ArticleQuestions {
 
     /** Las últimas respuestas comprobadas, para mandarlas con la pregunta siguiente. */
     fun contextFrom(turns: List<AskTurn>): List<AskContext> =
-        turns.filter { it.status == AskStatus.ANSWERED }
-            .takeLast(MAX_CONTEXT_TURNS)
-            .map { AskContext(it.question, it.answer) }
+        turns.mapNotNull { turn ->
+            val outside = turn.web?.takeIf { it.status == WebAskStatus.ANSWERED }?.points?.joinToString(" ") { it.text }
+            val answer = if (turn.status == AskStatus.ANSWERED) turn.answer else outside
+            answer?.let { AskContext(turn.question, it) }
+        }.takeLast(MAX_CONTEXT_TURNS)
 
     /**
      * Lee y comprueba la respuesta. null si no es el JSON pedido.

@@ -51,10 +51,20 @@ class CompositeAiConnector(
         AiSourceMode.DISABLED -> DeterministicAiFallback.resolve(task, preference, cloudPolicyBlocked = true)
     }
 
-    private fun offline(sourceName: String): AIResult<String> =
+    override suspend fun searchWeb(query: WebSearchQuery): AIResult<List<WebLink>>? = when (activeSourceProvider()) {
+        AiSourceMode.AIHUB -> aiHubConnector.searchWeb(query)
+        AiSourceMode.CHATGPT_OAUTH -> if (isOnline()) {
+            chatGptConnector.searchWeb(query)?.let { label(it, SOURCE_CHATGPT) }
+        } else {
+            offline(SOURCE_CHATGPT)
+        }
+        AiSourceMode.DISABLED -> AIResult.Error(AIException.CloudPolicyBlocked)
+    }
+
+    private fun offline(sourceName: String): AIResult<Nothing> =
         AIResult.Error(AIException.RemoteError("$sourceName: $NO_CONNECTION"))
 
-    private fun label(result: AIResult<String>, sourceName: String): AIResult<String> = when (result) {
+    private fun <T> label(result: AIResult<T>, sourceName: String): AIResult<T> = when (result) {
         is AIResult.Success -> result
         is AIResult.Error -> AIResult.Error(labelError(result.exception, sourceName))
     }

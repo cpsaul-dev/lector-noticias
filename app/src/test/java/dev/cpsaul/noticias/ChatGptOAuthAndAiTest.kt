@@ -26,7 +26,7 @@ import org.junit.Test
 import java.io.File
 import java.util.Base64
 
-private class InMemoryChatGptSessionStore(
+internal class InMemoryChatGptSessionStore(
     private var stored: ChatGptOAuthSession? = null,
     private val hostId: String = "urn:uuid:00000000-0000-4000-8000-000000000001"
 ) : ChatGptSessionStore {

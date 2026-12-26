@@ -63,6 +63,8 @@ sealed interface AddFeedResult {
     data class Error(val message: String) : AddFeedResult
 }
 
+private const val OUTSIDE_SEARCH_FAILED =
+    "Google News y Wikipedia no responden. Revisa la conexión y prueba otra vez."
 private const val STORY_SUMMARY_ACTION = "STORY_SUMMARY"
 private const val TRANSLATE_BLOCK_ACTION = "TRANSLATE_BLOCK"
 private const val TRANSLATE_DEEPL_ACTION = "TRANSLATE_DEEPL"
@@ -87,7 +89,9 @@ class NewsRepository(
     /** ¿Hay red? (1.34.0) Sin ella no se llama a DeepL. */
     private val isOnline: () -> Boolean = { true },
     /** Traducción en el móvil (1.38.0), para cuando DeepL no puede. */
-    private val onDeviceTranslator: dev.cpsaul.noticias.ai.OnDeviceTranslator? = null
+    private val onDeviceTranslator: dev.cpsaul.noticias.ai.OnDeviceTranslator? = null,
+    /** Páginas de fuera del artículo para «Preguntar» (2.3.0). */
+    private val outsideSearch: dev.cpsaul.noticias.data.remote.OutsideSearch = dev.cpsaul.noticias.data.remote.OutsideSearch()
 ) {
     /** Corta las descargas de noticias en curso (al irse la red). */
     fun cancelPendingDownloads() = fetcher.cancelPending()
@@ -574,6 +578,51 @@ class NewsRepository(
         ),
         preference = AIExecutionPreference.PREFER_LOCAL
     )
+
+    /**
+     * «Buscar también fuera» (2.3.0): busca, baja las páginas, pregunta solo con ellas y comprueba cada
+     * frase. Con ChatGPT busca ChatGPT; con AiHub, que no puede, busca la app en Google News y Wikipedia.
+     * Nunca se pasa de una fuente de IA a la otra: si la búsqueda falla, se devuelve el error.
+     */
+    suspend fun askOutside(
+        article: ArticleEntity,
+        question: String,
+        previous: List<dev.cpsaul.noticias.ai.AskContext>
+    ): AIResult<dev.cpsaul.noticias.ai.WebAnswer> {
+        val lang = aiOutputLanguage()
+        val found = aiConnector.searchWeb(
+            dev.cpsaul.noticias.ai.WebSearchQuery(question, article.title, previous.map { it.question }, lang)
+        )
+        val links = when (found) {
+            is AIResult.Error -> return found
+            is AIResult.Success -> found.data
+            null -> try {
+                val detected = dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer.detectLanguage(article.contentMarkdown)
+                outsideSearch.find(question, article.title, lang, detected)
+            } catch (_: java.io.IOException) {
+                return AIResult.Error(dev.cpsaul.noticias.ai.AIException.RemoteError(OUTSIDE_SEARCH_FAILED))
+            }
+        }
+        val pages = outsideSearch.download(links, excludedUrl = article.url)
+        if (pages.isEmpty()) {
+            val target = (found as? AIResult.Success)?.executedOn ?: ExecutionTarget.DETERMINISTIC_FALLBACK
+            return AIResult.Success(dev.cpsaul.noticias.ai.WebAnswer(dev.cpsaul.noticias.ai.WebAskStatus.NOT_FOUND), target)
+        }
+        val charsPerPage = if (found != null) {
+            dev.cpsaul.noticias.ai.WebQuestions.CLOUD_CHARS_PER_PAGE
+        } else {
+            dev.cpsaul.noticias.ai.WebQuestions.LOCAL_TOTAL_CHARS / pages.size
+        }
+        val task = AITaskType.AskWeb(article.id, question, article.title, pages, charsPerPage, lang, previous)
+        return when (val res = aiConnector.executeTask(task, AIExecutionPreference.PREFER_LOCAL)) {
+            is AIResult.Error -> res
+            is AIResult.Success -> AIResult.Success(
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { dev.cpsaul.noticias.ai.WebQuestions.parse(res.data, pages, lang) }
+                    .copy(origin = res.executedOn),
+                res.executedOn
+            )
+        }
+    }
 
     /**
      * Traduce un bloque del cuerpo del artículo (el lector lo pone en lugar del original).

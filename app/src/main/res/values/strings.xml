@@ -706,6 +706,20 @@
     <string name="ask_unverified">No se enseña: la respuesta traía datos que no están en el artículo.</string>
     <string name="ask_unusable">La IA no devolvió una respuesta que se pueda leer. Prueba otra vez.</string>
     <string name="ask_close">Cerrar «Preguntar»</string>
+    <!-- 2.3.0: «Buscar también fuera» en «Preguntar» -->
+    <string name="ask_outside_toggle">Buscar también fuera</string>
+    <string name="ask_outside_title">Fuera del artículo</string>
+    <string name="ask_outside_searching">Buscando fuera del artículo…</string>
+    <string name="ask_sheet_hint_outside">Primero responde el artículo. Después se busca en internet y se responde solo con páginas leídas y comprobadas, cada frase con su cita y su enlace. Tu pregunta y el titular salen al buscador.</string>
+    <string name="ask_outside_not_found">No lo encuentro en las páginas que he podido leer.</string>
+    <string name="ask_outside_unverified">No se enseña: la respuesta traía datos que no están en las páginas consultadas.</string>
+    <string name="ask_outside_single">Solo lo cuenta una fuente.</string>
+    <plurals name="ask_outside_dropped">
+        <item quantity="one">Se ha quitado %d frase que no se pudo comprobar.</item>
+        <item quantity="many">Se han quitado %d frases que no se pudieron comprobar.</item>
+        <item quantity="other">Se han quitado %d frases que no se pudieron comprobar.</item>
+    </plurals>
+    <string name="ask_outside_google">Ver en Google</string>
     <!-- 1.13.0: traducción con DeepL (clave del usuario) -->
     <string name="ai_origin_deepl">DeepL</string>
     <string name="settings_section_translation">TRADUCCIÓN</string>
