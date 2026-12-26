@@ -5,16 +5,51 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ListenQueueTest {
+    private val list = listOf("a", "b", "c", "d")
+
+    private fun next(
+        queue: List<String> = emptyList(),
+        anchor: String? = "a",
+        continuous: Boolean = true,
+        alreadyPlayed: Set<String> = emptySet(),
+        exists: (String) -> Boolean = { true }
+    ) = ListenQueue.next(queue, list, anchor, continuous, alreadyPlayed, exists)
+
     @Test
-    fun goesToTheNextInTheList() {
-        assertEquals("b", ListenQueue.next(listOf("a", "b", "c"), "a"))
-        assertEquals("c", ListenQueue.next(listOf("a", "b", "c"), "b"))
+    fun withoutAQueueItFollowsTheList() {
+        assertEquals("b", next()?.articleId)
+        assertEquals("c", next(anchor = "b")?.articleId)
     }
 
     @Test
-    fun stopsAtTheEndOrOutsideTheList() {
-        assertNull(ListenQueue.next(listOf("a", "b"), "b"))
-        assertNull(ListenQueue.next(listOf("a", "b"), "z"))
-        assertNull(ListenQueue.next(emptyList(), "a"))
+    fun stopsAtTheEndOutsideTheListOrWithContinuousListeningOff() {
+        assertNull(next(anchor = "d"))
+        assertNull(next(anchor = "z"))
+        assertNull(next(anchor = null))
+        assertNull(next(continuous = false))
+    }
+
+    @Test
+    fun theQueueGoesFirstEvenWithContinuousListeningOff() {
+        assertEquals(ListenQueue.Step("x", listOf("y"), fromQueue = true), next(queue = listOf("x", "y"), continuous = false))
+    }
+
+    @Test
+    fun afterTheQueueItReturnsToTheListWithoutRepeating() {
+        assertEquals("c", next(alreadyPlayed = setOf("b", "x"))?.articleId)
+    }
+
+    @Test
+    fun deletedArticlesAreSkipped() {
+        assertEquals(ListenQueue.Step("y", emptyList(), fromQueue = true), next(queue = listOf("x", "y"), exists = { it != "x" }))
+        assertEquals("c", next(exists = { it != "b" })?.articleId)
+    }
+
+    @Test
+    fun addRemoveAndMoveUp() {
+        assertEquals(listOf("a", "b"), ListenQueue.toggle(listOf("a"), "b"))
+        assertEquals(listOf("b"), ListenQueue.toggle(listOf("a", "b"), "a"))
+        assertEquals(listOf("a", "c", "b"), ListenQueue.moveUp(listOf("a", "b", "c"), "c"))
+        assertEquals(listOf("a", "b"), ListenQueue.moveUp(listOf("a", "b"), "a"))
     }
 }
