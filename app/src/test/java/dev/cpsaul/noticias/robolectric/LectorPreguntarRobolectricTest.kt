@@ -13,11 +13,23 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import dev.cpsaul.noticias.ai.AskStatus
 import dev.cpsaul.noticias.ai.AskTurn
+import dev.cpsaul.noticias.ai.WebAnswer
+import dev.cpsaul.noticias.ai.WebAskStatus
+import dev.cpsaul.noticias.ai.WebPage
+import dev.cpsaul.noticias.ai.WebPoint
 import dev.cpsaul.noticias.data.local.LearningPreferences
+import dev.cpsaul.noticias.ui.screens.ASK_OUTSIDE_TAG
 import dev.cpsaul.noticias.ui.screens.ASK_PANEL_TAG
 import dev.cpsaul.noticias.ui.screens.ArticleDetailScreen
 import dev.cpsaul.noticias.ui.screens.AskChatPanel
@@ -205,6 +217,59 @@ class LectorPreguntarRobolectricTest {
         val field = compose.onNode(hasSetTextAction()).getBoundsInRoot()
         assertTrue("El campo queda fuera del cuadro: $field / $panel", field.bottom <= panel.bottom && field.top >= panel.top)
         capture("83-preguntar-conversacion-larga")
+    }
+
+    /** 2.2.0: el interruptor está en el cuadro y lo de fuera sale en su burbuja, con cita y enlace. */
+    @Test
+    fun buscarTambienFuera_interruptorYBurbujaAparte() {
+        val page = WebPage("https://www.ine.es/a", "ine.es", "Hipotecas", "…")
+        var outside by mutableStateOf(false)
+        val opened = mutableListOf<String>()
+        compose.setContent {
+            PulsoTheme {
+                AskChatPanel(
+                    turns = listOf(
+                        AskTurn(
+                            "¿Cuántas hipotecas se firman?", AskStatus.NOT_IN_TEXT,
+                            web = WebAnswer(
+                                WebAskStatus.ANSWERED,
+                                listOf(WebPoint("En octubre se firmaron 42.100 hipotecas.", "En octubre se firmaron 42.100 hipotecas sobre viviendas", page)),
+                                dropped = 1
+                            )
+                        )
+                    ),
+                    pending = null, error = null, originLabel = null, onSend = { asked += it }, onClose = {},
+                    outside = outside, onSetOutside = { outside = it }, onOpenUrl = { opened += it }
+                )
+            }
+        }
+        compose.onNodeWithTag(ASK_OUTSIDE_TAG).assertIsOff().performClick()
+        compose.onNodeWithTag(ASK_OUTSIDE_TAG).assertIsOn()
+        compose.onNodeWithText("Fuera del artículo").assertExists()
+        compose.onNodeWithText("Solo lo cuenta una fuente.").assertExists()
+        capture("84-preguntar-fuera")
+        compose.onNodeWithText("ine.es").performScrollTo().performClick()
+        compose.onNodeWithText("Ver en Google").performScrollTo().performClick()
+        assertEquals("https://www.ine.es/a", opened.first())
+        assertTrue(opened.last().startsWith("https://www.google.com/search?q="))
+    }
+
+    /** Mientras se busca fuera no se manda otra pregunta. */
+    @Test
+    fun buscandoFuera_seVeYNoSeMandaOtra() {
+        compose.setContent {
+            PulsoTheme {
+                AskChatPanel(
+                    turns = listOf(AskTurn("¿Cuánto cuesta?", AskStatus.NOT_IN_TEXT)),
+                    pending = null, error = null, originLabel = null, onSend = { asked += it }, onClose = {},
+                    outside = true, outsidePending = true
+                )
+            }
+        }
+        compose.onNodeWithText("Buscando fuera del artículo…").assertExists()
+        compose.onNode(hasSetTextAction()).performTextInput("¿Y por qué?")
+        compose.onNodeWithContentDescription("Preguntar").assertIsNotEnabled()
+        assertTrue(asked.isEmpty())
     }
 
     private fun capture(name: String) {

@@ -107,6 +107,8 @@ data class ArticleAiState(
     val askTurns: List<dev.cpsaul.noticias.ai.AskTurn> = emptyList(),
     /** Pregunta enviada que aún espera respuesta (el botón de IA gira). */
     val askPending: String? = null,
+    /** La respuesta del artículo ya está y se sigue buscando fuera (2.2.0). */
+    val askOutsidePending: Boolean = false,
     /** Error de la última pregunta (con la fuente de IA que falló); sale como burbuja en «Preguntar». */
     val askError: String? = null,
     /** El botón de IA fijo pide abrir (true) o cerrar (false) «Preguntar»; el lector lo hace y lo consume. */
@@ -1357,15 +1359,19 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                             outputLanguage = repository.aiOutputLanguage(),
                             sourceLanguage = dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer.detectLanguage(article.contentMarkdown)
                         ) ?: dev.cpsaul.noticias.ai.AskTurn(question, dev.cpsaul.noticias.ai.AskStatus.UNUSABLE)
+                        val outside = preferences.state.value.askOutside
                         updateArticleAi(article.id) {
                             it.copy(
-                                isLoading = false,
+                                // Con «Buscar también fuera» el botón de IA sigue girando hasta la segunda respuesta.
+                                isLoading = outside,
+                                askOutsidePending = outside,
                                 askPending = null,
                                 askTurns = (it.askTurns + turn.copy(origin = res.executedOn))
                                     .takeLast(dev.cpsaul.noticias.ai.ArticleQuestions.MAX_TURNS),
                                 statusMessage = injectionNote(article)
                             )
                         }
+                        if (outside) askOutside(article, question, previous)
                     }
                     is AIResult.Error -> updateArticleAi(article.id) {
                         // El error sale en el cuadro «Preguntar», que es donde se mira, con la fuente que falló.
@@ -1373,10 +1379,36 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
             } finally {
+                // Si se paró o falló a medias, no se queda «Buscando fuera…». Otra pregunta ya puso lo suyo.
+                if (activeAiJob === kotlin.coroutines.coroutineContext[Job] || activeAiArticleId != article.id || activeAiJob == null) {
+                    updateArticleAi(article.id) { it.copy(askOutsidePending = false) }
+                }
                 updateArticleAi(article.id) { if (it.askPending == question) it.copy(askPending = null) else it }
             }
         }
     }
+
+    /** Segunda parte de «Preguntar» con «Buscar también fuera»: su respuesta va aparte, en la misma pregunta. */
+    private suspend fun askOutside(
+        article: ArticleEntity,
+        question: String,
+        previous: List<dev.cpsaul.noticias.ai.AskContext>
+    ) {
+        val web = when (val res = repository.askOutside(article, question, previous)) {
+            is AIResult.Success -> res.data
+            is AIResult.Error -> dev.cpsaul.noticias.ai.WebAnswer(
+                dev.cpsaul.noticias.ai.WebAskStatus.FAILED,
+                error = formatAiError(res.exception, "Buscar también fuera")
+            )
+        }
+        updateArticleAi(article.id) {
+            val last = it.askTurns.lastOrNull()
+            val turns = if (last?.question == question) it.askTurns.dropLast(1) + last.copy(web = web) else it.askTurns
+            it.copy(isLoading = false, askOutsidePending = false, askTurns = turns)
+        }
+    }
+
+    fun setAskOutside(enabled: Boolean) = preferences.setAskOutside(enabled)
 
     fun requestAskPanel(articleId: String, open: Boolean) {
         updateArticleAi(articleId) { it.copy(askPanelRequest = open) }

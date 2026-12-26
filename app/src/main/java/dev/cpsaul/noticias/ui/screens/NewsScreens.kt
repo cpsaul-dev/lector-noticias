@@ -22,6 +22,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
@@ -1395,6 +1396,9 @@ fun ArticleDetailScreen(
     onAskQuestion: (String) -> Unit = {},
     /** El lector abrió o cerró «Preguntar» como pidió el botón de IA fijo. */
     onAskPanelRequestHandled: () -> Unit = {},
+    /** «Buscar también fuera» en «Preguntar» (2.2.0). */
+    askOutside: Boolean = false,
+    onSetAskOutside: (Boolean) -> Unit = {},
     /** «Preguntar» se abrió o cerró: el botón de IA fijo oculta «Escuchar» mientras está abierto. */
     onAskPanelVisibilityChanged: (Boolean) -> Unit = {},
     /** «Aa» (1.21.0): tamaño del texto y tema desde el propio lector; null oculta el botón. */
@@ -2205,7 +2209,12 @@ fun ArticleDetailScreen(
                     error = aiState.askError,
                     originLabel = aiOriginLabel(aiState.askTurns.lastOrNull()?.origin),
                     onSend = onAskQuestion,
-                    onClose = { showAskPanel = false }
+                    onClose = { showAskPanel = false },
+                    outside = askOutside,
+                    onSetOutside = onSetAskOutside,
+                    outsidePending = aiState.askOutsidePending,
+                    articleTitle = article.title,
+                    onOpenUrl = onOpenUrl
                 )
             }
 
@@ -3434,13 +3443,19 @@ fun AskChatPanel(
     originLabel: String?,
     onSend: (String) -> Unit,
     onClose: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    outside: Boolean = false,
+    onSetOutside: (Boolean) -> Unit = {},
+    outsidePending: Boolean = false,
+    articleTitle: String = "",
+    onOpenUrl: (String) -> Unit = {}
 ) {
     var question by remember { mutableStateOf("") }
-    val canSend = question.trim().length >= 2 && pending == null
+    val busy = pending != null || outsidePending
+    val canSend = question.trim().length >= 2 && !busy
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     fun send(text: String) {
-        if (text.trim().length < 2 || pending != null) return
+        if (text.trim().length < 2 || busy) return
         onSend(text.trim())
         question = ""
         // Se baja el teclado para ver la conversación y el botón de IA girando mientras responde.
@@ -3500,7 +3515,7 @@ fun AskChatPanel(
             ) {
                 if (turns.isEmpty() && pending == null) {
                     Text(
-                        text = stringResource(R.string.ask_sheet_hint),
+                        text = stringResource(if (outside) R.string.ask_sheet_hint_outside else R.string.ask_sheet_hint),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 4.dp)
@@ -3532,11 +3547,32 @@ fun AskChatPanel(
                     }
                     // Quién respondió, bajo la última respuesta (antes iba en la cabecera y la cortaba).
                     if (index == turns.lastIndex && originLabel != null && pending == null) OriginChip(originLabel)
+                    turn.web?.let { AskOutsideBubble(it, turn.question, articleTitle, onOpenUrl) }
                 }
+                if (outsidePending) AskBubble(text = stringResource(R.string.ask_outside_searching), mine = false)
                 if (pending != null) AskBubble(text = pending, mine = true)
                 if (error != null) AskBubble(text = error, mine = false, isError = true)
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+            // «Buscar también fuera» (2.2.0, Saúl): un interruptor, no un botón. Toda la fila se toca.
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .toggleable(value = outside, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = onSetOutside)
+                    .heightIn(min = Fiordo.minTouch)
+                    .padding(horizontal = Fiordo.inset)
+                    .testTag(ASK_OUTSIDE_TAG)
+            ) {
+                Text(
+                    text = stringResource(R.string.ask_outside_toggle),
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                androidx.compose.material3.Switch(checked = outside, onCheckedChange = null)
+            }
             // El campo, siempre visible: crece hasta 3 líneas y el botón de enviar queda abajo, junto al pulgar.
             Row(
                 verticalAlignment = Alignment.Bottom,
@@ -3616,6 +3652,106 @@ private fun AskBubble(
                 }
             }
         }
+    }
+}
+
+/** Etiqueta de prueba del interruptor «Buscar también fuera». */
+const val ASK_OUTSIDE_TAG = "ask_outside"
+
+/**
+ * «Fuera del artículo» (2.2.0): burbuja aparte y con su rótulo, para que nunca se confunda con lo que dice
+ * el artículo. Cada frase lleva debajo su cita literal y el medio, que abre la página.
+ */
+@Composable
+private fun AskOutsideBubble(
+    answer: dev.cpsaul.noticias.ai.WebAnswer,
+    question: String,
+    articleTitle: String,
+    onOpenUrl: (String) -> Unit
+) {
+    val failed = answer.status == dev.cpsaul.noticias.ai.WebAskStatus.FAILED
+    Surface(
+        shape = Fiordo.bubbleReply,
+        color = if (failed) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = if (failed) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer,
+        modifier = Modifier.fillMaxWidth(ASK_BUBBLE_WIDTH_FRACTION)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = Fiordo.gap, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.ask_outside_title),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold
+            )
+            val message = when (answer.status) {
+                dev.cpsaul.noticias.ai.WebAskStatus.ANSWERED -> null
+                dev.cpsaul.noticias.ai.WebAskStatus.NOT_FOUND -> stringResource(R.string.ask_outside_not_found)
+                dev.cpsaul.noticias.ai.WebAskStatus.UNVERIFIED -> stringResource(R.string.ask_outside_unverified)
+                dev.cpsaul.noticias.ai.WebAskStatus.UNUSABLE -> stringResource(R.string.ask_unusable)
+                dev.cpsaul.noticias.ai.WebAskStatus.FAILED -> answer.error.orEmpty()
+            }
+            if (message != null) Text(message, style = MaterialTheme.typography.bodyMedium)
+            answer.points.forEach { point ->
+                Text(point.text, style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    text = "«${point.quote}»",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                    color = LocalContentColor.current.copy(alpha = 0.78f)
+                )
+                AskSourceLink(sourceLabel(point.page)) { onOpenUrl(point.page.url) }
+            }
+            val note = when {
+                answer.singleOutlet -> stringResource(R.string.ask_outside_single)
+                else -> null
+            }
+            if (note != null) Text(note, style = MaterialTheme.typography.bodySmall)
+            if (answer.points.isNotEmpty() && answer.dropped > 0) {
+                Text(
+                    androidx.compose.ui.res.pluralStringResource(R.plurals.ask_outside_dropped, answer.dropped, answer.dropped),
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+            // Sin respuesta quedan los enlaces de lo que se leyó, para mirarlo tú.
+            if (answer.points.isEmpty()) {
+                answer.pages.forEach { page -> AskSourceLink(sourceLabel(page)) { onOpenUrl(page.url) } }
+            }
+            AskSourceLink(stringResource(R.string.ask_outside_google)) {
+                onOpenUrl(dev.cpsaul.noticias.ai.WebQuestions.googleUrl(question, articleTitle))
+            }
+        }
+    }
+}
+
+/** «elpais.com · 12 dic 2026», o solo el medio si la página no dice su fecha. En Wikipedia, el nombre de la entrada. */
+@Composable
+private fun sourceLabel(page: dev.cpsaul.noticias.ai.WebPage): String = when {
+    page.outlet == "Wikipedia" -> "Wikipedia · ${page.title}"
+    page.publishedAt > 0L -> "${page.outlet} · " + remember(page.publishedAt) {
+        java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(page.publishedAt))
+    }
+    else -> page.outlet
+}
+
+@Composable
+private fun AskSourceLink(label: String, onClick: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier
+            .heightIn(min = Fiordo.minTouch)
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+    ) {
+        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline
+        )
     }
 }
 

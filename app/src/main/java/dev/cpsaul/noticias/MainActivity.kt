@@ -840,6 +840,8 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                 onSummarize = { viewModel.summarizeArticle(article) },
                                 onQuickAction = { viewModel.runQuickAction(article, it) },
                                 onAskQuestion = { viewModel.askArticle(article, it) },
+                                askOutside = uiState.settings.askOutside,
+                                onSetAskOutside = viewModel::setAskOutside,
                                 onAskPanelRequestHandled = { viewModel.consumeAskPanelRequest(article.id) },
                                 onAskPanelVisibilityChanged = { viewModel.setAskPanelOpen(article.id, it) },
                                 onAnalyzeContrast = { viewModel.analyzeContrast(article) },

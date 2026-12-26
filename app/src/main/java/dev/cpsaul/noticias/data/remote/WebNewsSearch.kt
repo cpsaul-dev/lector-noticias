@@ -49,12 +49,18 @@ class WebNewsSearch(
     }
 
     /** Búsqueda en la edición de Google News de un ámbito (país e idioma). */
-    suspend fun search(query: String, scope: Scope, aroundMillis: Long = 0L): List<Hit> = withContext(Dispatchers.IO) {
+    suspend fun search(query: String, scope: Scope, aroundMillis: Long = 0L): List<Hit> =
+        fetchHits("$query ${timeFilter(aroundMillis)}", scope)
+
+    /** Sin límite de fechas (2.2.0): una pregunta puede ir de algo que pasó hace años. */
+    suspend fun searchAnyDate(query: String, scope: Scope): List<Hit> = fetchHits(query, scope)
+
+    private suspend fun fetchHits(fullQuery: String, scope: Scope): List<Hit> = withContext(Dispatchers.IO) {
         val base = endpoint.toHttpUrlOrNull() ?: return@withContext emptyList()
         val hl = scope.hl
         val gl = scope.gl
         val url = base.newBuilder()
-            .addQueryParameter("q", "$query ${timeFilter(aroundMillis)}")
+            .addQueryParameter("q", fullQuery)
             .addQueryParameter("hl", hl)
             .addQueryParameter("gl", gl)
             .addQueryParameter("ceid", "$gl:${hl.substringBefore('-')}")
@@ -114,7 +120,7 @@ class WebNewsSearch(
      * Enlace real del artículo. Los enlaces antiguos de Google News llevan la URL dentro (base64);
      * los nuevos se piden a Google como hace su web (firma y hora de la página del artículo).
      */
-    private fun resolve(link: String): String? {
+    internal fun resolve(link: String): String? {
         val id = articleId(link) ?: return realUrl(link)
         decodeLegacyId(id)?.let { return it }
         val page = getGoogle("https://news.google.com/rss/articles/$id") ?: return null
@@ -162,7 +168,7 @@ class WebNewsSearch(
         private const val GOOGLE_NEWS_RSS = "https://news.google.com/rss/search"
         private const val GOOGLE_CONSENT = "SOCS=CAESEwgDEgk0ODE3Nzk3MjQaAmVuIAEaBgiA_LyaBg; CONSENT=PENDING+987"
         private const val BATCH_ENDPOINT = "https://news.google.com/_/DotsSplashUi/data/batchexecute"
-        private const val USER_AGENT = "PulsoNewsReader/1.0 (+https://github.com/cpsaul-dev/lector-noticias)"
+        internal const val USER_AGENT = "PulsoNewsReader/1.0 (+https://github.com/cpsaul-dev/lector-noticias)"
         private const val PAGE_TIMEOUT_MS = 20_000L
         private const val MAX_PAGE_BYTES = 2L * 1024 * 1024
         private const val MIN_TEXT_CHARS = 600
@@ -316,6 +322,31 @@ class WebNewsSearch(
                 .filter { it !in stopWords }
                 .distinct()
                 .toList()
+
+        /** Palabras de preguntar («quién», «wann», «how»…): no ayudan a encontrar páginas. */
+        private val questionWords = setOf(
+            "quien", "quienes", "cual", "cuales", "cuando", "donde", "cuanto", "cuanta", "cuantos", "cuantas", "porque",
+            "hay", "han", "fue", "era", "esta", "este", "esto", "eso", "esa", "ese", "tiene", "hace",
+            "wer", "was", "wann", "wieso", "warum", "welche", "welcher", "welches", "viel", "viele", "hat", "haben", "wurde", "war", "gibt",
+            "who", "what", "when", "where", "why", "how", "which", "did", "does", "has", "have", "was", "are", "much", "many", "this", "that"
+        )
+
+        /**
+         * Consulta para una pregunta del lector (2.2.0). Si la pregunta no nombra a nadie («¿y cuánto costó?»),
+         * se le añaden hasta tres nombres del titular para que el buscador sepa de qué se habla.
+         */
+        fun questionQuery(question: String, articleTitle: String): String {
+            val words = keywords(question).filter { it !in questionWords }.take(8)
+            val hasNames = names(question).any { it !in questionWords }
+            val context = if (hasNames) emptyList() else names(articleTitle).ifEmpty { keywords(articleTitle) }.take(3)
+            return (words + context).distinct().joinToString(" ")
+        }
+
+        /** Cuántas de las palabras clave salen en el texto. */
+        fun countKeywords(keywords: List<String>, text: String): Int {
+            val folded = strip(text.lowercase())
+            return keywords.count { Regex("""\b${Regex.escape(it)}""").containsMatchIn(folded) }
+        }
 
         /** Consulta para el buscador: las 8 primeras palabras clave del titular. */
         fun keywordQuery(title: String): String = keywords(title).take(8).joinToString(" ")

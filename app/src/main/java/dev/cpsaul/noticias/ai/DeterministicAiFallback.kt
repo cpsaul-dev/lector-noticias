@@ -19,7 +19,7 @@ object DeterministicAiFallback {
         }
         is AITaskType.QuickAction -> AIResult.Error(AIException.LocalModelOutOfMemory)
         // Sin IA no hay respuesta: nunca una de relleno.
-        is AITaskType.AskArticle -> AIResult.Error(AIException.LocalModelOutOfMemory)
+        is AITaskType.AskArticle, is AITaskType.AskWeb -> AIResult.Error(AIException.LocalModelOutOfMemory)
         is AITaskType.ContrastSources -> {
             if (cloudPolicyBlocked) AIResult.Error(AIException.CloudPolicyBlocked)
             else AIResult.Error(AIException.OfflineAndCloudRequired)

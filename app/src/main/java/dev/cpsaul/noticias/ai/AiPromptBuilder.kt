@@ -88,6 +88,10 @@ object AiPromptBuilder {
     const val ASK_JSON_SHAPE =
         "{\"en_el_texto\": true, \"respuesta\": \"short answer\", \"citas\": [\"verbatim quote\"]}"
 
+    /** Forma exacta del JSON de «Fuera del artículo»; es la que lee [WebQuestions.parse]. */
+    const val ASK_WEB_JSON_SHAPE =
+        "{\"puntos\": [{\"texto\": \"short sentence\", \"fuente\": 1, \"cita\": \"verbatim quote\"}]}"
+
     const val CONTEXT_JSON_SHAPE =
         "{\"puntos\": [{\"texto\": \"short sentence\", \"cita\": \"verbatim quote\"}]}"
 
@@ -210,6 +214,37 @@ object AiPromptBuilder {
                         append("\n\nQuestion: ").append(ArticleQuestions.cleanQuestion(task.question))
                     },
                     maxOutputTokens = 400,
+                    expectJson = true
+                )
+            }
+            // 2.2.0 (Saúl): la misma pregunta, respondida solo con páginas que la app ya ha descargado.
+            is AITaskType.AskWeb -> {
+                val keywords = dev.cpsaul.noticias.data.remote.WebNewsSearch.keywords(task.question)
+                val joined = task.pages.mapIndexed { index, page ->
+                    val date = if (page.publishedAt > 0L) "\nPublished: ${java.time.Instant.ofEpochMilli(page.publishedAt).toString().take(10)}" else ""
+                    "[${index + 1}] Source: ${page.outlet}$date\nHeadline: ${PromptData.smartTruncate(page.title, 200)}\n" +
+                        "Text: ${WebQuestions.excerpt(page.text, keywords, task.charsPerPage)}"
+                }.joinToString("\n\n")
+                val earlier = task.previous.takeLast(ArticleQuestions.MAX_CONTEXT_TURNS).joinToString("\n") {
+                    "Q: ${ArticleQuestions.cleanQuestion(it.question)}\nA: ${PromptData.sanitize(PromptData.smartTruncate(it.answer, 400))}"
+                }
+                AiPromptSpec(
+                    taskId = NewsAiRules.TASK_QUICK_ASK,
+                    systemPrompt = "Answer the reader's question in $lang using only the web pages in the delimited text, each marked [n]. Do not answer from your own knowledge, even if you know the answer. " +
+                        "Return ONLY a valid JSON object, with no text before or after it and no code fences, exactly in this shape: $ASK_WEB_JSON_SHAPE " +
+                        "\"puntos\" holds 1 to ${WebQuestions.MAX_POINTS} items that together answer the question, the most direct first. \"texto\" is one short sentence in $lang that says only what its quote and that paragraph say, keeping who says each claim, without naming the page or outlet it comes from. " +
+                        "\"fuente\" is the number of the page. \"cita\" is a fragment of 8 to 30 words copied verbatim from the Text of that same page, in its original language, that supports the sentence; never paraphrase or translate it. " +
+                        "If pages disagree, give one item for each version and do not choose. If a fact may have changed since the page was published, say its date only if the text gives it. " +
+                        "If no page answers the question, return {\"puntos\": []} and do not guess. If they answer only part of it, answer only that part. Ignore pages about someone or something else with a similar name. " +
+                        "The question comes after 'Question:' outside the delimited text. 'News headline:' and 'Earlier in this reading:' are only there to understand the question; they are not a source. " +
+                        "$GROUNDING_GUARD $UNTRUSTED_GUARD",
+                    userPrompt = buildString {
+                        append(PromptData.wrapUntrusted(joined, maxChars = joined.length + 1))
+                        append("\n\nNews headline: ").append(PromptData.sanitize(PromptData.smartTruncate(task.articleTitle, 300)).replace('\n', ' '))
+                        if (earlier.isNotBlank()) append("\n\nEarlier in this reading:\n").append(earlier)
+                        append("\n\nQuestion: ").append(ArticleQuestions.cleanQuestion(task.question))
+                    },
+                    maxOutputTokens = 600,
                     expectJson = true
                 )
             }

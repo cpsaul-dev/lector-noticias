@@ -85,6 +85,8 @@ data class AppSettingsState(
     val saveErrorReports: Boolean = true,
     /** «Lectura continua» (1.21.0): al acabar de escuchar un artículo, sigue con el siguiente de la lista. */
     val continuousListening: Boolean = true,
+    /** «Buscar también fuera» en «Preguntar» (2.2.0): se queda como lo dejó el usuario. */
+    val askOutside: Boolean = false,
     /** Tamaño del texto al leer un artículo (1 = el del sistema). */
     val readerTextScale: Float = 1f,
     /** Últimas búsquedas (la más reciente primero); solo en este móvil. */
@@ -191,6 +193,11 @@ class AppPreferences(context: Context) {
     fun setContinuousListening(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_CONTINUOUS_LISTENING, enabled).apply()
         _state.value = _state.value.copy(continuousListening = enabled)
+    }
+
+    fun setAskOutside(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_ASK_OUTSIDE, enabled).apply()
+        _state.value = _state.value.copy(askOutside = enabled)
     }
 
     fun setSaveErrorReports(enabled: Boolean) {
@@ -409,6 +416,7 @@ class AppPreferences(context: Context) {
         private const val KEYSTORE_ALIAS = "pulso_app_secrets_aes"
         private const val ENC_PREFIX = SecretStore.DEFAULT_ENC_PREFIX
         private const val KEY_THEME = "theme_mode"
+        private const val KEY_ASK_OUTSIDE = "ask_outside"
         private const val KEY_AI_SOURCE = "ai_source_mode"
         private const val KEY_CHATGPT_ENABLED = "chatgpt_enabled"
         private const val KEY_CHATGPT_CONSENT = "chatgpt_consent_accepted"
