@@ -1418,7 +1418,7 @@ fun ArticleDetailScreen(
     onAskQuestion: (String) -> Unit = {},
     /** El lector abrió o cerró «Preguntar» como pidió el botón de IA fijo. */
     onAskPanelRequestHandled: () -> Unit = {},
-    /** «Buscar también fuera» en «Preguntar» (2.2.0). */
+    /** «Buscar también fuera» en «Preguntar» (2.3.0). */
     askOutside: Boolean = false,
     onSetAskOutside: (Boolean) -> Unit = {},
     /** «Preguntar» se abrió o cerró: el botón de IA fijo oculta «Escuchar» mientras está abierto. */
@@ -3632,7 +3632,7 @@ fun AskChatPanel(
                 if (error != null) AskBubble(text = error, mine = false, isError = true)
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-            // «Buscar también fuera» (2.2.0, Saúl): un interruptor, no un botón. Toda la fila se toca.
+            // «Buscar también fuera» (2.3.0, Saúl): un interruptor, no un botón. Toda la fila se toca.
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
@@ -3737,7 +3737,7 @@ private fun AskBubble(
 const val ASK_OUTSIDE_TAG = "ask_outside"
 
 /**
- * «Fuera del artículo» (2.2.0): burbuja aparte y con su rótulo, para que nunca se confunda con lo que dice
+ * «Fuera del artículo» (2.3.0): burbuja aparte y con su rótulo, para que nunca se confunda con lo que dice
  * el artículo. Cada frase lleva debajo su cita literal y el medio, que abre la página.
  */
 @Composable

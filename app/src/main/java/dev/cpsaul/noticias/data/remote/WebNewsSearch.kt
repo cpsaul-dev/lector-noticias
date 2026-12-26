@@ -52,7 +52,7 @@ class WebNewsSearch(
     suspend fun search(query: String, scope: Scope, aroundMillis: Long = 0L): List<Hit> =
         fetchHits("$query ${timeFilter(aroundMillis)}", scope)
 
-    /** Sin límite de fechas (2.2.0): una pregunta puede ir de algo que pasó hace años. */
+    /** Sin límite de fechas (2.3.0): una pregunta puede ir de algo que pasó hace años. */
     suspend fun searchAnyDate(query: String, scope: Scope): List<Hit> = fetchHits(query, scope)
 
     private suspend fun fetchHits(fullQuery: String, scope: Scope): List<Hit> = withContext(Dispatchers.IO) {
@@ -332,7 +332,7 @@ class WebNewsSearch(
         )
 
         /**
-         * Consulta para una pregunta del lector (2.2.0). Si la pregunta no nombra a nadie («¿y cuánto costó?»),
+         * Consulta para una pregunta del lector (2.3.0). Si la pregunta no nombra a nadie («¿y cuánto costó?»),
          * se le añaden hasta tres nombres del titular para que el buscador sepa de qué se habla.
          */
         fun questionQuery(question: String, articleTitle: String): String {

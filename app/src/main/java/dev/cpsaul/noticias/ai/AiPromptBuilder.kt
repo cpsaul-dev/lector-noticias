@@ -217,7 +217,7 @@ object AiPromptBuilder {
                     expectJson = true
                 )
             }
-            // 2.2.0 (Saúl): la misma pregunta, respondida solo con páginas que la app ya ha descargado.
+            // 2.3.0 (Saúl): la misma pregunta, respondida solo con páginas que la app ya ha descargado.
             is AITaskType.AskWeb -> {
                 val keywords = dev.cpsaul.noticias.data.remote.WebNewsSearch.keywords(task.question)
                 val joined = task.pages.mapIndexed { index, page ->

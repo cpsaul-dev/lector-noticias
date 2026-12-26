@@ -25,7 +25,7 @@ import java.time.OffsetDateTime
 import java.util.concurrent.TimeUnit
 
 /**
- * Páginas de fuera del artículo para «Preguntar» (2.2.0). Dos trabajos, los dos sin IA:
+ * Páginas de fuera del artículo para «Preguntar» (2.3.0). Dos trabajos, los dos sin IA:
  * - [find]: con AiHub, que no puede buscar, encuentra páginas en Google News y Wikipedia (sin clave).
  * - [download]: baja las páginas que dio el buscador, sea este o ChatGPT, y saca su texto. Las de pago,
  *   las que no se abren y las que casi no tienen texto se descartan.

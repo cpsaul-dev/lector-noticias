@@ -705,7 +705,7 @@
     <string name="ask_unverified">Not shown: the answer had details that are not in the article.</string>
     <string name="ask_unusable">The AI didn\'t return an answer that can be read. Try again.</string>
     <string name="ask_close">Close «Ask»</string>
-    <!-- 2.2.0: "Search outside too" in "Ask" -->
+    <!-- 2.3.0: "Search outside too" in "Ask" -->
     <string name="ask_outside_toggle">Search outside too</string>
     <string name="ask_outside_title">Outside the article</string>
     <string name="ask_outside_searching">Searching outside the article…</string>

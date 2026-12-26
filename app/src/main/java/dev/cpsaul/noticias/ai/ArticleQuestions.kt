@@ -25,7 +25,7 @@ data class AskTurn(
     /** Frases literales del artículo que respaldan [answer], ya comprobadas. */
     val quotes: List<String> = emptyList(),
     val origin: ExecutionTarget? = null,
-    /** Lo que se encontró fuera del artículo (2.2.0); null si no se buscó. Siempre va aparte de [answer]. */
+    /** Lo que se encontró fuera del artículo (2.3.0); null si no se buscó. Siempre va aparte de [answer]. */
     val web: WebAnswer? = null
 )
 

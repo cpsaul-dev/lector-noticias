@@ -219,7 +219,7 @@ class LectorPreguntarRobolectricTest {
         capture("83-preguntar-conversacion-larga")
     }
 
-    /** 2.2.0: el interruptor está en el cuadro y lo de fuera sale en su burbuja, con cita y enlace. */
+    /** 2.3.0: el interruptor está en el cuadro y lo de fuera sale en su burbuja, con cita y enlace. */
     @Test
     fun buscarTambienFuera_interruptorYBurbujaAparte() {
         val page = WebPage("https://www.ine.es/a", "ine.es", "Hipotecas", "…")

@@ -706,7 +706,7 @@
     <string name="ask_unverified">No se enseña: la respuesta traía datos que no están en el artículo.</string>
     <string name="ask_unusable">La IA no devolvió una respuesta que se pueda leer. Prueba otra vez.</string>
     <string name="ask_close">Cerrar «Preguntar»</string>
-    <!-- 2.2.0: «Buscar también fuera» en «Preguntar» -->
+    <!-- 2.3.0: «Buscar también fuera» en «Preguntar» -->
     <string name="ask_outside_toggle">Buscar también fuera</string>
     <string name="ask_outside_title">Fuera del artículo</string>
     <string name="ask_outside_searching">Buscando fuera del artículo…</string>

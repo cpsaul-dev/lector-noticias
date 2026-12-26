@@ -62,7 +62,7 @@ data class WebAnswer(
 }
 
 /**
- * «Buscar también fuera» (2.2.0, Saúl): preguntas que el artículo no responde. El buscador (ChatGPT, o
+ * «Buscar también fuera» (2.3.0, Saúl): preguntas que el artículo no responde. El buscador (ChatGPT, o
  * Google News y Wikipedia con AiHub) solo da enlaces; la app baja las páginas, la IA responde solo con
  * esos textos y cada frase lleva su cita. La app comprueba sin IA, frase a frase, que la cita esté en
  * esa página y que la frase no traiga cifras, nombres ni etiquetas que no estén en su párrafo. La que

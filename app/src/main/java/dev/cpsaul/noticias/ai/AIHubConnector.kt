@@ -70,7 +70,7 @@ sealed class AITaskType {
     ) : AITaskType()
 
     /**
-     * «Buscar también fuera» (2.2.0): la misma pregunta, respondida solo con [pages], que la app ya ha
+     * «Buscar también fuera» (2.3.0): la misma pregunta, respondida solo con [pages], que la app ya ha
      * descargado. Es la misma tarea de AiHub que [AskArticle], para no pedir permisos nuevos.
      */
     data class AskWeb(
@@ -158,7 +158,7 @@ interface AIHubConnector {
     suspend fun checkHealth(): Boolean = false
 
     /**
-     * Busca en internet páginas para una pregunta (2.2.0). null = esta fuente de IA no sabe buscar
+     * Busca en internet páginas para una pregunta (2.3.0). null = esta fuente de IA no sabe buscar
      * (AiHub) y busca la app. Solo devuelve enlaces: el texto lo baja y lo comprueba la app.
      */
     suspend fun searchWeb(query: WebSearchQuery): AIResult<List<WebLink>>? = null

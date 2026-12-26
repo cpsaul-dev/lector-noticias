@@ -107,7 +107,7 @@ data class ArticleAiState(
     val askTurns: List<dev.cpsaul.noticias.ai.AskTurn> = emptyList(),
     /** Pregunta enviada que aún espera respuesta (el botón de IA gira). */
     val askPending: String? = null,
-    /** La respuesta del artículo ya está y se sigue buscando fuera (2.2.0). */
+    /** La respuesta del artículo ya está y se sigue buscando fuera (2.3.0). */
     val askOutsidePending: Boolean = false,
     /** Error de la última pregunta (con la fuente de IA que falló); sale como burbuja en «Preguntar». */
     val askError: String? = null,

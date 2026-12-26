@@ -29,7 +29,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.nio.file.Files
 
-/** 2.2.0: el camino entero de «Buscar también fuera»: buscar, bajar, preguntar y comprobar. */
+/** 2.3.0: el camino entero de «Buscar también fuera»: buscar, bajar, preguntar y comprobar. */
 @RunWith(RobolectricTestRunner::class)
 class AskOutsideRobolectricTest {
 

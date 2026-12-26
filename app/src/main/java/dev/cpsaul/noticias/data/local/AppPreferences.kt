@@ -85,7 +85,7 @@ data class AppSettingsState(
     val saveErrorReports: Boolean = true,
     /** «Lectura continua» (1.21.0): al acabar de escuchar un artículo, sigue con el siguiente de la lista. */
     val continuousListening: Boolean = true,
-    /** «Buscar también fuera» en «Preguntar» (2.2.0): se queda como lo dejó el usuario. */
+    /** «Buscar también fuera» en «Preguntar» (2.3.0): se queda como lo dejó el usuario. */
     val askOutside: Boolean = false,
     /** Tamaño del texto al leer un artículo (1 = el del sistema). */
     val readerTextScale: Float = 1f,

@@ -90,7 +90,7 @@ class NewsRepository(
     private val isOnline: () -> Boolean = { true },
     /** Traducción en el móvil (1.38.0), para cuando DeepL no puede. */
     private val onDeviceTranslator: dev.cpsaul.noticias.ai.OnDeviceTranslator? = null,
-    /** Páginas de fuera del artículo para «Preguntar» (2.2.0). */
+    /** Páginas de fuera del artículo para «Preguntar» (2.3.0). */
     private val outsideSearch: dev.cpsaul.noticias.data.remote.OutsideSearch = dev.cpsaul.noticias.data.remote.OutsideSearch()
 ) {
     /** Corta las descargas de noticias en curso (al irse la red). */
@@ -580,7 +580,7 @@ class NewsRepository(
     )
 
     /**
-     * «Buscar también fuera» (2.2.0): busca, baja las páginas, pregunta solo con ellas y comprueba cada
+     * «Buscar también fuera» (2.3.0): busca, baja las páginas, pregunta solo con ellas y comprueba cada
      * frase. Con ChatGPT busca ChatGPT; con AiHub, que no puede, busca la app en Google News y Wikipedia.
      * Nunca se pasa de una fuente de IA a la otra: si la búsqueda falla, se devuelve el error.
      */

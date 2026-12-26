@@ -67,7 +67,7 @@ class ChatGptResponsesConnector(
     }
 
     /**
-     * Busca en internet con el plan del usuario (2.2.0). Solo interesan los enlaces: lo que ChatGPT escriba
+     * Busca en internet con el plan del usuario (2.3.0). Solo interesan los enlaces: lo que ChatGPT escriba
      * aquí no se enseña ni cuenta como fuente. Sale la pregunta y el titular, no el texto del artículo.
      */
     override suspend fun searchWeb(query: WebSearchQuery): AIResult<List<WebLink>> {

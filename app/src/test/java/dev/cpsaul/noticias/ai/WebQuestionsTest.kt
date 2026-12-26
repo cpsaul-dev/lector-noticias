@@ -5,7 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** «Buscar también fuera» (2.2.0): preguntas trampa contra las respuestas de la IA con páginas descargadas. */
+/** «Buscar también fuera» (2.3.0): preguntas trampa contra las respuestas de la IA con páginas descargadas. */
 class WebQuestionsTest {
 
     private val ine = WebPage(
