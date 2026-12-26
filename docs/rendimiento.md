@@ -119,7 +119,7 @@ Todo `HorizontalPager` va dentro de `PagerGestureSlop` ([`PagerGestures.kt`](../
 - **Se piden a la web del medio**, nunca a un servicio de terceros, de cuatro en cuatro y después de sincronizar. Con icono se revisa a los 90 días; sin icono, a la semana; sin respuesta, a la hora.
 - **La antigüedad («3 h») avanza cada minuto** con `NewsClock`; con `derivedStateOf`, la tarjeta solo se repinta si cambia el texto.
 
-## 10. Barra de lo que suena y cola (2.1.0)
+## 9. Barra de lo que suena y cola (2.1.0)
 
 - **La barra vive fuera del lector y de las pestañas**, encima de todo ([`NowPlayingBar.kt`](../app/src/main/java/dev/cpsaul/noticias/ui/components/NowPlayingBar.kt)). Recibe solo título, pausa, frase y número en cola: se repinta con cada frase, no con cada palabra.
 - **El hueco de abajo no cambia al deslizar.** `LocalNowPlayingInset` depende de que haya algo cargado o en cola, no de si la barra se ve, para no rehacer la lista del lector a mitad de gesto.
