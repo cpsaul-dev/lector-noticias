@@ -318,7 +318,7 @@
     <string name="settings_chatgpt_consent_pending">Accept it to use ChatGPT</string>
     <string name="settings_chatgpt_consent_review">Review</string>
     <string name="settings_chatgpt_consent_accept">Accept and use ChatGPT</string>
-    <string name="settings_chatgpt_consent_body">With ChatGPT as the AI source, DeVoile sends OpenAI the article text you ask to summarize, translate or study, without emails or personal numbers. It uses your ChatGPT plan and OpenAI does not store it (store: false). Every AI task will use ChatGPT.</string>
+    <string name="settings_chatgpt_consent_body">With ChatGPT as the AI source, Devo sends OpenAI the article text you ask to summarize, translate or study, without emails or personal numbers. It uses your ChatGPT plan and OpenAI does not store it (store: false). Every AI task will use ChatGPT.</string>
     <string name="settings_chatgpt_model">ChatGPT model</string>
     <string name="action_delete_article">Delete article</string>
     <string name="nav_search">Search</string>
@@ -348,7 +348,7 @@
     <string name="translation_available">Original text</string>
     <string name="translation_show_original">Show original</string>
     <string name="translation_show_translated">Show translation</string>
-    <string name="aihub_paired_msg">DeVoile is now connected to AiHub</string>
+    <string name="aihub_paired_msg">Devo is now connected to AiHub</string>
     <string name="aihub_not_installed_msg">AiHub is not installed on this phone</string>
     <string name="aihub_pair_cancelled_msg">Not connected to AiHub</string>
     <string name="settings_aihub_title">AiHub</string>
@@ -618,16 +618,16 @@
     <string name="outlet_declared_line_note">Its editorial line as published by the outlet itself. Not a measurement.</string>
     <string name="outlet_measurements">Measured leaning</string>
     <string name="outlet_no_measurement">There is no recent public measurement of this outlet\'s leaning.</string>
-    <string name="outlet_no_data">No data: DeVoile has no checked data about this outlet.</string>
+    <string name="outlet_no_data">No data: Devo has no checked data about this outlet.</string>
     <string name="outlet_measurement_source">%1$s, %2$d. %3$s</string>
     <string name="outlet_measurement_old">Data from %1$d: it may have changed.</string>
     <string name="outlet_measurements_differ">The sources disagree because they measure different things.</string>
     <string name="outlet_source_link">See source (checked on %1$s)</string>
     <string name="outlet_footer">Every item has its source and year. No outlet, method or AI is neutral: this helps you see where each one speaks from, not judge it.</string>
-    <string name="about_methodology">How DeVoile checks the news</string>
+    <string name="about_methodology">How Devo checks the news</string>
     <string name="about_methodology_sub">Principles, methods and sources (for journalists)</string>
     <!-- International contrast (1.8.0, P4) -->
-    <string name="contrast_web_chosen_by_google">Google News, not DeVoile, chose and ordered the outlets found online. International does not mean neutral: it is another point of view.</string>
+    <string name="contrast_web_chosen_by_google">Google News, not Devo, chose and ordered the outlets found online. International does not mean neutral: it is another point of view.</string>
     <string name="contrast_no_foreign_outlets">No outlets from other countries were found for this story.</string>
     <string name="contrast_all_web_one_country">All outlets found online are from %1$s.</string>
     <!-- 1.8.0: Debatable points, notes under the paragraph -->
@@ -654,7 +654,7 @@
     <string name="note_meaning_testimony">It is a personal experience: it cannot be generalized.</string>
     <string name="note_meaning_satire">It looks like a humor or satire piece: it is not news.</string>
     <string name="note_attributed_to">According to the text, it comes from: %1$s</string>
-    <string name="note_method_ai">Flagged by the AI. DeVoile checked that the sentence is verbatim in the article.</string>
+    <string name="note_method_ai">Flagged by the AI. Devo checked that the sentence is verbatim in the article.</string>
     <string name="note_method_checker">Found at %1$s, without AI, by matching words.</string>
     <string name="note_open_check">See fact-check</string>
     <string name="note_state_open">Open</string>
@@ -665,13 +665,13 @@
     </plurals>
     <string name="notes_none">There are no debatable points in this text, so no notes are added.</string>
     <string name="notes_unusable">The AI did not flag sentences that are in the text, so no notes are added.</string>
-    <string name="notes_unknown_type">The AI flagged sentences with a type DeVoile does not know, so no notes are added.</string>
+    <string name="notes_unknown_type">The AI flagged sentences with a type Devo does not know, so no notes are added.</string>
     <string name="notes_opinion_piece">This is an opinion piece: what it says is its author\'s view, so no single sentences are flagged.</string>
     <string name="notes_satire">This is a humor piece from a satirical outlet: it is not news and is not checked.</string>
     <string name="context_satire">This is a humor piece from a satirical outlet: there is no real background to explain.</string>
     <string name="ai_injection_removed">A sentence giving orders to the AI was removed from the text.</string>
     <string name="notes_only_original">The notes are on the original text.</string>
-    <string name="factcheck_language_gap">The fact-checkers DeVoile consults publish in Spanish and English; none in %1$s. Finding nothing does not mean it has been checked.</string>
+    <string name="factcheck_language_gap">The fact-checkers Devo consults publish in Spanish and English; none in %1$s. Finding nothing does not mean it has been checked.</string>
     <!-- Natural voice (Supertonic 3 with sherpa-onnx), Settings -->
     <string name="natural_voice_section">Reading voice</string>
     <string name="continuous_listening_title">Continuous listening</string>
@@ -681,7 +681,7 @@
     <string name="natural_voice_downloading">Downloading…</string>
     <string name="natural_voice_downloading_percent">Downloading… %1$d %%</string>
     <string name="natural_voice_loading">Getting the voice ready…</string>
-    <string name="natural_voice_ready">On: DeVoile reads with it offline.</string>
+    <string name="natural_voice_ready">On: Devo reads with it offline.</string>
     <string name="natural_voice_off">Downloaded but off: the phone voice is used.</string>
     <string name="natural_voice_failed">Could not get it ready. Tap Download to retry; meanwhile the phone voice is used.</string>
     <string name="natural_voice_download">Download</string>
@@ -731,7 +731,7 @@
     <string name="settings_deepl_key_label">DeepL API key</string>
     <string name="settings_deepl_remove">Remove key</string>
     <string name="settings_deepl_consent_title">Translate with DeepL</string>
-    <string name="settings_deepl_consent_body">When translating, DeVoile sends DeepL the headline and text of the article you ask to translate, nothing else. On the free plan DeepL may keep those texts to improve its service, so don\'t translate anything private. Every other task keeps using the AI you chose.</string>
+    <string name="settings_deepl_consent_body">When translating, Devo sends DeepL the headline and text of the article you ask to translate, nothing else. On the free plan DeepL may keep those texts to improve its service, so don\'t translate anything private. Every other task keeps using the AI you chose.</string>
     <string name="settings_deepl_consent_accept">Accept and save</string>
     <string name="deepl_err_no_key">Translating needs your free DeepL key. Add it in Profile › Settings › Translation.</string>
     <string name="deepl_err_no_consent">Before translating with DeepL, accept the notice in Profile › Settings › Translation.</string>
@@ -760,7 +760,7 @@
     <string name="learn_focus_sub">One thing at a time: rounds of 5 cards, a goal of 5 and Learn without lists</string>
     <string name="learn_focus_more">More practice</string>
     <string name="review_share">Share card</string>
-    <string name="review_share_footer">Learned while reading with DeVoile</string>
+    <string name="review_share_footer">Learned while reading with Devo</string>
     <!-- Learn 1.16.0: article level, new vocabulary and personal glossary -->
     <string name="learn_marked_legend_with_new">Underlined: words you are learning; in another colour, new ones you have not reviewed yet</string>
     <string name="learning_from_glossary">From your glossary</string>
@@ -787,7 +787,7 @@
     <string name="pron_empty">No sentences to practise yet. Look up some words while reading and come back.</string>
     <string name="pron_round_done">Round done</string>
     <string name="pron_round_done_body">You said every sentence in this round.</string>
-    <string name="pron_unavailable">This phone has no offline speech recognition. DeVoile does not send your voice online, so this practice is not available.</string>
+    <string name="pron_unavailable">This phone has no offline speech recognition. Devo does not send your voice online, so this practice is not available.</string>
     <string name="pron_no_match">That was hard to hear. Try again, a little closer to the phone.</string>
     <string name="pron_language_missing">The phone\'s offline speech recognition is missing German.</string>
     <string name="pron_download_model">Download German</string>
@@ -808,7 +808,7 @@
     <string name="piece_kind_opinion">Opinion</string>
     <string name="piece_kind_satire">Satire</string>
     <string name="coverage_title">How they tell it</string>
-    <string name="coverage_note">The same story in %d outlets these days. Compare headlines and angles: nobody is neutral and DeVoile gives no verdict.</string>
+    <string name="coverage_note">The same story in %d outlets these days. Compare headlines and angles: nobody is neutral and Devo gives no verdict.</string>
     <string name="coverage_contrast_action">Contrast angles</string>
     <string name="story_you_are_reading">you are reading it</string>
     <!-- 1.16.0: reading lists -->
@@ -822,7 +822,7 @@
     <string name="reading_list_name_placeholder">For example: Elections, Climate</string>
     <string name="reading_list_rename">Rename</string>
     <string name="reading_list_delete">Delete list</string>
-    <string name="reading_list_delete_body">The list “%1$s” will be deleted. Its articles stay in DeVoile.</string>
+    <string name="reading_list_delete_body">The list “%1$s” will be deleted. Its articles stay in Devo.</string>
     <string name="reading_list_remove">Remove from list</string>
     <string name="reading_list_empty">This list is empty. Add articles from the reader with the lists button.</string>
     <string name="reading_list_read_later_empty">Nothing for later. Long-press an article or use the reader\'s lists button.</string>

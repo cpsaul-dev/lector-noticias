@@ -825,7 +825,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refreshDiagnosticsAndCloudState() {
         viewModelScope.launch {
-            // info() confirma si DeVoile está emparejada; sin ella, availability dice Ready aunque no lo esté.
+            // info() confirma si Devo está emparejada; sin ella, availability dice Ready aunque no lo esté.
             runCatching { aiHubConnector.refreshInfo() }
             val hubAvailability = aiHubConnector.availability.value
             val infoError = aiHubConnector.lastInfoError
@@ -2080,10 +2080,10 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(snackbarMessage = appContext.getString(R.string.chatgpt_disconnected_msg)) }
     }
 
-    /** Intent «¿Añadir DeVoile?» de AiHub (emparejamiento); null si AiHub no está instalada. */
+    /** Intent «¿Añadir Devo?» de AiHub (emparejamiento); null si AiHub no está instalada. */
     fun aiHubPairIntent(): android.content.Intent? = runCatching { aiHubConnector.pairIntent() }.getOrNull()
 
-    /** Intent para abrir AiHub en la sección «Apps», con DeVoile resaltada. */
+    /** Intent para abrir AiHub en la sección «Apps», con Devo resaltada. */
     fun aiHubSettingsIntent(): android.content.Intent? = runCatching {
         aiHubConnector.openSettingsIntent(dev.cpsaul.conectoria.contract.Contrato.SECTION_APPS)
             ?: aiHubConnector.openSettingsIntent()
@@ -2241,7 +2241,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         if (removed > 0) appContext.resources.getQuantityString(R.plurals.ai_grounding_removed, removed, removed) else null
 
     private fun formatAiError(exception: AIException, action: String = "Tarea de IA"): String {
-        // Se guarda en Documentos › Errores › DeVoile para poder diagnosticar fallos de IA sin cuelgue.
+        // Se guarda en Documentos › Errores › Devo para poder diagnosticar fallos de IA sin cuelgue.
         ErrorLog.record(appContext, action, exception)
         return describeAiError(exception)
     }

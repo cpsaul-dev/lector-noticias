@@ -62,7 +62,7 @@ object ChatGptOAuthConfig {
     const val JWKS_ENDPOINT = "https://auth.openai.com/.well-known/jwks.json"
     const val RESOURCE_API_V1 = "https://api.openai.com/v1"
     const val DYNAMIC_CLIENT_ID = "dynamic_agent_client"
-    const val AGENT_NAME_HINT = "DeVoile"
+    const val AGENT_NAME_HINT = "Devo"
     const val CALLBACK_PATH = "/auth/callback"
     const val SCOPE_DIRECT_TOKENS = "chatgpt.tokens.use.direct"
     val DEFAULT_SCOPES = listOf(
@@ -292,9 +292,9 @@ class ChatGptOAuthManager(
                                 <meta http-equiv="refresh" content="0;url=$returnUri">
                                 <meta name="viewport" content="width=device-width,initial-scale=1">
                                 </head><body style="font-family:sans-serif;text-align:center;padding:48px 24px">
-                                <h2>DeVoile</h2>
+                                <h2>Devo</h2>
                                 <p>Autenticación recibida. Volviendo a la aplicación…</p>
-                                <p><a href="$returnUri" style="display:inline-block;margin-top:16px;padding:12px 24px;background:#0B57D0;color:#fff;text-decoration:none;border-radius:24px;font-weight:600">Volver a DeVoile</a></p>
+                                <p><a href="$returnUri" style="display:inline-block;margin-top:16px;padding:12px 24px;background:#0B57D0;color:#fff;text-decoration:none;border-radius:24px;font-weight:600">Volver a Devo</a></p>
                                 <script>setTimeout(function(){ window.location.replace("$returnUri"); }, 50);</script>
                                 </body></html>
                             """.trimIndent()

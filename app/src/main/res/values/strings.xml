@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">DeVoile</string>
+    <string name="app_name" translatable="false">Devo</string>
     <string name="date_locale">es</string>
     <string name="fecha_cabecera">EEEE d \'de\' MMMM</string>
 
@@ -319,7 +319,7 @@
     <string name="settings_chatgpt_consent_pending">Falta aceptarlo para usar ChatGPT</string>
     <string name="settings_chatgpt_consent_review">Revisar</string>
     <string name="settings_chatgpt_consent_accept">Aceptar y usar ChatGPT</string>
-    <string name="settings_chatgpt_consent_body">Con ChatGPT como fuente de IA, DeVoile manda a OpenAI el texto del artículo que pidas resumir, traducir o estudiar, sin correos ni números personales. Se usa tu plan de ChatGPT y OpenAI no lo guarda (store: false). Todas las tareas de IA usarán ChatGPT.</string>
+    <string name="settings_chatgpt_consent_body">Con ChatGPT como fuente de IA, Devo manda a OpenAI el texto del artículo que pidas resumir, traducir o estudiar, sin correos ni números personales. Se usa tu plan de ChatGPT y OpenAI no lo guarda (store: false). Todas las tareas de IA usarán ChatGPT.</string>
     <string name="settings_chatgpt_model">Modelo de ChatGPT</string>
     <string name="action_delete_article">Eliminar noticia</string>
     <string name="nav_search">Buscar</string>
@@ -349,7 +349,7 @@
     <string name="translation_available">Texto original</string>
     <string name="translation_show_original">Ver original</string>
     <string name="translation_show_translated">Ver traducción</string>
-    <string name="aihub_paired_msg">DeVoile ya está conectada con AiHub</string>
+    <string name="aihub_paired_msg">Devo ya está conectada con AiHub</string>
     <string name="aihub_not_installed_msg">AiHub no está instalada en este móvil</string>
     <string name="aihub_pair_cancelled_msg">No se conectó con AiHub</string>
     <string name="settings_aihub_title">AiHub</string>
@@ -619,16 +619,16 @@
     <string name="outlet_declared_line_note">Su línea editorial publicada por el propio medio. No es una medición.</string>
     <string name="outlet_measurements">Orientación medida</string>
     <string name="outlet_no_measurement">No hay una medición pública y reciente de la orientación de este medio.</string>
-    <string name="outlet_no_data">Sin dato: DeVoile no tiene datos comprobados de este medio.</string>
+    <string name="outlet_no_data">Sin dato: Devo no tiene datos comprobados de este medio.</string>
     <string name="outlet_measurement_source">%1$s, %2$d. %3$s</string>
     <string name="outlet_measurement_old">Dato de %1$d: puede haber cambiado.</string>
     <string name="outlet_measurements_differ">Las fuentes no coinciden porque miden cosas distintas.</string>
     <string name="outlet_source_link">Ver fuente (consultada el %1$s)</string>
     <string name="outlet_footer">Cada dato tiene su fuente y su año. Ningún medio, método ni IA es neutral: esto ayuda a saber desde dónde cuenta cada uno, no a juzgarlo.</string>
-    <string name="about_methodology">Cómo verifica DeVoile</string>
+    <string name="about_methodology">Cómo verifica Devo</string>
     <string name="about_methodology_sub">Principios, métodos y fuentes (para periodistas)</string>
     <!-- Contraste internacional (1.8.0, P4) -->
-    <string name="contrast_web_chosen_by_google">Los medios de internet los eligió y ordenó Google News, no DeVoile. Internacional no quiere decir neutral: es otro punto de vista.</string>
+    <string name="contrast_web_chosen_by_google">Los medios de internet los eligió y ordenó Google News, no Devo. Internacional no quiere decir neutral: es otro punto de vista.</string>
     <string name="contrast_no_foreign_outlets">No se encontraron medios de otros países sobre esta noticia.</string>
     <string name="contrast_all_web_one_country">Todos los medios encontrados en internet son de %1$s.</string>
     <!-- 1.8.0: Puntos discutibles, notas bajo el párrafo -->
@@ -655,7 +655,7 @@
     <string name="note_meaning_testimony">Es una experiencia personal: no se puede generalizar.</string>
     <string name="note_meaning_satire">Parece una pieza de humor o sátira: no es una noticia.</string>
     <string name="note_attributed_to">Según el texto, lo dice: %1$s</string>
-    <string name="note_method_ai">Señalado por la IA. DeVoile comprobó que la frase está literal en el artículo.</string>
+    <string name="note_method_ai">Señalado por la IA. Devo comprobó que la frase está literal en el artículo.</string>
     <string name="note_method_checker">Encontrado en %1$s, sin IA, comparando palabras.</string>
     <string name="note_open_check">Ver verificación</string>
     <string name="note_state_open">Abierta</string>
@@ -666,13 +666,13 @@
     </plurals>
     <string name="notes_none">No hay puntos discutibles en este texto: no se añade ninguna nota.</string>
     <string name="notes_unusable">La IA no señaló frases que estén en el texto, así que no se añade ninguna nota.</string>
-    <string name="notes_unknown_type">La IA marcó frases con un tipo que DeVoile no conoce, así que no se añade ninguna nota.</string>
+    <string name="notes_unknown_type">La IA marcó frases con un tipo que Devo no conoce, así que no se añade ninguna nota.</string>
     <string name="notes_opinion_piece">Es un texto de opinión: lo que dice es la valoración de su autor, así que no se marcan frases sueltas.</string>
     <string name="notes_satire">Es una pieza de humor de un medio satírico: no es una noticia y no se verifica.</string>
     <string name="context_satire">Es una pieza de humor de un medio satírico: no hay contexto real que explicar.</string>
     <string name="ai_injection_removed">Se quitó del texto una frase que daba órdenes a la IA.</string>
     <string name="notes_only_original">Las notas están en el texto original.</string>
-    <string name="factcheck_language_gap">Los verificadores que consulta DeVoile publican en español e inglés; ninguno en %1$s. Que no salga nada no quiere decir que esté comprobado.</string>
+    <string name="factcheck_language_gap">Los verificadores que consulta Devo publican en español e inglés; ninguno en %1$s. Que no salga nada no quiere decir que esté comprobado.</string>
     <!-- Voz natural (Supertonic 3 con sherpa-onnx), Ajustes -->
     <string name="natural_voice_section">Voz de lectura</string>
     <string name="continuous_listening_title">Lectura continua</string>
@@ -682,7 +682,7 @@
     <string name="natural_voice_downloading">Descargando…</string>
     <string name="natural_voice_downloading_percent">Descargando… %1$d %%</string>
     <string name="natural_voice_loading">Preparando la voz…</string>
-    <string name="natural_voice_ready">Activa: DeVoile lee con ella sin internet.</string>
+    <string name="natural_voice_ready">Activa: Devo lee con ella sin internet.</string>
     <string name="natural_voice_off">Descargada pero apagada: se usa la voz del móvil.</string>
     <string name="natural_voice_failed">No se pudo preparar. Toca Descargar para reintentar; mientras, se usa la voz del móvil.</string>
     <string name="natural_voice_download">Descargar</string>
@@ -733,7 +733,7 @@
     <string name="settings_deepl_key_label">Clave de la API de DeepL</string>
     <string name="settings_deepl_remove">Quitar clave</string>
     <string name="settings_deepl_consent_title">Traducir con DeepL</string>
-    <string name="settings_deepl_consent_body">Al traducir, DeVoile manda a DeepL el titular y el texto del artículo que pidas traducir, nada más. En el plan gratis, DeepL puede guardar esos textos para mejorar su servicio, así que no traduzcas nada privado. El resto de tareas sigue con la IA que elegiste.</string>
+    <string name="settings_deepl_consent_body">Al traducir, Devo manda a DeepL el titular y el texto del artículo que pidas traducir, nada más. En el plan gratis, DeepL puede guardar esos textos para mejorar su servicio, así que no traduzcas nada privado. El resto de tareas sigue con la IA que elegiste.</string>
     <string name="settings_deepl_consent_accept">Aceptar y guardar</string>
     <string name="deepl_err_no_key">Para traducir hace falta tu clave gratis de DeepL. Ponla en Perfil › Ajustes › Traducción.</string>
     <string name="deepl_err_no_consent">Antes de traducir con DeepL, acepta el aviso en Perfil › Ajustes › Traducción.</string>
@@ -762,7 +762,7 @@
     <string name="learn_focus_sub">Una cosa cada vez: rondas de 5 tarjetas, objetivo de 5 y Aprender sin listas</string>
     <string name="learn_focus_more">Más prácticas</string>
     <string name="review_share">Compartir tarjeta</string>
-    <string name="review_share_footer">Aprendido leyendo con DeVoile</string>
+    <string name="review_share_footer">Aprendido leyendo con Devo</string>
     <!-- Aprender 1.16.0: nivel del artículo, vocabulario nuevo y glosario personal -->
     <string name="learn_marked_legend_with_new">Subrayadas: palabras que aprendes; en otro color, las nuevas que aún no has repasado</string>
     <string name="learning_from_glossary">De tu glosario</string>
@@ -789,7 +789,7 @@
     <string name="pron_empty">Aún no hay frases para practicar. Busca algunas palabras al leer y vuelve.</string>
     <string name="pron_round_done">Ronda hecha</string>
     <string name="pron_round_done_body">Has dicho todas las frases de esta ronda.</string>
-    <string name="pron_unavailable">Este móvil no tiene reconocimiento de voz sin conexión. DeVoile no manda tu voz a internet, así que esta práctica no está disponible.</string>
+    <string name="pron_unavailable">Este móvil no tiene reconocimiento de voz sin conexión. Devo no manda tu voz a internet, así que esta práctica no está disponible.</string>
     <string name="pron_no_match">No se oyó bien. Prueba otra vez, un poco más cerca del móvil.</string>
     <string name="pron_language_missing">Falta el alemán en el reconocimiento de voz sin conexión del móvil.</string>
     <string name="pron_download_model">Descargar alemán</string>
@@ -810,7 +810,7 @@
     <string name="piece_kind_opinion">Opinión</string>
     <string name="piece_kind_satire">Sátira</string>
     <string name="coverage_title">Cómo lo cuentan</string>
-    <string name="coverage_note">El mismo suceso en %d medios estos días. Compara titulares y enfoques: nadie es neutral y DeVoile no da un veredicto.</string>
+    <string name="coverage_note">El mismo suceso en %d medios estos días. Compara titulares y enfoques: nadie es neutral y Devo no da un veredicto.</string>
     <string name="coverage_contrast_action">Contrastar enfoques</string>
     <string name="story_you_are_reading">lo estás leyendo</string>
     <!-- 1.16.0: listas de lectura -->
@@ -824,7 +824,7 @@
     <string name="reading_list_name_placeholder">Por ejemplo: Elecciones, Clima</string>
     <string name="reading_list_rename">Cambiar nombre</string>
     <string name="reading_list_delete">Borrar lista</string>
-    <string name="reading_list_delete_body">Se borra la lista «%1$s». Sus artículos siguen en DeVoile.</string>
+    <string name="reading_list_delete_body">Se borra la lista «%1$s». Sus artículos siguen en Devo.</string>
     <string name="reading_list_remove">Quitar de la lista</string>
     <string name="reading_list_empty">Esta lista está vacía. Añade artículos desde el lector con el botón de listas.</string>
     <string name="reading_list_read_later_empty">Nada para luego. Mantén pulsado un artículo o usa el botón de listas del lector.</string>

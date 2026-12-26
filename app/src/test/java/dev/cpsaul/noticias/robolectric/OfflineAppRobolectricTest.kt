@@ -35,7 +35,7 @@ class OfflineAppRobolectricTest {
 
     private val context: Context get() = ApplicationProvider.getApplicationContext()
 
-    private val articleTitle = "Robolectric prueba el lector de DeVoile"
+    private val articleTitle = "Robolectric prueba el lector de Devo"
 
     @get:Rule(order = 0)
     val seed = object : ExternalResource() {

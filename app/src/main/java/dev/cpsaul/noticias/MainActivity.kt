@@ -593,7 +593,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
         runCatching {
             val sendIntent = Intent(Intent.ACTION_SEND).apply {
                 type = "text/xml"
-                putExtra(Intent.EXTRA_SUBJECT, "devoile-feeds.opml")
+                putExtra(Intent.EXTRA_SUBJECT, "devo-feeds.opml")
                 putExtra(Intent.EXTRA_TEXT, opmlXml)
             }
             context.startActivity(Intent.createChooser(sendIntent, null))
@@ -1322,7 +1322,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     onSignOutChatGpt = viewModel::signOutChatGpt,
                     onSelectAiSource = { mode ->
                         viewModel.setAiSourceMode(mode)
-                        // Elegir AiHub sin estar emparejada abre directamente el «¿Añadir DeVoile?» de AiHub.
+                        // Elegir AiHub sin estar emparejada abre directamente el «¿Añadir Devo?» de AiHub.
                         if (mode == AiSourceMode.AIHUB && uiState.aiHubInstalled && !uiState.aiHubConnected) {
                             viewModel.aiHubPairIntent()?.let { intent ->
                                 runCatching { aiHubPairLauncher.launch(intent) }
@@ -1340,8 +1340,8 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     onSyncNow = viewModel::syncNow,
                     onUpdateLearning = viewModel::updateLearningPreferences,
                     onDeleteLearningData = viewModel::deleteAllLearningData,
-                    onExportLearningJson = { viewModel.exportLearningData(asJson = true) { shareText(it, "devoile-aprender.json", "application/json") } },
-                    onExportLearningCsv = { viewModel.exportLearningData(asJson = false) { shareText(it, "devoile-aprender.csv", "text/csv") } },
+                    onExportLearningJson = { viewModel.exportLearningData(asJson = true) { shareText(it, "devo-aprender.json", "application/json") } },
+                    onExportLearningCsv = { viewModel.exportLearningData(asJson = false) { shareText(it, "devo-aprender.csv", "text/csv") } },
                     onSetChatGptEnabled = viewModel::setChatGptEnabled,
                     onSetChatGptConsent = viewModel::setChatGptConsentAccepted,
                     onSelectChatGptModel = viewModel::setChatGptModel,
@@ -1949,7 +1949,7 @@ private fun HomeTabScaffold(
                                 )
                             }
                             1 -> {
-                                // Artículos lleva la misma mancheta que Portada: logo, «DeVoile» y la fecha
+                                // Artículos lleva la misma mancheta que Portada: logo, «Devo» y la fecha
                                 val title = stringResource(R.string.app_name)
                                 val feedCategoriesById = uiState.feedCategoriesById
                                 FeedScreen(
