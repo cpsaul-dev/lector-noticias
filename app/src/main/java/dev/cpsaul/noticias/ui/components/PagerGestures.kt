@@ -10,6 +10,7 @@ import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,7 +51,9 @@ private const val SETTLING_FRACTION = 0.15f
  */
 internal class HorizontalLockViewConfiguration(
     private val base: ViewConfiguration,
-    private val factor: Float
+    private val factor: Float,
+    /** Si el pager puede moverse hacia donde va el dedo (`dx` > 0, a la derecha). */
+    private val canDrag: (dx: Float) -> Boolean = { true }
 ) : ViewConfiguration by base {
     private var dx = 0f
     private var dy = 0f
@@ -71,7 +74,66 @@ internal class HorizontalLockViewConfiguration(
     }
 
     override val touchSlop: Float
-        get() = if (lockedVertical || !isHorizontal) Float.MAX_VALUE else base.touchSlop * factor
+        get() = if (lockedVertical || !isHorizontal || !canDrag(dx)) Float.MAX_VALUE else base.touchSlop * factor
+}
+
+/**
+ * Decide cuándo un deslizamiento en la página [hostPage] de [outer] (Artículos) puede cambiar de
+ * pestaña: solo si al apoyar el dedo [inner] (las categorías) ya estaba quieto en la primera, hacia
+ * la página anterior, o en la última, hacia la siguiente. En el resto solo se cambia de categoría,
+ * toque donde toque el dedo y por rápido que se deslice (Saúl, 2.0.0).
+ *
+ * Se decide una vez por gesto: el que llega a la última categoría no sigue hacia Aprender.
+ */
+@Stable
+class NestedPagerGate(private val outer: PagerState, private val hostPage: Int, private val inner: PagerState) {
+    private var gestureAllowsPrevious by mutableStateOf(true)
+    private var gestureAllowsNext by mutableStateOf(true)
+
+    private val onHost: Boolean get() = outer.currentPage == hostPage
+    private val outerMoving: Boolean get() = outer.isScrollInProgress || outer.currentPageOffsetFraction != 0f
+    private val innerAtRest: Boolean get() = !inner.isScrollInProgress && !outerMoving
+
+    /** El dedo se apoyó cuando [hostPage] aún se estaba colocando: ese gesto no mueve nada de lado. */
+    private var gestureIgnored = false
+
+    private val allowsPrevious: Boolean
+        get() = !onHost || (innerAtRest && inner.currentPage == 0)
+    private val allowsNext: Boolean
+        get() = !onHost || (innerAtRest && inner.currentPage >= inner.pageCount - 1)
+
+    /** Si este gesto o, sin dedo encima, el próximo puede mover las pestañas hacia algún lado. */
+    internal fun isOpen(fingerDown: Boolean): Boolean =
+        if (fingerDown) gestureAllowsPrevious || gestureAllowsNext else allowsPrevious || allowsNext
+
+    internal fun onFingerDown() {
+        gestureAllowsPrevious = allowsPrevious
+        gestureAllowsNext = allowsNext
+        gestureIgnored = onHost && outerMoving
+    }
+
+    internal fun canDrag(dx: Float): Boolean = if (dx > 0f) gestureAllowsPrevious else gestureAllowsNext
+
+    /**
+     * Va por fuera de [outer]. Mientras se coloca, Compose le da los toques y también lo que se arrastra
+     * en [inner], así que dos deslizamientos seguidos desde Portada se saltaban Artículos entero.
+     */
+    internal val outerConnection: NestedScrollConnection = object : NestedScrollConnection {
+        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset =
+            if (gestureIgnored && source == NestedScrollSource.UserInput) Offset(available.x, 0f) else Offset.Zero
+
+        override suspend fun onPreFling(available: Velocity): Velocity =
+            if (gestureIgnored) Velocity(available.x, 0f) else Velocity.Zero
+    }
+
+    /** Va en el contenido de [hostPage]: para lo que le sobra a [inner] antes de que llegue a [outer]. */
+    val connection: NestedScrollConnection = object : NestedScrollConnection {
+        override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
+            if (available.x == 0f || canDrag(available.x)) Offset.Zero else Offset(available.x, 0f)
+
+        override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity =
+            if (available.x == 0f || canDrag(available.x)) Velocity.Zero else Velocity(available.x, 0f)
+    }
 }
 
 /** La configuración de la pantalla sin tocar, para devolvérsela al contenido de cada página. */
@@ -82,15 +144,19 @@ private val LocalUnscaledViewConfiguration = staticCompositionLocalOf<ViewConfig
 private fun HorizontalGestureLock(
     factor: Float,
     onFingerDown: (Boolean) -> Unit,
+    gate: NestedPagerGate? = null,
     content: @Composable () -> Unit
 ) {
     val base = LocalUnscaledViewConfiguration.current ?: LocalViewConfiguration.current
-    val locked = remember(base, factor) { HorizontalLockViewConfiguration(base, factor) }
+    val locked = remember(base, factor, gate) {
+        HorizontalLockViewConfiguration(base, factor) { dx -> gate?.canDrag(dx) ?: true }
+    }
     Box(
-        modifier = Modifier.pointerInput(locked) {
+        modifier = (if (gate != null) Modifier.nestedScroll(gate.outerConnection) else Modifier).pointerInput(locked) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                 locked.reset()
+                gate?.onFingerDown()
                 onFingerDown(true)
                 try {
                     do {
@@ -121,18 +187,26 @@ private fun HorizontalGestureLock(
  * colocarse sin ningún dedo encima. Compose da al pager cualquier toque durante esa animación, sin
  * mirar la dirección, y al bajar justo después de cambiar de página la pantalla se iba de lado.
  *
+ * Con [gate], además, solo se mueve cuando el pager de dentro ha llegado a su tope.
+ *
  * El contenido de cada página debe ir dentro de [PageContentSlop], que le devuelve el umbral normal.
  */
 @Composable
-fun PagerGestureSlop(state: PagerState, content: @Composable (userScrollEnabled: Boolean) -> Unit) {
+fun PagerGestureSlop(
+    state: PagerState,
+    gate: NestedPagerGate? = null,
+    content: @Composable (userScrollEnabled: Boolean) -> Unit
+) {
     var fingerDown by remember { mutableStateOf(false) }
-    val userScrollEnabled by remember(state) {
+    val userScrollEnabled by remember(state, gate) {
         derivedStateOf {
-            fingerDown || !state.isScrollInProgress ||
-                abs(state.currentPageOffsetFraction) >= SETTLING_FRACTION
+            (gate == null || gate.isOpen(fingerDown)) && (
+                fingerDown || !state.isScrollInProgress ||
+                    abs(state.currentPageOffsetFraction) >= SETTLING_FRACTION
+                )
         }
     }
-    HorizontalGestureLock(factor = PAGER_TOUCH_SLOP_FACTOR, onFingerDown = { fingerDown = it }) {
+    HorizontalGestureLock(factor = PAGER_TOUCH_SLOP_FACTOR, onFingerDown = { fingerDown = it }, gate = gate) {
         content(userScrollEnabled)
     }
 }

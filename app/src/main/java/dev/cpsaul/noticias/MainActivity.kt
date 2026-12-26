@@ -1789,6 +1789,10 @@ private fun HomeTabScaffold(
         pageCount = { sections.size }
     )
 
+    val sectionGate = remember(pagerState, sectionPagerState) {
+        dev.cpsaul.noticias.ui.components.NestedPagerGate(outer = pagerState, hostPage = 1, inner = sectionPagerState)
+    }
+
     val currentSelectedTab by androidx.compose.runtime.rememberUpdatedState(selectedTab)
     val pagerScope = androidx.compose.runtime.rememberCoroutineScope()
 
@@ -1909,10 +1913,9 @@ private fun HomeTabScaffold(
                     }
                 )
             }
-            // Siempre deslizable: en Artículos el pager de categorías va primero y, al pasar de la
-            // primera («Todas») o de la última categoría, el gesto sigue hacia Edición o Aprender.
-            // Antes estaba bloqueado en Artículos y desde ahí no se podía salir deslizando.
-            PagerGestureSlop(pagerState) { userScrollEnabled ->
+            // En Artículos se desliza entre categorías; a Portada solo se pasa desde la primera
+            // («Todas») y a Aprender solo desde la última (ver NestedPagerGate).
+            PagerGestureSlop(pagerState, sectionGate) { userScrollEnabled ->
                 HorizontalPager(
                     state = pagerState,
                     userScrollEnabled = userScrollEnabled,
@@ -1981,7 +1984,7 @@ private fun HomeTabScaffold(
                                     onSyncNow = viewModel::syncNow,
                                     onAddFeed = viewModel::addFeed,
                                     bottomPadding = bottomPadding,
-                                    modifier = contentModifier,
+                                    modifier = contentModifier.nestedScroll(sectionGate.connection),
                                     header = { if (!topTabs) pageHeader(title, showBrand = true) },
                                     pagerState = sectionPagerState,
                                     feedCategoriesById = feedCategoriesById,

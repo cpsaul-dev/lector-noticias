@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -27,6 +28,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.cpsaul.noticias.ui.components.NestedPagerGate
 import dev.cpsaul.noticias.ui.components.PageContentSlop
 import dev.cpsaul.noticias.ui.components.PagerGestureSlop
 import dev.cpsaul.noticias.ui.components.RowGestureLock
@@ -87,11 +89,12 @@ class PagerGesturesRobolectricTest {
         row = rememberLazyListState()
         lists = List(5) { rememberLazyListState() }
         scope = rememberCoroutineScope()
-        PagerGestureSlop(tabs) { tabsEnabled ->
+        val gate = remember(tabs, sections) { NestedPagerGate(tabs, 1, sections) }
+        PagerGestureSlop(tabs, gate) { tabsEnabled ->
             HorizontalPager(tabs, Modifier.fillMaxSize(), userScrollEnabled = tabsEnabled, flingBehavior = quickPagerFling(tabs)) { tab ->
                 PageContentSlop {
                     if (tab == 1) {
-                        Column(Modifier.fillMaxSize()) {
+                        Column(Modifier.fillMaxSize().nestedScroll(gate.connection)) {
                             Box(Modifier.fillMaxWidth().height(HEADER_DP.dp))
                             RowGestureLock { rowModifier ->
                                 LazyRow(rowModifier.fillMaxWidth().height(ROW_DP.dp), row) {
@@ -214,21 +217,78 @@ class PagerGesturesRobolectricTest {
         assertTrue("La fila ya no se desliza", row.firstVisibleItemIndex > 0)
     }
 
+    private fun goTo(tab: Int, section: Int) {
+        compose.runOnIdle { scope.launch { tabs.scrollToPage(tab); sections.scrollToPage(section) } }
+        compose.waitForIdle()
+    }
+
+    /** Un dedo que cruza 280 dp de lado: [toX] = 1 hacia la página anterior, -1 hacia la siguiente. */
+    private fun longSwipe(toX: Int, y: Float = 700f) =
+        drag(if (toX > 0) 80f else 330f, y, (1..20).map { Offset(toX * it * 14f, 0f) })
+
     @Test
-    fun aHorizontalSwipeStillChangesCategoryAndTab() {
+    fun aHorizontalSwipeStillChangesCategory() {
         drag(300f, 700f, swipeLine(20.0))
         assertEquals(2, sections.currentPage)
         drag(100f, 700f, swipeLine(5.0, toX = 1))
         assertEquals(1, sections.currentPage)
         assertEquals(1, tabs.currentPage)
-        // Desde la cabecera se cambia de pestaña, y desde la primera categoría también.
-        drag(300f, 60f, swipeLine(10.0))
-        assertEquals(2, tabs.currentPage)
-        compose.runOnIdle { scope.launch { tabs.scrollToPage(1); sections.scrollToPage(0) } }
-        compose.waitForIdle()
-        // Aquí el pager de categorías le pasa el gesto al de pestañas, que cambia al pasar de la mitad.
-        drag(80f, 700f, (1..20).map { Offset(it * 14f, 0f) })
-        assertEquals(0, tabs.currentPage)
+    }
+
+    @Test
+    fun theTabChangesOnlyFromTheFirstOrLastCategory() {
+        for (y in listOf(700f, 60f)) {
+            goTo(1, 0)
+            longSwipe(toX = 1, y = y)
+            assertEquals("Desde la primera, a Portada (y=$y)", 0, tabs.currentPage)
+            goTo(1, 4)
+            longSwipe(toX = -1, y = y)
+            assertEquals("Desde la última, a Aprender (y=$y)", 2, tabs.currentPage)
+        }
+    }
+
+    @Test
+    fun theHeaderDoesNotChangeTheTabFromOtherCategories() {
+        // En la primera no se salta a Aprender, en la última no se salta a Portada, y en medio nada.
+        for ((section, toX) in listOf(0 to -1, 4 to 1, 1 to 1, 1 to -1, 2 to 1, 2 to -1)) {
+            goTo(1, section)
+            longSwipe(toX, y = 60f)
+            assertNothingMovedSideways("Cabecera en la categoría $section hacia $toX")
+        }
+    }
+
+    @Test
+    fun aSwipeWhileTheCategorySettlesDoesNotChangeTheTab() {
+        var checked = 0
+        for ((from, to) in listOf(1 to 2, 2 to 1, 3 to 4, 1 to 0)) {
+            for (millis in listOf(50L, 100L, 150L, 200L, 300L)) {
+                goTo(1, from)
+                compose.mainClock.autoAdvance = false
+                compose.runOnUiThread { scope.launch { sections.animateScrollToPage(to) } }
+                compose.mainClock.advanceTimeBy(millis)
+                val settling = sections.isScrollInProgress
+                longSwipe(toX = if (to > from) -1 else 1)
+                if (settling) checked++
+                if (settling) assertEquals("De $from a $to a los $millis ms", 1f, position(tabs), 0.001f)
+            }
+        }
+        assertTrue("Ningún toque cayó mientras se colocaba", checked > 0)
+    }
+
+    @Test
+    fun aSecondSwipeWhileArrivingAtArticlesDoesNotSkipIt() {
+        var checked = 0
+        for (millis in (100L..500L step 25)) {
+            goTo(0, 1)
+            compose.mainClock.autoAdvance = false
+            compose.runOnUiThread { scope.launch { tabs.animateScrollToPage(1) } }
+            compose.mainClock.advanceTimeBy(millis)
+            if (tabs.currentPage != 1 || !tabs.isScrollInProgress) continue
+            checked++
+            longSwipe(toX = -1)
+            assertEquals("A los $millis ms", 1f, position(tabs), 0.001f)
+        }
+        assertTrue("Ningún toque cayó mientras se colocaba", checked > 0)
     }
 
     private companion object {
