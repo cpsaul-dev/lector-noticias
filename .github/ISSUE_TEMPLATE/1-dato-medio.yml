@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Gracias por ayudar. DeVoile solo publica datos con **fuente, fecha y enlace** (ver [METODOLOGIA.md](https://github.com/cpsaul-dev/lector-noticias/blob/main/METODOLOGIA.md)). No hace falta saber programar.
+        Gracias por ayudar. Devo solo publica datos con **fuente, fecha y enlace** (ver [METODOLOGIA.md](https://github.com/cpsaul-dev/lector-noticias/blob/main/METODOLOGIA.md)). No hace falta saber programar.
   - type: input
     id: medio
     attributes:
@@ -28,7 +28,7 @@ body:
   - type: textarea
     id: actual
     attributes:
-      label: Qué dice DeVoile hoy
+      label: Qué dice Devo hoy
   - type: textarea
     id: propuesta
     attributes:

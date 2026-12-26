@@ -47,7 +47,7 @@ object ErrorLog {
 
         val dir = reportsDir(context)
         // 1.13.3: dos errores en el mismo segundo ya no se pisan (el segundo borraba el primero).
-        val fileName = uniqueName(dir, "devoile-${BuildConfig.VERSION_NAME}-$timestamp")
+        val fileName = uniqueName(dir, "devo-${BuildConfig.VERSION_NAME}-$timestamp")
         runCatching {
             File(dir, fileName).writeText(body)
             pruneOldReports(dir)
@@ -126,14 +126,14 @@ object ErrorLog {
             if (!exists()) mkdirs()
             listFiles()?.forEach { it.delete() }
         }
-        return File(dir, "devoile-informe-${BuildConfig.VERSION_NAME}-${now.format(fileTimestampFormat)}.txt")
+        return File(dir, "devo-informe-${BuildConfig.VERSION_NAME}-${now.format(fileTimestampFormat)}.txt")
             .apply { writeText(text) }
     }
 
     internal fun deviceHeader(generatedAt: String): String = buildString {
-        appendLine("Informe de errores de DeVoile")
+        appendLine("Informe de errores de Devo")
         appendLine("Generado: $generatedAt")
-        appendLine("App: DeVoile (${BuildConfig.APPLICATION_ID})")
+        appendLine("App: Devo (${BuildConfig.APPLICATION_ID})")
         appendLine("Version: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
         appendLine("Build: ${if (BuildConfig.DEBUG) "debug" else "release"}")
         appendLine("Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
@@ -166,7 +166,7 @@ object ErrorLog {
         val stack = redact(sw.toString())
         val safeAction = redact(action)
         return buildString {
-            appendLine("App: DeVoile (${BuildConfig.APPLICATION_ID})")
+            appendLine("App: Devo (${BuildConfig.APPLICATION_ID})")
             appendLine("Version: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
             appendLine("Build: ${if (BuildConfig.DEBUG) "debug" else "release"}")
             appendLine("Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
@@ -199,7 +199,7 @@ object ErrorLog {
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
             put(MediaStore.MediaColumns.MIME_TYPE, "text/plain")
-            put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOCUMENTS}/Errores/DeVoile")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOCUMENTS}/Errores/Devo")
         }
         val uri = resolver.insert(MediaStore.Files.getContentUri("external"), values) ?: return
         resolver.openOutputStream(uri)?.use { out ->

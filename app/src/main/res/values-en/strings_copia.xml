@@ -10,7 +10,7 @@
     <string name="copia_sync_action_on">Turn on</string>
     <string name="copia_sync_action_now">Sync</string>
     <string name="copia_sync_dialog_title">Sync between phones</string>
-    <string name="copia_sync_dialog_body">DeVoile keeps your words, reviews, saved articles, sources and settings in a file in your cloud. Each phone reads it when DeVoile opens and updates it when you leave, so they all stay the same.\n\nOn the first phone, create the file (for example in Google Drive). On the others, pick that same file.\n\nYour DeepL key and AI sessions are never included.</string>
+    <string name="copia_sync_dialog_body">Devo keeps your words, reviews, saved articles, sources and settings in a file in your cloud. Each phone reads it when Devo opens and updates it when you leave, so they all stay the same.\n\nOn the first phone, create the file (for example in Google Drive). On the others, pick that same file.\n\nYour DeepL key and AI sessions are never included.</string>
     <string name="copia_sync_create">Create file</string>
     <string name="copia_sync_pick">Pick one</string>
     <string name="copia_sync_manage_title">Sync</string>
@@ -26,10 +26,10 @@
     <string name="copia_import_title">Restore a backup</string>
     <string name="copia_import_sub">Merges a backup with what you already have. Deletes nothing.</string>
     <string name="copia_import_action">Pick</string>
-    <string name="copia_import_error">That file isn\'t a backup from DeVoile or couldn\'t be read.</string>
+    <string name="copia_import_error">That file isn\'t a backup from Devo or couldn\'t be read.</string>
     <string name="copia_changes">%1$d words, %2$d saved articles and %3$d sources added.</string>
     <string name="copia_no_changes">Everything was already up to date.</string>
-    <string name="copia_file_name">devoile-backup</string>
-    <string name="copia_sync_file_name">devoile-sync.json</string>
+    <string name="copia_file_name">devo-backup</string>
+    <string name="copia_sync_file_name">devo-sync.json</string>
     <string name="deepl_usage_left">%1$s characters left this month (%2$d %%)</string>
 </resources>

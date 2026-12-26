@@ -9,7 +9,7 @@ The following files are published under **Creative Commons Attribution 4.0 Inter
 
 Texto completo / Full text: https://creativecommons.org/licenses/by/4.0/legalcode
 
-Atribución sugerida / Suggested attribution: «DeVoile (cpsaul-dev/lector-noticias), Cómo verifica DeVoile, CC BY 4.0».
+Atribución sugerida / Suggested attribution: «Devo (cpsaul-dev/lector-noticias), Cómo verifica Devo, CC BY 4.0».
 
 El código de la app sigue con su propia licencia (EUPL-1.2). Las citas de terceros (por ejemplo, la línea editorial declarada de un medio) pertenecen a sus autores y se reproducen como cita breve con enlace a la fuente.
 The app's code keeps its own license (EUPL-1.2). Third-party quotes (for example, an outlet's declared editorial line) belong to their authors and are reproduced as short quotations linked to the source.

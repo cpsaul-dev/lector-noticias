@@ -37,7 +37,7 @@ class AiSourceRoutingTest {
         val gpt = FakeConnector(healthy = true, result = AIResult.Success("no", ExecutionTarget.CHATGPT_OAUTH))
         val composite = CompositeAiConnector(
             hub, gpt, { AiSourceMode.AIHUB },
-            aiHubUnavailableReason = { "DeVoile no está conectada con AiHub. Conéctala en Ajustes › IA." }
+            aiHubUnavailableReason = { "Devo no está conectada con AiHub. Conéctala en Ajustes › IA." }
         )
 
         val res = composite.executeTask(translate, AIExecutionPreference.PREFER_LOCAL)

@@ -6,7 +6,7 @@ import org.junit.Test
 
 class PortadaPodcastTest {
     private val phrases = PodcastPhrases(
-        intro = "Portada de DeVoile.",
+        intro = "Portada de Devo.",
         storyHeader = "Historia %1\$d de %2\$d, de %3\$s.",
         storyHeaderNoSource = "Historia %1\$d de %2\$d.",
         outro = "Eso es todo."

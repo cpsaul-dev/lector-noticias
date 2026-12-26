@@ -100,18 +100,18 @@ class InterfacePolishRobolectricTest {
             }
         }
         compose.waitForIdle()
-        compose.onNodeWithText("DeVoile").assertExists()
+        compose.onNodeWithText("Devo").assertExists()
         val brand = compose.onNodeWithTag(HEADER_BRAND_TAG).fetchSemanticsNode().boundsInRoot
         val date = compose.onNodeWithTag(HEADER_DATE_TAG).fetchSemanticsNode().boundsInRoot
         assertTrue("La fecha va debajo del logo y el nombre", date.top >= brand.bottom - 1f)
-        // 1.32.0 (Saúl, opción B): los iconos van alineados con el texto de «DeVoile», en su misma línea,
+        // 1.32.0 (Saúl, opción B): los iconos van alineados con el texto de «Devo», en su misma línea,
         // y la fecha empieza justo bajo la «D».
-        val name = compose.onNodeWithText("DeVoile", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val name = compose.onNodeWithText("Devo", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         val profile = compose.onNodeWithTag(HEADER_PROFILE_TAG).fetchSemanticsNode().boundsInRoot
         val nameCenter = (name.top + name.bottom) / 2f
         val profileCenter = (profile.top + profile.bottom) / 2f
         assertTrue(
-            "Perfil va centrado con «DeVoile» ($nameCenter vs $profileCenter)",
+            "Perfil va centrado con «Devo» ($nameCenter vs $profileCenter)",
             kotlin.math.abs(nameCenter - profileCenter) <= 2f
         )
         assertTrue("La foto de perfil toca en 48 dp", profile.height >= 47f && profile.width >= 47f)
@@ -120,7 +120,7 @@ class InterfacePolishRobolectricTest {
         compose.onAllNodesWithContentDescription(text(R.string.nav_profile)).assertCountEquals(1)
     }
 
-    /** En un móvil estrecho, con los tres iconos de Portada, «DeVoile» se lee entero también con letra grande. */
+    /** En un móvil estrecho, con los tres iconos de Portada, «Devo» se lee entero también con letra grande. */
     @Test
     @org.robolectric.annotation.Config(qualifiers = "w360dp-h780dp-xhdpi")
     fun appNameIsNeverCutOnANarrowPhone() {

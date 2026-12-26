@@ -52,7 +52,7 @@ class LearningStatsSummaryTest {
 
     @Test
     fun shareTextHasWordMeaningAndSentence() {
-        val text = CardShareText.build("die Regierung, -en", "el gobierno", "Die Regierung tritt zurück.", null, "DeVoile")
-        assertEquals("die Regierung, -en — el gobierno\n«Die Regierung tritt zurück.»\nDeVoile", text)
+        val text = CardShareText.build("die Regierung, -en", "el gobierno", "Die Regierung tritt zurück.", null, "Devo")
+        assertEquals("die Regierung, -en — el gobierno\n«Die Regierung tritt zurück.»\nDevo", text)
     }
 }

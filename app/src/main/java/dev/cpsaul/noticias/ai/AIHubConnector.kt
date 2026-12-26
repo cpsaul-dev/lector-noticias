@@ -254,7 +254,7 @@ class DefaultAiHubConnector(
         private set
 
     /**
-     * DeVoile está emparejada de verdad: AiHub lo confirmó con `info()`. `availability` sola no basta,
+     * Devo está emparejada de verdad: AiHub lo confirmó con `info()`. `availability` sola no basta,
      * porque empieza en `Ready` en cuanto AiHub está instalada.
      */
     fun isPaired(): Boolean = infoConfirmed && client.availability.value == NucleoAvailability.Ready
@@ -269,7 +269,7 @@ class DefaultAiHubConnector(
         get() = client.availability
 
     /**
-     * Pide `info()` a AiHub para saber si DeVoile está emparejada de verdad: `availability` empieza en
+     * Pide `info()` a AiHub para saber si Devo está emparejada de verdad: `availability` empieza en
      * `Ready` en cuanto AiHub está instalada, aunque no haya emparejamiento (INTEGRACION, paso 5).
      */
     suspend fun refreshInfo(): Boolean {
@@ -292,7 +292,7 @@ class DefaultAiHubConnector(
         }
     }
 
-    /** Intent del emparejamiento «¿Añadir DeVoile?» de AiHub; null si AiHub no está instalada. */
+    /** Intent del emparejamiento «¿Añadir Devo?» de AiHub; null si AiHub no está instalada. */
     fun pairIntent(): android.content.Intent? = client.pairIntent()
 
     /** Intent para abrir AiHub (en la sección de apps si se pide). */
@@ -389,7 +389,7 @@ class DefaultAiHubConnector(
             NucleoAvailability.NotInstalled ->
                 "AiHub no está instalada en este móvil."
             NucleoAvailability.Incompatible ->
-                "La versión de AiHub no es compatible con DeVoile. Actualiza AiHub."
+                "La versión de AiHub no es compatible con Devo. Actualiza AiHub."
             is NucleoAvailability.NeedsConsent -> describeConsent(availability.reason)
         }
 
@@ -409,11 +409,11 @@ class DefaultAiHubConnector(
 
         fun describeConsent(reason: ConsentReason): String = when (reason) {
             ConsentReason.NOT_PAIRED ->
-                "DeVoile no está conectada con AiHub. Conéctala en Ajustes › IA."
+                "Devo no está conectada con AiHub. Conéctala en Ajustes › IA."
             ConsentReason.CERT_CHANGED ->
-                "Hay que volver a conectar DeVoile con AiHub (cambió la firma de la app). Hazlo en Ajustes › IA."
+                "Hay que volver a conectar Devo con AiHub (cambió la firma de la app). Hazlo en Ajustes › IA."
             ConsentReason.RULES_EXPANDED ->
-                "AiHub tiene pendiente aprobar los nuevos permisos de DeVoile. Revísalos en AiHub."
+                "AiHub tiene pendiente aprobar los nuevos permisos de Devo. Revísalos en AiHub."
         }
 
         fun create(

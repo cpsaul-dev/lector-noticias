@@ -42,7 +42,7 @@ object OpmlParser {
         return result.distinctBy { it.url }.map { it.copy(lastSyncedAt = now) }
     }
 
-    fun exportOpml(feeds: List<FeedEntity>, title: String = "DeVoile — Suscripciones"): String {
+    fun exportOpml(feeds: List<FeedEntity>, title: String = "Devo — Suscripciones"): String {
         val grouped = feeds.groupBy { it.category.ifBlank { "General" } }
         val sb = StringBuilder()
         sb.appendLine("""<?xml version="1.0" encoding="UTF-8"?>""")
