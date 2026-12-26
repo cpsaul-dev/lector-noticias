@@ -108,6 +108,7 @@ Todo `HorizontalPager` va dentro de `PagerGestureSlop` ([`PagerGestures.kt`](../
 - **Dirección antes que distancia.** El pager solo se mueve si el dedo va a 30° o menos de la horizontal y recorre 24 dp. Si el gesto pasa a ser vertical, queda bloqueado hasta levantar el dedo, también en la cabecera, donde no hay lista que compita.
 - **Mientras la página se coloca.** Compose da al pager cualquier toque durante esa animación. En su tramo final `userScrollEnabled` es `false`, así que el dedo mueve la lista. `quickPagerFling` acorta la animación para que dos deslizamientos seguidos cuenten.
 - **Filas horizontales dentro de una página** (categorías): dentro de `RowGestureLock`, para que no se muevan al bajar ni arrastren la pestaña al llegar al tope.
+- **De Artículos a otra pestaña, solo desde los extremos (2.0.0).** `NestedPagerGate` mira, al apoyar el dedo, si la categoría está quieta en la primera (deja pasar a Portada) o en la última (deja pasar a Aprender). En otro caso el gesto solo cambia de categoría, también sobre la cabecera y con deslizamientos seguidos. Se decide una vez por gesto.
 - **Tests:** `PagerGesturesRobolectricTest`. Usa el umbral de un móvil (8 dp); Robolectric trae 16 dp y con él no se veía el fallo.
 
 ## 8. Icono y nombre del medio (1.40.0)
