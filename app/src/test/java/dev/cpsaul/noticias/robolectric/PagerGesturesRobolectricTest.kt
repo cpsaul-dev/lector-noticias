@@ -291,6 +291,106 @@ class PagerGesturesRobolectricTest {
         assertTrue("Ningún toque cayó mientras se colocaba", checked > 0)
     }
 
+    /** Ningún pager puede quedarse quieto entre dos páginas (captura de Saúl, 2.1.0: Artículos | Aprender). */
+    private fun assertAtRest(what: String) {
+        assertEquals("$what: las pestañas se quedaron a medias", 0f, tabs.currentPageOffsetFraction, 0.001f)
+        assertEquals("$what: las categorías se quedaron a medias", 0f, sections.currentPageOffsetFraction, 0.001f)
+    }
+
+    /** Arrastra [dp] de lado en [points] fotogramas y, si [holdFrames] > 0, espera con el dedo quieto. */
+    private fun sideways(dp: Float, points: Int, holdFrames: Int = 0) =
+        (1..points).map { Offset(dp * it / points, 0f) } + List(holdFrames) { Offset(dp, 0f) }
+
+    @Test
+    fun aSwipeReleasedHalfwayNeverLeavesTheTabsBetweenTwoPages() {
+        for ((section, toX) in listOf(4 to -1, 0 to 1)) {
+            val x = if (toX > 0) 80f else 330f
+            for (y in listOf(700f, 60f)) {
+                for (dp in listOf(60f, 100f, 150f, 180f, 220f, 280f)) {
+                    goTo(1, section)
+                    drag(x, y, sideways(toX * dp, points = 20, holdFrames = 12))
+                    assertAtRest("Soltar a $dp dp desde la categoría $section (y=$y)")
+                }
+            }
+        }
+    }
+
+    @Test
+    fun aShortFastSwipeAtTheEndChangesTheTab() {
+        for ((section, toX, tab) in listOf(Triple(4, -1, 2), Triple(0, 1, 0))) {
+            for (y in listOf(700f, 60f)) {
+                goTo(1, section)
+                drag(if (toX > 0) 80f else 330f, y, sideways(toX * 150f, points = 8))
+                assertAtRest("Deslizar rápido desde la categoría $section (y=$y)")
+                assertEquals("Deslizar rápido desde la categoría $section (y=$y)", tab, tabs.currentPage)
+            }
+        }
+    }
+
+    @Test
+    fun goingBackBeforeReleasingReturnsToArticles() {
+        for ((section, toX) in listOf(4 to -1, 0 to 1)) {
+            for (y in listOf(700f, 60f)) {
+                goTo(1, section)
+                val out = sideways(toX * 170f, points = 12)
+                val back = (1..4).map { Offset(toX * (170f - 15f * it), 0f) }
+                drag(if (toX > 0) 80f else 330f, y, out + back)
+                assertAtRest("Volver atrás desde la categoría $section (y=$y)")
+                assertEquals("Volver atrás desde la categoría $section (y=$y)", 1, tabs.currentPage)
+                assertEquals(section, sections.currentPage)
+            }
+        }
+    }
+
+    @Test
+    fun aCancelledGestureNeverLeavesTheTabsBetweenTwoPages() {
+        for (y in listOf(700f, 60f)) {
+            goTo(1, 4)
+            compose.mainClock.autoAdvance = false
+            compose.onRoot().performTouchInput { down(Offset(330f, y) * density) }
+            sideways(-150f, points = 12).forEach { point ->
+                compose.onRoot().performTouchInput { moveTo((Offset(330f, y) + point) * density) }
+                compose.mainClock.advanceTimeByFrame()
+            }
+            assertTrue("El gesto no movió la pestaña", tabs.currentPageOffsetFraction > 0.1f)
+            compose.onRoot().performTouchInput { cancel() }
+            compose.mainClock.autoAdvance = true
+            compose.waitForIdle()
+            assertAtRest("Gesto cancelado (y=$y)")
+        }
+    }
+
+    @Test
+    fun aTouchWhileTheTabSettlesNeverLeavesItBetweenTwoPages() {
+        for (y in listOf(700f, 60f)) {
+            for (frames in 0..20 step 2) {
+                goTo(1, 4)
+                compose.mainClock.autoAdvance = false
+                compose.onRoot().performTouchInput { down(Offset(330f, y) * density) }
+                sideways(-150f, points = 10).forEach { point ->
+                    compose.onRoot().performTouchInput { moveTo((Offset(330f, y) + point) * density) }
+                    compose.mainClock.advanceTimeByFrame()
+                }
+                compose.onRoot().performTouchInput { up() }
+                repeat(frames) { compose.mainClock.advanceTimeByFrame() }
+                drag(200f, y, List(3) { Offset.Zero })
+                assertAtRest("Tocar $frames fotogramas después (y=$y)")
+            }
+        }
+    }
+
+    @Test
+    fun aPagerLeftStillBetweenTwoPagesSettlesByItself() {
+        for (pager in listOf(tabs, sections)) {
+            compose.runOnIdle { pager.dispatchRawDelta(150f * density) }
+            // waitForIdle no espera a los delay(): hay que pasar la espera a mano.
+            compose.mainClock.advanceTimeBy(500)
+            compose.waitForIdle()
+            assertAtRest("Pager parado a medias")
+            assertEquals(1, pager.currentPage)
+        }
+    }
+
     private companion object {
         const val HEADER_DP = 100
         const val ROW_DP = 48

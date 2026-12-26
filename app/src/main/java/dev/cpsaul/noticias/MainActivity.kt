@@ -91,7 +91,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
@@ -1811,24 +1810,7 @@ private fun HomeTabScaffold(
             onTabChange(pagerState.settledPage)
         }
     }
-    // Red de seguridad: si una animación o un gesto se interrumpe (p. ej. al pasar a segundo
-    // plano) y el pager queda quieto entre dos páginas, se asienta en la que más se ve.
-    // Se espera un momento antes de asentarlo: cuando el pager de categorías de Artículos le pasa
-    // el gesto (al salir de «Todas» o de la última categoría), este pager se mueve por desplazamiento
-    // anidado sin marcar isScrollInProgress, y recolocarlo al instante deshacía el gesto.
-    LaunchedEffect(pagerState) {
-        androidx.compose.runtime.snapshotFlow {
-            pagerState.isScrollInProgress to pagerState.currentPageOffsetFraction
-        }.collectLatest { (scrolling, fraction) ->
-            if (!scrolling && fraction != 0f) {
-                kotlinx.coroutines.delay(300)
-                if (!pagerState.isScrollInProgress && pagerState.currentPageOffsetFraction != 0f) {
-                    // A la página que más se ve: si el gesto pasó de la mitad, se cambia de pestaña.
-                    pagerState.animateScrollToPage(pagerState.currentPage)
-                }
-            }
-        }
-    }
+    // Si el pager queda quieto entre dos páginas, lo coloca PagerGestureSlop.
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
         if (pagerState.currentPage != currentSelectedTab || pagerState.currentPageOffsetFraction != 0f) {
             pagerScope.launch { pagerState.scrollToPage(currentSelectedTab) }
