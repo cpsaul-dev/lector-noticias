@@ -35,7 +35,11 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -97,6 +101,7 @@ import dev.cpsaul.noticias.sync.PeriodicSyncWorker
 import dev.cpsaul.noticias.ui.components.MainHeader
 import dev.cpsaul.noticias.ui.components.NavDestination
 import dev.cpsaul.noticias.ui.components.PillNavigationBar
+import dev.cpsaul.noticias.ui.components.isPortadaAudio
 import dev.cpsaul.noticias.ui.screens.AboutScreen
 import dev.cpsaul.noticias.ui.screens.ArticleDetailScreen
 import dev.cpsaul.noticias.ui.screens.BriefingScreen
@@ -352,10 +357,10 @@ private const val LEARN_TAB = 2
 
 /** Perfil, Ajustes, listas y prácticas: en pantallas anchas, una columna centrada en vez de filas kilométricas. */
 @Composable
-private fun RouteColumn(limited: Boolean, content: @Composable () -> Unit) {
+private fun RouteColumn(limited: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val wide = limited && LocalConfiguration.current.screenWidthDp.dp > dev.cpsaul.noticias.ui.components.SINGLE_COLUMN_MAX_WIDTH
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .then(if (wide) Modifier.background(androidx.compose.material3.MaterialTheme.colorScheme.background) else Modifier),
         contentAlignment = Alignment.TopCenter
@@ -439,6 +444,21 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
         else -> AppRoute.Home
     }
     // Vocabulario se abre desde Aprender o desde el Perfil y vuelve a donde estabas
+    // Lo que suena, visible fuera de su artículo (2.1.0)
+    var readerShownId by remember { mutableStateOf<String?>(null) }
+    var readerCovered by remember { mutableStateOf(false) }
+    var readerJumpTo by remember { mutableStateOf<String?>(null) }
+    var showListenQueue by remember { mutableStateOf(false) }
+    val listenQueueActions = remember {
+        dev.cpsaul.noticias.ui.components.ListenQueueActions(
+            isQueued = { it in viewModel.uiState.value.listenQueue },
+            canQueue = { id -> viewModel.uiState.value.playbackState.let { it.articleId != id || it.totalItems == 0 } },
+            toggle = viewModel::toggleInListenQueue,
+            size = { viewModel.uiState.value.listenQueue.size },
+            open = { showListenQueue = true }
+        )
+    }
+
     fun openDetail(id: String, origin: String) {
         detailOrigin = origin
         currentRoute = AppRoute.ArticleDetail(id)
@@ -755,17 +775,35 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
             }
             // «Lectura continua» (1.21.0): al escuchar, el siguiente artículo es el de esta lista
             // y, cuando el audio pasa a él, la página pasa también.
-            LaunchedEffect(listIds) { viewModel.setListenQueue(listIds) }
-            val staleListenAdvance = remember { uiState.listenAdvancedTo }
-            LaunchedEffect(uiState.listenAdvancedTo) {
-                val target = uiState.listenAdvancedTo ?: return@LaunchedEffect
-                if (target != staleListenAdvance) {
-                    val idx = pagerArticles.indexOfFirst { it.id == target }
+            LaunchedEffect(listIds) { viewModel.setReaderList(listIds) }
+            val staleListenAdvance = remember { uiState.listenAdvance }
+            LaunchedEffect(uiState.listenAdvance) {
+                val advance = uiState.listenAdvance ?: return@LaunchedEffect
+                // Si mientras tanto lees otro artículo, la página no se mueve (2.1.0).
+                val following = pagerArticles.getOrNull(articlePagerState.currentPage)?.id == advance.from
+                if (advance !== staleListenAdvance && following) {
+                    val idx = pagerArticles.indexOfFirst { it.id == advance.to }
                     if (idx >= 0 && idx != articlePagerState.currentPage) {
                         articlePagerState.animateScrollToPage(idx)
                     }
                 }
                 viewModel.consumeListenAdvance()
+            }
+            // Tocar la barra de lo que suena: a su página si está en esta lista; si no, se abre aparte.
+            LaunchedEffect(readerJumpTo) {
+                val target = readerJumpTo ?: return@LaunchedEffect
+                val idx = pagerArticles.indexOfFirst { it.id == target }
+                if (idx >= 0) articlePagerState.scrollToPage(idx) else onOpenRelated(target)
+                readerJumpTo = null
+            }
+            var findOpen by remember { mutableStateOf(false) }
+            val covered = showFixedAiMenu || findOpen ||
+                uiState.articleAiStates[currentArticle?.id]?.askPanelOpen == true
+            // Al abrir un artículo desde otro hay dos lectores un momento: manda el que entra.
+            val onTop = (currentRoute as? AppRoute.ArticleDetail)?.articleId == openId
+            if (onTop) androidx.compose.runtime.SideEffect {
+                readerShownId = currentArticle?.id
+                readerCovered = covered
             }
             Box(modifier = Modifier.fillMaxSize().nestedScroll(scrollWatch)) {
                 PagerGestureSlop(articlePagerState) { userScrollEnabled ->
@@ -863,6 +901,8 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                                 onPlayAudio = { viewModel.playArticleAudio(article) },
                                 onListenArticle = { viewModel.playArticleAudio(article, podcast = true) },
                                 onPauseAudio = viewModel::pauseArticleAudio,
+                                onResumeAudio = { viewModel.resumeArticleAudio(article) },
+                                onFindVisibilityChanged = { findOpen = it },
                                 onNextSentence = viewModel::nextAudioSentence,
                                 onStopAudio = viewModel::stopArticleAudio,
                                 onSetAudioSpeed = viewModel::setAudioSpeed,
@@ -940,6 +980,12 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                         } else {
                             { viewModel.playArticleAudio(currentArticle, podcast = true) }
                         },
+                        onToggleQueued = if (uiState.playbackState.totalItems > 0 || uiState.listenQueue.isNotEmpty()) {
+                            { viewModel.toggleInListenQueue(currentArticle.id) }
+                        } else {
+                            null
+                        },
+                        isQueued = currentArticle.id in uiState.listenQueue,
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .navigationBarsPadding()
@@ -959,7 +1005,29 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
         }
     }
 
-    val snackbarBottomOffset = if (currentRoute == AppRoute.Home || currentRoute is AppRoute.ArticleDetail) 76.dp else 0.dp
+    val playback = uiState.playbackState
+    val audioLoaded = playback.totalItems > 0
+    val articlesById = remember(uiState.articles) { uiState.articles.associateBy { it.id } }
+    val queuedArticles = remember(uiState.listenQueue, articlesById) { uiState.listenQueue.mapNotNull { articlesById[it] } }
+    // Con algo cargado o en cola hay barra, salvo donde ya están sus controles: en el propio artículo
+    // (la píldora) y, si es el resumen de Portada, en Portada (su tira).
+    val hasListening = audioLoaded || queuedArticles.isNotEmpty()
+    val portadaAudio = playback.isPortadaAudio()
+    val showNowPlaying = hasListening && when {
+        currentRoute is AppRoute.ArticleDetail -> !readerCovered && !(audioLoaded && readerShownId == playback.articleId)
+        currentRoute == AppRoute.Home -> !(portadaAudio && selectedTab == 0)
+        else -> true
+    }
+    val nowPlayingInset = if (hasListening) dev.cpsaul.noticias.ui.components.NOW_PLAYING_HEIGHT + 8.dp else 0.dp
+    // Encima de la píldora de pestañas o de la fila del botón de IA; donde no hay nada, abajo del todo.
+    val overBottomRow = currentRoute is AppRoute.ArticleDetail ||
+        (currentRoute == AppRoute.Home && !layout.useRail && !layout.topTabs)
+    val nowPlayingBottom by androidx.compose.animation.core.animateDpAsState(
+        if (overBottomRow) 82.dp else 8.dp,
+        label = "now_playing_bottom"
+    )
+    val snackbarBottomOffset = (if (currentRoute == AppRoute.Home || currentRoute is AppRoute.ArticleDetail) 76.dp else 0.dp) +
+        (if (showNowPlaying) nowPlayingInset else 0.dp)
 
     Scaffold(
         snackbarHost = {
@@ -1036,7 +1104,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                             onOpenUrl = ::openUrl,
                             onProfileClick = { currentRoute = AppRoute.Profile },
                             learnNav = learnNav,
-                            bottomPadding = outerPadding
+                            bottomPadding = PaddingValues(bottom = outerPadding.calculateBottomPadding() + nowPlayingInset)
                         )
                         if (!layout.useRail && !layout.topTabs) {
                             // Fiordo: píldora flotante con Edición, Artículos y Aprender; Buscar está en la cabecera
@@ -1063,7 +1131,8 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
             ) {
                 androidx.compose.runtime.CompositionLocalProvider(
                     dev.cpsaul.noticias.ui.components.LocalHomeOnScreen provides homeOnScreen,
-                    dev.cpsaul.noticias.ui.components.LocalAdaptiveLayout provides layout
+                    dev.cpsaul.noticias.ui.components.LocalAdaptiveLayout provides layout,
+                    dev.cpsaul.noticias.ui.components.LocalListenQueue provides listenQueueActions
                 ) { homeContent(homeState) }
             }
         }
@@ -1080,7 +1149,21 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
             },
             modifier = Modifier.fillMaxSize()
         ) { route ->
-            RouteColumn(limited = route != AppRoute.Home && route !is AppRoute.ArticleDetail) {
+            androidx.compose.runtime.CompositionLocalProvider(
+                dev.cpsaul.noticias.ui.components.LocalListenQueue provides listenQueueActions,
+                dev.cpsaul.noticias.ui.components.LocalNowPlayingInset provides nowPlayingInset
+            ) {
+            // El resto de pantallas acaban donde empieza la barra: así no tapa botones ni la última fila.
+            val barSpace = if (hasListening && route != AppRoute.Home && route !is AppRoute.ArticleDetail) {
+                nowPlayingInset + 8.dp +
+                    WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            } else {
+                0.dp
+            }
+            RouteColumn(
+                limited = route != AppRoute.Home && route !is AppRoute.ArticleDetail,
+                modifier = Modifier.padding(bottom = barSpace).consumeWindowInsets(PaddingValues(bottom = barSpace))
+            ) {
             when (route) {
                 // Su sitio en la animación; lo que se ve es la capa de debajo.
                 AppRoute.Home -> Box(modifier = Modifier.fillMaxSize())
@@ -1592,6 +1675,80 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                 )
             }
             }
+            }
+        }
+
+        val listeningTitle = when {
+            portadaAudio -> stringResource(R.string.portada_audio_title)
+            audioLoaded -> articlesById[playback.articleId]?.title.orEmpty()
+            else -> null
+        }
+        Box(modifier = Modifier.fillMaxSize()) {
+            // Mientras se va, sigue enseñando lo último que sonaba.
+            val now = dev.cpsaul.noticias.ui.components.NowPlaying(
+                title = listeningTitle ?: queuedArticles.firstOrNull()?.title.orEmpty(),
+                isPlaying = playback.isPlaying,
+                sentence = playback.currentIndex,
+                sentences = playback.totalItems,
+                queued = queuedArticles.size
+            )
+            var lastShown by remember { mutableStateOf(now) }
+            if (showNowPlaying && lastShown != now) lastShown = now
+            androidx.compose.animation.AnimatedVisibility(
+                visible = showNowPlaying,
+                enter = androidx.compose.animation.fadeIn(),
+                exit = androidx.compose.animation.fadeOut(),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .offset { IntOffset(0, -nowPlayingBottom.roundToPx()) }
+                    .padding(horizontal = 16.dp)
+            ) {
+                dev.cpsaul.noticias.ui.components.NowPlayingBar(
+                    now = lastShown,
+                    onToggle = viewModel::toggleListening,
+                    onOpen = {
+                        val id = if (audioLoaded) playback.articleId else queuedArticles.firstOrNull()?.id
+                        when {
+                            portadaAudio -> {
+                                selectedTab = 0
+                                currentRoute = AppRoute.Home
+                            }
+                            id == null || id !in articlesById -> Unit
+                            currentRoute is AppRoute.ArticleDetail -> readerJumpTo = id
+                            else -> openDetail(
+                                id,
+                                // «Atrás» devuelve a la pantalla en la que estabas.
+                                when (val from = currentRoute) {
+                                    AppRoute.Profile -> "profile"
+                                    AppRoute.Saved -> "saved"
+                                    AppRoute.Search -> "search"
+                                    is AppRoute.ReadingList -> "list:${from.listId}"
+                                    else -> "home"
+                                }
+                            )
+                        }
+                    },
+                    onOpenQueue = { showListenQueue = true },
+                    onNext = viewModel::playNextInListenQueue,
+                    onClose = viewModel::closeListening
+                )
+            }
+        }
+        if (showListenQueue) {
+            dev.cpsaul.noticias.ui.components.ListenQueueSheet(
+                current = listeningTitle,
+                isPlaying = playback.isPlaying,
+                queue = queuedArticles.map {
+                    dev.cpsaul.noticias.ui.components.QueuedArticle(it.id, it.title, uiState.feedTitlesById[it.feedId].orEmpty())
+                },
+                onToggle = viewModel::toggleListening,
+                onPlay = viewModel::playFromListenQueue,
+                onMoveUp = viewModel::moveUpInListenQueue,
+                onRemove = viewModel::toggleInListenQueue,
+                onClear = viewModel::clearListenQueue,
+                onDismiss = { showListenQueue = false }
+            )
         }
     }
 }

@@ -81,6 +81,8 @@ data class PlaybackUiState(
     fun forReader(readerArticleId: String): PlaybackUiState =
         if (articleId == readerArticleId) this
         else copy(
+            // 2.1.0: para este artículo no suena nada, aunque otro siga sonando en la barra.
+            isPlaying = false,
             currentIndex = 0,
             currentSentenceId = null,
             activeL2Text = "",
