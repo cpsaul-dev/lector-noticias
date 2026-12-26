@@ -964,4 +964,26 @@
     <string name="settings_google_privacy">La traducción se hace en el móvil. Google recibe datos de uso: idiomas, tamaño del texto y modelo del móvil.</string>
     <string name="google_translate_disclaimer">Este servicio puede contener traducciones realizadas con la tecnología de Google. Google renuncia a todas las garantías relacionadas con las traducciones, expresas o implícitas, incluidas las de exactitud, fiabilidad y las implícitas de comerciabilidad, idoneidad para un fin determinado y no infracción.</string>
     <string name="about_mlkit">Traduce en el móvil. Condiciones de ML Kit de Google</string>
+
+    <!-- Barra de lo que suena y cola (2.1.0) -->
+    <string name="listen_close">Cerrar y vaciar la cola</string>
+    <string name="listen_now">Escuchar ahora</string>
+    <string name="listen_queue_add">Añadir a la cola</string>
+    <string name="listen_queue_remove">Quitar de la cola</string>
+    <string name="listen_queue_added">Añadido a la cola</string>
+    <string name="listen_queue_open">Ver la cola</string>
+    <string name="listen_queue_next">Siguiente artículo</string>
+    <string name="listen_queue_title">Cola</string>
+    <string name="listen_queue_clear">Vaciar</string>
+    <string name="listen_queue_playing">Sonando</string>
+    <string name="listen_queue_paused">En pausa</string>
+    <string name="listen_queue_move_up">Adelantar: %1$s</string>
+    <string name="listen_queue_remove_named">Quitar de la cola: %1$s</string>
+    <string name="listen_queue_empty">La cola está vacía. Mantén pulsada una noticia para añadirla.</string>
+    <string name="listen_queue_hint">Toca una noticia para escucharla ya.</string>
+    <plurals name="listen_queue_count">
+        <item quantity="one">%1$d en cola</item>
+        <item quantity="many">%1$d en cola</item>
+        <item quantity="other">%1$d en cola</item>
+    </plurals>
 </resources>

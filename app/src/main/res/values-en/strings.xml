@@ -962,4 +962,25 @@
     <string name="settings_google_privacy">The translation is done on the phone. Google receives usage data: languages, text size and phone model.</string>
     <string name="google_translate_disclaimer">THIS SERVICE MAY CONTAIN TRANSLATIONS POWERED BY GOOGLE. GOOGLE DISCLAIMS ALL WARRANTIES RELATED TO THE TRANSLATIONS, EXPRESS OR IMPLIED, INCLUDING ANY WARRANTIES OF ACCURACY, RELIABILITY, AND ANY IMPLIED WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.</string>
     <string name="about_mlkit">Translates on the phone. Google ML Kit terms</string>
+
+    <!-- Barra de lo que suena y cola (2.1.0) -->
+    <string name="listen_close">Close and clear the queue</string>
+    <string name="listen_now">Listen now</string>
+    <string name="listen_queue_add">Add to queue</string>
+    <string name="listen_queue_remove">Remove from queue</string>
+    <string name="listen_queue_added">Added to queue</string>
+    <string name="listen_queue_open">View queue</string>
+    <string name="listen_queue_next">Next article</string>
+    <string name="listen_queue_title">Queue</string>
+    <string name="listen_queue_clear">Clear</string>
+    <string name="listen_queue_playing">Playing</string>
+    <string name="listen_queue_paused">Paused</string>
+    <string name="listen_queue_move_up">Move up: %1$s</string>
+    <string name="listen_queue_remove_named">Remove from queue: %1$s</string>
+    <string name="listen_queue_empty">The queue is empty. Press and hold a story to add it.</string>
+    <string name="listen_queue_hint">Tap a story to listen to it now.</string>
+    <plurals name="listen_queue_count">
+        <item quantity="one">%1$d in queue</item>
+        <item quantity="other">%1$d in queue</item>
+    </plurals>
 </resources>

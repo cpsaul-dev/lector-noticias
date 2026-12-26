@@ -66,6 +66,7 @@ import androidx.compose.material.icons.automirrored.filled.FactCheck
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.automirrored.filled.PlaylistAddCheck
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Add
@@ -676,6 +677,23 @@ private fun SwipeableArticleWrapper(
                     onClick = {
                         showMenu = false
                         onToggleReadLater()
+                    }
+                )
+            }
+            val listenQueue = dev.cpsaul.noticias.ui.components.LocalListenQueue.current
+            if (listenQueue != null && listenQueue.canQueue(article.id)) {
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            stringResource(if (listenQueue.isQueued(article.id)) R.string.listen_queue_remove else R.string.listen_queue_add),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = null) },
+                    onClick = {
+                        showMenu = false
+                        listenQueue.toggle(article.id)
                     }
                 )
             }
@@ -1362,6 +1380,10 @@ fun ArticleDetailScreen(
     /** «Escuchar»: el artículo completo en su idioma, como un pódcast (sin la hoja de Aprender). */
     onListenArticle: () -> Unit = {},
     onPauseAudio: () -> Unit = {},
+    /** Reanudar desde la píldora, donde se quedó. */
+    onResumeAudio: () -> Unit = onPlayAudio,
+    /** «Buscar en el artículo» abierto o cerrado: la barra de lo que suena se aparta (2.1.0). */
+    onFindVisibilityChanged: (Boolean) -> Unit = {},
     onNextSentence: () -> Unit = {},
     onPrevSentence: () -> Unit = {},
     onStopAudio: () -> Unit = {},
@@ -1509,6 +1531,8 @@ fun ArticleDetailScreen(
     var findIndex by remember(article.id) { mutableStateOf(0) }
     var showDisplaySheet by remember(article.id) { mutableStateOf(false) }
     androidx.activity.compose.BackHandler(enabled = findOpen && isActive) { findOpen = false }
+    val currentOnFindVisibilityChanged by androidx.compose.runtime.rememberUpdatedState(onFindVisibilityChanged)
+    LaunchedEffect(findOpen, isActive) { if (isActive) currentOnFindVisibilityChanged(findOpen) }
     // La página sigue montada al pasar a la de al lado (1.37.0): al dejarla se cierra lo que tenía abierto.
     var wasActive by remember(article.id) { mutableStateOf(false) }
     LaunchedEffect(isActive) {
@@ -1611,6 +1635,7 @@ fun ArticleDetailScreen(
                                     showAskPanel = false
                                     findOpen = true
                                 },
+                                articleId = article.id,
                                 onDisplay = if (onSetTextScale != null || onSetThemeMode != null) {
                                     { showDisplaySheet = true }
                                 } else null
@@ -1741,7 +1766,7 @@ fun ArticleDetailScreen(
                 // sistema, que el botón ya respeta; así la última tarjeta nunca queda debajo del botón.
                 contentPadding = readerMargins.padding(
                     top = 6.dp,
-                    bottom = 108.dp + androidx.compose.foundation.layout.WindowInsets.navigationBars
+                    bottom = 108.dp + dev.cpsaul.noticias.ui.components.LocalNowPlayingInset.current + androidx.compose.foundation.layout.WindowInsets.navigationBars
                         .asPaddingValues().calculateBottomPadding()
                 ),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -2225,7 +2250,7 @@ fun ArticleDetailScreen(
                 BimodalMiniPlayerStrip(
                     playback = playbackState,
                     onTogglePlayPause = {
-                        if (playbackState.isPlaying) onPauseAudio() else onPlayAudio()
+                        if (playbackState.isPlaying) onPauseAudio() else onResumeAudio()
                     },
                     onPrev = onPrevSentence,
                     onNext = onNextSentence,
@@ -2490,8 +2515,10 @@ private fun ReaderTopActions(
     onShare: () -> Unit,
     onOpenOriginal: () -> Unit,
     onFind: () -> Unit = {},
+    articleId: String = "",
     onDisplay: (() -> Unit)? = null
 ) {
+    val listenQueue = dev.cpsaul.noticias.ui.components.LocalListenQueue.current
     var moreOpen by remember { mutableStateOf(false) }
     // «Aa»: tamaño del texto y tema (1.21.0)
     if (onDisplay != null) {
@@ -2542,6 +2569,25 @@ private fun ReaderTopActions(
                 },
                 onClick = { moreOpen = false; onOpenReadingLists() }
             )
+            // Cola de escucha (2.1.0)
+            if (listenQueue != null && listenQueue.canQueue(articleId)) {
+                androidx.compose.material3.DropdownMenuItem(
+                    text = {
+                        Text(
+                            stringResource(if (listenQueue.isQueued(articleId)) R.string.listen_queue_remove else R.string.listen_queue_add),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    onClick = { moreOpen = false; listenQueue.toggle(articleId) }
+                )
+            }
+            if (listenQueue != null && listenQueue.size() > 0) {
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(stringResource(R.string.listen_queue_open), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    onClick = { moreOpen = false; listenQueue.open() }
+                )
+            }
             if (compact) {
                 androidx.compose.material3.DropdownMenuItem(
                     text = { Text(stringResource(R.string.article_share), maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -3304,7 +3350,12 @@ fun FloatingAiActionHub(
      * «Escuchar» (1.12.3): botón pequeño a la izquierda del botón de IA que lee el artículo completo como un
      * pódcast. Nulo (por ejemplo, mientras suena y está el minirreproductor): no sale.
      */
-    onListen: (() -> Unit)? = null
+    onListen: (() -> Unit)? = null,
+    /**
+     * Con otra cosa sonando (2.1.0), «Escuchar» pregunta: ahora o a la cola. Nulo: suena sin preguntar.
+     */
+    onToggleQueued: (() -> Unit)? = null,
+    isQueued: Boolean = false
 ) {
     val haptic = LocalHapticFeedback.current
     var verifyOpen by remember(expanded) { mutableStateOf(false) }
@@ -3378,7 +3429,34 @@ fun FloatingAiActionHub(
         // «Escuchar» pequeño a la izquierda del botón de IA, en la misma fila y centrado con él (1.12.3)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         AnimatedVisibility(visible = onListen != null && !expanded, enter = fadeIn(), exit = fadeOut()) {
-            ListenMiniButton(onClick = { onListen?.invoke() })
+            var choosing by remember { mutableStateOf(false) }
+            Box {
+                ListenMiniButton(onClick = { if (onToggleQueued != null) choosing = true else onListen?.invoke() })
+                DropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.listen_now), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        leadingIcon = { Icon(Icons.Default.Headphones, contentDescription = null) },
+                        onClick = {
+                            choosing = false
+                            onListen?.invoke()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                stringResource(if (isQueued) R.string.listen_queue_remove else R.string.listen_queue_add),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        leadingIcon = { Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = null) },
+                        onClick = {
+                            choosing = false
+                            onToggleQueued?.invoke()
+                        }
+                    )
+                }
+            }
         }
         Surface(
             onClick = {
