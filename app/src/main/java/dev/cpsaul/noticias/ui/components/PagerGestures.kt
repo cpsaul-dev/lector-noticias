@@ -2,6 +2,7 @@ package dev.cpsaul.noticias.ui.components
 
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.gestures.FlingBehavior
 import androidx.compose.foundation.gestures.TargetedFlingBehavior
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -10,12 +11,15 @@ import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -28,6 +32,11 @@ import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.unit.Velocity
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
 import kotlin.math.abs
 
 /**
@@ -44,6 +53,9 @@ private const val HORIZONTAL_RATIO = 1.732f
 
 /** Por debajo de esta fracción de página, un pager que se está colocando ya parece quieto. */
 private const val SETTLING_FRACTION = 0.15f
+
+/** Lo que se espera a un pager quieto entre dos páginas antes de colocarlo. */
+private const val STUCK_WAIT_MS = 100L
 
 /**
  * Umbral táctil que depende de la dirección del dedo. Mientras el gesto no sea claramente
@@ -131,8 +143,29 @@ class NestedPagerGate(private val outer: PagerState, private val hostPage: Int, 
         override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
             if (available.x == 0f || canDrag(available.x)) Offset.Zero else Offset(available.x, 0f)
 
-        override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity =
-            if (available.x == 0f || canDrag(available.x)) Velocity.Zero else Velocity(available.x, 0f)
+        /** Aquí y no después: [inner], en su tope, se queda con la velocidad y un golpe rápido no pasaba de pestaña. */
+        override suspend fun onPreFling(available: Velocity): Velocity = settleOuter(available.x) ?: Velocity.Zero
+
+        override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+            settleOuter(available.x)?.let { return it }
+            return if (available.x == 0f || canDrag(available.x)) Velocity.Zero else Velocity(available.x, 0f)
+        }
+    }
+
+    /** Cómo se coloca [outer]; lo pone [PagerGestureSlop]. */
+    internal var outerFling: FlingBehavior? = null
+
+    /**
+     * Coloca [outer] cuando el gesto de [inner] lo deja entre dos páginas, vaya el dedo hacia donde vaya
+     * al soltar. No se puede dejar a Compose: al levantar el dedo la puerta se cierra
+     * (`userScrollEnabled` = `false`) y un pager desactivado ignora la inercia que le llega de dentro,
+     * así que la pantalla se quedaba partida entre Artículos y Aprender (Saúl, 2.1.0).
+     */
+    private suspend fun settleOuter(velocityX: Float): Velocity? {
+        val fling = outerFling ?: return null
+        if (outer.isScrollInProgress || outer.currentPageOffsetFraction == 0f) return null
+        outer.scroll { with(fling) { performFling(-velocityX) } }
+        return Velocity(velocityX, 0f)
     }
 }
 
@@ -206,8 +239,39 @@ fun PagerGestureSlop(
                 )
         }
     }
+    if (gate != null) {
+        val fling = quickPagerFling(state)
+        SideEffect { gate.outerFling = fling }
+    }
+    SettleWhenLeftBetweenPages(state) { fingerDown }
     HorizontalGestureLock(factor = PAGER_TOUCH_SLOP_FACTOR, onFingerDown = { fingerDown = it }, gate = gate) {
         content(userScrollEnabled)
+    }
+}
+
+/**
+ * Red de seguridad: si una animación o un gesto se interrumpe y el pager queda quieto entre dos
+ * páginas sin ningún dedo encima, se asienta en la que más se ve.
+ *
+ * Espera un momento porque entre soltar el dedo y colocarse hay un hueco en el que el pager aún no se
+ * mueve. La animación no puede ir dentro de un `collectLatest` que observe el propio pager: su primer
+ * fotograma emitía otro valor y la cancelaba (así fallaba la red anterior, en MainActivity).
+ */
+@Composable
+private fun SettleWhenLeftBetweenPages(state: PagerState, fingerDown: () -> Boolean) {
+    LaunchedEffect(state) {
+        fun isStuck() = !fingerDown() && !state.isScrollInProgress && state.currentPageOffsetFraction != 0f
+        while (true) {
+            snapshotFlow { isStuck() }.first { it }
+            delay(STUCK_WAIT_MS)
+            if (!isStuck()) continue
+            try {
+                state.animateScrollToPage(state.currentPage)
+            } catch (e: CancellationException) {
+                // Otro gesto o animación tomó el pager: se sigue vigilando. Si se va la pantalla, se acaba.
+                currentCoroutineContext().ensureActive()
+            }
+        }
     }
 }
 
