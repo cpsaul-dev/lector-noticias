@@ -105,7 +105,7 @@ class SyncRingRobolectricTest {
         compose.setContent {
             MaterialTheme {
                 MainHeader(
-                    title = "Devo",
+                    title = "D'Voile",
                     onProfileClick = {},
                     applyStatusBarsPadding = false,
                     showBrand = true,
@@ -118,7 +118,7 @@ class SyncRingRobolectricTest {
         compose.mainClock.autoAdvance = false
         compose.mainClock.advanceTimeBy(500)
         val results = mutableListOf<TextLayoutResult>()
-        compose.onNodeWithText("Devo", useUnmergedTree = true)
+        compose.onNodeWithText("D'Voile", useUnmergedTree = true)
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
         assertFalse("El nombre no se corta", results.single().isLineEllipsized(0))
         val ring = boundsOfTag(SYNC_RING_TAG)
