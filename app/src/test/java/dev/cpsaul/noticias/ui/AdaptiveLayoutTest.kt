@@ -1,10 +1,12 @@
 package dev.cpsaul.noticias.ui
 
 import android.view.KeyEvent
+import androidx.compose.ui.unit.dp
 import dev.cpsaul.noticias.ui.components.AdaptiveLayout
 import dev.cpsaul.noticias.ui.components.AppShortcut
 import dev.cpsaul.noticias.ui.components.adaptiveLayoutFor
 import dev.cpsaul.noticias.ui.components.appShortcutFor
+import dev.cpsaul.noticias.ui.components.readerMaxWidth
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -26,6 +28,13 @@ class AdaptiveLayoutTest {
         assertTrue(layout.useRail)
         assertFalse(layout.topTabs)
         assertEquals(2, layout.newsColumns)
+    }
+
+    @Test
+    fun theArticleIsWiderOnItsSide() {
+        assertEquals(820.dp, readerMaxWidth(1280, 800))
+        assertEquals(820.dp, readerMaxWidth(891, 411))
+        assertEquals(680.dp, readerMaxWidth(800, 1280))
     }
 
     @Test

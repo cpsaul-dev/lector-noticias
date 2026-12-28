@@ -1747,7 +1747,11 @@ fun ArticleDetailScreen(
             val audioLoadedHere = playbackState.articleId == article.id && playbackState.totalItems > 0
             val readAlongText = if (audioLoadedHere) shownTranslation ?: readerBody.markdown else ""
             val readAlongParagraphs = remember(readAlongText) { readAlongParagraphsOf(readAlongText) }
-            val readerMargins = remember { dev.cpsaul.noticias.ui.components.CenteredMargins(maxWidth = 680.dp, minMargin = Fiordo.gutter) }
+            val windowSize = LocalConfiguration.current
+            val readerWidth = dev.cpsaul.noticias.ui.components.readerMaxWidth(windowSize.screenWidthDp, windowSize.screenHeightDp)
+            val readerMargins = remember(readerWidth) {
+                dev.cpsaul.noticias.ui.components.CenteredMargins(maxWidth = readerWidth, minMargin = Fiordo.gutter)
+            }
             val baseDensity = LocalDensity.current
             val readerDensity = remember(baseDensity, textScale) {
                 androidx.compose.ui.unit.Density(baseDensity.density, baseDensity.fontScale * textScale)

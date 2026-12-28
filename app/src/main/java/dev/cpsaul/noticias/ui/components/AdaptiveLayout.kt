@@ -57,6 +57,9 @@ data class AdaptiveLayout(
 /** Ancho máximo de una pantalla de una sola columna (Perfil, Ajustes, prácticas…). */
 val SINGLE_COLUMN_MAX_WIDTH = 720.dp
 
+/** Ancho máximo del artículo: en horizontal sobra sitio a los lados y la columna crece. */
+fun readerMaxWidth(widthDp: Int, heightDp: Int): Dp = if (widthDp > heightDp) 820.dp else 680.dp
+
 /** Ancho máximo del camino de Aprender. */
 val LEARN_MAX_WIDTH = 600.dp
 
