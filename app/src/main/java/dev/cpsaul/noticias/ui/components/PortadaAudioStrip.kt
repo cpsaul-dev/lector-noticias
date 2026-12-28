@@ -1,9 +1,14 @@
 package dev.cpsaul.noticias.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Pause
@@ -42,6 +47,19 @@ fun PortadaListenButton(playback: PlaybackUiState, onToggle: () -> Unit) {
         contentDescription = stringResource(if (playing) R.string.portada_audio_pause else R.string.portada_audio_listen),
         onClick = onToggle
     )
+}
+
+/**
+ * «Escuchar» en la fila de arriba de la tablet: fuera de Portada se desvanece, pero guarda su hueco. Si lo
+ * soltara, las pestañas (centradas en el sitio libre) saltarían de lado al cambiar de una a otra.
+ */
+@Composable
+fun PortadaListenSlot(visible: Boolean, playback: PlaybackUiState, onToggle: () -> Unit) {
+    Box(modifier = Modifier.size(Fiordo.minTouch)) {
+        AnimatedVisibility(visible = visible, enter = fadeIn(), exit = fadeOut()) {
+            PortadaListenButton(playback = playback, onToggle = onToggle)
+        }
+    }
 }
 
 /** Tira bajo la cabecera mientras suena Portada: lo que se lee, pausa, siguiente historia y parar. */

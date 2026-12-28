@@ -26,10 +26,12 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -174,6 +176,14 @@ private fun TopTab(label: String, selected: Boolean, onClick: () -> Unit) {
             .padding(horizontal = TAB_PADDING),
         contentAlignment = Alignment.Center
     ) {
+        // Reserva el ancho de la negrita: al elegir una pestaña, las de al lado no se mueven.
+        Text(
+            text = label,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            modifier = Modifier.alpha(0f).clearAndSetSemantics {}
+        )
         Text(
             text = label,
             style = MaterialTheme.typography.titleSmall,
