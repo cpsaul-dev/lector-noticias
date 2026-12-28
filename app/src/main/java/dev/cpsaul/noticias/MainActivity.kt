@@ -1886,12 +1886,11 @@ private fun HomeTabScaffold(
                     isSyncing = uiState.isSyncing,
                     modifier = Modifier.padding(top = innerPadding.calculateTopPadding()),
                     actions = {
-                        if (pagerState.targetPage == 0) {
-                            dev.cpsaul.noticias.ui.components.PortadaListenButton(
-                                playback = uiState.playbackState,
-                                onToggle = viewModel::togglePortadaAudio
-                            )
-                        }
+                        dev.cpsaul.noticias.ui.components.PortadaListenSlot(
+                            visible = pagerState.targetPage == 0,
+                            playback = uiState.playbackState,
+                            onToggle = viewModel::togglePortadaAudio
+                        )
                         dev.cpsaul.noticias.ui.components.HeaderIconAction(
                             icon = Icons.Outlined.Search,
                             contentDescription = stringResource(R.string.search_open),

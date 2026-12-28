@@ -179,6 +179,26 @@ class TabletRobolectricTest {
     }
 
     @Test
+    fun theTopRowStaysStillWhenChangingTabs() {
+        val labels = listOf(
+            text(R.string.nav_briefing), text(R.string.feed_all_categories), POLITICS, ECONOMY, text(R.string.nav_learn)
+        )
+        val listen = hasContentDescription(text(R.string.portada_audio_listen))
+        fun positions() = labels.map { topTab(it).getUnclippedBoundsInRoot() } +
+            compose.onNode(hasTestTag(HEADER_BRAND_TAG)).getUnclippedBoundsInRoot()
+        labels.forEach { topTab(it) }
+        assertTrue("En Portada se puede escuchar", displayed(listen).isNotEmpty())
+        val before = positions()
+        (labels.drop(1) + labels.first()).forEach { label ->
+            topTab(label).performClick()
+            compose.waitForIdle()
+            topTab(label).assertIsSelected()
+            assertEquals("Nada se mueve al pasar a $label", before, positions())
+            assertEquals("Escuchar, solo en Portada", label == labels.first(), displayed(listen).isNotEmpty())
+        }
+    }
+
+    @Test
     fun aCategoryOpensFromAnyTabWithOnlyItsNews() {
         topTab(ECONOMY).performClick()
         compose.waitUntil(timeoutMillis = 10_000) { shows(1) }
