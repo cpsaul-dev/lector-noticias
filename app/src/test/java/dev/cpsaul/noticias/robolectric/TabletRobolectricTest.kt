@@ -230,9 +230,9 @@ class TabletRobolectricTest {
         assertTrue(inReader)
         assertFalse("La lista no queda al lado", shows(1))
         val title = row(3).getUnclippedBoundsInRoot()
-        // Columna de 680 dp en el centro de 1280.
-        assertEquals(300f + 20f, title.left.value, 21f)
-        assertTrue(title.right <= 980.dp)
+        // Columna de 820 dp en el centro de 1280, con 20 dp de margen dentro.
+        assertEquals(230f + 20f, title.left.value, 1f)
+        assertTrue(title.right <= 1030.dp)
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.waitForIdle()
         assertTrue(shows(1))

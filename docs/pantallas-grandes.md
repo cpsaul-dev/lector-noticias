@@ -20,7 +20,7 @@ El reparto depende del tamaño de la ventana, no del aparato: vale también para
 - **Girar no pierde el sitio.** `NewsList` guarda el número del primer elemento, igual en columna y en cuadrícula.
 - **Tarjetas.** Los estilos de tablet están en `TabletNews.kt` y pasan por `ArticleListItem`, con el mismo menú que en el móvil. Una noticia sin foto enseña su entradilla.
 - **El progreso de Portada** («3 de 12 leídas», solo no leídas y actualizar) va al final en tablet.
-- **Anchura de lectura.** El artículo no pasa de 680 dp (`CenteredMargins`; los lados también desplazan). Perfil, Ajustes, listas y prácticas, 720 dp.
+- **Anchura de lectura.** El artículo no pasa de 680 dp en vertical ni de 820 dp en horizontal, también en el móvil tumbado (`readerMaxWidth` y `CenteredMargins`; los lados también desplazan). Perfil, Ajustes, listas y prácticas, 720 dp.
 - **El móvil no cambia.** Con una columna `NewsList` es el `LazyColumn` de siempre.
 
 ## Teclado y ratón
