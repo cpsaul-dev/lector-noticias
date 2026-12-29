@@ -66,20 +66,22 @@ class AiRoutingAndRedactorTest {
         assertFalse(wrapped.contains("\u200B"))
     }
 
+    private val texts = listOf(
+        SourceText(1, "Medio A", "Titular A", "Texto A", "https://a.example/1", 0L), SourceText(2, "Medio B", "Titular B", "Texto B", "https://b.example/2", 0L)
+    )
+
     @Test
     fun aiPromptBuilder_coversAllTasksAndOutputLanguages() {
         val tasks = listOf(
             AITaskType.Summarize("1", "Texto del artículo"),
             AITaskType.QuickAction(ActionKind.TRANSLATE, "Hello world"),
-            AITaskType.TopicTimeline("1", listOf(TimelineItem("Medio A", "2026-12-01", "Titular A", "Texto A")), 1),
-            AITaskType.ContrastSources("c1", listOf(StorySourceItem("Medio A", "Titular A", "Texto A"), StorySourceItem("Medio B", "Titular B", "Texto B")))
+            AITaskType.RelatedNews("1", texts),
+            AITaskType.ContrastSources("c1", texts)
         )
 
         tasks.forEach { task ->
             val enSpec = AiPromptBuilder.build(task, redactForCloud = false, outputLanguageCode = "en")
-            // 2.9.0: Contrastar solo elige citas, que van en el idioma de su medio.
-            val language = if (task is AITaskType.ContrastSources) "in its original language" else "English"
-            assertTrue("Missing language instruction for ${task::class.simpleName}", enSpec.systemPrompt.contains(language))
+            assertTrue("Missing language instruction for ${task::class.simpleName}", enSpec.systemPrompt.contains("Write in English") || enSpec.systemPrompt.contains("into English"))
             assertTrue("Missing nonce delimiter for ${task::class.simpleName}", enSpec.userPrompt.contains("<<<DATO-"))
         }
     }
@@ -250,7 +252,7 @@ class AiRoutingAndRedactorTest {
         assertFalse(connector.isCloudGranted())
 
         val res = connector.executeTask(
-            AITaskType.ContrastSources("c1", listOf(StorySourceItem("A", "B", "C"))),
+            AITaskType.ContrastSources("c1", texts),
             AIExecutionPreference.CLOUD_ONLY
         )
         assertTrue(res is AIResult.Error)

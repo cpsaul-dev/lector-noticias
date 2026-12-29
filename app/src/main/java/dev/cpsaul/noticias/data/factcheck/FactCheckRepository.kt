@@ -1,7 +1,6 @@
 package dev.cpsaul.noticias.data.factcheck
 
 import android.content.Context
-import dev.cpsaul.noticias.ai.TopicTimelineBuilder
 import dev.cpsaul.noticias.data.local.ArticleEntity
 import dev.cpsaul.noticias.data.local.ClaimReviewEntity
 import dev.cpsaul.noticias.data.local.FactCheckConfig
@@ -113,53 +112,40 @@ class FactCheckRepository(
     }
 
     /**
-     * Verificadores de «Contrastar», a demanda: vuelve a leer ahora los feeds de los verificadores, busca el
-     * tema en sus webs (2.9.0, también en alemán) y en Google Fact Check si hay clave, guarda lo nuevo y cruza el artículo con todo. Sin IA: el
-     * emparejamiento es el mismo filtro estricto de siempre, y cada resultado lleva la frase del
-     * artículo con la que se emparejó.
+     * Verificaciones para «Contrastar» (2.10.0), a demanda: las que salen al buscar [query] en las webs de los
+     * verificadores, lo último de sus feeds y Google Fact Check si hay clave. No se filtran: van todas las que
+     * caben, las más parecidas primero, y la IA dice cuáles comprueban algo del artículo.
      */
-    suspend fun recheckArticle(
+    suspend fun candidatesFor(
         article: ArticleEntity,
         config: FactCheckConfig,
+        query: String,
         languageCode: String = "es",
         nowMillis: Long = System.currentTimeMillis()
-    ): FactCheckRecheck = coroutineScope {
+    ): FactCheckCandidates = coroutineScope {
         val language = queryLanguage(article, languageCode)
         val feeds = async {
             attempt { openFeedSyncClient.fetchRecentClaims(maxItemsPerFeed = RECHECK_ITEMS_PER_FEED, maxHtmlFetchesPerFeed = RECHECK_PAGES_PER_FEED) }
         }
-        val sites = async { attempt { verifierWebSearch.find(TopicTimelineBuilder.topicTerms(article), language, nowMillis) } }
-        val fresh = feeds.await()
+        val sites = async { attempt { verifierWebSearch.find(query, language, nowMillis) } }
+        val useGoogle = config.googleFactCheckEnabled && config.googleFactCheckApiKey.isNotBlank()
+        val google = async {
+            if (useGoogle) attempt { googleFactCheckClient.searchClaims(query, config.googleFactCheckApiKey, language) } else Result.success(emptyList())
+        }
+        val fresh = feeds.await().getOrDefault(emptyList())
         val searched = sites.await()
-        val freshClaims = fresh.getOrDefault(emptyList()) + searched.getOrDefault(emptyList())
-        if (freshClaims.isNotEmpty()) {
-            dao.upsertClaimReviews(freshClaims)
+        val found = searched.getOrDefault(emptyList()) + google.await().getOrDefault(emptyList())
+        if (found.isNotEmpty() || fresh.isNotEmpty()) {
+            dao.upsertClaimReviews(found + fresh)
             dao.trimOldestClaimReviews(MAX_TOTAL_CLAIM_REVIEWS)
         }
-        val useGoogle = config.googleFactCheckEnabled && config.googleFactCheckApiKey.isNotBlank()
-        val googleClaims = if (useGoogle) {
-            runCatching { googleFactCheckClient.searchClaims(article.title, config.googleFactCheckApiKey, language) }
-                .getOrDefault(emptyList())
-                .also { if (it.isNotEmpty()) dao.upsertClaimReviews(it) }
-        } else {
-            emptyList()
-        }
-        val catalog = (freshClaims + googleClaims + dao.getAllClaimReviews()).distinctBy { it.id }.map { it.toDomain() }
-        val text = "${article.title}\n${article.contentMarkdown}"
-        val matches = ClaimReviewMatcher.findMatchingClaims(text, catalog).map { entry ->
-            FactCheckMatch(entry, ClaimReviewMatcher.bestMatchingSentence(entry.claimText, text))
-        }
-        // Solo se nombra a quien se pudo preguntar de verdad.
-        val feedsRead = fresh.getOrDefault(emptyList()).isNotEmpty()
-        FactCheckRecheck(
-            matches = matches,
-            consulted = (
-                (if (feedsRead) OpenFactCheckFeedSyncClient.DEFAULT_SOURCES.map { it.name } else emptyList()) +
-                    (if (searched.isSuccess) VerifierWebSearch.sitesFor(language).map { it.name } else emptyList()) +
-                    listOfNotNull("Google Fact Check".takeIf { useGoogle })
-                ).distinct(),
-            checkedAtMillis = nowMillis,
-            feedsReached = feedsRead || (searched.isSuccess && VerifierWebSearch.sitesFor(language).isNotEmpty())
+        val rest = ClaimReviewMatcher.closestFirst(
+            "${article.title}\n${article.contentMarkdown}",
+            (fresh + dao.getAllClaimReviews()).map { it.toDomain() }
+        )
+        FactCheckCandidates(
+            claims = (found.map { it.toDomain() } + rest).distinctBy { it.reviewUrl }.take(MAX_CANDIDATES),
+            reached = fresh.isNotEmpty() || (searched.isSuccess && VerifierWebSearch.sitesFor(language).isNotEmpty())
         )
     }
 
@@ -199,6 +185,9 @@ class FactCheckRepository(
         const val MAX_TOTAL_CLAIM_REVIEWS = 800
         const val RECHECK_ITEMS_PER_FEED = 30
         const val RECHECK_PAGES_PER_FEED = 6
+
+        /** Verificaciones que se mandan a la IA en «Contrastar». */
+        const val MAX_CANDIDATES = 12
         val LEGACY_SEED_URLS = listOf(
             "https://fullfact.org/health/hot-water-virus-claim/",
             "https://datacommons.org/factcheck/renewable-grid-blackout-myth",
@@ -208,25 +197,5 @@ class FactCheckRepository(
     }
 }
 
-/** Una verificación que coincide con el artículo y la frase del artículo que más se le parece. */
-data class FactCheckMatch(
-    val entry: ClaimReviewEntry,
-    val articleSentence: String?
-) {
-    /** Veredicto solo si viene de ClaimReview; si no, es una «verificación relacionada». */
-    val verdict: String?
-        get() = entry.ratingLabel.trim().takeIf { it.isNotBlank() && it !in NO_VERDICT_LABELS }
-
-    companion object {
-        val NO_VERDICT_LABELS = setOf("Verificado", "Verificación publicada")
-    }
-}
-
-/** Resultado de recontrastar: qué se encontró, a quién se consultó y cuándo. */
-data class FactCheckRecheck(
-    val matches: List<FactCheckMatch>,
-    val consulted: List<String>,
-    val checkedAtMillis: Long,
-    /** false si no se pudo leer ningún verificador ahora (sin red): se usó solo lo ya guardado. */
-    val feedsReached: Boolean
-)
+/** Verificaciones que se mandan a la IA; [reached] es false si no se pudo leer a ningún verificador ahora. */
+data class FactCheckCandidates(val claims: List<ClaimReviewEntry>, val reached: Boolean)

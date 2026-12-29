@@ -251,7 +251,7 @@ class NewsEnginesAndAiHubTest {
         val result = connector.executeTask(
             task = AITaskType.ContrastSources(
                 clusterId = "cluster-1",
-                sources = listOf(dev.cpsaul.noticias.ai.StorySourceItem("El País", "Titular A", "Texto A"))
+                sources = listOf(dev.cpsaul.noticias.ai.SourceText(1, "Diario Uno", "Titular A", "Texto A", "https://uno.example/a", 0L))
             ),
             preference = AIExecutionPreference.CLOUD_ONLY
         )

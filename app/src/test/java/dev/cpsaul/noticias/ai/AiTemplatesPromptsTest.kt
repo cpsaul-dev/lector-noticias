@@ -25,12 +25,13 @@ class AiTemplatesPromptsTest {
 
     private val readerTasks: Map<String, AITaskType> by lazy {
         val sources = listOf(StorySourceItem("A", "t", "l"), StorySourceItem("B", "t", "l"), StorySourceItem("C", "t", "l"))
+        val texts = List(3) { SourceText(it + 1, "A", "t", "l", "https://a.example/$it", 0L) }
         linkedMapOf(
             NewsAiRules.TASK_SUMMARIZE to AITaskType.Summarize("a", "x", outputLanguageCode = "de"),
             NewsAiRules.TASK_QUICK_TRANSLATE to AITaskType.QuickAction(ActionKind.TRANSLATE, "x", "de"),
-            NewsAiRules.TASK_QUICK_CONTEXT to AITaskType.TopicTimeline("a", List(3) { TimelineItem("A", "2026-12-0${it + 1}", "t", "l") }, 3, "de"),
+            NewsAiRules.TASK_QUICK_CONTEXT to AITaskType.RelatedNews("a", texts, outputLanguageCode = "de"),
             NewsAiRules.TASK_QUICK_ASK to AITaskType.AskArticle("a", "q", "x", "de"),
-            NewsAiRules.TASK_CONTRAST to AITaskType.ContrastSources("c", sources, "de"),
+            NewsAiRules.TASK_CONTRAST to AITaskType.ContrastSources("c", texts, "de"),
             NewsAiRules.TASK_STORY_SUMMARY to AITaskType.SummarizeStory("s", sources, "de")
         )
     }
@@ -43,11 +44,16 @@ class AiTemplatesPromptsTest {
             val t = templates.getJSONObject(taskId)
             val filled = fill(
                 t.getString("system"),
-                mapOf("output_language" to "German", "figures_label" to AiPromptBuilder.figuresLabel("de"), "sources_count" to "3", "items_count" to "3", "open_item" to "3")
+                mapOf("output_language" to "German", "figures_label" to AiPromptBuilder.figuresLabel("de"), "sources_count" to "3")
             )
             assertEquals("$taskId: system", spec.systemPrompt, filled)
             assertEquals("$taskId: max_output_tokens", spec.maxOutputTokens, t.getInt("max_output_tokens"))
             assertEquals("$taskId: expects_json", spec.expectJson, t.optBoolean("expects_json", false))
+        }
+        // El primer paso de «Contrastar» y «Contexto»: qué hay que buscar.
+        mapOf(NewsAiRules.TASK_CONTRAST to true, NewsAiRules.TASK_QUICK_CONTEXT to false).forEach { (taskId, forContrast) ->
+            val spec = AiPromptBuilder.build(AITaskType.PlanSearch("a", "t", "x", forContrast))
+            assertEquals("$taskId: search_plan", spec.systemPrompt, templates.getJSONObject(taskId).getString("system_search_plan"))
         }
     }
 
@@ -103,7 +109,7 @@ class AiTemplatesPromptsTest {
         assertTrue(de.contains("into German"))
         val override = AiPromptBuilder.build(AITaskType.QuickAction(ActionKind.TRANSLATE, "x", "de"), outputLanguageCode = "en")
         assertTrue(override.systemPrompt.contains("into English"))
-        val contrast = AiPromptBuilder.build(AITaskType.ContrastSources("c", listOf(StorySourceItem("A", "t", "l")))).systemPrompt
+        val contrast = AiPromptBuilder.build(AITaskType.ContrastSources("c", listOf(SourceText(1, "A", "t", "l", "https://a.example", 0L)))).systemPrompt
         assertTrue(contrast.contains(AiPromptBuilder.CONTRAST_JSON_SHAPE))
     }
 
@@ -116,55 +122,36 @@ class AiTemplatesPromptsTest {
         }
     }
 
-    /** La respuesta de ejemplo del contraste pasa por el mismo parser y sus citas están en los textos. */
-    @Test
-    fun contrastExampleOutputHasCheckedQuotes() {
-        val e = examples.getJSONObject(NewsAiRules.TASK_CONTRAST)
-        val raw = e.getString("output_example")
-        val blocks = e.getString("prompt_filled").lines().drop(1).dropLast(1).joinToString("\n").split("\n\n")
-        val candidates = blocks.mapIndexed { index, block ->
-            val lines = block.lines()
-            val source = lines[0].substringAfter("Source: ")
-            val title = lines[1].substringAfter("Headline: ")
-            val text = lines[2].substringAfter("Text: ")
-            ContrastCandidate(
-                number = index + 1,
-                sourceName = source,
-                article = dev.cpsaul.noticias.data.local.ArticleEntity(
-                    id = "a$index", feedId = "f$index", title = title, contentMarkdown = text,
-                    url = "https://example.org/$index", publishedAt = 0L
-                )
+    /** Los textos numerados de un ejemplo, tal como los manda la app. */
+    private fun textsOf(example: JSONObject): List<SourceText> =
+        example.getString("prompt_filled").lines().drop(1).dropLast(1).joinToString("\n").split("\n\n").mapIndexed { index, block ->
+            fun field(name: String) = block.lines().firstOrNull { it.startsWith("$name: ") }?.substringAfter(": ").orEmpty()
+            val day = field("Published")
+            SourceText(
+                index + 1, block.lines().first().substringAfter(": "), field("Headline"), field("Text"), field("Link"),
+                if (day.isBlank()) 0L else java.time.Instant.parse("${day}T10:00:00Z").toEpochMilli()
             )
         }
-        listOf(raw, "```json\n$raw\n```").forEach { response ->
-            val contrast = SourceContrastBuilder.parse(response, candidates)
-            assertTrue("No se pudo leer el ejemplo", contrast != null)
-            assertEquals(3, contrast!!.views.count { it.quote != null })
-            assertEquals(1, contrast.views.count { it.here != null })
-            assertEquals(0, contrast.dropped)
+
+    @Test
+    fun contrastExampleOutputIsReadByTheApp() {
+        val e = examples.getJSONObject(NewsAiRules.TASK_CONTRAST)
+        val texts = textsOf(e)
+        val contrast = SourceContrastBuilder.parse(e.getString("output_example"), texts)!!
+        assertEquals(2, contrast.views.size)
+        assertEquals(1, contrast.factChecks.size)
+        // El ejemplo cumple lo que pide el prompt: citas copiadas del texto o del titular.
+        (contrast.views.flatMap { it.quotes } + contrast.factChecks.map { it.quote }).forEach { quote ->
+            assertTrue("${quote.text}", "${quote.source.title}\n${quote.source.text}".contains(quote.text!!))
         }
     }
 
-    /** La respuesta de ejemplo de «Contexto» pasa por el mismo comprobador que usa la app. */
     @Test
-    fun timelineExampleOutputPassesTheChecker() {
+    fun relatedExampleOutputIsReadByTheApp() {
         val e = examples.getJSONObject(NewsAiRules.TASK_QUICK_CONTEXT)
-        val blocks = e.getString("prompt_filled").lines().drop(1).dropLast(1).joinToString("\n").split("\n\n")
-        val entries = blocks.mapIndexed { index, block ->
-            val lines = block.lines()
-            TimelineEntry(
-                number = index + 1,
-                article = dev.cpsaul.noticias.data.local.ArticleEntity(
-                    id = "a$index", feedId = "f", title = lines[2].substringAfter("Headline: "), contentMarkdown = lines[3].substringAfter("Text: "),
-                    url = "https://example.org/$index", publishedAt = 0L
-                ),
-                sourceName = lines[0].substringAfter("Source: "),
-                isCurrent = index == blocks.lastIndex
-            )
-        }
-        val timeline = TopicTimelineBuilder.parse(e.getString("output_example"), entries, "es")!!
-        assertEquals(0, timeline.dropped)
-        assertTrue(timeline.entries.all { it.sentence != null && it.quote != null })
+        val related = RelatedNewsBuilder.parse(e.getString("output_example"), textsOf(e))!!
+        assertEquals(3, related.timeline.size)
+        assertEquals(1, related.items.size)
     }
 
     /** La respuesta de ejemplo de «Preguntar» pasa por el mismo comprobador que usa la app. */

@@ -29,13 +29,28 @@ class FactCheckRecheckTest {
 
     @Test
     fun verdictOnlyWhenTheCheckerPublishedOne() {
-        fun match(label: String) = FactCheckMatch(
-            ClaimReviewEntry(id = "1", claimText = "x", ratingLabel = label, publisherName = "Maldita.es", reviewUrl = "https://maldita.es/a"),
-            articleSentence = null
-        )
+        fun match(label: String) =
+            ClaimReviewEntry(id = "1", claimText = "x", ratingLabel = label, publisherName = "Maldita.es", reviewUrl = "https://maldita.es/a")
         assertEquals("Falso", match("Falso").verdict)
         assertNull(match("Verificación publicada").verdict)
         assertNull(match("Verificado").verdict)
         assertNull(match(" ").verdict)
+    }
+
+    /** 2.10.0: palabras del bulo repartidas por un artículo largo no bastan; tienen que coincidir en una frase. */
+    @Test
+    fun wordsScatteredOverTheArticleAreNotAMatch() {
+        val long = """
+            El ataque dejó daños en el puerto, según el Gobierno. Los países vecinos piden calma.
+
+            Un vídeo del presidente explica los motivos. La cifra de heridos no se conoce.
+
+            Expertos de varias universidades hablan de una lista de incumplimientos.
+        """.trimIndent()
+        fun claim(text: String) = ClaimReviewEntry(id = text, claimText = text, ratingLabel = "Falso", publisherName = "V", reviewUrl = "https://v.example/verificacion/1")
+        val scattered = claim("Lista de países con heridos y daños en universidades")
+        val same = claim("El ataque dejó daños en el puerto")
+        assertEquals(listOf(same), ClaimReviewMatcher.findMatchingClaims(long, listOf(scattered, same)))
+        assertEquals(2, ClaimReviewMatcher.closestFirst(long, listOf(scattered, same)).size)
     }
 }

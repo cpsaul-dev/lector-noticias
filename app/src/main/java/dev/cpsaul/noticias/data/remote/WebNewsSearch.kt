@@ -1,5 +1,7 @@
 package dev.cpsaul.noticias.data.remote
 
+import dev.cpsaul.noticias.ai.PlannedSearch
+import dev.cpsaul.noticias.ai.SourceContrastBuilder
 import dev.cpsaul.noticias.data.local.ArticleEntity
 import dev.cpsaul.noticias.domain.engine.ArticlePage
 import kotlinx.coroutines.Dispatchers
@@ -16,21 +18,22 @@ import java.security.MessageDigest
 import java.text.Normalizer
 import java.util.concurrent.TimeUnit
 
+/** Un ámbito de búsqueda: edición de Google News ([hl], [gl]) e idioma de sus artículos. */
+data class Scope(val hl: String, val gl: String, val language: String, val foreign: Boolean)
+
 /**
- * Otros medios en internet para el contraste (1.6.0, pedido por Saúl): busca la noticia en
+ * Otros medios en internet para «Contrastar» y «Contexto» (1.6.0, pedido por Saúl): busca en
  * Google News (RSS público, sin clave; Saúl lo prefirió a Bing el 8 de diciembre), saca el enlace
  * real de cada resultado, baja su página y usa su texto. Son artículos reales con su enlace; no se
  * guardan en la base de datos.
  *
- * Solo se envía a Google el titular (palabras clave). No hay IA aquí: la búsqueda funciona igual
- * con AiHub o con ChatGPT, y si falla el contraste sigue con las fuentes guardadas.
+ * Se envían a Google las búsquedas que propone la IA después de leer el artículo (2.10.0). Los resultados no se
+ * filtran por palabras: aquí solo se quitan repetidos, y qué viene a cuento lo decide la IA. Funciona igual con
+ * AiHub o con ChatGPT, y si falla se sigue con las fuentes guardadas.
  *
  * No hay alternativa europea sin clave que sirva: Qwant no tiene API pública de noticias y la de
  * Mojeek es de pago.
  */
-/** Un ámbito de búsqueda: edición de Google News ([hl], [gl]) e idioma de sus artículos. */
-data class Scope(val hl: String, val gl: String, val language: String, val foreign: Boolean)
-
 class WebNewsSearch(
     private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS)
@@ -40,17 +43,7 @@ class WebNewsSearch(
     private val endpoint: String = GOOGLE_NEWS_RSS
 ) {
     /** Un resultado de Google News. [link] es el enlace de Google; el real se saca con [resolve]. */
-    data class Hit(val title: String, val link: String, val domain: String, val publishedAt: Long)
-
-    /** Resultados de la búsqueda (sin bajar las páginas). Lanza si no hay red o Google falla. */
-    suspend fun search(query: String, language: String): List<Hit> {
-        val (hl, gl) = regionFor(language)
-        return search(query, Scope(hl, gl, language.lowercase().take(2), foreign = false))
-    }
-
-    /** Búsqueda en la edición de Google News de un ámbito (país e idioma). */
-    suspend fun search(query: String, scope: Scope, aroundMillis: Long = 0L): List<Hit> =
-        fetchHits("$query ${timeFilter(aroundMillis)}", scope)
+    data class Hit(val title: String, val link: String, val domain: String, val publishedAt: Long, val outlet: String = domain)
 
     /** Sin límite de fechas (2.3.0): una pregunta puede ir de algo que pasó hace años. */
     suspend fun searchAnyDate(query: String, scope: Scope): List<Hit> = fetchHits(query, scope)
@@ -73,76 +66,47 @@ class WebNewsSearch(
     }
 
     /**
-     * Artículos de otros medios sobre la misma noticia: como mucho [max], uno por dominio, que no
-     * estén en [excludedDomains], publicados cerca de [aroundMillis] y que de verdad hablen de lo
-     * mismo (comparten palabras clave del titular). El texto se baja de su página.
+     * Páginas para «Contrastar»: los resultados de [searches] en las fechas de la noticia, uno por medio y
+     * alternando búsquedas para que ninguna llene los huecos. Lanza si no respondió ninguna.
      */
-    suspend fun findOtherOutlets(
-        title: String,
-        language: String,
-        excludedDomains: Set<String>,
-        aroundMillis: Long,
-        perScope: Int = PER_SCOPE
-    ): List<ArticleEntity> = coroutineScope {
-        val keywords = keywords(title)
-        val names = names(title)
-        // P4 (1.8.0): tres ámbitos, el del artículo, otro país del mismo idioma y uno internacional.
-        val scopes = scopesFor(language)
-        val results = scopes.map { scope ->
-            async {
-                val query = if (scope.foreign) names.takeIf { it.size >= 2 }?.take(5)?.joinToString(" ").orEmpty() else keywordQuery(title)
-                if (query.isBlank()) return@async null
-                runCatching {
-                    val hits = search(query, scope, aroundMillis)
-                        .filter { it.domain !in excludedDomains }
-                        .filter { aroundMillis <= 0L || it.publishedAt <= 0L || kotlin.math.abs(it.publishedAt - aroundMillis) <= MAX_DISTANCE_MS }
-                        .distinctBy { it.domain }
-                        .take(perScope * 2)
-                    hits.map { hit ->
-                        async(Dispatchers.IO) {
-                            withTimeoutOrNull(PAGE_TIMEOUT_MS) {
-                                runCatching { resolve(hit.link)?.let { real -> downloadArticle(hit, real, scope) } }.getOrNull()
-                            }
-                        }
-                    }.awaitAll().filterNotNull()
-                        .filter { if (scope.foreign) sharesNames(names, it) else sharesTopic(keywords, it) }
-                        .take(perScope)
-                }
-            }
-        }.awaitAll().filterNotNull()
-        if (results.isEmpty()) return@coroutineScope emptyList()
-        // Sin red no responde ningún ámbito: se avisa como antes.
-        if (results.all { it.isFailure }) throw results.first().exceptionOrNull() ?: java.io.IOException("Google News")
-        results.flatMap { it.getOrDefault(emptyList()) }.distinctBy { domainOf(it.url) }
-    }
+    suspend fun findViews(searches: List<PlannedSearch>, article: ArticleEntity, excludedDomains: Set<String>): List<ArticleEntity> =
+        coroutineScope {
+            val hits = runAll(searches.map { scopeFor(it.language) to "${it.query} ${timeFilter(article.publishedAt)}" })
+            interleave(hits)
+                .filter { (hit, _) -> SourceContrastBuilder.registrableDomain(hit.domain) !in excludedDomains }
+                .let { withoutRepeats(it, article) }
+                .distinctBy { (hit, _) -> SourceContrastBuilder.registrableDomain(hit.domain) }
+                .take(MAX_VIEW_PAGES * 2)
+                .map { (hit, scope) -> async { page(hit, scope) } }
+                .awaitAll().filterNotNull()
+                .take(MAX_VIEW_PAGES)
+        }
 
     /**
-     * Noticias del mismo tema en otras fechas (2.9.0, «Contexto»): se buscan [terms] (salen del artículo) sin
-     * límite de fechas y otra vez de hace más de un mes, para que las recientes no tapen los antecedentes. Se
-     * baja la página de cada una y solo queda la que de verdad habla del tema. Las del mismo día no entran:
-     * eso es «Contrastar».
+     * Noticias relacionadas para «Contexto»: cada búsqueda hasta la víspera de la noticia, de hace más de un mes
+     * y sin límite de fechas, para que lo de hoy no tape los antecedentes. Se bajan las primeras [pages]; de las demás queda el
+     * titular, con el enlace de Google. Lanza si no respondió ninguna búsqueda.
      */
-    suspend fun findTopicHistory(
-        terms: List<String>,
-        language: String,
-        aroundMillis: Long,
-        nowMillis: Long = System.currentTimeMillis()
-    ): List<ArticleEntity> = coroutineScope {
-        if (terms.size < MIN_TOPIC_TERMS || aroundMillis <= 0L) return@coroutineScope emptyList()
-        val query = terms.joinToString(" ")
-        val (home, sameLanguage) = scopesFor(language)
-        val day = java.time.Instant.ofEpochMilli(aroundMillis).atZone(java.time.ZoneOffset.UTC).toLocalDate()
-        val searches = buildList {
-            add("$query before:$day" to home)
-            add("$query before:${day.minusDays(30)}" to home)
-            add("$query before:$day" to sameLanguage)
-            // Una noticia guardada de hace días también tiene continuación.
-            if (nowMillis - aroundMillis > 2 * DAY_MS) add("$query after:$day" to home)
+    suspend fun findRelated(searches: List<PlannedSearch>, article: ArticleEntity, pages: Int, max: Int): List<ArticleEntity> =
+        coroutineScope {
+            val at = article.publishedAt.takeIf { it > 0L } ?: System.currentTimeMillis()
+            val day = java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneOffset.UTC).toLocalDate()
+            val hits = runAll(
+                searches.flatMap { search ->
+                    listOf("${search.query} before:$day", "${search.query} before:${day.minusDays(30)}", search.query).map { query -> scopeFor(search.language) to query }
+                }
+            )
+            withoutRepeats(interleave(hits), article).take(max).mapIndexed { index, (hit, scope) ->
+                async { (if (index < pages) page(hit, scope) else null) ?: headline(hit, scope) }
+            }.awaitAll()
         }
-        val results = searches.map { (q, scope) ->
+
+    /** Todas las búsquedas a la vez, cada una con sus resultados. Lanza si fallan todas. */
+    private suspend fun runAll(searches: List<Pair<Scope, String>>): List<List<Pair<Hit, Scope>>> = coroutineScope {
+        val results = searches.map { (scope, query) ->
             async {
                 try {
-                    Result.success(searchAnyDate(q, scope).take(HITS_PER_SEARCH).map { it to scope })
+                    Result.success(searchAnyDate(query, scope).take(HITS_PER_SEARCH).map { it to scope })
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -150,23 +114,15 @@ class WebNewsSearch(
                 }
             }
         }.awaitAll()
-        if (results.all { it.isFailure }) throw results.first().exceptionOrNull() ?: java.io.IOException("Google News")
-        val hits = results.flatMap { it.getOrDefault(emptyList()) }
-            .filter { (hit, _) -> hit.publishedAt in 1..nowMillis && kotlin.math.abs(hit.publishedAt - aroundMillis) >= DAY_MS }
-            .filter { (hit, _) -> countKeywords(terms, hit.title) >= MIN_TOPIC_TERMS }
-            .distinctBy { (hit, _) -> strip(hit.title.lowercase()) }
-            .distinctBy { (hit, _) -> hit.publishedAt / DAY_MS }
-            .sortedBy { (hit, _) -> hit.publishedAt }
-        dev.cpsaul.noticias.ai.TopicTimelineBuilder.spread(hits, MAX_HISTORY_PAGES).map { (hit, scope) ->
-            async(Dispatchers.IO) {
-                withTimeoutOrNull(PAGE_TIMEOUT_MS) {
-                    kotlinx.coroutines.runInterruptible {
-                        runCatching { resolve(hit.link)?.let { real -> downloadArticle(hit, real, scope) } }.getOrNull()
-                    }
-                }
-            }
-        }.awaitAll().filterNotNull()
-            .filter { countKeywords(terms, "${it.title}\n${it.contentMarkdown}") >= MIN_TOPIC_TERMS }
+        if (results.isNotEmpty() && results.all { it.isFailure }) throw results.first().exceptionOrNull() ?: java.io.IOException("Google News")
+        results.map { it.getOrDefault(emptyList()) }
+    }
+
+    /** La página de un resultado, o null si no se abre o casi no tiene texto. */
+    private suspend fun page(hit: Hit, scope: Scope): ArticleEntity? = withTimeoutOrNull(PAGE_TIMEOUT_MS) {
+        kotlinx.coroutines.runInterruptible(Dispatchers.IO) {
+            runCatching { resolve(hit.link)?.let { real -> downloadArticle(hit, real, scope) } }.getOrNull()
+        }
     }
 
     /**
@@ -201,23 +157,32 @@ class WebNewsSearch(
         }
         val markdown = ArticlePage.extract(html).markdown.trim()
         if (markdown.length < MIN_TEXT_CHARS) return null
-        return ArticleEntity(
-            // País e idioma del ámbito en el id, para enseñarlos en el contraste: «web:AT:de:…».
-            id = "$WEB_ID_PREFIX${scope.gl}:${scope.language}:" + sha(realUrl),
-            feedId = WEB_FEED_ID,
-            title = hit.title,
-            author = hit.domain,
+        return headline(hit, scope).copy(
+            id = webId(realUrl, scope),
             contentMarkdown = markdown.take(FeedNetworkFetcher.MAX_MARKDOWN_CHARS),
-            url = realUrl,
-            publishedAt = hit.publishedAt
+            url = realUrl
         )
     }
+
+    /** Un resultado sin su página: solo el titular, con el enlace de Google, que lleva al medio. */
+    private fun headline(hit: Hit, scope: Scope) = ArticleEntity(
+        id = webId(hit.link, scope),
+        feedId = WEB_FEED_ID,
+        title = hit.title,
+        author = hit.outlet,
+        contentMarkdown = "",
+        url = hit.link,
+        publishedAt = hit.publishedAt
+    )
+
+    /** País e idioma del ámbito en el id: «web:AT:de:…». */
+    private fun webId(url: String, scope: Scope) = "$WEB_ID_PREFIX${scope.gl}:${scope.language}:" + sha(url)
 
     companion object {
         const val WEB_ID_PREFIX = "web:"
         const val WEB_FEED_ID = "pulse-web"
-        /** Medios como mucho por ámbito (país e idioma), para que ninguno llene el contraste. */
-        const val PER_SCOPE = 2
+        /** Páginas de otros medios que se mandan a la IA en «Contrastar». */
+        const val MAX_VIEW_PAGES = 8
         private const val GOOGLE_NEWS_RSS = "https://news.google.com/rss/search"
         private const val GOOGLE_CONSENT = "SOCS=CAESEwgDEgk0ODE3Nzk3MjQaAmVuIAEaBgiA_LyaBg; CONSENT=PENDING+987"
         private const val BATCH_ENDPOINT = "https://news.google.com/_/DotsSplashUi/data/batchexecute"
@@ -225,13 +190,7 @@ class WebNewsSearch(
         private const val PAGE_TIMEOUT_MS = 20_000L
         private const val MAX_PAGE_BYTES = 2L * 1024 * 1024
         private const val MIN_TEXT_CHARS = 600
-        private const val DAY_MS = 24L * 60 * 60_000L
-
-        /** Con menos de dos palabras del tema no se sabe si dos noticias hablan de lo mismo. */
-        private const val MIN_TOPIC_TERMS = 2
-        private const val HITS_PER_SEARCH = 40
-        private const val MAX_HISTORY_PAGES = 12
-        private const val MAX_DISTANCE_MS = 4L * 24 * 60 * 60_000L
+        private const val HITS_PER_SEARCH = 12
 
         /**
          * 1.22.0 (arreglo): la búsqueda pedía siempre «when:7d», así que al contrastar una noticia guardada
@@ -246,21 +205,21 @@ class WebNewsSearch(
 
         fun isWebArticle(article: ArticleEntity): Boolean = article.id.startsWith(WEB_ID_PREFIX)
 
-        /** País (código ISO, «AT») e idioma («de») de un artículo encontrado en internet, o null. */
-        fun scopeOf(article: ArticleEntity): Pair<String, String>? {
-            if (!isWebArticle(article)) return null
-            val parts = article.id.removePrefix(WEB_ID_PREFIX).split(':')
-            return if (parts.size >= 3) parts[0] to parts[1] else null
+        private fun scopeFor(language: String): Scope {
+            val (hl, gl) = regionFor(language)
+            return Scope(hl, gl, language.lowercase().take(2), foreign = false)
         }
 
-        /**
-         * Ámbitos de búsqueda para un artículo en [language]: su país, otro país con el mismo idioma
-         * y uno internacional en otro idioma. En el internacional se busca por nombres propios.
-         */
-        fun scopesFor(language: String): List<Scope> = when (language.lowercase().take(2)) {
-            "de" -> listOf(Scope("de", "AT", "de", false), Scope("de", "DE", "de", false), Scope("en-GB", "GB", "en", true))
-            "en" -> listOf(Scope("en-GB", "GB", "en", false), Scope("en-US", "US", "en", false), Scope("es", "ES", "es", true))
-            else -> listOf(Scope("es", "ES", "es", false), Scope("es-419", "MX", "es", false), Scope("en-GB", "GB", "en", true))
+        /** El primero de cada lista, luego el segundo de cada una… */
+        internal fun <T> interleave(lists: List<List<T>>): List<T> =
+            (0 until (lists.maxOfOrNull { it.size } ?: 0)).flatMap { i -> lists.mapNotNull { it.getOrNull(i) } }
+
+        /** Quita la propia noticia, las redes sociales y los titulares repetidos (la misma nota en varios medios). */
+        private fun withoutRepeats(hits: List<Pair<Hit, Scope>>, article: ArticleEntity): List<Pair<Hit, Scope>> {
+            fun key(title: String) = strip(title.lowercase()).replace(Regex("""[^\p{L}\p{N}]+"""), " ").trim()
+            val open = key(article.title)
+            return hits.distinctBy { (hit, _) -> key(hit.title) }
+                .filter { (hit, _) -> key(hit.title) != open && hit.link != article.url && OutsideSearch.isUsable("https://${hit.domain}/") }
         }
 
         /** Nombres propios del titular (palabras en mayúscula que no abren el titular), sin tildes y en minúsculas. */
@@ -272,17 +231,6 @@ class WebNewsSearch(
                 .filter { it !in stopWords }
                 .distinct()
                 .toList()
-
-        /**
-         * En otro idioma, el artículo habla de lo mismo si nombra al menos dos de los nombres del
-         * titular. Con menos de dos nombres no se puede saber y no se busca fuera.
-         */
-        fun sharesNames(names: List<String>, article: ArticleEntity): Boolean {
-            if (names.size < 2) return false
-            val text = strip("${article.title}\n${article.contentMarkdown}".lowercase())
-            val found = names.count { Regex("""\b${Regex.escape(it)}""").containsMatchIn(text) }
-            return found >= 2
-        }
 
         /** Enlace http(s) que no es de Google News. */
         fun realUrl(link: String): String? {
@@ -318,7 +266,7 @@ class WebNewsSearch(
                             .toInstant().toEpochMilli()
                     }.getOrNull()
                 } ?: 0L
-                Hit(title, link, domain, published)
+                Hit(title, link, domain, published, outlet = sourceName.ifEmpty { domain })
             }
         }
 
@@ -405,17 +353,6 @@ class WebNewsSearch(
         fun countKeywords(keywords: List<String>, text: String): Int {
             val folded = strip(text.lowercase())
             return keywords.count { Regex("""\b${Regex.escape(it)}""").containsMatchIn(folded) }
-        }
-
-        /** Consulta para el buscador: las 8 primeras palabras clave del titular. */
-        fun keywordQuery(title: String): String = keywords(title).take(8).joinToString(" ")
-
-        /** El artículo habla de lo mismo si contiene al menos la mitad de las palabras clave (y mínimo 2). */
-        fun sharesTopic(keywords: List<String>, article: ArticleEntity): Boolean {
-            if (keywords.isEmpty()) return false
-            val text = strip("${article.title}\n${article.contentMarkdown}".lowercase())
-            val found = keywords.count { Regex("""\b${Regex.escape(it)}""").containsMatchIn(text) }
-            return found >= maxOf(2, (keywords.size + 1) / 2)
         }
 
         private fun strip(text: String): String =

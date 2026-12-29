@@ -1,6 +1,9 @@
 package dev.cpsaul.noticias.data.remote
 
+import dev.cpsaul.noticias.ai.PlannedSearch
 import dev.cpsaul.noticias.data.factcheck.VerifierWebSearch
+import dev.cpsaul.noticias.data.local.ArticleEntity
+import dev.cpsaul.noticias.domain.engine.ClaimReviewEntry
 import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -17,10 +20,10 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Base64
 
-/** Las dos búsquedas nuevas de la 2.9.0, con un internet de mentira: noticias del tema y verificadores. */
+/** Las búsquedas de «Contrastar» y «Contexto» con un internet de mentira: otros medios, relacionadas y verificadores. */
 class TopicSearchTest {
 
-    private val queries = mutableListOf<String>()
+    private val queries: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
 
     /** Enlace antiguo de Google News, que lleva dentro la dirección real. */
     private fun googleLink(url: String): String {
@@ -45,30 +48,52 @@ class TopicSearchTest {
     private fun page(text: String, head: String = "") =
         "<html><head><title>t</title>$head</head><body><article>${(1..8).joinToString("") { "<p>$text Apartado $it del texto completo.</p>" }}</article></body></html>"
 
-    private val terms = listOf("vivienda", "alquiler", "congreso")
     private val at = Instant.parse("2026-12-20T10:00:00Z").toEpochMilli()
+    private val open = ArticleEntity(
+        id = "abierto", feedId = "f", title = "El Congreso aprueba la ley de vivienda", contentMarkdown = "x", url = "https://uno.es/a", publishedAt = at
+    )
+    private val searches = listOf(PlannedSearch("caseros contra ley vivienda", "es"), PlannedSearch("inquilinos ley vivienda", "es"))
 
+    /** Lo que no comparte ni una palabra con el artículo también llega: si viene a cuento lo dice la IA. */
     @Test
-    fun historyKeepsOnlyOtherDaysAboutTheSameTopic() = runBlocking {
-        val about = "El Gobierno presentó la ley de vivienda, que limita el alquiler en las ciudades con precios altos durante varios años."
-        val rss = item("La ley de vivienda limita el alquiler", "https://a.es/oct", "2026-10-02", "a.es") +
-            item("El Congreso vota la vivienda y el alquiler", "https://b.es/hoy", "2026-12-20", "b.es") +
-            item("Vivienda y alquiler: el congreso de peluqueros", "https://c.es/pelu", "2026-09-01", "c.es") +
-            item("El tiempo de mañana", "https://d.es/tiempo", "2026-11-01", "d.es")
-        val found = WebNewsSearch(client(rss, mapOf("a.es" to page(about), "c.es" to page("Los peluqueros se reunieron en un hotel de la costa para hablar de tijeras y secadores nuevos."))))
-            .findTopicHistory(terms, "es", at, nowMillis = at)
-        // «c.es» pasa por el titular: que es de otro tema lo dice después la IA (mismo_tema).
-        assertTrue(found.map { it.url }.toString(), found.any { it.url == "https://a.es/oct" })
-        assertFalse(found.any { "b.es" in it.url || "d.es" in it.url })
-        assertEquals(Instant.parse("2026-10-02T10:00:00Z").toEpochMilli(), found.first { "a.es" in it.url }.publishedAt)
-        assertTrue(queries.toString(), queries.any { it == "vivienda alquiler congreso before:2026-12-20" })
-        assertTrue(queries.any { it.endsWith("before:2026-11-20") })
+    fun viewsAreNotFilteredByWordsOnlyByRepeats() = runBlocking {
+        val rss = item("Los propietarios irán al Constitucional", "https://a.es/1", "2026-12-20", "a.es") +
+            item("Otra pieza del mismo medio", "https://www.a.es/2", "2026-12-20", "www.a.es") +
+            item("El Congreso aprueba la ley de vivienda", "https://copia.es/1", "2026-12-20", "copia.es") +
+            item("Lo comentan en la red", "https://facebook.com/1", "2026-12-20", "facebook.com") +
+            item("Nuestra propia sección", "https://uno.es/b", "2026-12-20", "uno.es") +
+            item("Receta de lentejas", "https://b.es/1", "2026-12-20", "b.es") +
+            item("Página que no abre", "https://c.es/1", "2026-12-20", "c.es")
+        val text = page("Texto cualquiera de una página que se puede leer entera sin problemas.")
+        val found = WebNewsSearch(client(rss, listOf("a.es", "copia.es", "facebook.com", "uno.es", "b.es").associateWith { text }))
+            .findViews(searches, open, excludedDomains = setOf("uno.es"))
+        assertEquals(listOf("https://a.es/1", "https://b.es/1"), found.map { it.url })
+        assertEquals("Medio", found.first().author)
+        assertEquals(2, queries.size)
+        assertTrue(queries.toString(), queries.all { "after:" in it || "when:" in it })
     }
 
     @Test
-    fun noNetworkIsAnErrorAndNotAnEmptyHistory() {
-        val result = runCatching { runBlocking { WebNewsSearch(client(null, emptyMap())).findTopicHistory(terms, "es", at, at) } }
-        assertTrue(result.exceptionOrNull() is IOException)
+    fun relatedNewsLooksBackAndKeepsHeadlinesWithoutPage() = runBlocking {
+        val rss = item("El Gobierno presenta la ley", "https://a.es/oct", "2026-10-02", "a.es") + item("Los caseros protestan", "https://b.es/nov", "2026-11-11", "b.es") +
+            item("Tercera noticia", "https://c.es/dic", "2026-12-01", "c.es")
+        val found = WebNewsSearch(client(rss, mapOf("a.es" to page("Texto de la noticia de octubre, con todos sus detalles y sus protagonistas."))))
+            .findRelated(searches, open, pages = 2, max = 3)
+        assertEquals(listOf("El Gobierno presenta la ley", "Los caseros protestan", "Tercera noticia"), found.map { it.title })
+        assertEquals("https://a.es/oct", found[0].url)
+        assertTrue(found[0].contentMarkdown.isNotBlank())
+        // Sin página queda el titular con el enlace de Google, que lleva al medio.
+        assertTrue(found.drop(1).all { it.contentMarkdown.isEmpty() && it.url.startsWith("https://news.google.com/") })
+        assertEquals(
+            setOf("before:2026-12-20", "before:2026-11-20", "vivienda"), queries.map { it.substringAfterLast(' ') }.toSet()
+        )
+    }
+
+    @Test
+    fun noNetworkIsAnErrorAndNotAnEmptyAnswer() {
+        val news = WebNewsSearch(client(null, emptyMap()))
+        assertTrue(runCatching { runBlocking { news.findViews(searches, open, emptySet()) } }.exceptionOrNull() is IOException)
+        assertTrue(runCatching { runBlocking { news.findRelated(searches, open, 2, 3) } }.exceptionOrNull() is IOException)
     }
 
     @Test
@@ -81,11 +106,11 @@ class TopicSearchTest {
             item("Klimagesetz verbietet Gasheizungen", "https://apa.at/faktencheck/klimagesetz-gas/", "2026-12-02", "apa.at") +
             item("Klimagesetz Gasheizungen", "https://otro.at/a", "2026-12-02", "otro.at")
         val http = client(rss, mapOf("correctiv.org/faktencheck" to page("x", claim), "correctiv.org/aktuelles" to page("x"), "apa.at" to page("Text"), "otro.at" to page("x")))
-        val found = VerifierWebSearch(http, WebNewsSearch(http)).find(listOf("klimagesetz", "gasheizungen"), "de")
+        val found = VerifierWebSearch(http, WebNewsSearch(http)).find("klimagesetz gasheizungen", "de")
         assertEquals(setOf("https://correctiv.org/faktencheck/2026/12/01/klima/", "https://apa.at/faktencheck/klimagesetz-gas/"), found.map { it.reviewUrl }.toSet())
         assertEquals("Falsch", found.first { "correctiv" in it.reviewUrl }.ratingLabel)
         // Sin ClaimReview no hay veredicto.
-        assertTrue(found.first { "apa.at" in it.reviewUrl }.ratingLabel in dev.cpsaul.noticias.data.factcheck.FactCheckMatch.NO_VERDICT_LABELS)
+        assertTrue(found.first { "apa.at" in it.reviewUrl }.ratingLabel in ClaimReviewEntry.NO_VERDICT_LABELS)
         assertTrue(queries.single().contains("site:correctiv.org OR"))
         assertFalse(queries.single().contains("maldita"))
     }
@@ -93,7 +118,7 @@ class TopicSearchTest {
     @Test
     fun languagesWithoutVerifiersAreNotSearched() = runBlocking {
         val http = client("", emptyMap())
-        assertTrue(VerifierWebSearch(http, WebNewsSearch(http)).find(terms, "fr").isEmpty())
+        assertTrue(VerifierWebSearch(http, WebNewsSearch(http)).find("ley vivienda", "fr").isEmpty())
         assertTrue(queries.isEmpty())
     }
 }

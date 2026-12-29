@@ -46,12 +46,24 @@ sealed class AITaskType {
     ) : AITaskType()
 
     /**
-     * Contraste de puntos de vista: extractos reales de varios medios sobre el mismo suceso,
-     * numerados [1], [2]… La app solo lo pide con al menos dos medios ([SourceContrastBuilder]).
+     * Primer paso de «Contrastar» y «Contexto» (2.10.0): la IA lee el artículo y dice qué hay que buscar. Es la
+     * misma tarea de AiHub que el paso siguiente, para no pedir permisos nuevos.
+     */
+    data class PlanSearch(
+        val articleId: String,
+        val title: String,
+        val content: String,
+        val forContrast: Boolean,
+        override val outputLanguageCode: String = DEFAULT_OUTPUT_LANGUAGE
+    ) : AITaskType()
+
+    /**
+     * «Contrastar» (2.10.0): el artículo abierto ([SourceText.OPEN]) y los textos de otros medios y de
+     * verificadores que ha reunido la app, sin filtrar. La IA decide cuáles dan otro punto de vista y lo cuenta.
      */
     data class ContrastSources(
         val clusterId: String,
-        val sources: List<StorySourceItem> = emptyList(),
+        val sources: List<SourceText> = emptyList(),
         override val outputLanguageCode: String = DEFAULT_OUTPUT_LANGUAGE
     ) : AITaskType()
 
@@ -84,13 +96,14 @@ sealed class AITaskType {
     ) : AITaskType()
 
     /**
-     * «Contexto» (2.9.0): noticias reales del mismo tema, de la más antigua a la más nueva, que la app ya ha
-     * buscado y bajado. [openItem] es el número de la que se está leyendo. La IA resume cada una con su cita.
+     * «Contexto» (2.10.0): el artículo abierto ([SourceText.OPEN]) y las noticias que ha encontrado la app en
+     * internet y entre las guardadas, sin filtrar. La IA elige las que ayudan a entenderlo. [compact] recorta los
+     * textos para que quepan en el modelo del móvil.
      */
-    data class TopicTimeline(
+    data class RelatedNews(
         val articleId: String,
-        val items: List<TimelineItem>,
-        val openItem: Int,
+        val sources: List<SourceText>,
+        val compact: Boolean = false,
         override val outputLanguageCode: String = DEFAULT_OUTPUT_LANGUAGE
     ) : AITaskType()
 
@@ -100,6 +113,9 @@ sealed class AITaskType {
         val sources: List<StorySourceItem>,
         override val outputLanguageCode: String = DEFAULT_OUTPUT_LANGUAGE
     ) : AITaskType()
+
+    /** Los dos pasos de «Contrastar», que en AiHub van siempre por la nube. */
+    val isContrast: Boolean get() = this is ContrastSources || (this is PlanSearch && forContrast)
 
     companion object {
         const val DEFAULT_OUTPUT_LANGUAGE = "es"
@@ -180,7 +196,7 @@ interface AIHubConnector {
 object NewsAiRules {
     const val TASK_SUMMARIZE = "resumen_ejecutivo"
     const val TASK_QUICK_TRANSLATE = "accion_rapida_traducir"
-    /** «Contexto» en línea temporal (2.9.0). Conserva el nombre del contexto rápido para no pedir permisos nuevos en AiHub. */
+    /** «Contexto»: noticias relacionadas (2.10.0). Conserva el nombre del contexto rápido para no pedir permisos nuevos en AiHub. */
     const val TASK_QUICK_CONTEXT = "accion_rapida_contexto"
     /** «Preguntar» sobre la noticia (1.12.0). */
     const val TASK_QUICK_ASK = "accion_rapida_preguntar"
@@ -327,7 +343,7 @@ class DefaultAiHubConnector(
         task: AITaskType,
         preference: AIExecutionPreference
     ): AIResult<String> {
-        val effectivePref = if (task is AITaskType.ContrastSources) {
+        val effectivePref = if (task.isContrast) {
             AIExecutionPreference.CLOUD_ONLY
         } else {
             preference
@@ -380,8 +396,8 @@ class DefaultAiHubConnector(
         val prompt = AiPromptBuilder.build(task, redactForCloud = allowCloud)
         val privacy = if (allowCloud) Privacy.ALLOW_CLOUD else Privacy.LOCAL_ONLY
         val option = when (task) {
-            is AITaskType.ContrastSources, is AITaskType.SummarizeStory -> AiOption.COMPLEX
-            else -> AiOption.LOCAL
+            is AITaskType.SummarizeStory -> AiOption.COMPLEX
+            else -> if (task.isContrast) AiOption.COMPLEX else AiOption.LOCAL
         }
         return ChatRequest(
             messages = listOf(

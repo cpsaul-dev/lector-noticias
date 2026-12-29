@@ -1798,7 +1798,6 @@ fun ArticleDetailScreen(
                     item {
                         dev.cpsaul.noticias.ui.components.SourceContrastCard(
                             contrast = contrast,
-                            article = article,
                             originLabel = aiOriginLabel(contrast.origin),
                             onOpenArticle = onSelectRelatedArticle,
                             onOpenUrl = onOpenUrl
@@ -1806,11 +1805,11 @@ fun ArticleDetailScreen(
                     }
                 }
 
-                aiState.timeline?.let { timeline ->
+                aiState.related?.let { related ->
                     item {
-                        dev.cpsaul.noticias.ui.components.TopicTimelineCard(
-                            timeline = timeline,
-                            originLabel = aiOriginLabel(timeline.origin),
+                        dev.cpsaul.noticias.ui.components.RelatedNewsCard(
+                            related = related,
+                            originLabel = aiOriginLabel(related.origin),
                             onOpenArticle = onSelectRelatedArticle,
                             onOpenUrl = onOpenUrl
                         )
@@ -2061,7 +2060,7 @@ fun ArticleDetailScreen(
                 }
 
                 // Verificación inline solo si se encontraron coincidencias reales (y «Contrastar» no las enseña ya arriba)
-                if (factCheckState.matches.isNotEmpty() && aiState.contrast?.verifiers?.matches.isNullOrEmpty()) {
+                if (factCheckState.matches.isNotEmpty() && aiState.contrast?.factChecks.isNullOrEmpty()) {
                     item {
                         FactCheckSectionCard(
                             state = factCheckState,
@@ -2087,8 +2086,8 @@ fun ArticleDetailScreen(
                     }
                 }
 
-                // Cronología: la misma noticia a lo largo de los días (1.15.0). «Contexto» ya la incluye.
-                if (timelineArticles.size > 1 && aiState.timeline == null) {
+                // Cronología: la misma noticia a lo largo de los días (1.15.0), sin IA.
+                if (timelineArticles.size > 1) {
                     item {
                         TimelineCard(
                             articles = timelineArticles,
@@ -3691,9 +3690,7 @@ private suspend fun articleNotesOf(
             dev.cpsaul.noticias.ai.VerifierHit(
                 publisher = entry.publisherName,
                 url = entry.reviewUrl,
-                verdict = entry.ratingLabel.trim().takeIf {
-                    it.isNotBlank() && it !in dev.cpsaul.noticias.data.factcheck.FactCheckMatch.NO_VERDICT_LABELS
-                },
+                verdict = entry.verdict,
                 articleSentence = dev.cpsaul.noticias.domain.engine.ClaimReviewMatcher
                     .bestMatchingSentence(entry.claimText, body.markdown)
             )

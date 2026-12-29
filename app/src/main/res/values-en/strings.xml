@@ -78,26 +78,24 @@
     <string name="quick_action_translate">Translate</string>
     <string name="action_stop_ai">Stop</string>
     <string name="ai_operation_cancelled">Operation cancelled</string>
-    <string name="contrast_title">Contrast</string>
-    <string name="contrast_verifiers">Fact-checkers</string>
-    <string name="contrast_opposes">Another version</string>
-    <string name="contrast_enriches">Adding context</string>
-    <string name="contrast_headlines">Also reported by</string>
-    <string name="contrast_this_article">This article</string>
-    <string name="contrast_nothing_to_compare">The AI found nothing in these outlets that adds to or challenges what you are reading. Their headlines remain.</string>
-    <string name="factcheck_none_found">No fact-check found on this. That does not mean it has been verified.</string>
-    <string name="context_title">Context</string>
-    <string name="context_nothing_found">No stories from other days were found on this topic, so there is no timeline.</string>
-    <string name="context_nothing_found_offline">You have no stories from other days on this topic, and the web could not be searched right now (offline?).</string>
-    <string name="context_web_failed">The web could not be searched: only stories from your sources are shown.</string>
-    <string name="context_footer_headlines">These are each outlet\'s headlines, without AI: a story on another topic may slip in.</string>
-    <plurals name="context_dropped">
-        <item quantity="one">%d story shows the outlet\'s headline: the AI sentence could not be checked.</item>
-        <item quantity="other">%d stories show the outlet\'s headline: the AI sentence could not be checked.</item>
+    <string name="contrast_title">Other points of view</string>
+    <string name="ai_written_label">Written by AI</string>
+    <string name="ai_unreadable_answer">The AI answer arrived cut off or malformed. Try again.</string>
+    <string name="contrast_verifiers_unreachable">The fact-checkers could not be reached right now.</string>
+    <plurals name="contrast_nothing_different">
+        <item quantity="one">The AI read the text of one other outlet and found no points of view different from this article\'s.</item>
+        <item quantity="other">The AI read texts from %1$d outlets and found no points of view different from this article\'s.</item>
     </plurals>
-    <string name="contrast_footer">The AI only picks which sentences to show: it writes none. Each one is verbatim and checked in its outlet\'s text. Tap one to read it in place.</string>
-    <string name="contrast_not_enough_sources">Among your sources only %1$s covers this story, and no other outlet turned up on the web. There is no contrast without at least one more outlet.</string>
-    <string name="contrast_unusable_answer">The AI picked no quotes that can be checked in the texts. Each outlet\'s headline remains.</string>
+    <string name="contrast_verifiers">Fact-checkers</string>
+    <string name="factcheck_none_found">None of the fact-checks found deals with what this article says. That does not mean it has been verified.</string>
+    <string name="context_title">Context</string>
+    <string name="context_timeline">How it got here</string>
+    <string name="context_related">Related news</string>
+    <string name="context_nothing_found">No related stories were found that help to understand this one.</string>
+    <string name="context_nothing_found_offline">You have no related stories saved, and the web could not be searched right now (offline?).</string>
+    <string name="context_web_failed">The web could not be searched: only stories you already had are shown.</string>
+    <string name="contrast_footer">The AI picks and copies the quotes and the app does not check them: it can be wrong. Tap one to read it in its outlet.</string>
+    <string name="contrast_not_enough_sources">No texts from other outlets were found on this story.</string>
     <string name="source_profile_public_es">Public broadcaster (Spain)</string>
     <string name="source_profile_public_at">Public broadcaster (Austria)</string>
     <string name="source_profile_public_uk">Public broadcaster (UK)</string>
@@ -537,12 +535,7 @@
     <string name="recipe_hours">%1$d h</string>
     <string name="recipe_hours_minutes">%1$d h %2$d min</string>
     <string name="recipe_from_article">From the article</string>
-    <string name="factcheck_recheck_offline">The fact-checkers could not be reached right now (offline?). Showing what was already saved.</string>
-    <string name="factcheck_recheck_consulted">Checked: %1$s, at %2$s.</string>
-    <string name="factcheck_recheck_footer">A verdict only appears if the fact-checker publishes it in its structured record (ClaimReview). Matching is by words, without AI: compare the article sentence with the fact-check.</string>
     <string name="factcheck_verdict_by">%1$s: %2$s</string>
-    <string name="factcheck_related_by">Related fact-check · %1$s</string>
-    <string name="factcheck_matched_sentence">In the article: “%1$s”</string>
     <string name="ai_tile_summary">Summary</string>
     <string name="ai_tile_context">Context</string>
     <string name="ai_tile_contrast">Contrast</string>
@@ -560,13 +553,8 @@
     <string name="learning_word_delete">Delete word</string>
     <string name="learning_delete_confirm_title">Delete learning data?</string>
     <string name="learning_delete_confirm_body">Your words, cards and progress on this phone are deleted. This cannot be undone.</string>
-    <string name="contrast_not_enough_sources_offline">Among your sources only %1$s covers this story, and the web could not be searched right now (offline?). There is no contrast without at least one more outlet.</string>
-    <string name="contrast_found_on_web">Found on the web</string>
-    <string name="contrast_web_failed">The web could not be searched: the contrast uses only your sources.</string>
-    <plurals name="contrast_web_note">
-        <item quantity="one">Includes %d outlet found on the web (Google News search with the headline keywords).</item>
-        <item quantity="other">Includes %d outlets found on the web (Google News search with the headline keywords).</item>
-    </plurals>
+    <string name="contrast_not_enough_sources_offline">Other outlets could not be searched right now (offline?) and none of your sources covers this story.</string>
+    <string name="contrast_web_failed">The web could not be searched: only your sources are shown.</string>
     <string name="karaoke_listen_repeat_short">Repeat</string>
     <string name="audio_tool_subtitles">Translated subtitles</string>
     <string name="learn_settings_section">Learn</string>
@@ -591,8 +579,7 @@
         <item quantity="other">Removed %d lines with details that are not in the text.</item>
     </plurals>
     <!-- Quick context (1.8.0): only from the text itself, each point with its quote. -->
-    <string name="context_footer">Dates, outlets and links are those of each story. The AI writes the sentences, each with its checked quote. One story coming after another does not mean it was caused by it.</string>
-    <string name="context_unusable_answer">The AI did not give a summary that can be checked, so only the headlines are shown.</string>
+    <string name="context_footer">Headline, outlet, date and link are those of each story. The sentence is by the AI and the app does not check it: it can be wrong.</string>
     <!-- Outlet profile (1.8.0): only data with a source and year; never from the AI. -->
     <string name="outlet_open_profile">Open the profile of %1$s</string>
     <string name="outlet_facts">Who is behind it</string>
@@ -609,9 +596,6 @@
     <string name="about_methodology">How D\'Voile checks the news</string>
     <string name="about_methodology_sub">Principles, methods and sources (for journalists)</string>
     <!-- International contrast (1.8.0, P4) -->
-    <string name="contrast_web_chosen_by_google">Google News, not D\'Voile, chose and ordered the outlets found online. International does not mean neutral: it is another point of view.</string>
-    <string name="contrast_no_foreign_outlets">No outlets from other countries were found for this story.</string>
-    <string name="contrast_all_web_one_country">All outlets found online are from %1$s.</string>
     <!-- 1.8.0: Debatable points, notes under the paragraph -->
     <string name="note_kind_verifier_verdict">Fact-checker</string>
     <string name="note_kind_verifier_related">Related fact-check</string>
@@ -671,10 +655,6 @@
     <string name="ask_outside_not_found">I can\'t find it in the pages I could read.</string>
     <string name="ask_outside_unverified">Not shown: the answer had details that are not in the pages consulted.</string>
     <string name="ask_outside_single">Only one source says this.</string>
-    <plurals name="contrast_dropped">
-        <item quantity="one">%d quote that isn\'t in its outlet\'s text was removed.</item>
-        <item quantity="other">%d quotes that aren\'t in their outlet\'s text were removed.</item>
-    </plurals>
     <plurals name="ask_outside_dropped">
         <item quantity="one">%d sentence that couldn\'t be checked was removed.</item>
         <item quantity="other">%d sentences that couldn\'t be checked were removed.</item>

@@ -79,27 +79,25 @@
     <string name="quick_action_translate">Traducir</string>
     <string name="action_stop_ai">Detener</string>
     <string name="ai_operation_cancelled">Operación cancelada</string>
-    <string name="contrast_title">Contraste</string>
-    <string name="contrast_verifiers">Verificadores</string>
-    <string name="contrast_opposes">Otra versión</string>
-    <string name="contrast_enriches">Amplían el contexto</string>
-    <string name="contrast_headlines">También lo cuentan</string>
-    <string name="contrast_this_article">Este artículo</string>
-    <string name="contrast_nothing_to_compare">La IA no encontró en estos medios nada que amplíe o contraponga lo que lees. Quedan sus titulares.</string>
-    <string name="factcheck_none_found">No encontré ninguna verificación sobre esto. No quiere decir que esté comprobado.</string>
-    <string name="context_title">Contexto</string>
-    <string name="context_nothing_found">No encontré noticias de otros días sobre este tema, así que no hay línea temporal.</string>
-    <string name="context_nothing_found_offline">No tienes noticias de otros días sobre este tema, y ahora no se pudo buscar en internet (¿sin red?).</string>
-    <string name="context_web_failed">No se pudo buscar en internet: solo salen noticias de tus fuentes.</string>
-    <string name="context_footer_headlines">Son los titulares de cada medio, sin IA: puede colarse alguna noticia de otro tema.</string>
-    <plurals name="context_dropped">
-        <item quantity="one">En %d noticia sale el titular del medio: la frase de la IA no se pudo comprobar.</item>
-        <item quantity="many">En %d noticias sale el titular del medio: la frase de la IA no se pudo comprobar.</item>
-        <item quantity="other">En %d noticias sale el titular del medio: la frase de la IA no se pudo comprobar.</item>
+    <string name="contrast_title">Otros puntos de vista</string>
+    <string name="ai_written_label">Escrito por la IA</string>
+    <string name="ai_unreadable_answer">La respuesta de la IA llegó cortada o mal formada. Inténtalo de nuevo.</string>
+    <string name="contrast_verifiers_unreachable">Ahora no se pudo consultar a los verificadores.</string>
+    <plurals name="contrast_nothing_different">
+        <item quantity="one">La IA leyó el texto de otro medio y no encontró puntos de vista distintos de los de este artículo.</item>
+        <item quantity="many">La IA leyó textos de %1$d medios y no encontró puntos de vista distintos de los de este artículo.</item>
+        <item quantity="other">La IA leyó textos de %1$d medios y no encontró puntos de vista distintos de los de este artículo.</item>
     </plurals>
-    <string name="contrast_footer">La IA solo elige qué frases enseñar: no escribe ninguna. Cada una es literal y está comprobada en el texto de su medio. Tócala para leerla en su sitio.</string>
-    <string name="contrast_not_enough_sources">Solo %1$s cuenta esta noticia entre tus fuentes y no apareció otro medio en internet. Sin al menos otro medio no hay contraste.</string>
-    <string name="contrast_unusable_answer">La IA no eligió citas que se puedan comprobar en los textos. Quedan los titulares de cada medio.</string>
+    <string name="contrast_verifiers">Verificadores</string>
+    <string name="factcheck_none_found">Ninguna de las verificaciones encontradas trata lo que dice este artículo. No quiere decir que esté comprobado.</string>
+    <string name="context_title">Contexto</string>
+    <string name="context_timeline">Cómo se llegó hasta aquí</string>
+    <string name="context_related">Noticias relacionadas</string>
+    <string name="context_nothing_found">No encontré noticias relacionadas que ayuden a entender esta.</string>
+    <string name="context_nothing_found_offline">No tienes noticias relacionadas guardadas, y ahora no se pudo buscar en internet (¿sin red?).</string>
+    <string name="context_web_failed">No se pudo buscar en internet: solo salen noticias que ya tenías.</string>
+    <string name="contrast_footer">La IA elige y copia las citas, y la app no las comprueba: puede equivocarse. Toca una para leerla en su medio.</string>
+    <string name="contrast_not_enough_sources">No encontré textos de otros medios sobre esta noticia.</string>
     <string name="source_profile_public_es">Medio público (España)</string>
     <string name="source_profile_public_at">Medio público (Austria)</string>
     <string name="source_profile_public_uk">Medio público (Reino Unido)</string>
@@ -539,12 +537,7 @@
     <string name="recipe_hours">%1$d h</string>
     <string name="recipe_hours_minutes">%1$d h %2$d min</string>
     <string name="recipe_from_article">Del artículo</string>
-    <string name="factcheck_recheck_offline">Ahora no se pudo leer a los verificadores (¿sin red?). Se usa lo que ya estaba guardado.</string>
-    <string name="factcheck_recheck_consulted">Consultado: %1$s, a las %2$s.</string>
-    <string name="factcheck_recheck_footer">El veredicto solo aparece si el verificador lo publica en su ficha estructurada (ClaimReview). El emparejamiento es por palabras, sin IA: compara la frase del artículo con la verificación.</string>
     <string name="factcheck_verdict_by">%1$s: %2$s</string>
-    <string name="factcheck_related_by">Verificación relacionada · %1$s</string>
-    <string name="factcheck_matched_sentence">En el artículo: «%1$s»</string>
     <string name="ai_tile_summary">Resumen</string>
     <string name="ai_tile_context">Contexto</string>
     <string name="ai_tile_contrast">Contrastar</string>
@@ -562,13 +555,8 @@
     <string name="learning_word_delete">Borrar palabra</string>
     <string name="learning_delete_confirm_title">¿Borrar los datos de aprendizaje?</string>
     <string name="learning_delete_confirm_body">Se borran tus palabras, tarjetas y progreso de este móvil. No se puede deshacer.</string>
-    <string name="contrast_not_enough_sources_offline">Solo %1$s cuenta esta noticia entre tus fuentes, y ahora no se pudo buscar en internet (¿sin red?). Sin al menos otro medio no hay contraste.</string>
-    <string name="contrast_found_on_web">Encontrado en internet</string>
-    <string name="contrast_web_failed">No se pudo buscar en internet: el contraste usa solo tus fuentes.</string>
-    <plurals name="contrast_web_note">
-        <item quantity="one">Incluye %d medio encontrado en internet (búsqueda en Google News con las palabras del titular).</item>
-        <item quantity="other">Incluye %d medios encontrados en internet (búsqueda en Google News con las palabras del titular).</item>
-    </plurals>
+    <string name="contrast_not_enough_sources_offline">Ahora no se pudo buscar en otros medios (¿sin red?) y ninguna de tus fuentes cuenta esta noticia.</string>
+    <string name="contrast_web_failed">No se pudo buscar en internet: solo salen tus fuentes.</string>
     <string name="karaoke_listen_repeat_short">Repite</string>
     <string name="audio_tool_subtitles">Subtítulos traducidos</string>
     <string name="learn_settings_section">Aprender</string>
@@ -593,8 +581,7 @@
         <item quantity="other">Se quitaron %d líneas con datos que no están en el texto.</item>
     </plurals>
     <!-- Contexto rápido (1.8.0): solo con lo que dice el propio texto, cada punto con su cita. -->
-    <string name="context_footer">Fechas, medios y enlaces son los de cada noticia. Las frases las escribe la IA, cada una con su cita comprobada. Que una noticia vaya detrás de otra no quiere decir que sea su consecuencia.</string>
-    <string name="context_unusable_answer">La IA no dio un resumen que se pueda comprobar, así que se enseñan solo los titulares.</string>
+    <string name="context_footer">Titular, medio, fecha y enlace son de cada noticia. La frase es de la IA y la app no la comprueba: puede equivocarse.</string>
     <!-- Ficha del medio (1.8.0): solo datos con fuente y año; nunca de la IA. -->
     <string name="outlet_open_profile">Ver la ficha de %1$s</string>
     <string name="outlet_facts">Quién está detrás</string>
@@ -611,9 +598,6 @@
     <string name="about_methodology">Cómo verifica D\'Voile</string>
     <string name="about_methodology_sub">Principios, métodos y fuentes (para periodistas)</string>
     <!-- Contraste internacional (1.8.0, P4) -->
-    <string name="contrast_web_chosen_by_google">Los medios de internet los eligió y ordenó Google News, no D\'Voile. Internacional no quiere decir neutral: es otro punto de vista.</string>
-    <string name="contrast_no_foreign_outlets">No se encontraron medios de otros países sobre esta noticia.</string>
-    <string name="contrast_all_web_one_country">Todos los medios encontrados en internet son de %1$s.</string>
     <!-- Notas de verificadores bajo el párrafo -->
     <string name="note_kind_verifier_verdict">Verificador</string>
     <string name="note_kind_verifier_related">Verificación relacionada</string>
@@ -673,11 +657,6 @@
     <string name="ask_outside_not_found">No lo encuentro en las páginas que he podido leer.</string>
     <string name="ask_outside_unverified">No se enseña: la respuesta traía datos que no están en las páginas consultadas.</string>
     <string name="ask_outside_single">Solo lo cuenta una fuente.</string>
-    <plurals name="contrast_dropped">
-        <item quantity="one">Se ha quitado %d cita que no está en el texto de su medio.</item>
-        <item quantity="many">Se han quitado %d citas que no están en el texto de su medio.</item>
-        <item quantity="other">Se han quitado %d citas que no están en el texto de su medio.</item>
-    </plurals>
     <plurals name="ask_outside_dropped">
         <item quantity="one">Se ha quitado %d frase que no se pudo comprobar.</item>
         <item quantity="many">Se han quitado %d frases que no se pudieron comprobar.</item>

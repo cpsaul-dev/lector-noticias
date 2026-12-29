@@ -19,20 +19,18 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
-import dev.cpsaul.noticias.ai.ContrastCandidate
 import dev.cpsaul.noticias.ai.ExecutionTarget
+import dev.cpsaul.noticias.ai.RelatedNews
+import dev.cpsaul.noticias.ai.RelatedNewsBuilder
 import dev.cpsaul.noticias.ai.SourceContrast
 import dev.cpsaul.noticias.ai.SourceContrastBuilder
-import dev.cpsaul.noticias.ai.TopicTimeline
-import dev.cpsaul.noticias.ai.TopicTimelineBuilder
-import dev.cpsaul.noticias.data.factcheck.FactCheckMatch
-import dev.cpsaul.noticias.data.factcheck.FactCheckRecheck
+import dev.cpsaul.noticias.ai.SourceText
 import dev.cpsaul.noticias.data.local.ArticleEntity
 import dev.cpsaul.noticias.data.local.LearningPreferences
 import dev.cpsaul.noticias.data.local.ThemeMode
 import dev.cpsaul.noticias.domain.engine.ClaimReviewEntry
+import dev.cpsaul.noticias.ui.components.RelatedNewsCard
 import dev.cpsaul.noticias.ui.components.SourceContrastCard
-import dev.cpsaul.noticias.ui.components.TopicTimelineCard
 import dev.cpsaul.noticias.ui.screens.ArticleDetailScreen
 import dev.cpsaul.noticias.ui.screens.READER_MORE_TAG
 import dev.cpsaul.noticias.ui.screens.READER_TEXT_REPORT_TAG
@@ -51,8 +49,8 @@ import java.io.File
 import java.time.Instant
 
 /**
- * «Contrastar» y «Contexto» en pantalla (2.9.0). Las respuestas de la IA pasan por los comprobadores de
- * verdad: lo que se ve en las capturas es lo que dejarían pasar. Medios y noticias son de mentira.
+ * «Contrastar» y «Contexto» en pantalla (2.10.0): lo que escribe la IA lleva su rótulo y lo del medio, su cita y
+ * su enlace. Medios y noticias son de mentira.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -69,78 +67,41 @@ class ContrastarContextoRobolectricTest {
         publishedAt = Instant.parse("${day}T10:00:00Z").toEpochMilli()
     )
 
-    private val current = article(
-        "abierto", "2026-12-22", "El Congreso aprueba la ley de vivienda",
-        "El Congreso aprobó este martes la ley de vivienda, que limita el precio del alquiler en las zonas tensionadas.\n\n" +
-            "El Gobierno calcula que la norma beneficiará a 2 millones de inquilinos."
-    )
-    private val valle = article(
-        "web:ES:es:valle", "2026-12-22", "La ley de vivienda sale adelante",
-        "El Congreso aprobó la ley de vivienda, que limita el precio del alquiler en las zonas tensionadas, por 176 votos a favor.\n\n" +
-            "La patronal inmobiliaria anunció que recurrirá la ley ante el Tribunal Constitucional."
-    )
-    private val norte = article(
-        "norte", "2026-12-22", "Vivienda: luz verde a la ley",
-        "La norma beneficiará a 1,4 millones de inquilinos, según los cálculos del Banco de España sobre la ley de vivienda."
-    )
+    private val current = article("abierto", "2026-12-22", "El Congreso aprueba la ley de vivienda", "El Congreso aprobó este martes la ley de vivienda.")
 
-    private val gaceta = article("gaceta", "2026-12-22", "Qué cambia para los inquilinos con la ley de vivienda", "La ley de vivienda cambia los contratos.")
-
-    private fun contrast(): SourceContrast {
-        val candidates = listOf(
-            ContrastCandidate(1, "Diario Uno", current), ContrastCandidate(2, "El Valle", valle), ContrastCandidate(3, "Norte Noticias", norte),
-            ContrastCandidate(4, "La Gaceta", gaceta)
-        )
-        val answer = """{"visiones": [
-            {"tipo": "amplia", "fuente": 2, "cita": "anunció que recurrirá la ley ante el Tribunal Constitucional"},
-            {"tipo": "contrapone", "fuente": 3, "cita": "beneficiará a 1,4 millones de inquilinos, según los cálculos", "aqui": "la norma beneficiará a 2 millones de inquilinos"},
-            {"tipo": "amplia", "fuente": 2, "cita": "La ley subirá los alquileres un 20 % en un año"}
-        ]}"""
-        val checked = SourceContrastBuilder.parse(answer, candidates, firstNumber = 2)!!
-        return verifiersOnly().copy(
-            views = checked.views, dropped = checked.dropped, webCount = 1,
-            webCountries = listOf("ES"), homeCountry = "ES", origin = ExecutionTarget.CHATGPT_OAUTH
-        )
-    }
-
-    private fun verifiersOnly() = SourceContrast(
-        verifiers = FactCheckRecheck(
-            matches = listOf(
-                FactCheckMatch(
-                    ClaimReviewEntry(
-                        id = "v", claimText = "La ley de vivienda permite ocupar pisos vacíos", ratingLabel = "Falso", publisherName = "Verificador Ejemplo",
-                        reviewUrl = "https://verificador.example/ley", publishedDate = "2026-12-18"
-                    ),
-                    articleSentence = "El Congreso aprobó este martes la ley de vivienda"
-                )
-            ),
-            consulted = listOf("Maldita.es", "Newtral", "Verificador Ejemplo"), checkedAtMillis = 1_798_000_000_000L, feedsReached = true
-        )
+    private val sources = listOf(
+        current to "Diario Uno",
+        article("web:ES:es:valle", "2026-12-22", "Los propietarios irán al Constitucional", "La patronal recurrirá la ley.") to "El Valle",
+        article("norte", "2026-12-22", "Los inquilinos piden más", "El tope llega tarde.") to "Norte Noticias",
+        article("oct", "2026-10-02", "El Gobierno presenta su ley de vivienda", "El Gobierno presentó la ley.") to "El Valle",
+        article("nov", "2026-11-11", "Los caseros rechazan la ley", "Pidieron retirarla.") to "Norte Noticias",
+        article("dic", "2026-12-10", "La ley de vivienda pasa la comisión por un voto", "") to "La Gaceta",
+        article("europa", "2026-12-15", "Así funciona el tope del alquiler en otros países", "Varias ciudades limitan ya las subidas.") to "El Valle"
+    ).mapIndexed { i, (article, outlet) -> SourceText.of(i + 1, article, outlet) } + SourceText.of(
+        8, ClaimReviewEntry("v", "No, la ley de vivienda no permite ocupar pisos vacíos", "Falso", "Verificador Ejemplo", "https://verificador.example/ley", publishedDate = "2026-12-18")
     )
 
-    private fun timeline(): TopicTimeline {
-        val entries = TopicTimelineBuilder.select(
-            current,
-            listOf(
-                article("oct", "2026-10-02", "El Gobierno presenta su ley de vivienda", "El Gobierno presentó este viernes la ley de vivienda, que limitará el alquiler en las ciudades con precios altos."),
-                article("nov", "2026-11-11", "Los caseros rechazan la ley", "Las asociaciones de propietarios rechazaron la ley de vivienda y pidieron retirarla."),
-                article("dic", "2026-12-10", "La ley de vivienda llega al Congreso con dudas", "La comisión de Vivienda votó el texto."),
-                article("otro", "2026-09-01", "La vivienda de un actor sale a la venta", "Un actor vende su casa de la costa.")
-            ),
-            { mapOf("oct" to "El Valle", "nov" to "Norte Noticias", "dic" to "La Gaceta", "abierto" to "Diario Uno")[it.id] ?: it.id }
-        )
-        val answer = """{"hitos": [
-            {"noticia": 1, "mismo_tema": false, "texto": "", "cita": ""},
-            {"noticia": 2, "mismo_tema": true, "texto": "El Gobierno presentó la ley de vivienda, que limitará el alquiler en las ciudades con precios altos.", "cita": "El Gobierno presentó este viernes la ley de vivienda, que limitará el alquiler"},
-            {"noticia": 3, "mismo_tema": true, "texto": "Las asociaciones de propietarios rechazaron la ley.", "cita": "Las asociaciones de propietarios rechazaron la ley de vivienda y pidieron retirarla"},
-            {"noticia": 4, "mismo_tema": true, "texto": "La comisión aprobó el texto por 20 votos.", "cita": "La comisión de Vivienda votó el texto"},
-            {"noticia": 5, "mismo_tema": true, "texto": "El Congreso aprobó la ley de vivienda.", "cita": "El Congreso aprobó este martes la ley de vivienda"}
-        ]}"""
-        return TopicTimelineBuilder.parse(answer, entries, "es")!!.copy(origin = ExecutionTarget.CHATGPT_OAUTH)
+    private fun contrast(factChecks: Boolean = true) = SourceContrastBuilder.parse(
+        """{"visiones": [
+            {"postura": "Habrá menos pisos en alquiler", "texto": "Los propietarios creen que el límite hará que se retiren pisos.", "citas": [{"fuente": 2, "cita": "La patronal recurrirá la ley"}]},
+            {"postura": "La ley se queda corta", "texto": "Los inquilinos piden más vivienda pública.", "citas": [{"fuente": 3, "cita": ""}]}
+        ], "verificadores": ${if (factChecks) """[{"fuente": 8, "texto": "Circula que la ley permite ocupar pisos; es falso.", "cita": ""}]""" else "[]"}}""", sources
+    )!!.copy(origin = ExecutionTarget.CHATGPT_OAUTH)
+
+    private fun related(steps: Int = 3): RelatedNews {
+        val timeline = listOf(4 to "Propuso limitar el alquiler en las ciudades más caras.", 5 to "Los propietarios pidieron retirarla.", 6 to "Salió adelante con la mayoría mínima.")
+        fun json(items: List<Pair<Int, String>>) = items.joinToString(",", "[", "]") { (n, text) -> """{"fuente": $n, "texto": "$text"}""" }
+        return RelatedNewsBuilder.parse(
+            """{"antecedentes": ${json(timeline.take(steps))}, "relacionadas": ${json(listOf(7 to "En otras ciudades el tope no ha dado siempre el mismo resultado."))}}""", sources
+        )!!.copy(origin = ExecutionTarget.CHATGPT_OAUTH)
     }
 
     private fun showContrast(value: SourceContrast, theme: ThemeMode = ThemeMode.LIGHT) = card(theme) {
-        SourceContrastCard(value, current, originLabel = "ChatGPT".takeIf { value.origin != null }, onOpenArticle = { opened += it.id }, onOpenUrl = { opened += it })
+        SourceContrastCard(value, originLabel = "ChatGPT", onOpenArticle = { opened += it.id }, onOpenUrl = { opened += it })
+    }
+
+    private fun showRelated(value: RelatedNews, theme: ThemeMode = ThemeMode.LIGHT) = card(theme) {
+        RelatedNewsCard(value, originLabel = "ChatGPT", onOpenArticle = { opened += it.id }, onOpenUrl = { opened += it })
     }
 
     private fun card(theme: ThemeMode, content: @androidx.compose.runtime.Composable () -> Unit) {
@@ -152,61 +113,48 @@ class ContrastarContextoRobolectricTest {
         compose.waitForIdle()
     }
 
+    /** Cada punto separa lo que escribe la IA de la cita del medio, y la cita lleva al medio. */
     @Test
-    fun contrastar_verificadoresPrimeroYVisionesLiteralesQueSeAbren() {
+    fun contrastar_separaLoDeLaIaDeLaCitaYAbreElMedio() {
         showContrast(contrast())
         capture("90-contrastar")
-        val tops = listOf("Verificadores", "Otra versión", "Amplían el contexto", "También lo cuentan")
-            .map { compose.onNodeWithText(it).fetchSemanticsNode().boundsInRoot.top }
+        compose.onAllNodesWithText("Escrito por la IA").assertCountEquals(3)
+        val tops = listOf("Habrá menos pisos en alquiler", "Los propietarios creen que el límite hará que se retiren pisos.", "«La patronal recurrirá la ley»", "La ley se queda corta", "Verificadores")
+            .map { compose.onNodeWithText(it, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top }
         assertEquals(tops.sorted(), tops)
-        // El [1] es el verificador; los medios siguen desde el [2].
-        listOf("[1]", "[2]", "[3]", "[4]").forEach { compose.onNodeWithText(it, useUnmergedTree = true).assertExists() }
-        compose.onAllNodesWithText("20 %", substring = true).assertCountEquals(0)
-        compose.onNodeWithText("Se ha quitado 1 cita que no está en el texto de su medio.").assertExists()
-        compose.onNodeWithText("«El Gobierno calcula que la norma beneficiará a 2 millones de inquilinos.»", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("«La patronal recurrirá la ley»", useUnmergedTree = true).performScrollTo().performClick()
+        // Sin cita queda el titular del medio, tal cual.
+        compose.onNodeWithText("«Los inquilinos piden más»", useUnmergedTree = true).performScrollTo().performClick()
         compose.onNodeWithText("Verificador Ejemplo: Falso", useUnmergedTree = true).performScrollTo().performClick()
-        compose.onNodeWithText("«La norma beneficiará a 1,4 millones", substring = true, useUnmergedTree = true).performScrollTo().performClick()
-        compose.onNodeWithText("«La patronal inmobiliaria anunció que recurrirá la ley ante el Tribunal Constitucional.»", useUnmergedTree = true)
-            .performScrollTo().performClick()
-        compose.onNodeWithText("Qué cambia para los inquilinos con la ley de vivienda", useUnmergedTree = true).performScrollTo().performClick()
-        assertEquals(listOf("https://verificador.example/ley", "norte", "https://ejemplo.org/web:ES:es:valle", "gaceta"), opened)
+        assertEquals(listOf("https://ejemplo.org/web:ES:es:valle", "norte", "https://verificador.example/ley"), opened)
+        compose.onNodeWithText("la app no las comprueba", substring = true).assertExists()
     }
 
     @Test
-    fun contrastar_oscuro() {
-        showContrast(contrast(), ThemeMode.DARK)
+    fun contrastar_oscuroYSinVerificadores() {
+        showContrast(contrast(factChecks = false), ThemeMode.DARK)
         capture("90b-contrastar-oscuro")
+        compose.onNodeWithText("No quiere decir que esté comprobado", substring = true).assertExists()
     }
 
     @Test
-    fun contrastar_sinIaQuedanLosVerificadoresYLosTitulares() {
-        val candidates = listOf(ContrastCandidate(1, "Diario Uno", current), ContrastCandidate(2, "Norte Noticias", norte))
-        showContrast(verifiersOnly().copy(views = SourceContrastBuilder.headlines(candidates, 2)))
-        compose.onNodeWithText("Verificadores").assertExists()
-        compose.onNodeWithText("Vivienda: luz verde a la ley", useUnmergedTree = true).assertExists()
-        compose.onAllNodesWithText("Otra versión").assertCountEquals(0)
-        compose.onAllNodesWithText("La IA solo elige", substring = true).assertCountEquals(0)
-    }
-
-    @Test
-    fun contexto_lineaTemporalConFechasMediosYCitas() {
-        card(ThemeMode.LIGHT) { TopicTimelineCard(timeline(), onOpenArticle = { opened += it.id }, onOpenUrl = { opened += it }, originLabel = "ChatGPT") }
+    fun contexto_lineaTemporalArribaYRelacionadasDebajo() {
+        showRelated(related())
         capture("91-contexto")
-        val tops = listOf("presentó la ley de vivienda, que limitará el alquiler en las ciudades con precios altos. [1]", "rechazaron la ley. [2]", "llega al Congreso con dudas [3]", "El Congreso aprobó la ley de vivienda. [4]")
-            .map { compose.onNodeWithText(it, substring = true, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top }
+        val tops = listOf("Cómo se llegó hasta aquí", "El Gobierno presenta su ley de vivienda", "Los caseros rechazan la ley", "La ley de vivienda pasa la comisión por un voto", "Noticias relacionadas", "Así funciona el tope del alquiler en otros países")
+            .map { compose.onNodeWithText(it, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top }
         assertEquals(tops.sorted(), tops)
-        // Fuera la noticia de otro tema; la frase con un dato inventado se cambia por el titular y se dice.
-        compose.onAllNodesWithText("actor", substring = true).assertCountEquals(0)
-        compose.onAllNodesWithText("20 votos", substring = true).assertCountEquals(0)
-        compose.onNodeWithText("En 1 noticia sale el titular del medio: la frase de la IA no se pudo comprobar.").assertExists()
-        compose.onNodeWithText("[2] Norte Noticias", useUnmergedTree = true).performScrollTo().performClick()
+        compose.onAllNodesWithText("Escrito por la IA", useUnmergedTree = true).assertCountEquals(4)
+        compose.onNodeWithText("Los caseros rechazan la ley", useUnmergedTree = true).performScrollTo().performClick()
         assertEquals(listOf("nov"), opened)
     }
 
     @Test
-    fun contexto_oscuro() {
-        card(ThemeMode.DARK) { TopicTimelineCard(timeline(), onOpenArticle = {}, onOpenUrl = {}, originLabel = "ChatGPT") }
+    fun contexto_sinSucesosSuficientesSoloLasRelacionadas() {
+        showRelated(related(steps = 2), ThemeMode.DARK)
         capture("91b-contexto-oscuro")
+        compose.onAllNodesWithText("Cómo se llegó hasta aquí").assertCountEquals(0)
+        compose.onNodeWithText("Los caseros rechazan la ley", useUnmergedTree = true).assertExists()
     }
 
     @Test
@@ -216,7 +164,7 @@ class ContrastarContextoRobolectricTest {
             PulsoTheme {
                 ArticleDetailScreen(
                     article = current, sourceName = "Diario Uno", timelineArticles = emptyList(),
-                    aiState = ArticleAiState(timeline = timeline()), factCheckState = ArticleFactCheckState(),
+                    aiState = ArticleAiState(related = related()), factCheckState = ArticleFactCheckState(),
                     cloudAllowed = false, showBackButton = true, onBack = {}, onToggleBookmark = {}, onSummarize = {}, onQuickAction = {},
                     onAnalyzeContrast = {}, onStopAi = {}, onVerifyClaims = {}, onOpenUrl = {}, onShareArticle = {}, onSelectRelatedArticle = {},
                     learningPrefs = LearningPreferences(enabled = false)

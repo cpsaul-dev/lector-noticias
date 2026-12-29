@@ -24,22 +24,21 @@ data class VerifierSite(val name: String, val domain: String, val language: Stri
  * Busca verificaciones de una noticia en las webs de los verificadores (2.9.0). Los feeds solo traen lo último
  * que publicaron y ninguno es en alemán; aquí se pregunta por el tema en Google News, solo dentro de esas
  * webs. Se baja cada página: el veredicto sale únicamente de su ClaimReview, y sin él es una «verificación
- * relacionada». Que coincida con el artículo lo decide después ClaimReviewMatcher, sin IA.
+ * relacionada». Qué verificación viene a cuento lo decide después la IA (2.10.0).
  */
 class VerifierWebSearch(
     private val client: OkHttpClient = OutsideSearch.defaultClient(),
     private val news: WebNewsSearch = WebNewsSearch(client)
 ) {
     /** Lanza [IOException] si no se pudo buscar. Sin verificadores en [language], lista vacía. */
-    suspend fun find(terms: List<String>, language: String, nowMillis: Long = System.currentTimeMillis()): List<ClaimReviewEntity> =
+    suspend fun find(query: String, language: String, nowMillis: Long = System.currentTimeMillis()): List<ClaimReviewEntity> =
         coroutineScope {
             val sites = sitesFor(language)
-            if (sites.isEmpty() || terms.size < 2) return@coroutineScope emptyList()
+            if (sites.isEmpty() || query.isBlank()) return@coroutineScope emptyList()
             val (hl, gl) = WebNewsSearch.regionFor(language)
-            val query = terms.joinToString(" ") + " (" + sites.joinToString(" OR ") { "site:${it.domain}" } + ")"
-            news.searchAnyDate(query, Scope(hl, gl, language, foreign = false))
+            val inSites = "$query (" + sites.joinToString(" OR ") { "site:${it.domain}" } + ")"
+            news.searchAnyDate(inSites, Scope(hl, gl, language, foreign = false))
                 .mapNotNull { hit -> sites.firstOrNull { matches(it, hit.domain) }?.let { hit to it } }
-                .filter { (hit, _) -> WebNewsSearch.countKeywords(terms, hit.title) >= 1 }
                 .take(MAX_PAGES)
                 .map { (hit, site) ->
                     async {
@@ -91,6 +90,7 @@ class VerifierWebSearch(
             VerifierSite("EFE Verifica", "verifica.efe.com", "es"),
             VerifierSite("AFP Factual", "factual.afp.com", "es"),
             VerifierSite("Chequeado", "chequeado.com", "es"),
+            VerifierSite("Factchequeado", "factchequeado.com", "es"),
             VerifierSite("APA Faktencheck", "apa.at", "de", path = "/faktencheck/"),
             VerifierSite("CORRECTIV", "correctiv.org", "de", path = "/faktencheck/"),
             VerifierSite("dpa-Faktencheck", "dpa-factchecking.com", "de"),
