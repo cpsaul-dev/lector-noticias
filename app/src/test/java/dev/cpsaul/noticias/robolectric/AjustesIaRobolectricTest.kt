@@ -42,7 +42,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
-/** 2.6.1: Ajustes › IA enseña solo la fuente elegida y dice qué le falta; volver del navegador; el servicio de espera. */
+/** 2.7.1: Ajustes › IA enseña solo la fuente elegida y dice qué le falta; volver del navegador; el servicio de espera. */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "es-w411dp-h891dp-xxhdpi")

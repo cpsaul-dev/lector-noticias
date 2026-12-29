@@ -19,7 +19,7 @@ object AiOpinionLabeler {
 
     /**
      * Quita el error técnico entre corchetes del final («… [UnknownHostException: …]»): ya va en el informe
-     * de errores. Antes esa coletilla hacía que un corte de red saliera como «La IA no está disponible» (2.6.1).
+     * de errores. Antes esa coletilla hacía que un corte de red saliera como «La IA no está disponible» (2.7.1).
      */
     fun withoutTechnicalDetail(text: String): String {
         val clean = text.trim()

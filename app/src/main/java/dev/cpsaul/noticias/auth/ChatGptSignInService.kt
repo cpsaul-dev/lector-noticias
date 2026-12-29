@@ -15,7 +15,7 @@ import androidx.core.content.ContextCompat
 import dev.cpsaul.noticias.R
 
 /**
- * Mantiene D'Voile despierta y con red mientras inicias sesión en ChatGPT en el navegador (2.6.1).
+ * Mantiene D'Voile despierta y con red mientras inicias sesión en ChatGPT en el navegador (2.7.1).
  *
  * Con el navegador delante, la app queda en segundo plano: Android puede congelarla (la página de vuelta se
  * queda cargando) y, desde Android 15, le corta la red con `UnknownHostException`, justo al canjear el permiso.

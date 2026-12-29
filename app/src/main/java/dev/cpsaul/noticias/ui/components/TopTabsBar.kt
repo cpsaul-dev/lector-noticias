@@ -39,7 +39,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.cpsaul.noticias.R
 import dev.cpsaul.noticias.ui.theme.Fiordo
-import dev.cpsaul.noticias.ui.theme.FiordoText
 
 const val TOP_TABS_TAG = "top_tabs"
 
@@ -100,17 +99,10 @@ private fun Brand(title: String, isSyncing: Boolean, syncProgress: () -> Float, 
     Column(modifier = modifier) {
         Row(
             modifier = Modifier.testTag(HEADER_BRAND_TAG),
-            horizontalArrangement = Arrangement.spacedBy(HEADER_MARK_GAP),
+            horizontalArrangement = Arrangement.spacedBy(HEADER_BRAND_GAP),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            PulseMark()
-            Text(
-                text = title,
-                style = FiordoText.masthead,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                modifier = Modifier.alignByBaseline()
-            )
+            BrandName(title, Modifier.alignByBaseline())
             SyncWave(
                 isSyncing = isSyncing,
                 progress = syncProgress,
@@ -125,7 +117,7 @@ private fun Brand(title: String, isSyncing: Boolean, syncProgress: () -> Float, 
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = HEADER_MARK_WIDTH + HEADER_MARK_GAP).testTag(HEADER_DATE_TAG)
+                modifier = Modifier.testTag(HEADER_DATE_TAG)
             )
         }
     }

@@ -41,7 +41,7 @@ import dev.cpsaul.noticias.ui.theme.Fiordo
 import dev.cpsaul.noticias.ui.viewmodel.NewsUiState
 
 /**
- * Ajustes › IA (2.6.1): una sola tarjeta. Arriba, la fuente elegida y qué le falta; debajo, solo lo de esa fuente.
+ * Ajustes › IA (2.7.1): una sola tarjeta. Arriba, la fuente elegida y qué le falta; debajo, solo lo de esa fuente.
  * Antes se veían las dos a la vez y el estado decía «Sin motor activo · modo determinista», sin decir qué hacer.
  */
 @Composable

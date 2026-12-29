@@ -510,7 +510,7 @@ fun SettingsScreen(
             modifier = Modifier.fillMaxSize().padding(padding),
             contentPadding = PaddingValues(bottom = 32.dp)
         ) {
-            // 1. INTELIGENCIA ARTIFICIAL: la fuente elegida y, debajo, solo lo de esa fuente (2.6.1)
+            // 1. INTELIGENCIA ARTIFICIAL: la fuente elegida y, debajo, solo lo de esa fuente (2.7.1)
             item {
                 SettingsSectionLabel(stringResource(R.string.settings_section_ai))
                 AiSourceSettings(
@@ -953,7 +953,7 @@ fun SettingsScreen(
                         iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                         iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                         title = stringResource(R.string.settings_ai_cloud_row),
-                        // Según la fuente elegida: con ChatGPT los textos sí van a la nube (2.6.1).
+                        // Según la fuente elegida: con ChatGPT los textos sí van a la nube (2.7.1).
                         subtitle = stringResource(
                             when (uiState.settings.aiSourceMode) {
                                 AiSourceMode.AIHUB -> R.string.settings_ai_cloud_configure

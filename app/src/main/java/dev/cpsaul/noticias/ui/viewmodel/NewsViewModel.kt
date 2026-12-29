@@ -2109,7 +2109,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun signOutChatGpt() {
-        // La fuente elegida no cambia (2.6.1): pasar a AiHub sin pedirlo rompía «una sola fuente, la que eliges».
+        // La fuente elegida no cambia (2.7.1): pasar a AiHub sin pedirlo rompía «una sola fuente, la que eliges».
         chatGptOAuthManager.signOut()
         _uiState.update { it.copy(chatGptModels = emptyList()) }
         refreshDiagnosticsAndCloudState()

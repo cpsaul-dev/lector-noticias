@@ -7,7 +7,7 @@ import android.os.Bundle
 import dev.cpsaul.noticias.MainActivity
 
 /**
- * La vuelta del navegador (`pulse://oauth-done`) tras iniciar sesión en ChatGPT (2.6.1). Sin pantalla: cierra la
+ * La vuelta del navegador (`pulse://oauth-done`) tras iniciar sesión en ChatGPT (2.7.1). Sin pantalla: cierra la
  * pestaña del navegador y trae la D'Voile que ya estaba abierta, la que espera la respuesta. Con el enlace en
  * `MainActivity` (`singleTop`), y la pestaña encima, Android podía abrir una segunda copia de la app.
  */

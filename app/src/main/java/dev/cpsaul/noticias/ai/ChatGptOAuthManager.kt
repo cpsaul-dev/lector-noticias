@@ -195,7 +195,7 @@ sealed interface ChatGptAuthResult {
     data class Error(val message: String, val detail: String? = null) : ChatGptAuthResult
 }
 
-/** Lo que hay para llamar a OpenAI: un token que vale, o por qué no lo hay (2.6.1). */
+/** Lo que hay para llamar a OpenAI: un token que vale, o por qué no lo hay (2.7.1). */
 sealed interface ChatGptTokenResult {
     data class Valid(val token: String) : ChatGptTokenResult
 
@@ -267,7 +267,7 @@ class ChatGptOAuthManager(
         val existing = _session.value
 
         ServerSocket(0, 5, InetAddress.getByName("127.0.0.1")).use { server ->
-            // Espera a trozos cortos: así «cancelar» y el tope de tiempo se notan enseguida (2.6.1).
+            // Espera a trozos cortos: así «cancelar» y el tope de tiempo se notan enseguida (2.7.1).
             server.soTimeout = ACCEPT_POLL_MS
             val redirectUri = "http://127.0.0.1:${server.localPort}${ChatGptOAuthConfig.CALLBACK_PATH}"
             val authUrl = buildAuthorizationUrl(redirectUri, state, nonce, challenge, existing)
@@ -461,7 +461,7 @@ class ChatGptOAuthManager(
 
     suspend fun getValidAccessToken(): String? = (accessToken() as? ChatGptTokenResult.Valid)?.token
 
-    /** El token para llamar a OpenAI, renovado si hace falta; sin red no se da la sesión por caducada (2.6.1). */
+    /** El token para llamar a OpenAI, renovado si hace falta; sin red no se da la sesión por caducada (2.7.1). */
     suspend fun accessToken(): ChatGptTokenResult = refreshMutex.withLock {
         withContext(Dispatchers.IO) {
             val current = _session.value ?: return@withContext ChatGptTokenResult.Unavailable(NOT_SIGNED_IN)

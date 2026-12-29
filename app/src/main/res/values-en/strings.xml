@@ -970,7 +970,7 @@
         <item quantity="one">%1$d in queue</item>
         <item quantity="other">%1$d in queue</item>
     </plurals>
-    <!-- 2.6.1: Settings › AI says what the chosen source is missing -->
+    <!-- 2.7.1: Settings › AI says what the chosen source is missing -->
     <string name="settings_ai_status_sign_in">Sign in to ChatGPT to use it</string>
     <string name="settings_ai_status_consent">Sending text to OpenAI is not accepted yet</string>
     <string name="settings_ai_status_no_plan">ChatGPT didn\'t allow using your plan. Sign out and sign in again.</string>

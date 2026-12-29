@@ -239,7 +239,7 @@ fun SettingsRow(
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    // El texto de ayuda se lee entero: ocupa las líneas que haga falta (2.6.1, Saúl).
+                    // El texto de ayuda se lee entero: ocupa las líneas que haga falta (2.7.1, Saúl).
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }

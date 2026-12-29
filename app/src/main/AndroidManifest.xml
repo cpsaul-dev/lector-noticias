@@ -36,7 +36,7 @@
             </intent-filter>
         </activity>
 
-        <!-- 2.6.1: la vuelta del navegador al iniciar sesión en ChatGPT. Solo trae la app al frente. -->
+        <!-- 2.7.1: la vuelta del navegador al iniciar sesión en ChatGPT. Solo trae la app al frente. -->
         <activity
             android:name=".auth.ChatGptReturnActivity"
             android:exported="true"

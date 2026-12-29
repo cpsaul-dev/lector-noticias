@@ -973,7 +973,7 @@
         <item quantity="many">%1$d en cola</item>
         <item quantity="other">%1$d en cola</item>
     </plurals>
-    <!-- 2.6.1: Ajustes › IA dice qué falta en la fuente elegida -->
+    <!-- 2.7.1: Ajustes › IA dice qué falta en la fuente elegida -->
     <string name="settings_ai_status_sign_in">Falta iniciar sesión en ChatGPT</string>
     <string name="settings_ai_status_consent">Falta aceptar el envío de texto a OpenAI</string>
     <string name="settings_ai_status_no_plan">ChatGPT no dio permiso para usar tu plan. Cierra sesión y vuelve a entrar.</string>

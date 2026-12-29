@@ -22,7 +22,7 @@ import java.net.URLDecoder
 import java.net.UnknownHostException
 import java.util.concurrent.atomic.AtomicInteger
 
-/** Iniciar sesión en ChatGPT con cortes de red, cancelar, y sesión caducada frente a «sin red» (2.6.1). */
+/** Iniciar sesión en ChatGPT con cortes de red, cancelar, y sesión caducada frente a «sin red» (2.7.1). */
 class ChatGptSignInTest {
 
     /** Como Android 15 con la app detrás del navegador: las primeras [failures] peticiones no encuentran el servidor. */

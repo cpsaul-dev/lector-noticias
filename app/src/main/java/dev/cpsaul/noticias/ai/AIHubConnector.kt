@@ -227,7 +227,7 @@ object NewsAiRules {
     private val GENERATION_MARGIN_MILLIS = mapOf(TASK_QUICK_TRANSLATE to 65_000L)
 }
 
-/** Por qué AiHub no está lista (2.6.1). */
+/** Por qué AiHub no está lista (2.7.1). */
 enum class AiHubIssue { NOT_INSTALLED, INCOMPATIBLE, NOT_PAIRED, CERT_CHANGED, RULES_EXPANDED, NOT_RESPONDING }
 
 /**
