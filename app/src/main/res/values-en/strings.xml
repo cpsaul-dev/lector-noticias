@@ -80,11 +80,11 @@
     <string name="ai_operation_cancelled">Operation cancelled</string>
     <string name="contrast_title">Contrast</string>
     <string name="contrast_verifiers">Fact-checkers</string>
-    <string name="contrast_different">Where they differ</string>
-    <string name="contrast_added">What other outlets add</string>
-    <string name="contrast_citations">Quotes</string>
+    <string name="contrast_opposes">Another version</string>
+    <string name="contrast_enriches">Adding context</string>
+    <string name="contrast_headlines">Also reported by</string>
     <string name="contrast_this_article">This article</string>
-    <string name="contrast_nothing_to_compare">The AI found nothing to contrast between these outlets\' texts.</string>
+    <string name="contrast_nothing_to_compare">The AI found nothing in these outlets that adds to or challenges what you are reading. Their headlines remain.</string>
     <string name="factcheck_none_found">No fact-check found on this. That does not mean it has been verified.</string>
     <string name="context_title">Context</string>
     <string name="context_nothing_found">No stories from other days were found on this topic, so there is no timeline.</string>
@@ -95,10 +95,9 @@
         <item quantity="one">%d story shows the outlet\'s headline: the AI sentence could not be checked.</item>
         <item quantity="other">%d stories show the outlet\'s headline: the AI sentence could not be checked.</item>
     </plurals>
-    <string name="contrast_shared">Where they agree</string>
-    <string name="contrast_footer">The AI writes the sentences; the quotes are checked word for word against each outlet\'s text. Tap one to read it in place.</string>
+    <string name="contrast_footer">The AI only picks which sentences to show: it writes none. Each one is verbatim and checked in its outlet\'s text. Tap one to read it in place.</string>
     <string name="contrast_not_enough_sources">Among your sources only %1$s covers this story, and no other outlet turned up on the web. There is no contrast without at least one more outlet.</string>
-    <string name="contrast_unusable_answer">The AI did not return a contrast that can be checked against the texts. Try again.</string>
+    <string name="contrast_unusable_answer">The AI picked no quotes that can be checked in the texts. Each outlet\'s headline remains.</string>
     <string name="source_profile_public_es">Public broadcaster (Spain)</string>
     <string name="source_profile_public_at">Public broadcaster (Austria)</string>
     <string name="source_profile_public_uk">Public broadcaster (UK)</string>
@@ -672,6 +671,10 @@
     <string name="ask_outside_not_found">I can\'t find it in the pages I could read.</string>
     <string name="ask_outside_unverified">Not shown: the answer had details that are not in the pages consulted.</string>
     <string name="ask_outside_single">Only one source says this.</string>
+    <plurals name="contrast_dropped">
+        <item quantity="one">%d quote that isn\'t in its outlet\'s text was removed.</item>
+        <item quantity="other">%d quotes that aren\'t in their outlet\'s text were removed.</item>
+    </plurals>
     <plurals name="ask_outside_dropped">
         <item quantity="one">%d sentence that couldn\'t be checked was removed.</item>
         <item quantity="other">%d sentences that couldn\'t be checked were removed.</item>

@@ -84,24 +84,21 @@ class ContrastarContextoRobolectricTest {
         "La norma beneficiará a 1,4 millones de inquilinos, según los cálculos del Banco de España sobre la ley de vivienda."
     )
 
+    private val gaceta = article("gaceta", "2026-12-22", "Qué cambia para los inquilinos con la ley de vivienda", "La ley de vivienda cambia los contratos.")
+
     private fun contrast(): SourceContrast {
         val candidates = listOf(
-            ContrastCandidate(1, "Diario Uno", current), ContrastCandidate(2, "El Valle", valle), ContrastCandidate(3, "Norte Noticias", norte)
+            ContrastCandidate(1, "Diario Uno", current), ContrastCandidate(2, "El Valle", valle), ContrastCandidate(3, "Norte Noticias", norte),
+            ContrastCandidate(4, "La Gaceta", gaceta)
         )
-        val answer = """{"puntos": [
-            {"tipo": "coincide", "texto": "El Congreso aprobó la ley de vivienda, que limita el precio del alquiler en las zonas tensionadas.", "citas": [
-                {"fuente": 1, "cita": "aprobó este martes la ley de vivienda, que limita el precio del alquiler"},
-                {"fuente": 2, "cita": "aprobó la ley de vivienda, que limita el precio del alquiler en las zonas tensionadas"}]},
-            {"tipo": "difiere", "texto": "Cuántos inquilinos se beneficiarán de la norma.", "citas": [
-                {"fuente": 1, "cita": "la norma beneficiará a 2 millones de inquilinos"},
-                {"fuente": 3, "cita": "La norma beneficiará a 1,4 millones de inquilinos, según los cálculos del Banco de España"}]},
-            {"tipo": "anade", "texto": "La patronal inmobiliaria recurrirá la ley ante el Tribunal Constitucional.", "citas": [
-                {"fuente": 2, "cita": "anunció que recurrirá la ley ante el Tribunal Constitucional"}]},
-            {"tipo": "anade", "texto": "La ley subirá los alquileres un 20 %.", "citas": [{"fuente": 2, "cita": "limita el precio del alquiler en las zonas tensionadas"}]}
+        val answer = """{"visiones": [
+            {"tipo": "amplia", "fuente": 2, "cita": "anunció que recurrirá la ley ante el Tribunal Constitucional"},
+            {"tipo": "contrapone", "fuente": 3, "cita": "beneficiará a 1,4 millones de inquilinos, según los cálculos", "aqui": "la norma beneficiará a 2 millones de inquilinos"},
+            {"tipo": "amplia", "fuente": 2, "cita": "La ley subirá los alquileres un 20 % en un año"}
         ]}"""
-        val checked = SourceContrastBuilder.parse(answer, candidates, "es", firstNumber = 2)!!
+        val checked = SourceContrastBuilder.parse(answer, candidates, firstNumber = 2)!!
         return verifiersOnly().copy(
-            claims = checked.claims, citations = checked.citations, dropped = checked.dropped, webCount = 1,
+            views = checked.views, dropped = checked.dropped, webCount = 1,
             webCountries = listOf("ES"), homeCountry = "ES", origin = ExecutionTarget.CHATGPT_OAUTH
         )
     }
@@ -156,24 +153,23 @@ class ContrastarContextoRobolectricTest {
     }
 
     @Test
-    fun contrastar_verificadoresPrimeroYCitasNumeradasQueSeAbren() {
+    fun contrastar_verificadoresPrimeroYVisionesLiteralesQueSeAbren() {
         showContrast(contrast())
         capture("90-contrastar")
-        val verifiers = compose.onNodeWithText("Verificadores").fetchSemanticsNode().boundsInRoot.top
-        val shared = compose.onNodeWithText("En qué coinciden").fetchSemanticsNode().boundsInRoot.top
-        val quotes = compose.onNodeWithText("Citas").fetchSemanticsNode().boundsInRoot.top
-        assertTrue(verifiers < shared && shared < quotes)
-        // La cita [1] es la del verificador; las de los medios siguen desde [2].
-        compose.onNodeWithText("Cuántos inquilinos se beneficiarán de la norma. [4] [5]").assertExists()
+        val tops = listOf("Verificadores", "Otra versión", "Amplían el contexto", "También lo cuentan")
+            .map { compose.onNodeWithText(it).fetchSemanticsNode().boundsInRoot.top }
+        assertEquals(tops.sorted(), tops)
+        // El [1] es el verificador; los medios siguen desde el [2].
+        listOf("[1]", "[2]", "[3]", "[4]").forEach { compose.onNodeWithText(it, useUnmergedTree = true).assertExists() }
         compose.onAllNodesWithText("20 %", substring = true).assertCountEquals(0)
-        compose.onNodeWithText("Se ha quitado 1 frase que no se pudo comprobar.").assertExists()
+        compose.onNodeWithText("Se ha quitado 1 cita que no está en el texto de su medio.").assertExists()
+        compose.onNodeWithText("«El Gobierno calcula que la norma beneficiará a 2 millones de inquilinos.»", useUnmergedTree = true).assertExists()
         compose.onNodeWithText("Verificador Ejemplo: Falso", useUnmergedTree = true).performScrollTo().performClick()
-        compose.onNodeWithText("«La norma beneficiará a 1,4 millones de inquilinos, según los cálculos del Banco de España»", useUnmergedTree = true)
+        compose.onNodeWithText("«La norma beneficiará a 1,4 millones", substring = true, useUnmergedTree = true).performScrollTo().performClick()
+        compose.onNodeWithText("«La patronal inmobiliaria anunció que recurrirá la ley ante el Tribunal Constitucional.»", useUnmergedTree = true)
             .performScrollTo().performClick()
-        compose.onNodeWithText("«anunció que recurrirá la ley ante el Tribunal Constitucional»", useUnmergedTree = true).performScrollTo().performClick()
-        // La cita del artículo abierto no lleva a ningún sitio.
-        compose.onNodeWithText("«la norma beneficiará a 2 millones de inquilinos»", useUnmergedTree = true).performScrollTo().performClick()
-        assertEquals(listOf("https://verificador.example/ley", "norte", "https://ejemplo.org/web:ES:es:valle"), opened)
+        compose.onNodeWithText("Qué cambia para los inquilinos con la ley de vivienda", useUnmergedTree = true).performScrollTo().performClick()
+        assertEquals(listOf("https://verificador.example/ley", "norte", "https://ejemplo.org/web:ES:es:valle", "gaceta"), opened)
     }
 
     @Test
@@ -183,11 +179,13 @@ class ContrastarContextoRobolectricTest {
     }
 
     @Test
-    fun contrastar_sinIaQuedanLosVerificadores() {
-        showContrast(verifiersOnly())
+    fun contrastar_sinIaQuedanLosVerificadoresYLosTitulares() {
+        val candidates = listOf(ContrastCandidate(1, "Diario Uno", current), ContrastCandidate(2, "Norte Noticias", norte))
+        showContrast(verifiersOnly().copy(views = SourceContrastBuilder.headlines(candidates, 2)))
         compose.onNodeWithText("Verificadores").assertExists()
-        compose.onAllNodesWithText("Citas").assertCountEquals(0)
-        compose.onAllNodesWithText("Google News", substring = true).assertCountEquals(0)
+        compose.onNodeWithText("Vivienda: luz verde a la ley", useUnmergedTree = true).assertExists()
+        compose.onAllNodesWithText("Otra versión").assertCountEquals(0)
+        compose.onAllNodesWithText("La IA solo elige", substring = true).assertCountEquals(0)
     }
 
     @Test

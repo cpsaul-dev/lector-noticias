@@ -16,57 +16,50 @@ data class ContrastCandidate(
     val article: ArticleEntity
 )
 
-/** Qué aporta un punto del contraste. */
-enum class ClaimKind(val jsonKey: String) {
-    /** Lo cuentan al menos dos medios. */
-    SHARED("coincide"),
+/** Para qué eligió la IA la cita de otro medio. */
+enum class ViewKind(val jsonKey: String) {
+    /** Da otra versión de algo que dice el artículo abierto: se enseñan las dos frases, sin decir quién acierta. */
+    OPPOSES("contrapone"),
 
-    /** Los medios dan versiones distintas: se enseñan las citas, sin decir quién acierta. */
-    DIFFERENT("difiere"),
-
-    /** Un dato de otro medio que no está en lo que estás leyendo. */
-    ADDED("anade");
+    /** Cuenta algo que no está en el artículo abierto. */
+    ENRICHES("amplia");
 
     companion object {
-        fun fromJson(key: String): ClaimKind? {
-            val clean = key.trim().lowercase().replace('ñ', 'n')
+        fun fromJson(key: String): ViewKind? {
+            val clean = GroundingChecker.fold(key.trim())
             return entries.firstOrNull { it.jsonKey == clean }
         }
     }
 }
 
-/** Una cita numerada: el texto literal, comprobado en la página de su medio, y el artículo que se abre. */
-data class ContrastCitation(
+/**
+ * Lo que dice otro medio, con sus palabras. [quote] es una frase entera de su texto y [here], la del artículo
+ * abierto a la que se contrapone. Sin [kind] ni [quote] es solo su titular con el enlace.
+ */
+data class OutletView(
     val number: Int,
     val sourceName: String,
-    val quote: String,
-    val article: ArticleEntity
-)
-
-/** Una frase de la IA con los números de las citas que la respaldan. */
-data class ContrastClaim(
-    val kind: ClaimKind,
-    val text: String,
-    val citations: List<Int>
+    val article: ArticleEntity,
+    val kind: ViewKind? = null,
+    val quote: String? = null,
+    val here: String? = null
 )
 
 /** Lo que queda de la respuesta de la IA después de comprobarla. */
-data class CheckedClaims(
-    val claims: List<ContrastClaim>,
-    val citations: List<ContrastCitation>,
-    /** Frases que se quitaron porque no se pudieron comprobar. */
+data class CheckedViews(
+    val views: List<OutletView>,
+    /** Citas que se quitaron porque no están en el texto de su medio. */
     val dropped: Int
 )
 
 /**
- * «Contrastar» (2.9.0, Saúl): primero los verificadores ([verifiers], sin IA) y después lo que cuentan otros
- * medios, cada frase con sus citas [1] [2] [3].
+ * «Contrastar» (2.9.0, Saúl): primero los verificadores ([verifiers], sin IA) y después las visiones de otros
+ * medios con sus propias palabras. La IA no redacta nada: solo elige qué frases de cada medio se enseñan.
  */
 data class SourceContrast(
     /** null mientras se consulta a los verificadores o si no se pudo. */
     val verifiers: FactCheckRecheck? = null,
-    val claims: List<ContrastClaim> = emptyList(),
-    val citations: List<ContrastCitation> = emptyList(),
+    val views: List<OutletView> = emptyList(),
     val dropped: Int = 0,
     /** Medios que publican el mismo texto (un teletipo): juntos cuentan como una sola fuente. */
     val sameText: List<List<String>> = emptyList(),
@@ -78,7 +71,7 @@ data class SourceContrast(
     val webCountries: List<String> = emptyList(),
     /** País del artículo abierto según su idioma (el primer ámbito de búsqueda). */
     val homeCountry: String? = null,
-    /** Qué IA redactó las frases; null si solo hay verificadores. */
+    /** Qué IA eligió las citas; null si solo hay verificadores y titulares. */
     val origin: ExecutionTarget? = null
 ) {
     /** true si se buscó en internet y no apareció ningún medio de otro país (P4: se dice). */
@@ -91,15 +84,19 @@ data class SourceContrast(
  *
  * - Solo hay contraste con al menos [MIN_SOURCES] medios distintos: si no, no se llama a la IA.
  * - A la IA se le manda un extracto de cada artículo (titular, entradilla y primeros párrafos).
- * - Cada cita que devuelve la IA se busca en el texto del artículo; si no está, se descarta con su frase.
+ * - La IA solo elige citas. Cada una se busca en el texto de su medio; si no está, se descarta.
+ * - Los medios sin cita quedan con su titular y su enlace: eso no depende de la IA.
  */
 object SourceContrastBuilder {
 
     const val MIN_SOURCES = 2
     const val MAX_SOURCES = 6
     const val MIN_QUOTE_WORDS = 5
-    const val MAX_CLAIMS = 6
-    const val MAX_CITATIONS_PER_CLAIM = 3
+    const val MAX_VIEWS = 6
+    const val MAX_VIEWS_PER_OUTLET = 2
+
+    /** Una frase más larga se enseña solo con el trozo elegido, entre puntos suspensivos. */
+    private const val MAX_SENTENCE_CHARS = 420
     private const val TOTAL_EXCERPT_BUDGET = 7_000
 
     /** Un artículo por medio (el más largo), con el medio del artículo abierto primero. */
@@ -168,92 +165,67 @@ object SourceContrastBuilder {
         return candidates.map { StorySourceItem(it.sourceName, it.article.title, excerpt(it.article, budget)) }
     }
 
-    /** Una cita de la respuesta que está de verdad en su medio, con el párrafo donde está. */
-    private class Checked(val candidate: ContrastCandidate, val quote: String, val paragraph: String)
+    /** Los otros medios con su titular y su enlace, sin IA. */
+    fun headlines(candidates: List<ContrastCandidate>, firstNumber: Int = 1): List<OutletView> =
+        candidates.filter { it.number != 1 }.mapIndexed { index, it -> OutletView(firstNumber + index, it.sourceName, it.article) }
 
     /**
-     * Lee la respuesta de la IA y se queda solo con lo que la app puede comprobar sin ella:
-     * - cada cita tiene que estar palabra por palabra en el texto de su medio;
-     * - la frase no puede traer cifras, nombres ni etiquetas que no estén en los párrafos citados, y en el
-     *   mismo idioma tiene que hablar de lo mismo ([EvidenceCheck]);
-     * - «coincide» necesita dos medios y que cada uno la respalde por sí solo;
-     * - «difiere» necesita dos medios y no puede traer cifras: las versiones las dan las citas, para que la
-     *   IA no pueda cambiar de medio un dato;
-     * - «añade» tiene que venir de otro medio, no del artículo abierto ([ContrastCandidate.number] 1).
+     * Lee qué citas eligió la IA y se queda con las que están palabra por palabra en el texto de su medio, que
+     * no puede ser el abierto ([ContrastCandidate.number] 1). Todo lo demás que escriba la IA no se lee.
      *
-     * Las citas se numeran desde [firstNumber]. Devuelve null si la respuesta no es el JSON pedido.
+     * - La cita se enseña con su frase entera, para que un recorte no le cambie el sentido.
+     * - «contrapone» necesita también la frase del artículo abierto, literal y sobre lo mismo; si no, la cita
+     *   queda como «amplia».
+     * - Los medios sin cita van al final con su titular.
+     *
+     * Se numeran desde [firstNumber]. Devuelve null si la respuesta no es el JSON pedido.
      */
-    fun parse(
-        rawResponse: String,
-        candidates: List<ContrastCandidate>,
-        outputLanguage: String,
-        firstNumber: Int = 1
-    ): CheckedClaims? {
+    fun parse(rawResponse: String, candidates: List<ContrastCandidate>, firstNumber: Int = 1): CheckedViews? {
         val cleaned = stripCodeFences(rawResponse).trim()
         val obj = runCatching {
             val start = cleaned.indexOf('{')
             val end = cleaned.lastIndexOf('}')
             if (start < 0 || end <= start) null else JSONObject(cleaned.substring(start, end + 1))
         }.getOrNull() ?: return null
-        val items = obj.optJSONArray("puntos")?.objects() ?: return null
-        val byNumber = candidates.associateBy { it.number }
-        val languages = candidates.associate { it.number to UnicodeTextTokenizer.detectLanguage(it.article.contentMarkdown) }
-        val citations = mutableListOf<ContrastCitation>()
-
-        fun numberOf(checked: Checked): Int {
-            val key = QuoteMatcher.normalize(checked.quote)
-            citations.firstOrNull { it.article.id == checked.candidate.article.id && QuoteMatcher.normalize(it.quote) == key }
-                ?.let { return it.number }
-            val number = firstNumber + citations.size
-            citations += ContrastCitation(number, checked.candidate.sourceName, checked.quote, checked.candidate.article)
-            return number
-        }
-
-        val claims = mutableListOf<ContrastClaim>()
+        val items = obj.optJSONArray("visiones")?.objects() ?: return null
+        val open = candidates.firstOrNull { it.number == 1 }
+        val others = candidates.filter { it.number != 1 }.associateBy { it.number }
         var dropped = 0
-        for (item in items) {
-            if (claims.size >= MAX_CLAIMS) break
-            val text = item.optString("texto").trim()
-            val kind = ClaimKind.fromJson(item.optString("tipo"))
-            val quotes = item.optJSONArray("citas").objects().mapNotNull { checkedQuote(it, byNumber) }
-                .distinctBy { it.candidate.number }.take(MAX_CITATIONS_PER_CLAIM)
-            if (text.isBlank() || kind == null || !isBacked(kind, text, quotes, languages, outputLanguage)) {
+        val chosen = items.mapNotNull { item ->
+            val candidate = others[item.optInt("fuente", -1)]
+            val quote = candidate?.let { literalSentence(item.optString("cita"), it.article) }
+            if (candidate == null || quote == null) {
                 dropped++
-                continue
+                return@mapNotNull null
             }
-            claims += ContrastClaim(kind, text, quotes.map(::numberOf))
-        }
-        return CheckedClaims(claims, citations, dropped)
+            // Lo mismo que ya dice el artículo abierto no añade nada.
+            if (open != null && QuoteMatcher.appearsIn(quote, open.article)) return@mapNotNull null
+            val here = open?.takeIf { ViewKind.fromJson(item.optString("tipo")) == ViewKind.OPPOSES }
+                ?.let { literalSentence(item.optString("aqui"), it.article) }
+                ?.takeIf { comparable(it, quote, open.article, candidate.article) }
+            OutletView(0, candidate.sourceName, candidate.article, if (here != null) ViewKind.OPPOSES else ViewKind.ENRICHES, quote, here)
+        }.distinctBy { it.article.id to QuoteMatcher.normalize(it.quote.orEmpty()) }
+            .groupBy { it.article.id }.values.flatMap { it.take(MAX_VIEWS_PER_OUTLET) }
+            .take(MAX_VIEWS)
+            .sortedBy { it.kind }
+        val quoted = chosen.map { it.article.id }.toSet()
+        val rest = headlines(candidates).filter { it.article.id !in quoted }
+        return CheckedViews((chosen + rest).mapIndexed { index, view -> view.copy(number = firstNumber + index) }, dropped)
     }
 
-    private fun checkedQuote(item: JSONObject, byNumber: Map<Int, ContrastCandidate>): Checked? {
-        val candidate = byNumber[item.optInt("fuente", -1)] ?: return null
-        val quote = item.optString("cita").trim().trim('"', '«', '»', '“', '”', '„').trim()
-        val text = "${candidate.article.title}\n\n${candidate.article.contentMarkdown}"
-        if (!QuoteMatcher.appearsIn(quote, text)) return null
-        return Checked(candidate, quote, QuoteMatcher.paragraphOf(quote, text) ?: return null)
+    /** La frase entera de [article] donde está [rawQuote], o null si no está literal en su texto. */
+    private fun literalSentence(rawQuote: String, article: ArticleEntity): String? {
+        val quote = rawQuote.trim().trim('"', '«', '»', '“', '”', '„').trim()
+        if (!QuoteMatcher.appearsIn(quote, article.contentMarkdown)) return null
+        val paragraph = QuoteMatcher.paragraphOf(quote, article.contentMarkdown) ?: return null
+        val sentence = plainText(EvidenceCheck.citedSentence(quote, paragraph))
+        return if (sentence.length <= MAX_SENTENCE_CHARS) sentence else "… $quote …"
     }
 
-    private fun isBacked(
-        kind: ClaimKind,
-        text: String,
-        quotes: List<Checked>,
-        languages: Map<Int, String>,
-        outputLanguage: String
-    ): Boolean {
-        fun backedBy(among: List<Checked>): Boolean {
-            val paragraphs = among.map { it.paragraph }
-            val comparable = among.all { GroundingChecker.namesComparable(outputLanguage, languages[it.candidate.number].orEmpty()) }
-            val sources = among.flatMap { listOf(it.candidate.sourceName, it.paragraph) }
-            if (!GroundingChecker.check(text, sources, comparable, outputLanguage).isGrounded) return false
-            val sameLanguage = among.all { languages[it.candidate.number] == outputLanguage.lowercase().take(2) }
-            return !sameLanguage || EvidenceCheck.supports(text, paragraphs, among.map { EvidenceCheck.citedSentence(it.quote, it.paragraph) })
-        }
-        return when (kind) {
-            ClaimKind.SHARED -> quotes.size >= MIN_SOURCES && quotes.all { backedBy(listOf(it)) }
-            ClaimKind.DIFFERENT -> quotes.size >= MIN_SOURCES && text.none(Char::isDigit) && backedBy(quotes)
-            ClaimKind.ADDED -> quotes.isNotEmpty() && quotes.none { it.candidate.number == 1 } && backedBy(quotes)
-        }
+    /** En el mismo idioma, dos frases que se contraponen comparten al menos una palabra. */
+    private fun comparable(here: String, quote: String, open: ArticleEntity, other: ArticleEntity): Boolean {
+        val same = UnicodeTextTokenizer.detectLanguage(open.contentMarkdown) == UnicodeTextTokenizer.detectLanguage(other.contentMarkdown)
+        return !same || EvidenceCheck.shareWords(here, quote)
     }
 
     /** Medios del contraste que publican el mismo texto, por nombre. */

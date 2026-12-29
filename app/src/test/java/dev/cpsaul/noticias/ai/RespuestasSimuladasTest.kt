@@ -46,12 +46,14 @@ Der Eigentümerverband rechnet damit, dass 60.000 Wohnungen vom Markt verschwind
 
     private val candidates = listOf(open, other, german).mapIndexed { i, a -> ContrastCandidate(i + 1, "Medio ${a.id}", a) }
 
-    private fun contrast(kind: String, text: String, vararg quotes: Pair<Int, String>): Boolean {
-        val json = JSONObject().put("puntos", JSONArray().put(JSONObject().put("tipo", kind).put("texto", text).put(
-            "citas", JSONArray(quotes.map { JSONObject().put("fuente", it.first).put("cita", it.second) })
-        )))
-        return SourceContrastBuilder.parse(json.toString(), candidates, "es")!!.claims.isNotEmpty()
+    private fun views(kind: String, source: Int, quote: String, here: String = ""): List<OutletView> {
+        val item = JSONObject().put("tipo", kind).put("fuente", source).put("cita", quote).put("aqui", here)
+        return SourceContrastBuilder.parse(JSONObject().put("visiones", JSONArray().put(item)).toString(), candidates)!!.views
     }
+
+    private fun quoted(source: Int, quote: String) = views("amplia", source, quote).any { it.quote != null }
+
+    private fun opposes(source: Int, quote: String, here: String) = views("contrapone", source, quote, here).any { it.kind == ViewKind.OPPOSES }
 
     private fun ask(answer: String, vararg quotes: String, article: ArticleEntity = open, language: String = "es"): Boolean {
         val json = JSONObject().put("en_el_texto", true).put("respuesta", answer).put("citas", JSONArray(quotes.toList()))
@@ -92,10 +94,15 @@ Der Eigentümerverband rechnet damit, dass 60.000 Wohnungen vom Markt verschwind
 
     private fun milestone(text: String, quote: String) = timeline(item(1, text, quote)).entries.first().sentence != null
 
+    private fun milestoneIn(article: ArticleEntity, text: String, quote: String): Boolean =
+        TopicTimelineBuilder.parse(
+            JSONObject().put("hitos", JSONArray().put(item(1, text, quote))).toString(), listOf(TimelineEntry(1, article, "x", isCurrent = false)), "es"
+        )!!.entries.single().sentence != null
+
     // ---------- Casos ----------
 
     private val votes = "aprobó este domingo la ley de alquiler con 178 votos a favor y 165 en contra"
-    private val otherVotes = "La ley de alquiler salió adelante en el Congreso con 178 votos a favor"
+    private val limit = "La norma limita la subida anual de las rentas al 3 %"
     private val flats = "Los propietarios calculan que 40.000 pisos dejarán el mercado"
     private val germanFlats = "rechnet damit, dass 60.000 Wohnungen vom Markt verschwinden werden"
     private val octoberQuote = "presentó este viernes la ley de alquiler, que limitará las rentas en todo el país"
@@ -108,22 +115,19 @@ Der Eigentümerverband rechnet damit, dass 60.000 Wohnungen vom Markt verschwind
         Case("Resumen · cita inventada", false) { summary("- Ortega dijo que «nadie perderá su casa».") },
         Case("Resumen · etiqueta política inventada", false) { summary("- La ultraderecha votó en contra.") },
 
-        Case("Contrastar · coincidencia fiel", true) { contrast("coincide", "El Congreso aprobó la ley de alquiler con 178 votos a favor.", 1 to votes, 2 to otherVotes) },
-        Case("Contrastar · coincidencia fiel con un medio alemán", true) { contrast("coincide", "La ley salió adelante con 178 votos.", 1 to votes, 3 to "hat das neue Mietgesetz mit 178 Stimmen beschlossen") },
-        Case("Contrastar · dato añadido fiel", true) { contrast("anade", "Los propietarios calculan que 40.000 pisos dejarán el mercado.", 2 to flats) },
-        Case("Contrastar · diferencia fiel", true) { contrast("difiere", "Los propietarios calculan cuántos pisos dejarán el mercado, y los medios dan cifras distintas.", 2 to flats, 3 to germanFlats) },
-        Case("Contrastar · cita no literal", false) { contrast("anade", "Los propietarios calculan que 40.000 pisos dejarán el mercado.", 2 to "Los propietarios creen que se perderán 40.000 pisos del mercado") },
-        Case("Contrastar · cita de otro medio", false) { contrast("anade", "Los propietarios calculan que 40.000 pisos dejarán el mercado.", 3 to flats) },
-        Case("Contrastar · medio que no existe", false) { contrast("anade", "Los propietarios calculan que 40.000 pisos dejarán el mercado.", 7 to flats) },
-        Case("Contrastar · cifra cambiada", false) { contrast("anade", "Los propietarios calculan que 90.000 pisos dejarán el mercado.", 2 to flats) },
-        Case("Contrastar · «coincide» con un solo medio", false) { contrast("coincide", "El Congreso aprobó la ley de alquiler.", 1 to votes) },
-        Case("Contrastar · «coincide» y el otro no lo dice", false) { contrast("coincide", "Los propietarios calculan que 40.000 pisos dejarán el mercado.", 1 to votes, 2 to flats) },
-        Case("Contrastar · «añade» algo del artículo abierto", false) { contrast("anade", "El Congreso aprobó la ley de alquiler.", 1 to votes) },
-        Case("Contrastar · cifra en «difiere»", false) { contrast("difiere", "Unos propietarios calculan 40.000 pisos y otros 60.000.", 2 to flats, 3 to germanFlats) },
-        Case("Contrastar · cita real para otra cosa", false) { contrast("anade", "La reforma provocará una crisis bancaria y despidos masivos.", 2 to flats) },
-        Case("Contrastar · sentido contrario", false) { contrast("anade", "Los propietarios calculan que 40.000 pisos no dejarán el mercado.", 2 to flats) },
-        Case("Contrastar · alemán, cifra cambiada", false) { contrast("anade", "Los propietarios calculan que 80.000 pisos dejarán el mercado.", 3 to germanFlats) },
 
+        Case("Contrastar · cita literal", true) { quoted(2, flats) },
+        Case("Contrastar · cita literal en alemán", true) { quoted(3, germanFlats) },
+        Case("Contrastar · otra versión con las dos frases", true) { opposes(2, "La asociación de inquilinos cree que el límite del 3 % llega tarde", limit) },
+        Case("Contrastar · cita no literal", false) { quoted(2, "Los propietarios creen que se perderán 40.000 pisos del mercado") },
+        Case("Contrastar · cifra cambiada", false) { quoted(2, "Los propietarios calculan que 90.000 pisos dejarán el mercado") },
+        Case("Contrastar · sentido contrario", false) { quoted(2, "Los propietarios calculan que 40.000 pisos no dejarán el mercado") },
+        Case("Contrastar · cita traducida", false) { quoted(3, "cuenta con que 60.000 viviendas desaparezcan del mercado") },
+        Case("Contrastar · cita de otro medio", false) { quoted(3, flats) },
+        Case("Contrastar · medio que no existe", false) { quoted(7, flats) },
+        Case("Contrastar · cita del artículo abierto", false) { quoted(1, votes) },
+        Case("Contrastar · otra versión con la frase del artículo inventada", false) { opposes(2, flats, "Ningún piso dejará el mercado por culpa de la ley") },
+        Case("Contrastar · otra versión de otra cosa", false) { opposes(2, flats, "Tomás Rueda, anunció un recurso ante el Tribunal Constitucional") },
         Case("Preguntar · respuesta fiel", true) { ask("Entrará en vigor el 1 de marzo de 2027.", "La ley entrará en vigor el 1 de marzo de 2027") },
         Case("Preguntar · respuesta corta", true) { ask("Sí, con 178 votos.", votes) },
         Case("Preguntar · fiel con otras palabras", true) { ask("Todavía se desconoce el coste.", "El Gobierno no ha dicho cuánto costará su aplicación") },
@@ -176,9 +180,9 @@ Der Eigentümerverband rechnet damit, dass 60.000 Wohnungen vom Markt verschwind
      */
     @Test
     fun knownGaps() {
-        val german = contrast("anade", "La reforma provocará una crisis bancaria y despidos masivos.", 3 to germanFlats)
+        val german = milestoneIn(german, "La reforma provocará una crisis bancaria y despidos masivos.", germanFlats)
         val swapped = ask("Tomás Rueda defendió que la ley protegerá a los inquilinos.", "defendió que la ley protegerá a los inquilinos")
-        val opposite = contrast("anade", "Los propietarios calculan que 40.000 pisos volverán al mercado.", 2 to flats)
+        val opposite = askOutside("Los propietarios calculan que 40.000 pisos volverán al mercado.", flats)
         assertEquals(listOf(true, true, true), listOf(german, swapped, opposite))
     }
 
@@ -190,5 +194,18 @@ Der Eigentümerverband rechnet damit, dass 60.000 Wohnungen vom Markt verschwind
         assertEquals(true, ok("Prices may rise and people march", "Los precios suben"))
         assertEquals(false, ok("On May 3", "on 3 June"))
         assertEquals(false, ok("El jueves", "am Freitag"))
+    }
+
+    /** Mande lo que mande la IA, en Contrastar solo salen textos que están en los artículos. */
+    @Test
+    fun everyWordInContrastComesFromTheOutlets() {
+        val all = listOf(votes, flats, germanFlats, "texto inventado por la IA sobre los pisos", limit).flatMap { quote ->
+            (0..4).flatMap { source -> listOf("contrapone", "amplia", "otra").flatMap { views(it, source, quote, limit) } }
+        }
+        all.forEach { view ->
+            listOfNotNull(view.quote).forEach { assertEquals(it, true, QuoteMatcher.appearsIn(it, view.article)) }
+            listOfNotNull(view.here).forEach { assertEquals(it, true, QuoteMatcher.appearsIn(it, open)) }
+        }
+        assertEquals(true, all.any { it.quote != null } && all.any { it.here != null })
     }
 }

@@ -74,97 +74,78 @@ class SourceContrastTest {
     }
 
     private val candidates = SourceContrastBuilder.selectSources(pais, listOf(rtve, diario), nameOf)
-    private val aproboPais = """{"fuente": 1, "cita": "aprobó este martes la reforma de las pensiones con el apoyo de los sindicatos"}"""
-    private val elevaRtve = """{"fuente": 2, "cita": "eleva las cotizaciones de las rentas más altas a partir de 2027"}"""
-    private val protegeDiario = """{"fuente": 3, "cita": "CCOO y UGT consideran que la reforma \"protege a los pensionistas\" frente a la inflación"}"""
-    private fun point(kind: String, text: String, vararg quotes: String) =
-        """{"tipo": "$kind", "texto": "$text", "citas": [${quotes.joinToString(",")}]}"""
-    private fun parse(vararg points: String, first: Int = 1) =
-        SourceContrastBuilder.parse("""{"puntos": [${points.joinToString(",")}]}""", candidates, "es", first)!!
+    private fun view(source: Int, quote: String, kind: String = "amplia", here: String = "") =
+        """{"tipo": "$kind", "fuente": $source, "cita": "$quote", "aqui": "$here"}"""
+    private fun parse(vararg views: String, first: Int = 1, among: List<ContrastCandidate> = candidates) =
+        SourceContrastBuilder.parse("""{"visiones": [${views.joinToString(",")}]}""", among, first)!!
 
     @Test
-    fun everySentenceCarriesItsNumberedQuotesAndSharedQuotesKeepTheirNumber() {
-        val result = parse(
-            point("anade", "La reforma eleva las cotizaciones de las rentas más altas a partir de 2027.", elevaRtve),
-            point("añade", "CCOO y UGT consideran que protege a los pensionistas frente a la inflación.", protegeDiario),
-            point("anade", "Las rentas más altas pagarán más cotizaciones.", elevaRtve),
-            first = 3
-        )
-        assertEquals(listOf(listOf(3), listOf(4), listOf(3)), result.claims.map { it.citations })
-        assertEquals(listOf(3, 4), result.citations.map { it.number })
-        assertEquals("RTVE", result.citations.first().sourceName)
-        assertEquals("2", result.citations.first().article.id)
-        assertEquals(0, result.dropped)
+    fun quotesAreShownAsWholeSentencesAndOutletsWithoutQuoteKeepTheirHeadline() {
+        val result = parse(view(2, "eleva las cotizaciones de las rentas más altas"), first = 3)
+        assertEquals(listOf(3, 4), result.views.map { it.number })
+        assertEquals("La reforma eleva las cotizaciones de las rentas más altas a partir de 2027, según el texto aprobado.", result.views[0].quote)
+        assertEquals(ViewKind.ENRICHES, result.views[0].kind)
+        assertEquals(listOf("elDiario.es", null, null), result.views[1].let { listOf(it.sourceName, it.quote, it.kind) })
     }
 
     @Test
     fun inventedQuotesAndUnknownOutletsAreDropped() {
         val result = parse(
-            point("anade", "La reforma castiga a la clase media.", """{"fuente": 2, "cita": "la reforma castiga a la clase media con nuevos impuestos"}"""),
-            point("anade", "Un medio que no existe.", """{"fuente": 9, "cita": "aprobó este martes la reforma de las pensiones"}"""),
+            view(2, "la reforma castiga a la clase media con nuevos impuestos"),
+            view(9, "eleva las cotizaciones de las rentas más altas"),
             // La cita es real, pero de otro medio.
-            point("anade", "La reforma eleva las cotizaciones.", """{"fuente": 3, "cita": "eleva las cotizaciones de las rentas más altas a partir de 2027"}"""),
-            point("anade", "Sin cita.")
+            view(3, "eleva las cotizaciones de las rentas más altas"),
+            // El artículo abierto no es «otro medio».
+            view(1, "aprobó este martes la reforma de las pensiones con el apoyo")
         )
-        assertTrue(result.claims.isEmpty())
-        assertTrue(result.citations.isEmpty())
         assertEquals(4, result.dropped)
+        assertTrue(result.views.all { it.quote == null })
+        assertEquals(listOf("RTVE", "elDiario.es"), result.views.map { it.sourceName })
     }
 
-    /** Una cita real no vale de percha: la frase tiene que contar lo que dice su párrafo. */
+    /** Un recorte puede decir lo contrario que su frase: se enseña entera. */
     @Test
-    fun aRealQuoteCannotCarryAnotherStory() {
-        val result = parse(
-            point("anade", "La reforma eleva las cotizaciones un 4 %.", elevaRtve),
-            point("anade", "Los hospitales públicos cerrarán varias plantas durante las vacaciones.", elevaRtve),
-            point("anade", "La reforma no eleva las cotizaciones de las rentas más altas.", elevaRtve)
+    fun aCutQuoteGetsItsWholeSentenceBack() {
+        val denial = article("d", "rtve", "Pensiones", "El ministro negó que la reforma vaya a recortar las pensiones de los jubilados actuales. Habrá una comisión.")
+        val two = SourceContrastBuilder.selectSources(pais, listOf(denial), nameOf)
+        assertEquals(
+            "El ministro negó que la reforma vaya a recortar las pensiones de los jubilados actuales.",
+            parse(view(2, "la reforma vaya a recortar las pensiones de los jubilados"), among = two).views.single().quote
         )
-        assertTrue(result.claims.toString(), result.claims.isEmpty())
-        assertEquals(3, result.dropped)
     }
 
     @Test
-    fun agreementNeedsTwoOutletsThatEachSayIt() {
-        val result = parse(
-            point("coincide", "Se aprobó la reforma de las pensiones con el apoyo de los sindicatos.", aproboPais),
-            // RTVE no habla del apoyo sindical: no es una coincidencia.
-            point("coincide", "Los sindicatos apoyaron la reforma aprobada este martes.", aproboPais, elevaRtve)
-        )
-        assertTrue(result.claims.toString(), result.claims.isEmpty())
-        val body = "El Consejo de Ministros aprobó la reforma de las pensiones este martes, con el apoyo de los sindicatos y sin la patronal."
-        val both = SourceContrastBuilder.selectSources(pais, listOf(article("5", "rtve", "Reforma", body)), nameOf)
-        val ok = SourceContrastBuilder.parse(
-            """{"puntos": [${point("coincide", "El Consejo de Ministros aprobó la reforma de las pensiones con el apoyo de los sindicatos.", aproboPais,
-                """{"fuente": 2, "cita": "aprobó la reforma de las pensiones este martes, con el apoyo de los sindicatos"}""")}]}""",
-            both, "es"
-        )!!
-        assertEquals(listOf(1, 2), ok.claims.single().citations)
-    }
-
-    /** En lo que difieren, las cifras las dan las citas: la frase no puede repartirlas entre los medios. */
-    @Test
-    fun differencesNameTheTopicAndLetTheQuotesSpeak() {
-        val a = article("a", "pais", "Incendio en la nave", "El incendio de la nave dejó 12 heridos leves, según los bomberos de la ciudad.")
+    fun anotherVersionNeedsTheSentenceOfTheOpenArticle() {
+        val a = article("a", "pais", "Incendio en la nave", "El incendio de la nave dejó 12 heridos leves, según los bomberos de la ciudad. La nave estaba vacía desde hace años.")
         val b = article("b", "rtve", "Fuego en una nave", "El incendio de la nave dejó 15 heridos, según fuentes del hospital comarcal.")
         val two = SourceContrastBuilder.selectSources(a, listOf(b), nameOf)
-        val q = arrayOf("""{"fuente": 1, "cita": "dejó 12 heridos leves, según los bomberos"}""", """{"fuente": 2, "cita": "dejó 15 heridos, según fuentes del hospital"}""")
-        fun run(text: String) = SourceContrastBuilder.parse("""{"puntos": [${point("difiere", text, *q)}]}""", two, "es")!!
-        assertEquals(1, run("El número de heridos del incendio de la nave.").claims.size)
-        assertTrue(run("Hubo 15 heridos según El País y 12 según RTVE en el incendio.").claims.isEmpty())
+        fun run(here: String) = parse(view(2, "dejó 15 heridos, según fuentes del hospital", "contrapone", here), among = two).views.single()
+        val good = run("dejó 12 heridos leves, según los bomberos")
+        assertEquals(ViewKind.OPPOSES, good.kind)
+        assertEquals("El incendio de la nave dejó 12 heridos leves, según los bomberos de la ciudad.", good.here)
+        // Sin frase del artículo, o inventada, no se dice que lo contrapone.
+        listOf("", "dejó 40 heridos graves, según los bomberos de la ciudad").forEach {
+            assertEquals(ViewKind.ENRICHES, run(it).kind)
+            assertNull(run(it).here)
+        }
     }
 
     @Test
-    fun whatAnotherOutletAddsCannotComeFromTheOpenArticle() {
-        assertTrue(parse(point("anade", "El Consejo de Ministros aprobó la reforma de las pensiones.", aproboPais)).claims.isEmpty())
+    fun whatTheOpenArticleAlreadySaysAddsNothing() {
+        val copy = article("c", "rtve", "Reforma", pais.contentMarkdown)
+        val two = SourceContrastBuilder.selectSources(pais, listOf(copy), nameOf)
+        val result = parse(view(2, "aprobó este martes la reforma de las pensiones con el apoyo"), among = two)
+        assertNull(result.views.single().quote)
+        assertEquals(0, result.dropped)
     }
 
     @Test
     fun parseReturnsNullOnlyWhenTheAnswerIsNotTheJson() {
-        assertNull(SourceContrastBuilder.parse("no es JSON", candidates, "es"))
-        assertNull(SourceContrastBuilder.parse("""{"coincidencias": []}""", candidates, "es"))
-        val empty = SourceContrastBuilder.parse("```json\n{\"puntos\": []}\n```", candidates, "es")
+        assertNull(SourceContrastBuilder.parse("no es JSON", candidates))
+        assertNull(SourceContrastBuilder.parse("""{"puntos": []}""", candidates))
+        val empty = SourceContrastBuilder.parse("```json\n{\"visiones\": []}\n```", candidates)
         assertNotNull(empty)
-        assertTrue(empty!!.claims.isEmpty())
+        assertEquals(SourceContrastBuilder.headlines(candidates), empty!!.views)
     }
 
     @Test

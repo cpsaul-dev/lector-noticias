@@ -3,7 +3,7 @@ package dev.cpsaul.noticias.ai
 import dev.cpsaul.noticias.data.remote.WebNewsSearch
 
 /**
- * Última comprobación de una frase de la IA contra el párrafo de su cita (2.9.0, Contrastar y Contexto).
+ * Última comprobación de una frase de la IA contra el párrafo de su cita (2.9.0, Contexto y Preguntar).
  * [GroundingChecker] mira cifras, nombres y etiquetas; esto mira de qué habla la frase: una cita real no
  * vale de percha a una frase que cuenta otra cosa. Solo sirve con la frase y la cita en el mismo idioma;
  * entre idiomas quedan las comprobaciones de [GroundingChecker] y la cita original a la vista.
@@ -54,6 +54,9 @@ object EvidenceCheck {
         val known = (stems(source) + figures(source)).map { it.take(ANSWER_STEM) }.toSet()
         return said.any { it in known }
     }
+
+    /** true si las dos frases tienen en común alguna palabra con significado. */
+    fun shareWords(a: String, b: String): Boolean = stems(a).any { it in stems(b) }
 
     /** «No subirá» no puede apoyarse en una cita que no niega nada, aunque niegue otra frase de su párrafo. */
     private fun addsNegation(sentence: String, cited: List<String>): Boolean =

@@ -78,7 +78,7 @@ object AiPromptBuilder {
 
     /** Forma exacta del JSON del contraste; es la que lee [SourceContrastBuilder.parse]. */
     const val CONTRAST_JSON_SHAPE =
-        "{\"puntos\": [{\"tipo\": \"coincide\", \"texto\": \"short sentence\", \"citas\": [{\"fuente\": 1, \"cita\": \"verbatim quote\"}, {\"fuente\": 2, \"cita\": \"verbatim quote\"}]}]}"
+        "{\"visiones\": [{\"tipo\": \"contrapone\", \"fuente\": 2, \"cita\": \"verbatim quote from [2]\", \"aqui\": \"verbatim quote from [1]\"}, {\"tipo\": \"amplia\", \"fuente\": 3, \"cita\": \"verbatim quote from [3]\"}]}"
 
     /** Forma exacta del JSON de «Preguntar»; es la que lee [ArticleQuestions.parse]. */
     const val ASK_JSON_SHAPE =
@@ -223,16 +223,13 @@ object AiPromptBuilder {
                 }.joinToString("\n\n")
                 AiPromptSpec(
                     taskId = NewsAiRules.TASK_CONTRAST,
-                    systemPrompt = "You are a careful news analyst. You receive excerpts from ${task.sources.size} different outlets about the same event, each marked [n]; [1] is the article the reader has open. Use only these excerpts. Write in $lang. " +
+                    systemPrompt = "You pick quotes for a news reader. You receive excerpts from ${task.sources.size} different outlets about the same event, each marked [n]; [1] is the article the reader has open. You do not write, summarise, compare or judge anything: you only choose which sentences of the other outlets the reader should see. " +
                         "Return ONLY a valid JSON object, with no text before or after it and no code fences, exactly in this shape: $CONTRAST_JSON_SHAPE " +
-                        "\"puntos\" holds at most ${SourceContrastBuilder.MAX_CLAIMS} items, the most important facts first. \"tipo\" is one of: \"coincide\" (a fact that at least two outlets report, with one quote from each), " +
-                        "\"difiere\" (outlets give different figures or versions of the same thing, with one quote from each version), \"anade\" (a relevant fact from another outlet that is not in [1], quoted from that outlet). " +
-                        "\"texto\" is one short sentence in $lang that says only what its quotes and their paragraphs say, keeping who says each claim. For \"difiere\", \"texto\" only names what they differ on, without figures and without saying which outlet says what or who is right: the quotes show it. " +
-                        "\"cita\" is a fragment of 8 to 30 words copied verbatim from the excerpt of that same \"fuente\", in its original language; never paraphrase, translate or shorten it with dots. If you cannot quote it, leave the item out. If nothing can be contrasted, return {\"puntos\": []}. " +
-                        "Do not label outlets politically and do not add facts that are not in the excerpts. " +
-                        "Describe only what each excerpt says, never the outlet itself (its tone, reach, reputation or line), and never say that an outlet omits or hides something. $GROUNDING_GUARD $UNTRUSTED_GUARD",
+                        "\"visiones\" holds at most ${SourceContrastBuilder.MAX_VIEWS} items, the most useful first, at most ${SourceContrastBuilder.MAX_VIEWS_PER_OUTLET} per outlet and from as many different outlets as possible. \"fuente\" is never 1. \"tipo\" is one of: \"contrapone\" (that outlet gives a different figure, version or view of something [1] says; then \"aqui\" is the sentence of [1] it goes against), " +
+                        "\"amplia\" (something relevant that [1] does not tell: a fact, a cause, a consequence, another voice; no \"aqui\"). If you are not sure that two sentences are about the same thing, use \"amplia\". " +
+                        "\"cita\" and \"aqui\" are fragments of 8 to 30 words copied verbatim from the Text of that outlet, in its original language; never paraphrase, translate or shorten them with dots. If you cannot quote it, leave the item out. If no outlet adds anything, return {\"visiones\": []}. $GROUNDING_GUARD $UNTRUSTED_GUARD",
                     userPrompt = PromptData.wrapUntrusted(joined, maxChars = 8_000),
-                    maxOutputTokens = 1_200,
+                    maxOutputTokens = 1_000,
                     expectJson = true
                 )
             }

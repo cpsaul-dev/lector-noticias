@@ -1936,38 +1936,35 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 return@launchCancellableAiTask
             }
+            val first = verifiers?.matches.orEmpty().size + 1
+            // Los titulares de los otros medios y sus enlaces no dependen de la IA: se ven ya, y se quedan si falla.
+            val found = base.copy(
+                views = dev.cpsaul.noticias.ai.SourceContrastBuilder.headlines(candidates, first),
+                sameText = dev.cpsaul.noticias.ai.SourceContrastBuilder.sameTextGroups(candidates),
+                webCount = candidates.count { dev.cpsaul.noticias.data.remote.WebNewsSearch.isWebArticle(it.article) },
+                webFailed = web.isFailure,
+                webCountries = candidates.mapNotNull { dev.cpsaul.noticias.data.remote.WebNewsSearch.scopeOf(it.article)?.first }.distinct(),
+                homeCountry = dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer.detectLanguage(article.contentMarkdown)
+                    .let { lang -> if (lang == "unknown") repository.aiOutputLanguage() else lang }
+                    .let { lang -> dev.cpsaul.noticias.data.remote.WebNewsSearch.scopesFor(lang).first().gl }
+            )
+            updateArticleAi(article.id) { it.copy(contrast = found) }
             val items = dev.cpsaul.noticias.ai.SourceContrastBuilder.toPromptItems(candidates)
             when (val res = repository.contrastSources(cluster?.clusterId ?: article.id, items)) {
                 is AIResult.Success -> {
                     val checked = withContext(Dispatchers.Default) {
-                        dev.cpsaul.noticias.ai.SourceContrastBuilder.parse(
-                            rawResponse = res.data,
-                            candidates = candidates,
-                            outputLanguage = repository.aiOutputLanguage(),
-                            firstNumber = verifiers?.matches.orEmpty().size + 1
-                        )
+                        dev.cpsaul.noticias.ai.SourceContrastBuilder.parse(res.data, candidates, first)
                     }
-                    val contrast = if (checked == null) base else base.copy(
-                        claims = checked.claims,
-                        citations = checked.citations,
-                        dropped = checked.dropped,
-                        sameText = dev.cpsaul.noticias.ai.SourceContrastBuilder.sameTextGroups(candidates),
-                        webCount = candidates.count { dev.cpsaul.noticias.data.remote.WebNewsSearch.isWebArticle(it.article) },
-                        webFailed = web.isFailure,
-                        webCountries = candidates.mapNotNull { dev.cpsaul.noticias.data.remote.WebNewsSearch.scopeOf(it.article)?.first }.distinct(),
-                        homeCountry = dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer.detectLanguage(article.contentMarkdown)
-                            .let { lang -> if (lang == "unknown") repository.aiOutputLanguage() else lang }
-                            .let { lang -> dev.cpsaul.noticias.data.remote.WebNewsSearch.scopesFor(lang).first().gl },
-                        origin = res.executedOn
-                    )
+                    val quoted = checked?.views.orEmpty().any { it.quote != null }
                     updateArticleAi(article.id) {
                         it.copy(
                             isLoading = false,
-                            contrast = contrast,
+                            contrast = if (checked == null) found
+                            else found.copy(views = checked.views, dropped = checked.dropped, origin = res.executedOn.takeIf { quoted }),
                             statusMessage = when {
-                                checked == null || (checked.claims.isEmpty() && checked.dropped > 0) -> appContext.getString(R.string.contrast_unusable_answer)
-                                checked.claims.isEmpty() -> appContext.getString(R.string.contrast_nothing_to_compare)
-                                else -> null
+                                quoted -> null
+                                checked == null || checked.dropped > 0 -> appContext.getString(R.string.contrast_unusable_answer)
+                                else -> appContext.getString(R.string.contrast_nothing_to_compare)
                             }
                         )
                     }

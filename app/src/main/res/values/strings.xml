@@ -81,11 +81,11 @@
     <string name="ai_operation_cancelled">Operación cancelada</string>
     <string name="contrast_title">Contraste</string>
     <string name="contrast_verifiers">Verificadores</string>
-    <string name="contrast_different">En qué difieren</string>
-    <string name="contrast_added">Qué añaden otros medios</string>
-    <string name="contrast_citations">Citas</string>
+    <string name="contrast_opposes">Otra versión</string>
+    <string name="contrast_enriches">Amplían el contexto</string>
+    <string name="contrast_headlines">También lo cuentan</string>
     <string name="contrast_this_article">Este artículo</string>
-    <string name="contrast_nothing_to_compare">La IA no encontró nada que contrastar entre los textos de estos medios.</string>
+    <string name="contrast_nothing_to_compare">La IA no encontró en estos medios nada que amplíe o contraponga lo que lees. Quedan sus titulares.</string>
     <string name="factcheck_none_found">No encontré ninguna verificación sobre esto. No quiere decir que esté comprobado.</string>
     <string name="context_title">Contexto</string>
     <string name="context_nothing_found">No encontré noticias de otros días sobre este tema, así que no hay línea temporal.</string>
@@ -97,10 +97,9 @@
         <item quantity="many">En %d noticias sale el titular del medio: la frase de la IA no se pudo comprobar.</item>
         <item quantity="other">En %d noticias sale el titular del medio: la frase de la IA no se pudo comprobar.</item>
     </plurals>
-    <string name="contrast_shared">En qué coinciden</string>
-    <string name="contrast_footer">Las frases las escribe la IA; las citas están comprobadas, palabra por palabra, en el texto de cada medio. Toca una para leerla en su sitio.</string>
+    <string name="contrast_footer">La IA solo elige qué frases enseñar: no escribe ninguna. Cada una es literal y está comprobada en el texto de su medio. Tócala para leerla en su sitio.</string>
     <string name="contrast_not_enough_sources">Solo %1$s cuenta esta noticia entre tus fuentes y no apareció otro medio en internet. Sin al menos otro medio no hay contraste.</string>
-    <string name="contrast_unusable_answer">La IA no devolvió un contraste que se pueda comprobar con los textos. Inténtalo de nuevo.</string>
+    <string name="contrast_unusable_answer">La IA no eligió citas que se puedan comprobar en los textos. Quedan los titulares de cada medio.</string>
     <string name="source_profile_public_es">Medio público (España)</string>
     <string name="source_profile_public_at">Medio público (Austria)</string>
     <string name="source_profile_public_uk">Medio público (Reino Unido)</string>
@@ -674,6 +673,11 @@
     <string name="ask_outside_not_found">No lo encuentro en las páginas que he podido leer.</string>
     <string name="ask_outside_unverified">No se enseña: la respuesta traía datos que no están en las páginas consultadas.</string>
     <string name="ask_outside_single">Solo lo cuenta una fuente.</string>
+    <plurals name="contrast_dropped">
+        <item quantity="one">Se ha quitado %d cita que no está en el texto de su medio.</item>
+        <item quantity="many">Se han quitado %d citas que no están en el texto de su medio.</item>
+        <item quantity="other">Se han quitado %d citas que no están en el texto de su medio.</item>
+    </plurals>
     <plurals name="ask_outside_dropped">
         <item quantity="one">Se ha quitado %d frase que no se pudo comprobar.</item>
         <item quantity="many">Se han quitado %d frases que no se pudieron comprobar.</item>

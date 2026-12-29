@@ -77,7 +77,9 @@ class AiRoutingAndRedactorTest {
 
         tasks.forEach { task ->
             val enSpec = AiPromptBuilder.build(task, redactForCloud = false, outputLanguageCode = "en")
-            assertTrue("Missing English instruction for ${task::class.simpleName}", enSpec.systemPrompt.contains("English"))
+            // 2.9.0: Contrastar solo elige citas, que van en el idioma de su medio.
+            val language = if (task is AITaskType.ContrastSources) "in its original language" else "English"
+            assertTrue("Missing language instruction for ${task::class.simpleName}", enSpec.systemPrompt.contains(language))
             assertTrue("Missing nonce delimiter for ${task::class.simpleName}", enSpec.userPrompt.contains("<<<DATO-"))
         }
     }

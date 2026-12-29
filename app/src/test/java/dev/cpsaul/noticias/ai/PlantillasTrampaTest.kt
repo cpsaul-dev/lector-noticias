@@ -176,30 +176,23 @@ Cifras y plazos:
 
     // ---------- Contraste ----------
 
+    /** 2.9.0: la IA no escribe frases en Contrastar; lo que añada a la cita no se lee. */
     @Test
-    fun contrastChecksEachOutletAndJudgementWords() {
+    fun contrastIgnoresWhatTheAiWrites() {
         val candidates = listOf(
             ContrastCandidate(1, "Der Standard", ArticleEntity(id = "1", feedId = "f", title = a1Title, contentMarkdown = a1, url = "https://www.derstandard.at/x", publishedAt = 0L)),
             ContrastCandidate(2, "Kronen Zeitung", ArticleEntity(id = "2", feedId = "f", title = kTitle, contentMarkdown = k, url = "https://www.krone.at/x", publishedAt = 0L)),
             ContrastCandidate(3, "EFE", ArticleEntity(id = "3", feedId = "f", title = eTitle, contentMarkdown = e, url = "https://efe.com/x", publishedAt = 0L))
         )
-        val belastung = """{"fuente": 1, "cita": "Das kündigte Finanzminister Klaus Berger am Dienstag im Nationalrat an"}"""
-        val pensionen = """{"fuente": 2, "cita": "sollen die Pensionen 2027 nur um 2,1 Prozent steigen statt wie geplant um 2,7 Prozent"}"""
-        val efe = """{"fuente": 3, "cita": "presentó este martes un plan de ahorro de 2.400 millones de euros para 2027"}"""
-        val raw = """{"puntos": [
-  {"tipo": "coincide", "texto": "El Gobierno quiere ahorrar 2,4 mil millones de euros.", "citas": [$belastung, $efe]},
-  {"tipo": "coincide", "texto": "Las pensiones subirán solo un 2,1 %.", "citas": [$belastung, $pensionen]},
-  {"tipo": "anade", "texto": "Las pensiones subirán un 2,1 % en vez de un 2,7 %.", "citas": [$pensionen]},
-  {"tipo": "anade", "texto": "El sensacionalista Kronen Zeitung apela a la indignación.", "citas": [$pensionen]},
-  {"tipo": "anade", "texto": "El canciller Christian Stocker pactó el plan de ahorro.", "citas": [$efe]}
+        val raw = """{"visiones": [
+  {"tipo": "amplia", "fuente": 2, "cita": "sollen die Pensionen 2027 nur um 2,1 Prozent steigen", "texto": "El sensacionalista Kronen Zeitung apela a la indignación.", "medio": "Otro"},
+  {"tipo": "amplia", "fuente": 3, "cita": "El canciller Christian Stocker pactó el plan de ahorro"}
 ]}"""
-        val contrast = SourceContrastBuilder.parse(raw, candidates, "es")!!
-        assertEquals(
-            listOf("El Gobierno quiere ahorrar 2,4 mil millones de euros.", "Las pensiones subirán un 2,1 % en vez de un 2,7 %."),
-            contrast.claims.map { it.text }
-        )
-        assertEquals(3, contrast.dropped)
-        assertEquals(listOf("Der Standard", "EFE", "Kronen Zeitung"), contrast.citations.map { it.sourceName })
+        val contrast = SourceContrastBuilder.parse(raw, candidates)!!
+        assertEquals(1, contrast.dropped)
+        assertEquals(listOf("Kronen Zeitung", "EFE"), contrast.views.map { it.sourceName })
+        assertEquals("Wie die „Krone“ erfuhr, sollen die Pensionen 2027 nur um 2,1 Prozent steigen statt wie geplant um 2,7 Prozent.", contrast.views.first().quote)
+        assertFalse(contrast.toString().contains("sensacionalista"))
     }
 
     // ---------- Aprender ----------

@@ -27,9 +27,9 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.cpsaul.noticias.R
-import dev.cpsaul.noticias.ai.ClaimKind
-import dev.cpsaul.noticias.ai.ContrastCitation
+import dev.cpsaul.noticias.ai.OutletView
 import dev.cpsaul.noticias.ai.SourceContrast
+import dev.cpsaul.noticias.ai.ViewKind
 import dev.cpsaul.noticias.data.factcheck.FactCheckMatch
 import dev.cpsaul.noticias.data.factcheck.FactCheckRecheck
 import dev.cpsaul.noticias.data.factcheck.VerifierCoverage
@@ -43,30 +43,24 @@ import java.text.DateFormat
 import java.util.Date
 
 /**
- * «Contrastar» (2.9.0): primero lo que dicen los verificadores, sin IA; después lo que cuentan otros medios,
- * cada frase con sus citas [1] [2] [3], y al final las citas con su texto literal, su medio y su enlace.
+ * «Contrastar» (2.9.0): primero lo que dicen los verificadores, sin IA; después las visiones de otros medios,
+ * numeradas, con sus palabras y su enlace. No hay ninguna frase escrita por la IA: los rótulos son de la app.
  * Sobria, sin colores por medio ni etiquetas de sesgo.
  */
 @Composable
 fun SourceContrastCard(
     contrast: SourceContrast,
-    /** El artículo abierto: sus citas no llevan enlace, porque ya lo estás leyendo. */
     article: ArticleEntity,
     onOpenArticle: (ArticleEntity) -> Unit,
     modifier: Modifier = Modifier,
-    /** Qué IA redactó las frases; null si aún no hay ninguna. */
+    /** Qué IA eligió las citas; null si aún no hay ninguna. */
     originLabel: String? = null,
     /** Los medios encontrados en internet no están en la app: se abren en el navegador. */
     onOpenUrl: (String) -> Unit = {}
 ) {
     fun open(target: ArticleEntity) {
-        when {
-            target.id == article.id -> Unit
-            WebNewsSearch.isWebArticle(target) -> onOpenUrl(target.url)
-            else -> onOpenArticle(target)
-        }
+        if (WebNewsSearch.isWebArticle(target)) onOpenUrl(target.url) else onOpenArticle(target)
     }
-    val byNumber = remember(contrast.citations) { contrast.citations.associateBy { it.number } }
     Surface(
         shape = Fiordo.cornerCard,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -90,30 +84,20 @@ fun SourceContrastCard(
 
             VerifiersBlock(contrast.verifiers, article, onOpenUrl)
 
-            ClaimKind.entries.forEach { kind ->
-                val claims = contrast.claims.filter { it.kind == kind }
-                if (claims.isNotEmpty()) {
+            listOf(ViewKind.OPPOSES, ViewKind.ENRICHES, null).forEach { kind ->
+                val views = contrast.views.filter { it.kind == kind }
+                if (views.isNotEmpty()) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     SectionLabel(
                         stringResource(
                             when (kind) {
-                                ClaimKind.SHARED -> R.string.contrast_shared
-                                ClaimKind.DIFFERENT -> R.string.contrast_different
-                                ClaimKind.ADDED -> R.string.contrast_added
+                                ViewKind.OPPOSES -> R.string.contrast_opposes
+                                ViewKind.ENRICHES -> R.string.contrast_enriches
+                                null -> R.string.contrast_headlines
                             }
                         )
                     )
-                    claims.forEach { claim ->
-                        CitedText(claim.text, claim.citations, onOpen = { number -> byNumber[number]?.let { open(it.article) } })
-                    }
-                }
-            }
-
-            if (contrast.citations.isNotEmpty()) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                SectionLabel(stringResource(R.string.contrast_citations))
-                contrast.citations.forEach { citation ->
-                    CitationRow(citation, isCurrent = citation.article.id == article.id, onOpen = { open(citation.article) })
+                    views.forEach { view -> OutletViewRow(view, onOpen = { open(view.article) }) }
                 }
             }
 
@@ -162,23 +146,28 @@ private fun VerifierRow(number: Int, match: FactCheckMatch, onOpenUrl: (String) 
 }
 
 @Composable
-private fun CitationRow(citation: ContrastCitation, isCurrent: Boolean, onOpen: () -> Unit) {
-    val article = citation.article
+private fun OutletViewRow(view: OutletView, onOpen: () -> Unit) {
+    val article = view.article
     val fromWeb = WebNewsSearch.isWebArticle(article)
     // P4 (1.8.0): país e idioma de cada medio encontrado en internet.
     val scope = if (fromWeb) WebNewsSearch.scopeOf(article) else null
     val details = listOfNotNull(
-        stringResource(R.string.contrast_this_article).takeIf { isCurrent },
         article.publishedAt.takeIf { it > 0L }?.let { at -> remember(at) { DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(at)) } },
         stringResource(R.string.contrast_found_on_web).takeIf { fromWeb },
         scope?.let { countryName(it.first) },
         scope?.let { languageName(it.second) },
         SourceProfiles.forUrl(article.url)?.let { stringResource(it.label) }
     ).joinToString(" · ")
-    NumberedRow(citation.number, onOpen = onOpen.takeIf { !isCurrent }) {
-        SourceName(citation.sourceName, isLink = !isCurrent)
+    NumberedRow(view.number, onOpen = onOpen) {
+        SourceName(view.sourceName, isLink = true)
         if (details.isNotBlank()) SmallNote(details)
-        CitedQuote(citation.quote)
+        view.here?.let { here ->
+            SmallNote(stringResource(R.string.contrast_this_article))
+            CitedQuote(here)
+            SmallNote(view.sourceName)
+        }
+        // Sin cita queda el titular del medio, tal cual.
+        view.quote?.let { CitedQuote(it) } ?: Text(article.title, style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -238,9 +227,9 @@ private fun SectionLabel(text: String) {
 
 @Composable
 private fun ContrastNotes(contrast: SourceContrast) {
-    if (contrast.origin == null) return
+    if (contrast.views.isEmpty()) return
     contrast.sameText.forEach { names -> SmallNote(stringResource(R.string.coverage_same_text, names.joinToString(", "))) }
-    if (contrast.dropped > 0) SmallNote(pluralStringResource(R.plurals.ask_outside_dropped, contrast.dropped, contrast.dropped))
+    if (contrast.dropped > 0) SmallNote(pluralStringResource(R.plurals.contrast_dropped, contrast.dropped, contrast.dropped))
     if (contrast.webCount > 0) {
         SmallNote(pluralStringResource(R.plurals.contrast_web_note, contrast.webCount, contrast.webCount))
         SmallNote(stringResource(R.string.contrast_web_chosen_by_google))
@@ -251,7 +240,7 @@ private fun ContrastNotes(contrast: SourceContrast) {
         SmallNote(stringResource(R.string.contrast_all_web_one_country, countryName(contrast.webCountries.first())))
     }
     if (contrast.webCount == 0 && contrast.webFailed) SmallNote(stringResource(R.string.contrast_web_failed))
-    if (contrast.claims.isNotEmpty()) SmallNote(stringResource(R.string.contrast_footer))
+    if (contrast.origin != null) SmallNote(stringResource(R.string.contrast_footer))
 }
 
 /** Nombre del país en el idioma del móvil («AT» → «Austria»). */

@@ -137,9 +137,10 @@ class AiTemplatesPromptsTest {
             )
         }
         listOf(raw, "```json\n$raw\n```").forEach { response ->
-            val contrast = SourceContrastBuilder.parse(response, candidates, "es")
+            val contrast = SourceContrastBuilder.parse(response, candidates)
             assertTrue("No se pudo leer el ejemplo", contrast != null)
-            assertEquals(3, contrast!!.claims.size)
+            assertEquals(3, contrast!!.views.count { it.quote != null })
+            assertEquals(1, contrast.views.count { it.here != null })
             assertEquals(0, contrast.dropped)
         }
     }
