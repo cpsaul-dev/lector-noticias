@@ -992,4 +992,22 @@
     <string name="settings_fc_google_no_key">Falta la clave: ponla en «Configurar verificadores»</string>
     <string name="chatgpt_signin_notification">Iniciando sesión en ChatGPT…</string>
     <string name="chatgpt_signin_channel">Inicio de sesión en ChatGPT</string>
+    <!-- 2.8.1: la página de D'Voile en el navegador al terminar de iniciar sesión en ChatGPT -->
+    <string name="chatgpt_page_done_title">ChatGPT ya está conectado</string>
+    <string name="chatgpt_page_done_body">Con la IA de D\'Voile puedes:</string>
+    <string name="chatgpt_page_failed_title">No se ha podido conectar</string>
+    <string name="chatgpt_page_failed_body">Vuelve a D\'Voile e inténtalo otra vez en Ajustes › IA.</string>
+    <string name="chatgpt_page_working_title">Falta un momento</string>
+    <string name="chatgpt_page_working_body">Vuelve a D\'Voile: el inicio de sesión se termina allí.</string>
+    <string name="chatgpt_page_summary">Resumir</string>
+    <string name="chatgpt_page_summary_sub">Lo importante de una noticia, en pocas líneas</string>
+    <string name="chatgpt_page_translate">Traducir</string>
+    <string name="chatgpt_page_translate_sub">El titular y el artículo, en tu idioma</string>
+    <string name="chatgpt_page_ask">Preguntar</string>
+    <string name="chatgpt_page_ask_sub">Respuestas sacadas del propio artículo</string>
+    <string name="chatgpt_page_contrast">Contrastar</string>
+    <string name="chatgpt_page_contrast_sub">Cómo cuentan lo mismo otros medios</string>
+    <string name="chatgpt_page_learn">Aprender</string>
+    <string name="chatgpt_page_learn_sub">Palabras y frases explicadas mientras lees</string>
+    <string name="chatgpt_page_back">Volver a D\'Voile</string>
 </resources>
