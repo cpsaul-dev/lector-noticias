@@ -91,14 +91,10 @@ class ChatGptResponsesConnector(
         maxOutputTokens: Int,
         read: (contentType: String, body: String) -> T
     ): AIResult<T> {
-        val token = oauthManager.getValidAccessToken()
-        if (token.isNullOrBlank()) {
-            return if (oauthManager.session.value != null) {
-                AIResult.Error(AIException.RemoteError("ChatGPT: la sesión ha caducado. Vuelve a iniciar sesión en Ajustes › IA."))
-            } else {
-                // Elegido ChatGPT sin sesión: error claro, nunca otra fuente ni una respuesta inventada.
-                AIResult.Error(AIException.RemoteError("ChatGPT: no has iniciado sesión. Hazlo en Ajustes › IA."))
-            }
+        // Sin token: error claro (sin sesión, caducada o sin red), nunca otra fuente ni una respuesta inventada.
+        val token = when (val access = oauthManager.accessToken()) {
+            is ChatGptTokenResult.Valid -> access.token
+            is ChatGptTokenResult.Unavailable -> return AIResult.Error(AIException.RemoteError(access.message))
         }
 
         val preferred = selectedModelProvider().ifBlank { activeModel }

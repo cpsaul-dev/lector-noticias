@@ -195,7 +195,7 @@ object SourceContrastBuilder {
         is AIException.LocalModelOutOfMemory ->
             "El modelo local de AiHub no tiene memoria suficiente en este momento."
         is AIException.ExecutionTimeout ->
-            "La IA tardó demasiado en responder. Inténtalo de nuevo en unos segundos."
+            "${exception.sourceName ?: "La IA"} tardó demasiado en responder. Inténtalo de nuevo en unos segundos."
         is AIException.RemoteError -> AiOpinionLabeler.friendlyRemoteErrorMessage(exception.detail)
     }
 

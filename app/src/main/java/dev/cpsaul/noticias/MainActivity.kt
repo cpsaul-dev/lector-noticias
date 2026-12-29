@@ -1319,6 +1319,8 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     onBack = { currentRoute = AppRoute.Profile },
                     onOpenAbout = { currentRoute = AppRoute.About },
                     onStartChatGptSignIn = { viewModel.startChatGptSignIn(::openUrl) },
+                    onCancelChatGptSignIn = viewModel::cancelChatGptSignIn,
+                    onRefreshChatGptModels = viewModel::refreshChatGptModels,
                     onSignOutChatGpt = viewModel::signOutChatGpt,
                     onSelectAiSource = { mode ->
                         viewModel.setAiSourceMode(mode)

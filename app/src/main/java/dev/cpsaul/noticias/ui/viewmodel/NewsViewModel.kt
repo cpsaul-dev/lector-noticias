@@ -328,8 +328,8 @@ data class NewsUiState(
     val settings: AppSettingsState = AppSettingsState(),
     val cloudAllowedInAiHub: Boolean = false,
     val isAiReady: Boolean = false,
-    /** Estado de AiHub para Ajustes › IA: null si está conectada y lista; si no, el motivo. */
-    val aiHubStatus: String? = null,
+    /** Estado de AiHub para Ajustes › IA: null si está conectada y lista; si no, qué le falta. */
+    val aiHubIssue: dev.cpsaul.noticias.ai.AiHubIssue? = null,
     val aiHubInstalled: Boolean = false,
     val aiHubConnected: Boolean = false,
     val chatGptSession: ChatGptOAuthSession? = null,
@@ -864,7 +864,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                 it.copy(
                     cloudAllowedInAiHub = cloudGranted,
                     isAiReady = aiReady,
-                    aiHubStatus = aiHubConnector.unavailableReason(),
+                    aiHubIssue = aiHubConnector.issue(),
                     aiHubInstalled = hubAvailability !is NucleoAvailability.NotInstalled,
                     aiHubConnected = aiHubConnector.isPaired(),
                     savedErrorReportsCount = reports,
@@ -2070,37 +2070,48 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private var signInJob: Job? = null
+
     fun startChatGptSignIn(onLaunchBrowser: (String) -> Unit) {
         if (_uiState.value.isAuthInProgress) return
-        viewModelScope.launch {
+        signInJob = viewModelScope.launch {
             _uiState.update { it.copy(isAuthInProgress = true) }
-            when (val result = chatGptOAuthManager.signInWithLoopback(onLaunchBrowser = onLaunchBrowser)) {
+            dev.cpsaul.noticias.auth.ChatGptSignInService.start(appContext)
+            val result = try {
+                chatGptOAuthManager.signInWithLoopback(onLaunchBrowser = onLaunchBrowser)
+            } finally {
+                dev.cpsaul.noticias.auth.ChatGptSignInService.stop()
+                _uiState.update { it.copy(isAuthInProgress = false) }
+            }
+            when (result) {
                 is ChatGptAuthResult.Success -> {
                     preferences.setAiSourceMode(AiSourceMode.CHATGPT_OAUTH)
                     refreshDiagnosticsAndCloudState()
                     refreshChatGptModels()
                     _uiState.update {
                         it.copy(
-                            isAuthInProgress = false,
                             snackbarMessage = result.session.email?.let { mail -> "ChatGPT: $mail" }
                                 ?: appContext.getString(R.string.chatgpt_connected_msg)
                         )
                     }
                 }
                 is ChatGptAuthResult.Error -> {
-                    _uiState.update {
-                        it.copy(isAuthInProgress = false, snackbarMessage = result.message)
-                    }
+                    result.detail?.let { ErrorLog.record(appContext, "Iniciar sesión en ChatGPT", IllegalStateException(it)) }
+                    _uiState.update { it.copy(snackbarMessage = result.message) }
                 }
             }
         }
     }
 
+    /** Dejar de esperar al navegador (tocar la rueda en Ajustes). */
+    fun cancelChatGptSignIn() {
+        signInJob?.cancel()
+    }
+
     fun signOutChatGpt() {
+        // La fuente elegida no cambia (2.7.1): pasar a AiHub sin pedirlo rompía «una sola fuente, la que eliges».
         chatGptOAuthManager.signOut()
-        if (preferences.state.value.aiSourceMode == AiSourceMode.CHATGPT_OAUTH) {
-            preferences.setAiSourceMode(AiSourceMode.AIHUB)
-        }
+        _uiState.update { it.copy(chatGptModels = emptyList()) }
         refreshDiagnosticsAndCloudState()
         _uiState.update { it.copy(snackbarMessage = appContext.getString(R.string.chatgpt_disconnected_msg)) }
     }
@@ -2276,7 +2287,8 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         ErrorLog.record(appContext, "Aprender idiomas", e)
         return when (e) {
             is dev.cpsaul.noticias.learning.ai.LinguisticException.Typed ->
-                e.reason?.takeIf { it.isNotBlank() } ?: appContext.getString(R.string.ai_unavailable)
+                e.reason?.takeIf { it.isNotBlank() }?.let(dev.cpsaul.noticias.ai.AiOpinionLabeler::withoutTechnicalDetail)
+                    ?: appContext.getString(R.string.ai_unavailable)
             is dev.cpsaul.noticias.learning.ai.LinguisticException.Disabled ->
                 appContext.getString(R.string.learning_ai_disabled)
             is dev.cpsaul.noticias.learning.ai.LinguisticException.Timeout ->
@@ -2287,15 +2299,20 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun isAiDisabled() = preferences.state.value.aiSourceMode == AiSourceMode.DISABLED
+
     private fun describeAiError(exception: AIException): String = when (exception) {
-        is AIException.CloudPolicyBlocked ->
-            appContext.getString(R.string.ai_err_cloud_blocked)
+        is AIException.CloudPolicyBlocked -> appContext.getString(
+            if (isAiDisabled()) R.string.learning_ai_disabled else R.string.ai_err_cloud_blocked
+        )
         is AIException.OfflineAndCloudRequired ->
             appContext.getString(R.string.ai_err_offline_cloud)
-        is AIException.LocalModelOutOfMemory ->
-            appContext.getString(R.string.ai_err_no_engine)
+        is AIException.LocalModelOutOfMemory -> appContext.getString(
+            if (isAiDisabled()) R.string.learning_ai_disabled else R.string.ai_err_no_engine
+        )
         is AIException.ExecutionTimeout ->
-            appContext.getString(R.string.ai_err_timeout, (exception.timeoutMs / 1000L).toInt())
+            exception.sourceName?.let { "$it: " }.orEmpty() +
+                appContext.getString(R.string.ai_err_timeout, (exception.timeoutMs / 1000L).toInt())
         is AIException.RemoteError -> dev.cpsaul.noticias.ai.AiOpinionLabeler.friendlyRemoteErrorMessage(exception.detail)
     }
 
