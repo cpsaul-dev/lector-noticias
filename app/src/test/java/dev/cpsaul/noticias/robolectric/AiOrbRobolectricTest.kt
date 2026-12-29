@@ -53,7 +53,6 @@ class AiOrbRobolectricTest {
                     onSummarize = {},
                     onQuickAction = {},
                     onAnalyzeContrast = {},
-                    onCheckFactCheckers = {},
                     onStopAi = { stops++ }
                 )
             }
