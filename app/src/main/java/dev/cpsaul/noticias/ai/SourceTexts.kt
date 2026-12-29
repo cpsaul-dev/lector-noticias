@@ -67,14 +67,19 @@ data class SourceText(
 data class SourceQuote(val source: SourceText, val text: String?)
 
 /** Una búsqueda que propone la IA después de leer el artículo. */
-data class PlannedSearch(val query: String, val language: String)
+data class PlannedSearch(
+    val query: String,
+    val language: String,
+    /** País de la prensa en la que se busca («IN»); null para el habitual de ese idioma. */
+    val country: String? = null
+)
 
 /** Qué hay que buscar para «Contrastar» o «Contexto». [factCheckQuery] es para las webs de los verificadores. */
 data class SearchPlan(val searches: List<PlannedSearch>, val factCheckQuery: String) {
     companion object {
         const val MAX_SEARCHES = 4
         private const val MAX_QUERY_CHARS = 120
-        private val LANGUAGES = setOf("es", "en", "de")
+        private val LANGUAGES = setOf("es", "en", "de", "fr")
 
         /** null si la respuesta no trae ninguna búsqueda. */
         fun parse(raw: String, articleLanguage: String): SearchPlan? {
@@ -82,7 +87,8 @@ data class SearchPlan(val searches: List<PlannedSearch>, val factCheckQuery: Str
             val searches = AiJson.objects(obj.optJSONArray("busquedas")).mapNotNull { item ->
                 val query = clean(item.optString("texto"))
                 val language = item.optString("idioma").lowercase().take(2)
-                if (query.isBlank()) null else PlannedSearch(query, language.takeIf { it in LANGUAGES } ?: articleLanguage)
+                val country = AiJson.text(item, "pais").uppercase().takeIf { it.length == 2 }
+                if (query.isBlank()) null else PlannedSearch(query, language.takeIf { it in LANGUAGES } ?: articleLanguage, country)
             }.distinct().take(MAX_SEARCHES)
             if (searches.isEmpty()) return null
             return SearchPlan(searches, clean(obj.optString("verificadores")).ifBlank { searches.first().query })

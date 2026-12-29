@@ -82,9 +82,9 @@ class ContrastarContextoRobolectricTest {
     )
 
     private fun contrast(factChecks: Boolean = true) = SourceContrastBuilder.parse(
-        """{"visiones": [
-            {"postura": "Habrá menos pisos en alquiler", "texto": "Los propietarios creen que el límite hará que se retiren pisos.", "citas": [{"fuente": 2, "cita": "La patronal recurrirá la ley"}]},
-            {"postura": "La ley se queda corta", "texto": "Los inquilinos piden más vivienda pública.", "citas": [{"fuente": 3, "cita": ""}]}
+        """{"articulo": "La ley protege a los inquilinos.", "visiones": [
+            {"idea": "El tope ya vació el mercado una vez", "quien": "Propietarios", "texto": "El límite hará que se retiren pisos.", "cambia": "La ley puede dañar a quien alquila.", "citas": [{"fuente": 2, "cita": "La patronal recurrirá la ley"}]},
+            {"idea": "Sin vivienda pública no basta", "quien": "Asociación de inquilinos", "texto": "La ley se queda corta.", "cambia": "El tope solo no arregla el problema.", "citas": [{"fuente": 3, "cita": ""}]}
         ], "verificadores": ${if (factChecks) """[{"fuente": 8, "texto": "Circula que la ley permite ocupar pisos; es falso.", "cita": ""}]""" else "[]"}}""", sources
     )!!.copy(origin = ExecutionTarget.CHATGPT_OAUTH)
 
@@ -119,7 +119,7 @@ class ContrastarContextoRobolectricTest {
         showContrast(contrast())
         capture("90-contrastar")
         compose.onAllNodesWithText("Escrito por la IA").assertCountEquals(3)
-        val tops = listOf("Habrá menos pisos en alquiler", "Los propietarios creen que el límite hará que se retiren pisos.", "«La patronal recurrirá la ley»", "La ley se queda corta", "Verificadores")
+        val tops = listOf("El tope ya vació el mercado una vez", "Propietarios: El límite hará que se retiren pisos.", "Qué cambia en esta noticia: La ley puede dañar a quien alquila.", "«La patronal recurrirá la ley»", "Sin vivienda pública no basta", "Verificadores")
             .map { compose.onNodeWithText(it, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top }
         assertEquals(tops.sorted(), tops)
         compose.onNodeWithText("«La patronal recurrirá la ley»", useUnmergedTree = true).performScrollTo().performClick()
@@ -135,6 +135,14 @@ class ContrastarContextoRobolectricTest {
         showContrast(contrast(factChecks = false), ThemeMode.DARK)
         capture("90b-contrastar-oscuro")
         compose.onNodeWithText("No quiere decir que esté comprobado", substring = true).assertExists()
+    }
+
+    @Test
+    fun contrastar_sinNadaQueAporteLoDice() {
+        showContrast(SourceContrast(views = emptyList(), outletsRead = 8, origin = ExecutionTarget.CHATGPT_OAUTH))
+        capture("90c-contrastar-sin-nada")
+        compose.onNodeWithText("No encontré otros puntos de vista que aporten algo: la IA leyó textos de 8 medios", substring = true).assertExists()
+        compose.onAllNodesWithText("Escrito por la IA").assertCountEquals(0)
     }
 
     @Test

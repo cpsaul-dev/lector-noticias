@@ -66,12 +66,15 @@ class WebNewsSearch(
     }
 
     /**
-     * Páginas para «Contrastar»: los resultados de [searches] en las fechas de la noticia, uno por medio y
-     * alternando búsquedas para que ninguna llene los huecos. Lanza si no respondió ninguna.
+     * Páginas para «Contrastar»: cada búsqueda en los dos años anteriores a la noticia y también en sus fechas,
+     * una por medio y alternando. Hasta la 2.10.0 solo se miraban sus fechas y salían copias de la misma nota:
+     * los análisis y las posturas de cada parte suelen ser de antes. Lanza si no respondió ninguna.
      */
     suspend fun findViews(searches: List<PlannedSearch>, article: ArticleEntity, excludedDomains: Set<String>): List<ArticleEntity> =
         coroutineScope {
-            val hits = runAll(searches.map { scopeFor(it.language) to "${it.query} ${timeFilter(article.publishedAt)}" })
+            val day = dayOf(article)
+            fun all(filter: String) = searches.map { scopeFor(it.language, it.country) to "${it.query} $filter" }
+            val hits = runAll(all("after:${day.minusYears(2)} before:$day") + all(timeFilter(article.publishedAt)))
             interleave(hits)
                 .filter { (hit, _) -> SourceContrastBuilder.registrableDomain(hit.domain) !in excludedDomains }
                 .let { withoutRepeats(it, article) }
@@ -89,8 +92,7 @@ class WebNewsSearch(
      */
     suspend fun findRelated(searches: List<PlannedSearch>, article: ArticleEntity, pages: Int, max: Int): List<ArticleEntity> =
         coroutineScope {
-            val at = article.publishedAt.takeIf { it > 0L } ?: System.currentTimeMillis()
-            val day = java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneOffset.UTC).toLocalDate()
+            val day = dayOf(article)
             val hits = runAll(
                 searches.flatMap { search ->
                     listOf("${search.query} before:$day", "${search.query} before:${day.minusDays(30)}", search.query).map { query -> scopeFor(search.language) to query }
@@ -100,6 +102,10 @@ class WebNewsSearch(
                 async { (if (index < pages) page(hit, scope) else null) ?: headline(hit, scope) }
             }.awaitAll()
         }
+
+    private fun dayOf(article: ArticleEntity): java.time.LocalDate =
+        java.time.Instant.ofEpochMilli(article.publishedAt.takeIf { it > 0L } ?: System.currentTimeMillis())
+            .atZone(java.time.ZoneOffset.UTC).toLocalDate()
 
     /** Todas las búsquedas a la vez, cada una con sus resultados. Lanza si fallan todas. */
     private suspend fun runAll(searches: List<Pair<Scope, String>>): List<List<Pair<Hit, Scope>>> = coroutineScope {
@@ -182,7 +188,7 @@ class WebNewsSearch(
         const val WEB_ID_PREFIX = "web:"
         const val WEB_FEED_ID = "pulse-web"
         /** Páginas de otros medios que se mandan a la IA en «Contrastar». */
-        const val MAX_VIEW_PAGES = 8
+        const val MAX_VIEW_PAGES = 10
         private const val GOOGLE_NEWS_RSS = "https://news.google.com/rss/search"
         private const val GOOGLE_CONSENT = "SOCS=CAESEwgDEgk0ODE3Nzk3MjQaAmVuIAEaBgiA_LyaBg; CONSENT=PENDING+987"
         private const val BATCH_ENDPOINT = "https://news.google.com/_/DotsSplashUi/data/batchexecute"
@@ -205,9 +211,17 @@ class WebNewsSearch(
 
         fun isWebArticle(article: ArticleEntity): Boolean = article.id.startsWith(WEB_ID_PREFIX)
 
-        private fun scopeFor(language: String): Scope {
+        /** Ediciones de Google News que se pueden pedir, además de la de cada idioma. */
+        private val EDITIONS = mapOf(
+            "en" to setOf("US", "GB", "IN", "SG", "AU", "CA", "ZA", "IE"), "de" to setOf("DE", "AT", "CH"), "fr" to setOf("FR", "BE", "CH")
+        )
+
+        /** La edición del país si existe en ese idioma; si no, la de siempre. */
+        internal fun scopeFor(language: String, country: String? = null): Scope {
+            val code = language.lowercase().take(2)
             val (hl, gl) = regionFor(language)
-            return Scope(hl, gl, language.lowercase().take(2), foreign = false)
+            if (country == null || country == gl || country !in EDITIONS[code].orEmpty()) return Scope(hl, gl, code, foreign = false)
+            return Scope(if (code == "en") "en-$country" else code, country, code, foreign = false)
         }
 
         /** El primero de cada lista, luego el segundo de cada una… */
@@ -246,6 +260,7 @@ class WebNewsSearch(
         fun regionFor(language: String): Pair<String, String> = when (language.lowercase().take(2)) {
             "de" -> "de" to "AT"
             "en" -> "en-GB" to "GB"
+            "fr" -> "fr" to "FR"
             else -> "es" to "ES"
         }
 

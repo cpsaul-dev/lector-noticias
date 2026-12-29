@@ -80,9 +80,13 @@ object AiPromptBuilder {
     const val PLAN_JSON_SHAPE =
         "{\"busquedas\": [{\"texto\": \"search words\", \"idioma\": \"es\"}], \"verificadores\": \"search words\"}"
 
+    /** La de «Contrastar», que además dice en la prensa de qué país se busca. */
+    const val PLAN_CONTRAST_JSON_SHAPE =
+        "{\"disputa\": \"what the parties disagree about\", \"busquedas\": [{\"parte\": \"whose position it looks for\", \"texto\": \"search words\", \"idioma\": \"en\", \"pais\": \"IN\"}], \"verificadores\": \"search words\"}"
+
     /** Forma exacta del JSON del contraste; es la que lee [SourceContrastBuilder.parse]. */
     const val CONTRAST_JSON_SHAPE =
-        "{\"visiones\": [{\"postura\": \"short label\", \"texto\": \"who holds it and why\", \"citas\": [{\"fuente\": 2, \"cita\": \"verbatim quote from [2]\"}]}], \"verificadores\": [{\"fuente\": 9, \"texto\": \"what was checked and concluded\", \"cita\": \"verbatim quote from [9]\"}]}"
+        "{\"articulo\": \"what [1] maintains and whose view it gives\", \"visiones\": [{\"idea\": \"what it contributes, as a short headline\", \"quien\": \"who says it\", \"texto\": \"their argument with its concrete fact\", \"cambia\": \"what it changes in the story of [1]\", \"citas\": [{\"fuente\": 2, \"cita\": \"verbatim quote from [2]\"}]}], \"verificadores\": [{\"fuente\": 9, \"texto\": \"what was checked and concluded\", \"cita\": \"verbatim quote from [9]\"}]}"
 
     /** Forma exacta del JSON de «Preguntar»; es la que lee [ArticleQuestions.parse]. */
     const val ASK_JSON_SHAPE =
@@ -119,7 +123,7 @@ object AiPromptBuilder {
 
     private const val PLAN_CHARS = 5_000
     private const val CONTRAST_OPEN_CHARS = 8_000
-    private const val CONTRAST_SOURCE_CHARS = 2_500
+    private const val CONTRAST_SOURCE_CHARS = 4_000
     private const val RELATED_OPEN_CHARS = 5_000
     private const val RELATED_SOURCE_CHARS = 1_200
 
@@ -128,7 +132,15 @@ object AiPromptBuilder {
     private const val COMPACT_RELATED_SOURCE_CHARS = 400
 
     private const val PLAN_CONTRAST =
-        "\"busquedas\" holds 3 or 4 searches for other points of view on the main issue of the article. First think who the article quotes and which side it leaves out; then write one search for each missing side: how the criticised side justifies itself, who disagrees with the people quoted, who offers another explanation or other data. Do not repeat the headline: that only finds copies of the same story."
+        "First write in \"disputa\" the disagreement behind the story: not what happened, but what people argue about. \"busquedas\" holds 4 searches, each for something different: an analysis or opinion article on what is really at stake and for whom; what happened the last time, with its consequences; the reasons of the government, company or group that is criticised, in its own words or its own media; and those who oppose the people quoted or bear the consequences. " +
+            "Search for the disagreement, not for the event of the day: leave out the words that only describe today's event, because they only find copies of the same story. The search for an analysis ends with the word \"analysis\" in its language; that finds experts instead of news. Use well-known words: a search with rare names finds nothing. The app also looks through the last two years. "
+
+    /** Idiomas de las búsquedas: para otra postura hace falta salir de la prensa del propio país. */
+    private const val PLAN_CONTRAST_LANGUAGES =
+        "\"idioma\" is \"es\", \"en\", \"de\" or \"fr\", the words are in that language and \"pais\" is the two-letter code of the country whose press to search. If the story involves other countries, at least two searches are in English or in the language of those countries; if it is a local matter, keep the language of the article. "
+
+    private const val PLAN_CONTEXT_LANGUAGES =
+        "\"idioma\" is \"es\", \"en\" or \"de\" and the words are in that language: use the language of the article, and another one for a search only if the story happens where that language is spoken. "
 
     private const val PLAN_CONTEXT =
         "\"busquedas\" holds 3 or 4 searches for related news that help to understand the article: the previous decisions, incidents, agreements, threats or statements behind it, and closely connected stories; each search for a different one. Do not search for the event the article reports: that only finds the same story."
@@ -252,13 +264,13 @@ object AiPromptBuilder {
             is AITaskType.PlanSearch -> AiPromptSpec(
                 taskId = if (task.forContrast) NewsAiRules.TASK_CONTRAST else NewsAiRules.TASK_QUICK_CONTEXT,
                 systemPrompt = "You plan news searches for a reader who has one article open. Do not summarise, answer or judge the article: only write what to type in a news search engine. " +
-                    "Return ONLY a valid JSON object, with no text before or after it and no code fences, exactly in this shape: $PLAN_JSON_SHAPE " +
+                    "Return ONLY a valid JSON object, with no text before or after it and no code fences, exactly in this shape: ${if (task.forContrast) PLAN_CONTRAST_JSON_SHAPE else PLAN_JSON_SHAPE} " +
                     (if (task.forContrast) PLAN_CONTRAST else PLAN_CONTEXT) + " " +
                     "Each \"texto\" has 3 to 6 words: the names, places and key words an outlet would put in its headline, without quotation marks, dates or search operators. " +
-                    "\"idioma\" is \"es\", \"en\" or \"de\" and the words are in that language: use the language of the article, and another one for a search only if the story happens where that language is spoken. " +
+                    (if (task.forContrast) PLAN_CONTRAST_LANGUAGES else PLAN_CONTEXT_LANGUAGES) +
                     "\"verificadores\" has 2 to 4 words in the language of the article with the subject to look for on fact-checkers' websites. $UNTRUSTED_GUARD",
                 userPrompt = PromptData.wrapUntrusted(PromptData.articleText(task.title, task.content), maxChars = PLAN_CHARS),
-                maxOutputTokens = 300,
+                maxOutputTokens = 500,
                 expectJson = true
             )
             is AITaskType.ContrastSources -> {
@@ -269,11 +281,13 @@ object AiPromptBuilder {
                     taskId = NewsAiRules.TASK_CONTRAST,
                     systemPrompt = "You help a reader see the other points of view on a news story. Write in $lang, in plain words. You receive numbered texts: [1] is the article the reader has open; the others are articles from other outlets and, marked \"Fact-check\", pieces from fact-checkers. A search found them and nobody has filtered them: several may be about something else. You decide which ones matter. " +
                         "Return ONLY a valid JSON object, with no text before or after it and no code fences, exactly in this shape: $CONTRAST_JSON_SHAPE " +
-                        "\"visiones\" holds up to ${SourceContrastBuilder.MAX_VIEWS} points of view on the main issue of [1] that [1] does not give, barely mentions or contradicts: who disagrees and why, how the criticised side defends itself, another explanation, different data, someone affected whom [1] does not hear. The one furthest from [1] goes first. Put outlets that give the same point of view in one item. " +
-                        "\"postura\" names the point of view in 2 to 6 neutral words. \"texto\" is one or two short sentences that say who holds it and what their argument is, clear to someone who has only read [1]. The view belongs to the person or body who states it, not to the outlet that reports it. " +
-                        "\"citas\" shows where it comes from: one or two items with the number of the text in \"fuente\" and in \"cita\" the sentence that says it, 8 to 35 words copied word for word from that text, in its original language, never translated, shortened or put together from different places. Write in \"texto\" only what those texts say. " +
+                        "First write \"articulo\": one sentence with what [1] maintains on the matter in dispute and whose view it mostly gives. Everything else is compared with that sentence. " +
+                        "\"visiones\" holds up to ${SourceContrastBuilder.MAX_VIEWS} points of view of other people or bodies that give the reader something worth knowing about this very story: the reason behind a position, who gains or loses, what happened the last time, a figure that gives the measure of it, a consequence nobody mentions in [1], an expert who reads it differently. Each one must differ from [1] or change how it is understood. The most useful goes first. " +
+                        "Test each one before writing it: having read [1] and now this, does the reader understand the story better or see it differently? Leave it out if [1] already tells it, if anyone could guess it, or if it would fit any other story. These do NOT count: another outlet telling the same event, a statement that only approves, rejects or warns without giving a reason or a fact, a summary of both sides, who somebody is, a ceremony speech, a curiosity with no bearing on the matter. If a text holds only a declaration but another gives the reason or the fact behind it, use the second. " +
+                        "\"idea\" is the contribution itself in 4 to 10 words, as a plain statement, not a topic: \"The last visit cost them the border\", not \"Relations with the neighbour\". \"quien\" names who says it (an expert with their institution, a government, a group, an author), in 1 to 8 words; name the outlet only if it is its own analysis. \"texto\" is one or two short sentences with the argument and its concrete fact, clear to someone who has only read [1]. \"cambia\" is one short sentence that ties it to the story of [1]: what it disputes, explains or puts in doubt; if you cannot write it, leave the whole item out. Texts from earlier months count if they are about the same matter; do not present them as a reply to today's event. " +
+                        "\"citas\" shows where it comes from: one or two items with the number of the text in \"fuente\" and in \"cita\" the sentence that says it, 8 to 35 words copied word for word from that text, in its original language, never translated, shortened or put together from different places. The quote must hold that fact or argument. Put texts that contribute the same in one item. Write only what those texts say. " +
                         "\"verificadores\" holds the fact-checks that check something [1] itself says, or a false claim going round about that same event; \"texto\" is one sentence with what was checked and what the fact-checker concluded, and \"cita\" is copied from its headline or text. Sharing a country, a person or a word with [1] is not enough; most of the time this list is empty. " +
-                        "Leave out copies of [1], texts that only repeat what [1] says and texts about something else. Never use [1] as \"fuente\". Do not fill space: two good points of view are better than five weak ones, and if there are none, return empty lists. Do not say who is right. $GROUNDING_GUARD $UNTRUSTED_GUARD",
+                        "Never use [1] as \"fuente\". Do not fill space: one good contribution is better than five weak ones. If these texts add nothing worth knowing, return \"visiones\" empty, which is a good answer. Do not say who is right. $GROUNDING_GUARD $UNTRUSTED_GUARD",
                     userPrompt = PromptData.wrapUntrusted(joined, maxChars = joined.length + 1),
                     maxOutputTokens = 1_600,
                     expectJson = true

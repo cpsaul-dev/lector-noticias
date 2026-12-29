@@ -3,11 +3,15 @@ package dev.cpsaul.noticias.ai
 import dev.cpsaul.noticias.data.local.ArticleEntity
 import org.json.JSONObject
 
-/** Un punto de vista que no está en el artículo abierto. Lo escribe la IA; [quotes] dice de dónde sale. */
+/** Un punto de vista que aporta algo a la noticia. Lo escribe la IA; [quotes] dice de dónde sale. */
 data class ContrastView(
-    /** De qué postura se trata, en pocas palabras. */
-    val label: String,
+    /** Lo que aporta, como un titular corto. */
+    val idea: String,
+    /** Quién lo dice. */
+    val holder: String,
     val text: String,
+    /** Qué cambia en la noticia que se está leyendo. */
+    val bearing: String,
     val quotes: List<SourceQuote>
 )
 
@@ -28,7 +32,9 @@ data class SourceContrast(
     val webFailed: Boolean = false,
     val origin: ExecutionTarget? = null,
     /** Idioma del artículo si ningún verificador consultado publica en él. */
-    val verifierGap: String? = null
+    val verifierGap: String? = null,
+    /** Cuántos textos de otros medios leyó la IA. */
+    val outletsRead: Int = 0
 ) {
     val isEmpty: Boolean get() = views.isEmpty() && factChecks.isEmpty()
 }
@@ -40,7 +46,8 @@ object SourceContrastBuilder {
 
     /**
      * Lee la respuesta y pone a cada cita su texto de origen. Lo único que se exige es que el número sea de un
-     * texto que se mandó: sin él no habría enlace que abrir. null si la respuesta no es el JSON pedido.
+     * texto que se mandó, porque sin él no habría enlace que abrir, y que la IA diga qué cambia en la
+     * noticia: sin eso no aporta nada (2.10.1). null si la respuesta no es el JSON pedido.
      */
     fun parse(raw: String, sources: List<SourceText>): SourceContrast? {
         val obj = AiJson.objectIn(raw) ?: return null
@@ -51,8 +58,10 @@ object SourceContrastBuilder {
         return SourceContrast(
             views = AiJson.objects(views).mapNotNull { item ->
                 val text = AiJson.text(item, "texto")
+                val bearing = AiJson.text(item, "cambia")
                 val quotes = AiJson.objects(item.optJSONArray("citas")).mapNotNull(::quote).distinct()
-                if (text.isBlank() || quotes.isEmpty()) null else ContrastView(AiJson.text(item, "postura"), text, quotes)
+                if (text.isBlank() || bearing.isBlank() || quotes.isEmpty()) null
+                else ContrastView(AiJson.text(item, "idea"), AiJson.text(item, "quien"), text, bearing, quotes)
             }.take(MAX_VIEWS),
             factChecks = AiJson.objects(obj.optJSONArray("verificadores")).mapNotNull { item ->
                 val text = AiJson.text(item, "texto")

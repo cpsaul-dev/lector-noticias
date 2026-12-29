@@ -53,7 +53,7 @@ class P0PromptsTest {
         listOf(newsTasks[1], newsTasks[2]).forEach { task ->
             val spec = AiPromptBuilder.build(task)
             assertTrue(spec.expectJson)
-            listOf("nobody has filtered them", "You decide which ones matter", "Never use [1] as \"fuente\"", "return empty lists")
+            listOf("nobody has filtered them", "You decide which ones matter", "Never use [1] as \"fuente\"", "empty")
                 .forEach { assertTrue("falta «$it»", spec.systemPrompt.contains(it)) }
             listOf(
                 "[1] Source: Diario Uno\nPublished: 2026-11-30\nLink: https://uno.example/a\nHeadline: Titular abierto\nText: Texto abierto",
@@ -65,6 +65,9 @@ class P0PromptsTest {
         assertTrue(contrast.contains(AiPromptBuilder.CONTRAST_JSON_SHAPE))
         assertTrue(contrast.contains("copied word for word from that text, in its original language"))
         assertTrue(contrast.contains("Do not say who is right"))
+        // 2.10.1 (Saúl): tiene que aportar algo interesante sobre esta noticia, no repetirla ni decir lo que ya se supone.
+        listOf("First write \"articulo\"", "another outlet telling the same event", "if anyone could guess it", "without giving a reason or a fact", "if you cannot write it, leave the whole item out", "return \"visiones\" empty")
+            .forEach { assertTrue("falta «$it»", contrast.contains(it)) }
         val related = AiPromptBuilder.build(newsTasks[1]).systemPrompt
         assertTrue(related.contains(AiPromptBuilder.RELATED_JSON_SHAPE))
         assertTrue(related.contains("if there are not at least 3 clear steps, leave it empty"))
@@ -82,7 +85,8 @@ class P0PromptsTest {
     fun thePlanAsksForMissingViewsOrForBackground() {
         val contrast = AiPromptBuilder.build(AITaskType.PlanSearch("a", "Titular", "Texto", forContrast = true))
         assertEquals(NewsAiRules.TASK_CONTRAST, contrast.taskId)
-        assertTrue(contrast.systemPrompt.contains("other points of view"))
+        assertTrue(contrast.systemPrompt.contains("Search for the disagreement, not for the event of the day"))
+        assertTrue(contrast.systemPrompt.contains("at least two searches are in English"))
         assertTrue(contrast.userPrompt.contains("Title: Titular"))
         val context = AiPromptBuilder.build(AITaskType.PlanSearch("a", "Titular", "Texto", forContrast = false))
         assertEquals(NewsAiRules.TASK_QUICK_CONTEXT, context.taskId)

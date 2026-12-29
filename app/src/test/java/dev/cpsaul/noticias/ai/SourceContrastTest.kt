@@ -21,12 +21,13 @@ class SourceContrastTest {
     fun everyViewKeepsItsTextAndTheOutletOfEachQuote() {
         val contrast = parse(
             """```json
-            {"visiones": [{"postura": "Los caseros se oponen", "texto": "Creen que habrá menos pisos.", "citas": [{"fuente": 3, "cita": "«Habrá menos pisos»"}, {"fuente": 2, "cita": ""}]}],
+            {"articulo": "La ley protege a los inquilinos.", "visiones": [{"idea": "El tope ya vació el mercado una vez", "quien": "Los caseros", "texto": "Creen que habrá menos pisos.", "cambia": "La ley puede dañar a quien alquila.", "citas": [{"fuente": 3, "cita": "«Habrá menos pisos»"}, {"fuente": 2, "cita": ""}]}],
              "verificadores": [{"fuente": 4, "texto": "El verificador lo da por falso.", "cita": "No es cierto"}]}
             ```"""
         )!!
         val view = contrast.views.single()
-        assertEquals("Los caseros se oponen" to "Creen que habrá menos pisos.", view.label to view.text)
+        assertEquals(listOf("El tope ya vació el mercado una vez", "Los caseros", "Creen que habrá menos pisos.", "La ley puede dañar a quien alquila."),
+            listOf(view.idea, view.holder, view.text, view.bearing))
         assertEquals(listOf("https://m3.example/a" to "Habrá menos pisos", "https://m2.example/a" to null), view.quotes.map { it.source.url to it.text })
         assertEquals("Falso", contrast.factChecks.single().quote.source.verdict)
     }
@@ -34,7 +35,7 @@ class SourceContrastTest {
     /** Lo decidió Saúl: la cita se enseña aunque no esté en el texto; lo comprueba quien lee, con el enlace. */
     @Test
     fun quotesAreNotChecked() {
-        val view = parse("""{"visiones": [{"postura": "x", "texto": "Dice 900 millones.", "citas": [{"fuente": 2, "cita": "frase que no está en el texto"}]}]}""")!!.views.single()
+        val view = parse("""{"visiones": [{"quien": "x", "texto": "Dice 900 millones.", "cambia": "y", "citas": [{"fuente": 2, "cita": "frase que no está en el texto"}]}]}""")!!.views.single()
         assertEquals("frase que no está en el texto", view.quotes.single().text)
     }
 
@@ -51,16 +52,23 @@ class SourceContrastTest {
     @Test
     fun aSourceThatWasNotSentHasNoLink() {
         val contrast = parse(
-            """{"visiones": [{"postura": "a", "texto": "t", "citas": [{"fuente": 9, "cita": "c"}]}, {"postura": "b", "texto": "t", "citas": [{"fuente": 1, "cita": "c"}]},
-            {"postura": "c", "texto": "t", "citas": []}], "verificadores": [{"fuente": 8, "texto": "t"}]}"""
+            """{"visiones": [{"quien": "a", "texto": "t", "cambia": "z", "citas": [{"fuente": 9, "cita": "c"}]}, {"quien": "b", "texto": "t", "cambia": "z", "citas": [{"fuente": 1, "cita": "c"}]},
+            {"quien": "c", "texto": "t", "cambia": "z", "citas": []}], "verificadores": [{"fuente": 8, "texto": "t"}]}"""
         )!!
         assertTrue(contrast.isEmpty)
+    }
+
+    /** 2.10.1 (Saúl): un trozo de la misma noticia no aporta nada; la IA tiene que decir qué cambia. */
+    @Test
+    fun withoutSayingWhatItChangesItIsLeftOut() {
+        val contrast = parse("""{"visiones": [{"quien": "Un abad", "texto": "La ceremonia une al país.", "cambia": "", "citas": [{"fuente": 2, "cita": "c"}]}]}""")!!
+        assertTrue(contrast.views.isEmpty())
     }
 
     @Test
     fun anAnswerThatIsNotTheJsonIsNull() {
         assertNull(parse("No encontré puntos de vista distintos."))
-        assertNull(parse("""{"visiones": [{"postura": "cortada", "texto": "sin acab"""))
+        assertNull(parse("""{"visiones": [{"texto": "cortada", "texto": "sin acab"""))
         assertTrue(parse("""{"visiones": [], "verificadores": []}""")!!.isEmpty)
     }
 
@@ -85,6 +93,8 @@ class SourceContrastTest {
         )!!
         assertEquals(listOf("caseros ley vivienda" to "es", "housing law Spain" to "en", "Mieten" to "de"), plan.searches.map { it.query to it.language })
         assertEquals("ley vivienda", plan.factCheckQuery)
+        val abroad = SearchPlan.parse("""{"busquedas": [{"texto": "rent cap landlords", "idioma": "en", "pais": "in"}, {"texto": "loyers", "idioma": "fr", "pais": null}]}""", "es")!!
+        assertEquals(listOf("en" to "IN", "fr" to null), abroad.searches.map { it.language to it.country })
         assertNull(SearchPlan.parse("no sé", "es"))
         assertEquals("Titular de la noticia", SearchPlan.byHeadline("«Titular de la noticia»", "es").searches.single().query)
     }
