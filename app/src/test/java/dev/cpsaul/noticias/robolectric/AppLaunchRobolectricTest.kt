@@ -19,6 +19,7 @@ import dev.cpsaul.noticias.MainActivity
 import dev.cpsaul.noticias.R
 import dev.cpsaul.noticias.data.local.NewsDatabase
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.ExternalResource
@@ -95,10 +96,20 @@ class AppLaunchRobolectricTest {
         pill(R.string.nav_learn).assertIsDisplayed()
     }
 
+    /** Solo los que se ven: el pager deja compuestas las páginas vecinas. */
+    private fun visibleSearchIcons() =
+        compose.onAllNodesWithContentDescription(text(R.string.search_open)).let { nodes ->
+            nodes.fetchSemanticsNodes().indices.map { nodes[it] }.filter { it.isDisplayed() }
+        }
+
     @Test
     fun searchScreenOpensFromHeaderIcon() {
         compose.waitForIdle()
-        compose.onAllNodesWithContentDescription(text(R.string.search_open)).onFirst().performClick()
+        // 2.5.4 (Saúl): en Portada no hay icono de búsqueda; en Artículos sigue.
+        assertTrue("Portada no lleva Buscar", visibleSearchIcons().isEmpty())
+        pill(R.string.nav_feed).performClick()
+        compose.waitForIdle()
+        visibleSearchIcons().first().performClick()
         compose.waitForIdle()
         compose.onAllNodesWithText(text(R.string.nav_search)).onFirst().assertExists()
     }
