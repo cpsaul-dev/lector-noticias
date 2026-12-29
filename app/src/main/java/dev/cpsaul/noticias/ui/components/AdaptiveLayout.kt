@@ -1,16 +1,23 @@
 package dev.cpsaul.noticias.ui.components
 
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridItemScope
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -19,11 +26,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
@@ -123,10 +132,15 @@ internal fun NewsList(
     columns: Int = LocalAdaptiveLayout.current.newsColumns,
     /** Hueco entre columnas. */
     columnGap: Dp = 0.dp,
+    /** Las noticias en orden, si son lo único de la lista: al cambiar, la lista sigue arriba o donde se leía. */
+    order: List<Any> = emptyList(),
     content: NewsListScope.() -> Unit
 ) {
     val position = rememberSaveable(saver = NewsListPosition.Saver) { NewsListPosition(0, 0) }
     remember(columns) { position.use(grid = columns > 1) }
+    // Compose sigue a la noticia que estaba primera: las nuevas quedaban escondidas encima y, en la
+    // cuadrícula, la principal pasaba de golpe a tarjeta (2.5.3).
+    remember(order) { order.also { Snapshot.withoutReadObservation { position.reordered(it) } } }
     if (columns <= 1) {
         LazyColumn(
             state = position.list,
@@ -146,20 +160,52 @@ internal fun NewsList(
 }
 
 private class ColumnNews(private val scope: LazyListScope) : NewsListScope {
-    override fun wide(key: Any?, content: @Composable () -> Unit) = scope.item(key = key) { content() }
+    override fun wide(key: Any?, content: @Composable () -> Unit) = scope.item(key = key) {
+            Box(Modifier.animateItem(newsFadeIn, newsMove, newsFadeOut), propagateMinConstraints = true) { content() }
+        }
     override fun <T> news(items: List<T>, key: (T) -> Any, content: @Composable (T) -> Unit) =
-        scope.items(items, key = key, contentType = { "article_row" }) { content(it) }
-    override fun lead(key: Any, columns: Int, content: @Composable () -> Unit) = scope.item(key = key) { content() }
+        scope.items(items, key = key, contentType = { "article_row" }) {
+            Box(Modifier.animateItem(newsFadeIn, newsMove, newsFadeOut), propagateMinConstraints = true) { content(it) }
+        }
+    override fun lead(key: Any, columns: Int, content: @Composable () -> Unit) = scope.item(key = key) {
+            Box(Modifier.animateItem(newsFadeIn, newsMove, newsFadeOut), propagateMinConstraints = true) { content() }
+        }
 }
 
+/**
+ * En la cuadrícula la clave lleva el sitio: si una noticia cambia de sitio, la que había en cada hueco se
+ * funde con la que llega. Si se movieran, las tarjetas se cruzarían unas por encima de otras.
+ */
 private class GridNews(private val scope: LazyGridScope) : NewsListScope {
+    private var before = 0
+
     override fun wide(key: Any?, content: @Composable () -> Unit) =
-        scope.item(key = key, span = { GridItemSpan(maxLineSpan) }) { content() }
-    override fun <T> news(items: List<T>, key: (T) -> Any, content: @Composable (T) -> Unit) =
-        scope.items(items, key = key, contentType = { "article_row" }) { content(it) }
+        scope.item(key = key, span = { GridItemSpan(maxLineSpan) }) { Cell(content) }
+
+    override fun <T> news(items: List<T>, key: (T) -> Any, content: @Composable (T) -> Unit) {
+        val start = before
+        before += items.size
+        scope.itemsIndexed(items, key = { i, it -> "${key(it)}@${start + i}" }, contentType = { _, _ -> "article_row" }) { _, it ->
+            Cell { content(it) }
+        }
+    }
+
     override fun lead(key: Any, columns: Int, content: @Composable () -> Unit) =
-        scope.item(key = key, span = { GridItemSpan(columns.coerceAtMost(maxLineSpan)) }) { content() }
+        scope.item(key = "$key@lead", span = { GridItemSpan(columns.coerceAtMost(maxLineSpan)) }) { Cell(content) }
+
+    @Composable
+    private fun LazyGridItemScope.Cell(content: @Composable () -> Unit) =
+        Box(Modifier.animateItem(newsFadeIn, newsMove, newsFadeOut), propagateMinConstraints = true) { content() }
 }
+
+internal const val NEWS_FADE_IN_MS = 300
+internal const val NEWS_FADE_OUT_MS = 250
+
+/** Cómo llega, se va y se aparta una noticia cuando la lista cambia: sin saltos (2.5.3). */
+private val newsFadeIn: FiniteAnimationSpec<Float> = tween(NEWS_FADE_IN_MS)
+private val newsFadeOut: FiniteAnimationSpec<Float> = tween(NEWS_FADE_OUT_MS)
+private val newsMove: FiniteAnimationSpec<IntOffset> =
+    spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = IntOffset.VisibilityThreshold)
 
 /** Dónde está la lista, compartido entre la columna y la cuadrícula. */
 private class NewsListPosition(index: Int, offset: Int) {
@@ -174,6 +220,24 @@ private class NewsListPosition(index: Int, offset: Int) {
         // La ventana cambió de ancho sin recrear la pantalla: la otra lista se coloca en el mismo sitio.
         if (grid) this.grid.requestScrollToItem(list.firstVisibleItemIndex) else list.requestScrollToItem(this.grid.firstVisibleItemIndex)
         return grid
+    }
+
+    private var order: List<Any> = emptyList()
+
+    /** Cambian las noticias: arriba del todo sigue arriba; más abajo, en la que se estaba viendo. */
+    fun reordered(now: List<Any>) {
+        val before = order
+        order = now
+        if (usesGrid == true) {
+            val index = grid.firstVisibleItemIndex
+            val offset = grid.firstVisibleItemScrollOffset
+            if (index == 0 && offset == 0) return grid.requestScrollToItem(0)
+            // Con el sitio en la clave, la cuadrícula no la encuentra sola.
+            val seen = before.getOrNull(index)?.let(now::indexOf) ?: -1
+            if (seen >= 0 && seen != index) grid.requestScrollToItem(seen, offset)
+        } else if (list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0) {
+            list.requestScrollToItem(0)
+        }
     }
 
     companion object {

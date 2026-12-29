@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
@@ -28,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -118,6 +120,23 @@ private fun Brand(title: String, isSyncing: Boolean, modifier: Modifier) {
 }
 
 private val TAB_PADDING = 14.dp
+private val DIVIDER_WIDTH = 1.dp
+private val DIVIDER_SPACE = Fiordo.gapSmall * 2 + DIVIDER_WIDTH
+
+/**
+ * 1 si la palabra de la pestaña [index] cabe entera en la fila; baja hasta 0 en cuanto el borde la toca, así
+ * que nunca se ve cortada («Tecn», «lemania»), ni quieta ni mientras la fila se mueve.
+ */
+private fun LazyListState.wholeWordAlpha(index: Int, startInset: Float, endInset: Float): Float {
+    val info = layoutInfo
+    val item = info.visibleItemsInfo.firstOrNull { it.index == index } ?: return 1f
+    val left = item.offset + startInset - info.viewportStartOffset
+    val right = info.viewportEndOffset - (item.offset + item.size - endInset)
+    return edgeAlpha(left, right, fade = endInset)
+}
+
+/** Opacidad de una palabra según lo que le falta a cada lado para tocar el borde (negativo: ya cortada). */
+internal fun edgeAlpha(left: Float, right: Float, fade: Float): Float = (minOf(left, right) / fade).coerceIn(0f, 1f)
 
 @Composable
 private fun Tabs(
@@ -149,12 +168,23 @@ private fun Tabs(
                 modifier = rowModifier.fillMaxWidth().height(TAB_HEIGHT).selectableGroup().testTag(TOP_TABS_TAG)
             ) {
                 items(tabs.size) { index ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (index == 1 || index == tabs.lastIndex) {
+                    val divided = index == 1 || index == tabs.lastIndex
+                    Row(
+                        modifier = Modifier.graphicsLayer {
+                            // Solo palabras enteras: la que no cabe se desvanece al llegar al borde (2.5.3).
+                            alpha = if (index == selected) 1f else rowState.wholeWordAlpha(
+                                index = index,
+                                startInset = (if (divided) TAB_PADDING + DIVIDER_SPACE else TAB_PADDING).toPx(),
+                                endInset = TAB_PADDING.toPx()
+                            )
+                        },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (divided) {
                             Box(
                                 modifier = Modifier
                                     .padding(horizontal = Fiordo.gapSmall)
-                                    .width(1.dp)
+                                    .width(DIVIDER_WIDTH)
                                     .height(20.dp)
                                     .background(MaterialTheme.colorScheme.outlineVariant)
                             )

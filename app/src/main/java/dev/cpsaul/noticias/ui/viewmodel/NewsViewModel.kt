@@ -73,8 +73,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -695,6 +697,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             var lastRanks: Map<String, Int> = emptyMap()
             var lastFeedCategories: Map<String, String> = emptyMap()
             var cached: ArticleDerived? = null
+            val syncHold = SyncListHold()
             combine(
                 repository.observeFeeds(),
                 repository.observeArticles(),
@@ -704,10 +707,13 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             ) { feeds, articles, bookmarked, settings, session ->
                 Tuple5(feeds, articles, bookmarked, settings, session)
             }
+                // 2.5.3: al acabar la sincronización hay que volver a pasar por aquí para enseñar lo que esperaba.
+                .combine(syncingForLists()) { data, syncing -> data to syncing }
                 // 1.33.0: pasar las filas de Room a artículos (1.500) ya no ocurre en el hilo principal.
                 .flowOn(Dispatchers.Default)
                 .conflate()
-                .collect { (feeds, articles, bookmarked, settings, session) ->
+                .collect { (data, syncing) ->
+                val (feeds, articles, bookmarked, settings, session) = data
                 val previous = _uiState.value
                 val derived = withContext(Dispatchers.Default) {
                     // Mismos datos, misma instancia: así Compose no vuelve a pintar las listas enteras.
@@ -720,16 +726,18 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                         .filter { RecipeFeeds.isRecipeFeed(it.category, it.url, FeedCatalog.recipeSourceUrls) }
                         .map { it.id }.toSet()
                     // 1.31.0: lo que cada medio tiene arriba en su feed (solo si su orden es editorial).
-                    val ranks = dev.cpsaul.noticias.data.local.FeedProminenceStore.get(appContext).ranks()
+                    // 2.5.3: durante la sincronización las listas no cambian con cada fuente; lo nuevo entra junto.
+                    val listed = syncHold.pick(articles, syncing, System.currentTimeMillis())
+                    val ranks = if (listed.isHeld) lastRanks else dev.cpsaul.noticias.data.local.FeedProminenceStore.get(appContext).ranks()
                     val reuse = cached?.takeIf {
-                        articles === lastArticles && recipeFeedIds == lastRecipeFeedIds &&
+                        listed.articles === lastArticles && recipeFeedIds == lastRecipeFeedIds &&
                             ranks == lastRanks && feedCategories == lastFeedCategories
                     }
                     val result = reuse ?: run {
                         // 1.15.0: la opinión va aparte de la noticia (sección «Opinión» en Artículos) y no
                         // entra en la Portada. Se reconoce por la sección de la dirección o el titular, sin IA.
                         val (newsArticles, opinionIds) =
-                            dev.cpsaul.noticias.domain.engine.PortadaSelection.split(articles, recipeFeedIds)
+                            dev.cpsaul.noticias.domain.engine.PortadaSelection.split(listed.articles, recipeFeedIds)
                         // Clustering is O(n²); only recent articles matter for story groups.
                         val clusterInput = newsArticles.take(MAX_CLUSTERED_ARTICLES)
                         val clusterKey = clusterInput.map { it.id }
@@ -745,10 +753,10 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                             stories = stories,
                             clusters = c,
                             opinionIds = opinionIds,
-                            sections = dev.cpsaul.noticias.ui.screens.buildArticleSections(articles, feedCategories, opinionIds)
+                            sections = dev.cpsaul.noticias.ui.screens.buildArticleSections(listed.articles, feedCategories, opinionIds)
                         )
                     }
-                    lastArticles = articles
+                    lastArticles = listed.articles
                     lastRecipeFeedIds = recipeFeedIds
                     lastRanks = ranks
                     lastFeedCategories = feedCategories
@@ -783,6 +791,17 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                 // mucho cada medio segundo y lo que llegue entretanto se junta en el siguiente.
                 if (_uiState.value.isSyncing) kotlinx.coroutines.delay(SYNC_UI_INTERVAL_MS)
             }
+        }
+    }
+
+    /** Si las listas deben esperar: hasta un momento después de acabar, porque Room avisa de lo último algo más tarde. */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private fun syncingForLists(): kotlinx.coroutines.flow.Flow<Boolean> {
+        var before = false
+        return _uiState.map { it.isSyncing }.distinctUntilChanged().transformLatest { syncing ->
+            if (before && !syncing) kotlinx.coroutines.delay(SYNC_SETTLE_MS)
+            before = syncing
+            emit(syncing)
         }
     }
 
@@ -4181,6 +4200,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
 
         /** Intervalo mínimo entre repintados de las listas mientras se sincroniza (1.33.0). */
         const val SYNC_UI_INTERVAL_MS = 500L
+        const val SYNC_SETTLE_MS = 300L
         const val FULL_BODY_CACHE = 24
 
         /** Más que lo que dura la animación de abrir o pasar de artículo. */

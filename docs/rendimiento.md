@@ -127,3 +127,11 @@ Todo `HorizontalPager` va dentro de `PagerGestureSlop` ([`PagerGestures.kt`](../
 - **El hueco de abajo no cambia al deslizar.** `LocalNowPlayingInset` depende de que haya algo cargado o en cola, no de si la barra se ve, para no rehacer la lista del lector a mitad de gesto.
 - **Las tarjetas no leen la cola.** El menú la consulta al abrirse (`LocalListenQueue`), así que añadir una noticia no repinta la lista.
 - **La lista de «Lectura continua» se fija al pulsar «Escuchar».** La página del lector solo pasa sola si estaba en el artículo que acaba (`ListenAdvance`).
+
+## 10. Noticias nuevas sin saltos (2.5.3)
+
+- **Entran juntas.** Mientras se sincroniza, Portada y las categorías conservan las noticias que había, al día en lo leído, guardado, borrado y las fotos. Las nuevas entran al acabar o, si se alarga, cada 8 s ([`SyncListHold`](../app/src/main/java/dev/cpsaul/noticias/ui/viewmodel/SyncListHold.kt)). Antes las listas se recolocaban hasta dos veces por segundo. La primera carga no espera.
+- **Con animación.** En una columna las nuevas aparecen y empujan a las demás; en la cuadrícula y en la Portada compuesta, cada hueco se funde.
+- **Arriba del todo, la lista sigue arriba**; más abajo, en la noticia que se veía (`order` en `NewsList`).
+- **Las fotos guardan su sitio** en todas las tarjetas y aparecen con un fundido corto (`PhotoInPlace`). En el móvil el titular se estrechaba de golpe al cargar la miniatura.
+- **Tests:** `SyncListHoldTest` y `NewsListArrivalRobolectricTest`.
