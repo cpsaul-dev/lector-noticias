@@ -104,15 +104,11 @@
     <string name="factcheck_checking">Comprobando afirmaciones…</string>
     <string name="factcheck_open_source">Ver verificación</string>
     <string name="settings_section_factcheck">VERIFICACIÓN DE NOTICIAS</string>
-    <string name="settings_fc_offline">Catálogo ClaimReview offline</string>
-    <string name="settings_fc_offline_sub">Data Commons / Schema.org en tu móvil</string>
-    <string name="settings_fc_fullfact">Full Fact API</string>
-    <string name="settings_fc_fullfact_sub">Detección y cruce NLP de afirmaciones</string>
-    <string name="settings_fc_google">Google Fact Check Tools API</string>
-    <string name="settings_fc_google_sub">Consulta remota de veredictos ClaimReview</string>
-    <string name="settings_fc_config_dialog">Configurar APIs de verificación</string>
-    <string name="settings_fc_fullfact_endpoint">Endpoint Full Fact</string>
-    <string name="settings_fc_fullfact_token">Token Full Fact (opcional)</string>
+    <string name="settings_fc_offline">Verificaciones en el móvil</string>
+    <string name="settings_fc_offline_sub">Guarda las de los verificadores y las cruza con tus noticias</string>
+    <string name="settings_fc_google">Google Fact Check</string>
+    <string name="settings_fc_google_sub">Busca también ahí, con tu clave</string>
+    <string name="settings_fc_config_dialog">Configurar verificadores</string>
     <string name="settings_fc_google_key">Clave Google Fact Check (opcional)</string>
     <string name="settings_fc_dump_url">URL dump JSON-LD ClaimReview</string>
 
@@ -121,18 +117,14 @@
     <string name="ai_open_settings">Ajustes de IA</string>
     <string name="ai_origin_on_device">En el móvil</string>
     <string name="ai_origin_cloud">Nube</string>
-    <string name="ai_origin_chatgpt">ChatGPT (OAuth)</string>
-    <string name="settings_section_account">CUENTA Y CONEXIONES</string>
-    <string name="settings_chatgpt_title">Continuar con ChatGPT</string>
-    <string name="settings_chatgpt_connected">Conectado</string>
-    <string name="settings_chatgpt_disconnected">Sin conectar</string>
-    <string name="settings_chatgpt_sub">Inicia sesión para usar tu plan de ChatGPT</string>
+    <string name="ai_origin_chatgpt">ChatGPT</string>
+    <string name="settings_chatgpt_title">ChatGPT</string>
+    <string name="settings_chatgpt_sub">Con tu plan, sin clave</string>
     <string name="settings_chatgpt_sign_out">Cerrar sesión</string>
     <string name="settings_section_ai">INTELIGENCIA ARTIFICIAL</string>
     <string name="settings_ai_source">Fuente de IA</string>
     <string name="settings_ai_source_nucleo">AiHub</string>
     <string name="settings_ai_source_chatgpt">ChatGPT</string>
-    <string name="settings_ai_source_on_device">En este móvil</string>
     <string name="settings_ai_source_disabled">Desactivada</string>
     <string name="settings_ai_cloud_row">Nube</string>
     <string name="settings_ai_cloud_allowed">Permitida en AiHub</string>
@@ -213,8 +205,7 @@
     <string name="feed_delete_confirm_body">¿Eliminar «%1$s»? Sus artículos se borran del móvil; los que guardaste siguen en Guardados.</string>
     <string name="action_delete">Eliminar</string>
     <string name="article_share">Compartir artículo</string>
-    <string name="settings_ai_status_ready">Motor activo</string>
-    <string name="settings_ai_status_fallback">Sin motor activo · modo determinista</string>
+    <string name="settings_ai_status_ready">Lista: se usa %1$s para todo</string>
     <string name="sync_done_ok">Sincronización completada (+%1$d)</string>
     <string name="sync_done_warnings">Sincronizado (+%1$d), %2$d avisos</string>
     <string name="offline_notice">Sin conexión. Ves lo guardado.</string>
@@ -230,7 +221,7 @@
     <string name="cache_cleared_msg">Caché vaciada</string>
     <string name="chatgpt_connected_msg">ChatGPT conectado</string>
     <string name="chatgpt_disconnected_msg">ChatGPT desconectado</string>
-    <string name="ai_err_cloud_blocked">La inferencia en nube no está habilitada para esta tarea. Revísalo en AiHub o Ajustes.</string>
+    <string name="ai_err_cloud_blocked">AiHub: no tiene permitida la nube para esta tarea. Permítela en AiHub.</string>
     <string name="ai_err_offline_cloud">Esta acción requiere conexión y un motor de IA en nube activo (AiHub o ChatGPT).</string>
     <string name="ai_err_no_engine">No hay motor de IA disponible o sin memoria suficiente. Activa AiHub o conecta ChatGPT en Ajustes.</string>
     <string name="translation_already_in_language">El artículo ya está en el idioma de tu móvil.</string>
@@ -243,7 +234,7 @@
     </plurals>
     <string name="settings_chatgpt_connect">Iniciar sesión</string>
     <string name="settings_sync_title">Sincronización</string>
-    <string name="settings_sync_sub">Feeds y catálogo de verificación</string>
+    <string name="settings_sync_sub">Noticias y verificaciones</string>
     <string name="action_sync_short">Sincronizar</string>
     <string name="settings_ai_source_none_short">No</string>
     <string name="summary_generate_short">Resumir IA</string>
@@ -269,8 +260,6 @@
     <string name="learning_explain_lang">Idioma de explicación</string>
     <string name="learning_cefr_level">Nivel MCER</string>
     <string name="learning_bimodal_mode">Traducción al escuchar</string>
-    <string name="learning_recs_title">Reforzar vocabulario en relacionadas</string>
-    <string name="learning_recs_sub">Señal opcional con peso limitado</string>
     <string name="learning_privacy_title">Aviso de privacidad</string>
     <string name="learning_privacy_body">El texto del artículo y los fragmentos seleccionados se enviarán a tu motor de IA elegido (ChatGPT o AiHub). Tu vocabulario, sesiones y progreso permanecen únicamente en este dispositivo.</string>
     <string name="learning_privacy_accept">Activar</string>
@@ -323,8 +312,6 @@
     <string name="settings_chatgpt_model">Modelo de ChatGPT</string>
     <string name="action_delete_article">Eliminar noticia</string>
     <string name="nav_search">Buscar</string>
-    <string name="settings_section_reading">LECTURA</string>
-    <string name="settings_section_privacy_data">PRIVACIDAD Y DATOS</string>
     <string name="profile_saved_see_all">Ver todos</string>
     <string name="search_idle_hint">Busca por palabra o tema en todos tus artículos descargados.</string>
     <string name="search_recent_title">Búsquedas recientes</string>
@@ -986,4 +973,23 @@
         <item quantity="many">%1$d en cola</item>
         <item quantity="other">%1$d en cola</item>
     </plurals>
+    <!-- 2.6.1: Ajustes › IA dice qué falta en la fuente elegida -->
+    <string name="settings_ai_status_sign_in">Falta iniciar sesión en ChatGPT</string>
+    <string name="settings_ai_status_consent">Falta aceptar el envío de texto a OpenAI</string>
+    <string name="settings_ai_status_no_plan">ChatGPT no dio permiso para usar tu plan. Cierra sesión y vuelve a entrar.</string>
+    <string name="settings_ai_status_aihub">AiHub todavía no está lista</string>
+    <string name="settings_aihub_not_installed">No está instalada en este móvil</string>
+    <string name="settings_aihub_incompatible">Hay que actualizar AiHub</string>
+    <string name="settings_aihub_not_paired">Sin conectar</string>
+    <string name="settings_aihub_cert_changed">Hay que volver a conectarla</string>
+    <string name="settings_aihub_rules_expanded">Falta aprobar permisos nuevos en AiHub</string>
+    <string name="settings_aihub_not_responding">No responde. Ábrela una vez y vuelve aquí.</string>
+    <string name="settings_chatgpt_waiting">Esperando al navegador…</string>
+    <string name="settings_chatgpt_models_unknown">No se han podido leer los de tu cuenta</string>
+    <string name="settings_chatgpt_models_load">Cargar</string>
+    <string name="settings_ai_cloud_chatgpt">Los textos van a OpenAI, con tu cuenta de ChatGPT</string>
+    <string name="settings_ai_cloud_none">La IA está desactivada</string>
+    <string name="settings_fc_google_no_key">Falta la clave: ponla en «Configurar verificadores»</string>
+    <string name="chatgpt_signin_notification">Iniciando sesión en ChatGPT…</string>
+    <string name="chatgpt_signin_channel">Inicio de sesión en ChatGPT</string>
 </resources>

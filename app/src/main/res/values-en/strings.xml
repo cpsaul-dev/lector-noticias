@@ -103,15 +103,11 @@
     <string name="factcheck_checking">Checking claims…</string>
     <string name="factcheck_open_source">View fact-check</string>
     <string name="settings_section_factcheck">NEWS VERIFICATION</string>
-    <string name="settings_fc_offline">Offline ClaimReview catalog</string>
-    <string name="settings_fc_offline_sub">Data Commons / Schema.org on device</string>
-    <string name="settings_fc_fullfact">Full Fact API</string>
-    <string name="settings_fc_fullfact_sub">NLP claim detection and matching</string>
-    <string name="settings_fc_google">Google Fact Check Tools API</string>
-    <string name="settings_fc_google_sub">Remote ClaimReview verdict lookup</string>
-    <string name="settings_fc_config_dialog">Configure verification APIs</string>
-    <string name="settings_fc_fullfact_endpoint">Full Fact endpoint</string>
-    <string name="settings_fc_fullfact_token">Full Fact token (optional)</string>
+    <string name="settings_fc_offline">Fact-checks on this phone</string>
+    <string name="settings_fc_offline_sub">Saves fact-checkers\' articles and matches them with your news</string>
+    <string name="settings_fc_google">Google Fact Check</string>
+    <string name="settings_fc_google_sub">Also searches there, with your key</string>
+    <string name="settings_fc_config_dialog">Set up fact-checkers</string>
     <string name="settings_fc_google_key">Google Fact Check key (optional)</string>
     <string name="settings_fc_dump_url">ClaimReview JSON-LD dump URL</string>
 
@@ -120,18 +116,14 @@
     <string name="ai_open_settings">AI settings</string>
     <string name="ai_origin_on_device">On device</string>
     <string name="ai_origin_cloud">Cloud</string>
-    <string name="ai_origin_chatgpt">ChatGPT (OAuth)</string>
-    <string name="settings_section_account">ACCOUNT &amp; CONNECTIONS</string>
-    <string name="settings_chatgpt_title">Continue with ChatGPT</string>
-    <string name="settings_chatgpt_connected">Connected</string>
-    <string name="settings_chatgpt_disconnected">Not connected</string>
-    <string name="settings_chatgpt_sub">Sign in to use your ChatGPT plan</string>
+    <string name="ai_origin_chatgpt">ChatGPT</string>
+    <string name="settings_chatgpt_title">ChatGPT</string>
+    <string name="settings_chatgpt_sub">With your plan, no key</string>
     <string name="settings_chatgpt_sign_out">Sign out</string>
     <string name="settings_section_ai">ARTIFICIAL INTELLIGENCE</string>
     <string name="settings_ai_source">AI source</string>
     <string name="settings_ai_source_nucleo">AiHub</string>
     <string name="settings_ai_source_chatgpt">ChatGPT</string>
-    <string name="settings_ai_source_on_device">On this phone</string>
     <string name="settings_ai_source_disabled">Disabled</string>
     <string name="settings_ai_cloud_row">Cloud</string>
     <string name="settings_ai_cloud_allowed">Allowed in AiHub</string>
@@ -212,8 +204,7 @@
     <string name="feed_delete_confirm_body">Remove “%1$s”? Its articles are deleted from the phone; the ones you saved stay in Saved.</string>
     <string name="action_delete">Remove</string>
     <string name="article_share">Share article</string>
-    <string name="settings_ai_status_ready">Engine active</string>
-    <string name="settings_ai_status_fallback">No active engine · deterministic mode</string>
+    <string name="settings_ai_status_ready">Ready: %1$s is used for everything</string>
     <string name="sync_done_ok">Sync completed (+%1$d)</string>
     <string name="sync_done_warnings">Synced (+%1$d), %2$d warnings</string>
     <string name="offline_notice">Offline. Showing saved news.</string>
@@ -229,7 +220,7 @@
     <string name="cache_cleared_msg">Cache cleared</string>
     <string name="chatgpt_connected_msg">ChatGPT connected</string>
     <string name="chatgpt_disconnected_msg">ChatGPT disconnected</string>
-    <string name="ai_err_cloud_blocked">Cloud inference is not enabled for this task. Check AiHub or Settings.</string>
+    <string name="ai_err_cloud_blocked">AiHub: cloud is not allowed for this task. Allow it in AiHub.</string>
     <string name="ai_err_offline_cloud">This action requires an internet connection and an active cloud AI engine (AiHub or ChatGPT).</string>
     <string name="ai_err_no_engine">No AI engine available or insufficient memory. Enable AiHub or connect ChatGPT in Settings.</string>
     <string name="translation_already_in_language">The article is already in the language of your phone.</string>
@@ -242,7 +233,7 @@
     </plurals>
     <string name="settings_chatgpt_connect">Sign in</string>
     <string name="settings_sync_title">Sync</string>
-    <string name="settings_sync_sub">Feeds and fact-check catalog</string>
+    <string name="settings_sync_sub">News and fact-checks</string>
     <string name="action_sync_short">Sync</string>
     <string name="settings_ai_source_none_short">Off</string>
     <string name="summary_generate_short">AI Summary</string>
@@ -268,8 +259,6 @@
     <string name="learning_explain_lang">Explanation language</string>
     <string name="learning_cefr_level">CEFR level</string>
     <string name="learning_bimodal_mode">Translation while listening</string>
-    <string name="learning_recs_title">Reinforce vocabulary in related news</string>
-    <string name="learning_recs_sub">Optional capped-weight signal</string>
     <string name="learning_privacy_title">Privacy notice</string>
     <string name="learning_privacy_body">Article text and selected passages will be sent to your chosen AI engine (ChatGPT or AiHub). Your vocabulary, sessions, and progress stay solely on this device.</string>
     <string name="learning_privacy_accept">Enable</string>
@@ -322,8 +311,6 @@
     <string name="settings_chatgpt_model">ChatGPT model</string>
     <string name="action_delete_article">Delete article</string>
     <string name="nav_search">Search</string>
-    <string name="settings_section_reading">READING</string>
-    <string name="settings_section_privacy_data">PRIVACY AND DATA</string>
     <string name="profile_saved_see_all">See all</string>
     <string name="search_idle_hint">Search by word or topic across all your downloaded articles.</string>
     <string name="search_recent_title">Recent searches</string>
@@ -983,4 +970,23 @@
         <item quantity="one">%1$d in queue</item>
         <item quantity="other">%1$d in queue</item>
     </plurals>
+    <!-- 2.6.1: Settings › AI says what the chosen source is missing -->
+    <string name="settings_ai_status_sign_in">Sign in to ChatGPT to use it</string>
+    <string name="settings_ai_status_consent">Sending text to OpenAI is not accepted yet</string>
+    <string name="settings_ai_status_no_plan">ChatGPT didn\'t allow using your plan. Sign out and sign in again.</string>
+    <string name="settings_ai_status_aihub">AiHub is not ready yet</string>
+    <string name="settings_aihub_not_installed">Not installed on this phone</string>
+    <string name="settings_aihub_incompatible">AiHub needs an update</string>
+    <string name="settings_aihub_not_paired">Not connected</string>
+    <string name="settings_aihub_cert_changed">It has to be connected again</string>
+    <string name="settings_aihub_rules_expanded">New permissions need your approval in AiHub</string>
+    <string name="settings_aihub_not_responding">Not responding. Open it once and come back.</string>
+    <string name="settings_chatgpt_waiting">Waiting for the browser…</string>
+    <string name="settings_chatgpt_models_unknown">Couldn\'t read the ones in your account</string>
+    <string name="settings_chatgpt_models_load">Load</string>
+    <string name="settings_ai_cloud_chatgpt">Texts go to OpenAI, with your ChatGPT account</string>
+    <string name="settings_ai_cloud_none">AI is turned off</string>
+    <string name="settings_fc_google_no_key">Key missing: add it in “Set up fact-checkers”</string>
+    <string name="chatgpt_signin_notification">Signing in to ChatGPT…</string>
+    <string name="chatgpt_signin_channel">ChatGPT sign-in</string>
 </resources>

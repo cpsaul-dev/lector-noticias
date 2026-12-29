@@ -75,6 +75,7 @@ class CompositeAiConnector(
                 "$SOURCE_CHATGPT: falta iniciar sesión o aceptar el envío a OpenAI en Ajustes › IA."
             )
         }
+        if (exception is AIException.ExecutionTimeout) return exception.copy(sourceName = sourceName)
         if (exception !is AIException.RemoteError) return exception
         val reason = if (sourceName == SOURCE_AIHUB) aiHubUnavailableReason() else null
         val detail = reason ?: exception.detail

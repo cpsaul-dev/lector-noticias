@@ -239,9 +239,8 @@ fun SettingsRow(
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+                    // El texto de ayuda se lee entero: ocupa las líneas que haga falta (2.6.1, Saúl).
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }

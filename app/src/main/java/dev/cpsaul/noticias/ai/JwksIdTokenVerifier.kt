@@ -33,6 +33,8 @@ class JwksIdTokenVerifier(
     @Volatile
     private var cachedKeys: Map<String, PublicKey> = emptyMap()
 
+    /** Lanza [java.io.IOException] si no hay red para leer las claves: no es lo mismo que un token malo. */
+    @Throws(java.io.IOException::class)
     fun verify(
         idToken: String,
         expectedAudience: String,
@@ -115,7 +117,7 @@ class JwksIdTokenVerifier(
         return cachedKeys[kid] ?: if (kid.isBlank() && cachedKeys.size == 1) cachedKeys.values.first() else null
     }
 
-    private fun fetchJwksKeys(): Map<String, PublicKey> = runCatching {
+    private fun fetchJwksKeys(): Map<String, PublicKey> = try {
         val req = Request.Builder().url(jwksEndpoint).header("Accept", "application/json").build()
         httpClient.newCall(req).execute().use { res ->
             if (!res.isSuccessful) return emptyMap()
@@ -136,7 +138,11 @@ class JwksIdTokenVerifier(
             }
             map
         }
-    }.getOrDefault(emptyMap())
+    } catch (e: java.io.IOException) {
+        throw e
+    } catch (_: Exception) {
+        emptyMap()
+    }
 
     private fun matchesAudience(payload: JSONObject, expectedAudience: String): Boolean {
         val audArr = payload.optJSONArray("aud")

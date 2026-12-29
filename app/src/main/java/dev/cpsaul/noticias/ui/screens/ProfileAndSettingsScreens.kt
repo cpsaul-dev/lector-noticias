@@ -442,6 +442,8 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onOpenAbout: () -> Unit,
     onStartChatGptSignIn: () -> Unit,
+    onCancelChatGptSignIn: () -> Unit = {},
+    onRefreshChatGptModels: () -> Unit = {},
     onSignOutChatGpt: () -> Unit,
     onSelectAiSource: (AiSourceMode) -> Unit,
     onUpdateFactCheckConfig: ((FactCheckConfig) -> FactCheckConfig) -> Unit,
@@ -508,148 +510,27 @@ fun SettingsScreen(
             modifier = Modifier.fillMaxSize().padding(padding),
             contentPadding = PaddingValues(bottom = 32.dp)
         ) {
-            // 1. CUENTA Y CONEXIONES (Sign in with ChatGPT Open Source OAuth)
+            // 1. INTELIGENCIA ARTIFICIAL: la fuente elegida y, debajo, solo lo de esa fuente (2.6.1)
             item {
                 SettingsSectionLabel(stringResource(R.string.settings_section_ai))
-                SettingsGroup {
-                    val session = uiState.chatGptSession
-                    SettingsRow(
-                        icon = Icons.Default.AccountCircle,
-                        iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        title = stringResource(R.string.settings_chatgpt_title),
-                        subtitle = session?.email ?: stringResource(R.string.settings_chatgpt_sub),
-                        trailing = {
-                            when {
-                                uiState.isAuthInProgress -> LoadingIndicator(modifier = Modifier.size(24.dp))
-                                session != null -> TextButton(onClick = onSignOutChatGpt) {
-                                    Text(stringResource(R.string.settings_chatgpt_sign_out), color = MaterialTheme.colorScheme.error, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                                else -> TextButton(onClick = onStartChatGptSignIn) {
-                                    Text(stringResource(R.string.settings_chatgpt_connect), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                            }
+                AiSourceSettings(
+                    uiState = uiState,
+                    onSelectSource = { mode ->
+                        if (mode == AiSourceMode.CHATGPT_OAUTH && !uiState.settings.chatGptConsentAccepted) {
+                            showChatGptConsentDialog = true
+                        } else {
+                            onSelectAiSource(mode)
                         }
-                    )
-                }
-            }
-
-            // 2. INTELIGENCIA ARTIFICIAL (control segmentado 1-toque §3.4)
-            item {
-                Spacer(modifier = Modifier.height(10.dp))
-                SettingsGroup {
-                    val aiStatusSubtitle = if (uiState.settings.aiSourceMode == AiSourceMode.DISABLED) {
-                        stringResource(R.string.settings_ai_source_disabled)
-                    } else if (uiState.isAiReady) {
-                        stringResource(R.string.settings_ai_status_ready)
-                    } else {
-                        stringResource(R.string.settings_ai_status_fallback)
-                    }
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        SettingsRow(
-                            icon = Icons.Default.AutoAwesome,
-                            iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                            iconContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                            title = stringResource(R.string.settings_ai_source),
-                            subtitle = aiStatusSubtitle
-                        )
-                        SingleChoiceSegmentedButtonRow(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
-                        ) {
-                            val aiOptions = listOf(
-                                AiSourceMode.AIHUB to R.string.settings_ai_source_nucleo,
-                                AiSourceMode.CHATGPT_OAUTH to R.string.settings_ai_source_chatgpt,
-                                AiSourceMode.DISABLED to R.string.settings_ai_source_none_short
-                            )
-                            aiOptions.forEachIndexed { idx, (mode, labelRes) ->
-                                SegmentedButton(
-                                    selected = uiState.settings.aiSourceMode == mode,
-                                    onClick = {
-                                        if (mode == AiSourceMode.CHATGPT_OAUTH && !uiState.settings.chatGptConsentAccepted) {
-                                            showChatGptConsentDialog = true
-                                        } else {
-                                            onSelectAiSource(mode)
-                                        }
-                                    },
-                                    shape = SegmentedButtonDefaults.itemShape(idx, aiOptions.size),
-                                    icon = {}
-                                ) {
-                                    Text(stringResource(labelRes), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                            }
-                        }
-                        // AiHub: estado del emparejamiento y botón para conectar o abrir AiHub (INTEGRACION, paso 5)
-                        SettingsDivider()
-                        SettingsRow(
-                            icon = Icons.Default.AutoAwesome,
-                            iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            title = stringResource(R.string.settings_aihub_title),
-                            subtitle = uiState.aiHubStatus ?: stringResource(R.string.settings_aihub_connected),
-                            trailing = {
-                                when {
-                                    !uiState.aiHubInstalled -> Unit
-                                    !uiState.aiHubConnected -> TextButton(onClick = onConnectAiHub) {
-                                        Text(stringResource(R.string.settings_aihub_connect), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    }
-                                    else -> TextButton(onClick = onOpenAiHub) {
-                                        Text(stringResource(R.string.settings_aihub_open), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    }
-                                }
-                            }
-                        )
-                        // ChatGPT elegido: sin interruptores. Si aún no se aceptó el envío a OpenAI, se pide una vez;
-                        // con la sesión iniciada, el modelo.
-                        val chatGptSelected = uiState.settings.aiSourceMode == AiSourceMode.CHATGPT_OAUTH
-                        if (chatGptSelected && !uiState.settings.chatGptConsentAccepted) {
-                            SettingsDivider()
-                            SettingsRow(
-                                icon = Icons.Default.AutoAwesome,
-                                iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                title = stringResource(R.string.settings_chatgpt_consent),
-                                subtitle = stringResource(R.string.settings_chatgpt_consent_pending),
-                                trailing = {
-                                    TextButton(onClick = { showChatGptConsentDialog = true }) {
-                                        Text(stringResource(R.string.settings_chatgpt_consent_review), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    }
-                                }
-                            )
-                        }
-                        if (chatGptSelected && uiState.chatGptSession != null) {
-                            SettingsDivider()
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = Fiordo.gap, vertical = 10.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.settings_chatgpt_model),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium
-                                )
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    // Los modelos de la cuenta (/v1/models); si aún no se saben, los de siempre.
-                                    uiState.chatGptModels.ifEmpty {
-                                        listOf("gpt-5.3-codex", "gpt-5.2-codex", "gpt-5.1-codex", "gpt-5-codex")
-                                    }.forEach { modelId ->
-                                        FilterChip(
-                                            selected = uiState.settings.chatGptModel == modelId,
-                                            onClick = { onSelectChatGptModel(modelId) },
-                                            label = { Text(modelId, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+                    },
+                    onReviewConsent = { showChatGptConsentDialog = true },
+                    onSignIn = onStartChatGptSignIn,
+                    onCancelSignIn = onCancelChatGptSignIn,
+                    onSignOut = onSignOutChatGpt,
+                    onSelectModel = onSelectChatGptModel,
+                    onRefreshModels = onRefreshChatGptModels,
+                    onConnectAiHub = onConnectAiHub,
+                    onOpenAiHub = onOpenAiHub
+                )
             }
 
             // 2b. TRADUCCIÓN (DeepL con la clave del usuario; la única tarea que no usa la IA elegida)
@@ -691,7 +572,7 @@ fun SettingsScreen(
             // 3. VERIFICACIÓN DE NOTICIAS (ClaimReview / Data Commons + Full Fact + Google Fact Check)
             item {
                 val fc = uiState.settings.factCheckConfig
-                SettingsSectionLabel(stringResource(R.string.settings_section_reading))
+                SettingsSectionLabel(stringResource(R.string.settings_section_factcheck))
                 SettingsGroup {
                     SettingsRow(
                         icon = Icons.AutoMirrored.Filled.FactCheck,
@@ -712,7 +593,9 @@ fun SettingsScreen(
                         iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
                         iconContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                         title = stringResource(R.string.settings_fc_google),
-                        subtitle = stringResource(R.string.settings_fc_google_sub),
+                        subtitle = stringResource(
+                            if (fc.googleFactCheckApiKey.isBlank()) R.string.settings_fc_google_no_key else R.string.settings_fc_google_sub
+                        ),
                         trailing = {
                             Switch(
                                 checked = fc.googleFactCheckEnabled,
@@ -922,22 +805,6 @@ fun SettingsScreen(
                         )
                         SettingsDivider()
                         SettingsRow(
-                            icon = Icons.Default.Language,
-                            iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            title = stringResource(R.string.learning_recs_title),
-                            subtitle = stringResource(R.string.learning_recs_sub),
-                            trailing = {
-                                Switch(
-                                    checked = lp.learningAwareRecommendations,
-                                    onCheckedChange = { enabled ->
-                                        onUpdateLearning { it.copy(learningAwareRecommendations = enabled) }
-                                    }
-                                )
-                            }
-                        )
-                        SettingsDivider()
-                        SettingsRow(
                             icon = Icons.Default.Share,
                             iconContainerColor = MaterialTheme.colorScheme.surfaceVariant,
                             iconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1079,15 +946,24 @@ fun SettingsScreen(
 
             // 5. PRIVACIDAD (Fila Nube de solo lectura + Informes de errores)
             item {
-                SettingsSectionLabel(stringResource(R.string.settings_section_privacy_data))
+                SettingsSectionLabel(stringResource(R.string.settings_section_privacy))
                 SettingsGroup {
                     SettingsRow(
                         icon = Icons.Default.Cloud,
                         iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                         iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                         title = stringResource(R.string.settings_ai_cloud_row),
-                        subtitle = stringResource(R.string.settings_ai_cloud_configure),
-                        value = if (uiState.cloudAllowedInAiHub) {
+                        // Según la fuente elegida: con ChatGPT los textos sí van a la nube (2.6.1).
+                        subtitle = stringResource(
+                            when (uiState.settings.aiSourceMode) {
+                                AiSourceMode.AIHUB -> R.string.settings_ai_cloud_configure
+                                AiSourceMode.CHATGPT_OAUTH -> R.string.settings_ai_cloud_chatgpt
+                                AiSourceMode.DISABLED -> R.string.settings_ai_cloud_none
+                            }
+                        ),
+                        value = if (uiState.settings.aiSourceMode != AiSourceMode.AIHUB) {
+                            null
+                        } else if (uiState.cloudAllowedInAiHub) {
                             stringResource(R.string.settings_ai_cloud_allowed)
                         } else {
                             stringResource(R.string.settings_ai_cloud_disallowed)
@@ -1118,7 +994,7 @@ fun SettingsScreen(
 
             // 6. DATOS
             item {
-                Spacer(modifier = Modifier.height(10.dp))
+                SettingsSectionLabel(stringResource(R.string.settings_section_data))
                 SettingsGroup {
                     SettingsRow(
                         icon = Icons.Default.Sync,

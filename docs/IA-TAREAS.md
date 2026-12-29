@@ -32,6 +32,8 @@ Cada tarea declarada por el Lector de Noticias a **Núcleo IA** mediante `setRul
 ### Aislamiento de Datos No Fiables y Proveedor Alternativo (ChatGPT OAuth 2.0 + PKCE)
 - Todo contenido externo (titulares, cuerpos HTML/Markdown, fragmentos) se encapsula con `PromptData.wrapUntrusted` (delimitadores `<<<DATO-{nonce}>>> ... <<<FIN-{nonce}>>>` y truncado consciente de límites de párrafo/oración).
 - Además de **AiHub (Núcleo IA)**, la aplicación admite autenticación oficial **Sign in with ChatGPT** para proyectos de código abierto (`ChatGptOAuthManager` + `ChatGptResponsesConnector`), utilizando `client_id=dynamic_agent_client` en el primer registro, PKCE S256, loopback local en `127.0.0.1` y almacenamiento cifrado en Android Keystore.
+- **Mientras el navegador está delante (2.6.1)**, `ChatGptSignInService` (`shortService`, 3 min como mucho) evita que Android congele la app o le corte la red (Android 15+: `UnknownHostException` en segundo plano) al canjear el permiso; el canje reintenta si se corta la red. `ChatGptReturnActivity` recibe `pulse://oauth-done` y trae la app que ya estaba abierta.
+- **Errores (2.6.1)**: sin red no se dice que la sesión ha caducado; la caducidad es solo un 4xx al renovar. El detalle técnico va al informe de errores, no a la pantalla. Cerrar sesión en ChatGPT no cambia la fuente elegida.
 - Las inferencias se ejecutan sobre `https://api.openai.com/v1/responses` con `store: false` y `stream: true`, redactando PII (`PayloadRedactor`) y soportando cancelación inmediata mediante el botón **Detener / Stop** (§7).
 
 ### Regla P0: la IA no inventa (1.8.0)

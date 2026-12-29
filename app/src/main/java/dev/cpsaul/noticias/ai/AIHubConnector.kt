@@ -137,7 +137,8 @@ sealed class AIException(message: String) : Exception(message) {
         private fun readResolve(): Any = LocalModelOutOfMemory
     }
 
-    data class ExecutionTimeout(val timeoutMs: Long) : AIException("AI execution timed out after ${timeoutMs}ms")
+    /** [sourceName] es la fuente de IA que tardó demasiado (la pone [CompositeAiConnector]). */
+    data class ExecutionTimeout(val timeoutMs: Long, val sourceName: String? = null) : AIException("AI execution timed out after ${timeoutMs}ms")
 
     data class RemoteError(val detail: String) : AIException(detail)
 }
@@ -226,6 +227,9 @@ object NewsAiRules {
     private val GENERATION_MARGIN_MILLIS = mapOf(TASK_QUICK_TRANSLATE to 65_000L)
 }
 
+/** Por qué AiHub no está lista (2.6.1). */
+enum class AiHubIssue { NOT_INSTALLED, INCOMPATIBLE, NOT_PAIRED, CERT_CHANGED, RULES_EXPANDED, NOT_RESPONDING }
+
 /**
  * Implementación del conector IPC respaldada por `dev.cpsaul.conectoria:client`
  * con degradación determinista (*Zero-Crash Guarantee*) y alineada al estándar AiHub.
@@ -298,6 +302,9 @@ class DefaultAiHubConnector(
     /** Intent para abrir AiHub (en la sección de apps si se pide). */
     fun openSettingsIntent(section: String? = null): android.content.Intent? =
         if (section == null) client.openSettingsIntent() else client.openSettingsIntent(section)
+
+    /** Qué le falta a AiHub, para la fila de Ajustes (que tiene su texto corto y su botón); null si está lista. */
+    fun issue(): AiHubIssue? = issueOf(client.availability.value, infoConfirmed, lastInfoError)
 
     /** Motivo legible por el que AiHub no puede atender ahora; null si está lista. */
     fun unavailableReason(): String? = describeStatus(client.availability.value, infoConfirmed, lastInfoError)
@@ -404,6 +411,21 @@ class DefaultAiHubConnector(
                 "AiHub no responde ($infoError). Ábrela una vez y vuelve a intentarlo, o conéctala en Ajustes › IA."
             } else {
                 describeConsent(ConsentReason.NOT_PAIRED)
+            }
+        }
+
+        fun issueOf(availability: NucleoAvailability, confirmed: Boolean, infoError: String?): AiHubIssue? = when (availability) {
+            NucleoAvailability.NotInstalled -> AiHubIssue.NOT_INSTALLED
+            NucleoAvailability.Incompatible -> AiHubIssue.INCOMPATIBLE
+            is NucleoAvailability.NeedsConsent -> when (availability.reason) {
+                ConsentReason.NOT_PAIRED -> AiHubIssue.NOT_PAIRED
+                ConsentReason.CERT_CHANGED -> AiHubIssue.CERT_CHANGED
+                ConsentReason.RULES_EXPANDED -> AiHubIssue.RULES_EXPANDED
+            }
+            NucleoAvailability.Ready -> when {
+                confirmed -> null
+                infoError != null -> AiHubIssue.NOT_RESPONDING
+                else -> AiHubIssue.NOT_PAIRED
             }
         }
 

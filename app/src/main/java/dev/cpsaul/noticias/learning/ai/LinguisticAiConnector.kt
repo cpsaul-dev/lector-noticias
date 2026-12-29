@@ -9,6 +9,7 @@ import dev.cpsaul.conectoria.Origin
 import dev.cpsaul.conectoria.Privacy
 import dev.cpsaul.conectoria.ResponseFormat
 import dev.cpsaul.noticias.ai.ChatGptOAuthManager
+import dev.cpsaul.noticias.ai.ChatGptTokenResult
 import dev.cpsaul.noticias.ai.ChatGptResponsesConnector
 import dev.cpsaul.noticias.data.local.AiSourceMode
 import kotlinx.coroutines.CancellationException
@@ -142,9 +143,9 @@ class ChatGptLinguisticConnector(
         request: LinguisticRequest,
         onEvent: (AiProgress) -> Unit
     ): LinguisticResult {
-        val token = oauthManager.getValidAccessToken()
-        if (token.isNullOrBlank()) {
-            throw LinguisticException.Typed("AUTH_REQUIRED", "Sesión ChatGPT no iniciada o caducada")
+        val token = when (val access = oauthManager.accessToken()) {
+            is ChatGptTokenResult.Valid -> access.token
+            is ChatGptTokenResult.Unavailable -> throw LinguisticException.Typed("AUTH_REQUIRED", access.message)
         }
 
         val preferred = selectedModelProvider().ifBlank { activeModel }
