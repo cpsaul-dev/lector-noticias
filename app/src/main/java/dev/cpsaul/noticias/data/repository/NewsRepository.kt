@@ -15,9 +15,9 @@ import dev.cpsaul.noticias.ai.OnDeviceError
 import dev.cpsaul.noticias.ai.OnDeviceLanguages
 import dev.cpsaul.noticias.ai.OnDeviceResult
 import dev.cpsaul.noticias.ai.ExecutionTarget
+import dev.cpsaul.noticias.ai.SearchPlan
+import dev.cpsaul.noticias.ai.SourceText
 import dev.cpsaul.noticias.ai.StorySourceItem
-import dev.cpsaul.noticias.ai.TimelineEntry
-import dev.cpsaul.noticias.ai.TopicTimelineBuilder
 import dev.cpsaul.noticias.ai.StoredSummary
 import dev.cpsaul.noticias.data.factcheck.FactCheckRepository
 import dev.cpsaul.noticias.data.local.ArticleEntity
@@ -67,6 +67,11 @@ sealed interface AddFeedResult {
 
 private const val OUTSIDE_SEARCH_FAILED =
     "Google News y Wikipedia no responden. Revisa la conexión y prueba otra vez."
+/** Cuántas noticias busca «Contexto»: con página y en total. Con el modelo del móvil caben menos. */
+private const val RELATED_PAGES = 12
+private const val RELATED_TOTAL = 36
+private const val COMPACT_RELATED_PAGES = 5
+private const val COMPACT_RELATED_TOTAL = 12
 private const val STORY_SUMMARY_ACTION = "STORY_SUMMARY"
 private const val TRANSLATE_BLOCK_ACTION = "TRANSLATE_BLOCK"
 private const val TRANSLATE_DEEPL_ACTION = "TRANSLATE_DEEPL"
@@ -741,34 +746,44 @@ class NewsRepository(
         return deepL.usage(key)
     }
 
-    /** Otros medios en internet sobre la misma noticia (no se guardan). Lanza si no hay red. */
-    suspend fun findWebOutlets(article: ArticleEntity, excludedDomains: Set<String>): List<ArticleEntity> {
-        val detected = dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer.detectLanguage(article.contentMarkdown)
-        val lang = if (detected == "unknown") aiOutputLanguage() else detected
-        return webNewsSearch.findOtherOutlets(article.title, lang, excludedDomains, article.publishedAt)
+    private suspend fun articleLanguage(article: ArticleEntity): String =
+        dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer.detectLanguage(article.contentMarkdown)
+            .let { if (it == "unknown") aiOutputLanguage() else it }
+
+    /**
+     * Primer paso de «Contrastar» y «Contexto»: la IA lee el artículo y dice qué hay que buscar. Si contesta sin
+     * búsquedas que se puedan leer, se busca por el titular.
+     */
+    suspend fun planSearch(article: ArticleEntity, forContrast: Boolean): AIResult<SearchPlan> {
+        val language = articleLanguage(article)
+        val task = AITaskType.PlanSearch(article.id, article.title, article.contentMarkdown, forContrast, aiOutputLanguage())
+        return when (val res = aiConnector.executeTask(task, AIExecutionPreference.PREFER_LOCAL)) {
+            is AIResult.Error -> res
+            is AIResult.Success -> AIResult.Success(
+                SearchPlan.parse(res.data, language) ?: SearchPlan.byHeadline(article.title, language), res.executedOn
+            )
+        }
     }
 
-    /** Noticias del mismo tema en otras fechas, buscadas ahora en internet («Contexto»). */
-    suspend fun findTopicHistory(article: ArticleEntity): List<ArticleEntity> {
-        val detected = dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer.detectLanguage(article.contentMarkdown)
-        val lang = if (detected == "unknown") aiOutputLanguage() else detected
-        return webNewsSearch.findTopicHistory(TopicTimelineBuilder.topicTerms(article), lang, article.publishedAt)
-    }
+    /** Páginas de otros medios para «Contrastar» (no se guardan). Lanza si no hay red. */
+    suspend fun findViews(article: ArticleEntity, plan: SearchPlan, excludedDomains: Set<String>): List<ArticleEntity> =
+        webNewsSearch.findViews(plan.searches, article, excludedDomains)
 
-    /** Una frase con su cita por cada noticia de la línea temporal. */
-    suspend fun topicTimeline(article: ArticleEntity, entries: List<TimelineEntry>): AIResult<String> =
+    /** Noticias relacionadas para «Contexto» (no se guardan). Lanza si no hay red. */
+    suspend fun findRelated(article: ArticleEntity, plan: SearchPlan, compact: Boolean): List<ArticleEntity> =
+        webNewsSearch.findRelated(
+            plan.searches, article,
+            pages = if (compact) COMPACT_RELATED_PAGES else RELATED_PAGES,
+            max = if (compact) COMPACT_RELATED_TOTAL else RELATED_TOTAL
+        )
+
+    suspend fun relatedNews(article: ArticleEntity, sources: List<SourceText>, compact: Boolean): AIResult<String> =
         aiConnector.executeTask(
-            task = AITaskType.TopicTimeline(
-                articleId = article.id,
-                items = TopicTimelineBuilder.toPromptItems(entries, TopicTimelineBuilder.topicTerms(article)),
-                openItem = entries.first { it.isCurrent }.number,
-                outputLanguageCode = aiOutputLanguage()
-            ),
+            task = AITaskType.RelatedNews(article.id, sources, compact, outputLanguageCode = aiOutputLanguage()),
             preference = AIExecutionPreference.PREFER_LOCAL
         )
 
-    /** Contraste de puntos de vista con extractos reales de cada medio ([SourceContrastBuilder]). */
-    suspend fun contrastSources(clusterId: String, sources: List<StorySourceItem>): AIResult<String> =
+    suspend fun contrastSources(clusterId: String, sources: List<SourceText>): AIResult<String> =
         aiConnector.executeTask(
             task = AITaskType.ContrastSources(clusterId, sources, outputLanguageCode = aiOutputLanguage()),
             preference = AIExecutionPreference.PREFER_LOCAL
@@ -832,11 +847,11 @@ class NewsRepository(
         languageCode: String = "es"
     ): List<ClaimReviewEntry> = factCheckRepository.verifyArticle(article, config, languageCode)
 
-    suspend fun recheckArticle(
+    suspend fun factCheckCandidates(
         article: ArticleEntity,
         config: FactCheckConfig,
-        languageCode: String = "es"
-    ): dev.cpsaul.noticias.data.factcheck.FactCheckRecheck = factCheckRepository.recheckArticle(article, config, languageCode)
+        query: String
+    ): dev.cpsaul.noticias.data.factcheck.FactCheckCandidates = factCheckRepository.candidatesFor(article, config, query, aiOutputLanguage())
 
     fun imageCacheSizeBytes(): Long = imageDiskCache.sizeBytes()
 

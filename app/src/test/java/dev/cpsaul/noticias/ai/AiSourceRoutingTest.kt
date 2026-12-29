@@ -118,6 +118,9 @@ class AiSourceRoutingTest {
         val contrast = composite.executeTask(AITaskType.ContrastSources("c", emptyList()), AIExecutionPreference.PREFER_LOCAL)
         assertTrue(contrast is AIResult.Error)
         assertEquals(1, hub.calls)
+        // Tampoco el paso que dice qué buscar; el de «Contexto» lo hace el modelo del móvil.
+        assertTrue(composite.executeTask(AITaskType.PlanSearch("a", "t", "x", forContrast = true), AIExecutionPreference.PREFER_LOCAL) is AIResult.Error)
+        assertTrue(composite.executeTask(AITaskType.PlanSearch("a", "t", "x", forContrast = false), AIExecutionPreference.PREFER_LOCAL) is AIResult.Success)
     }
 
     // --- Aprender idiomas ---

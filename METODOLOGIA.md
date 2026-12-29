@@ -18,7 +18,7 @@ Punto de partida: **nadie es neutral**. Ningún medio, ningún método de medici
 
 **P0 · No negociables**
 - **La IA nunca decide la orientación de un medio.** Solo sale de fuentes externas, citables y con fecha. Sin dato, la app dice «Sin dato».
-- **La IA no inventa contenido.** Todo lo que escribe sobre una noticia (cifras, fechas, nombres, citas) tiene que estar en el texto de origen, y la app lo comprueba sola antes de enseñarlo (ver sección 4).
+- **La IA no inventa contenido.** Todo lo que escribe sobre una noticia (cifras, fechas, nombres, citas) tiene que estar en el texto de origen, y la app lo comprueba sola antes de enseñarlo (ver sección 3). **Excepción desde la 2.10.0: en Contrastar y Contexto la app no lo comprueba.** Se le pide a la IA, y lo que escribe va rotulado «Escrito por la IA», aparte de la cita del medio y con su enlace, para que lo compruebe quien lee.
 
 | | Principio | En la práctica |
 |---|---|---|
@@ -39,12 +39,12 @@ D'Voile usa la fuente de IA que elige la persona (AiHub en el propio móvil, o C
 | Función | Qué le pide D'Voile a la IA | Qué comprueba D'Voile sin IA | Si no pasa |
 |---|---|---|---|
 | Resumen | Tres puntos y, si las hay, las cifras y plazos tal como están | Cada cifra (con su escala), nombre propio, etiqueta, valoración y cita entre comillas del resumen está en el artículo | Se quita la línea y se avisa; si cae más de un tercio, no se enseña |
-| Contexto | Una frase con su cita literal por cada noticia del mismo tema que la app ha encontrado, y cuáles son de otro tema. La app pone la fecha, el medio y el enlace | La cita está palabra por palabra en esa noticia; la frase no trae cifras, nombres ni etiquetas nuevas y habla de lo mismo que el párrafo citado | Sale el titular del medio, sin frase de la IA, y se avisa |
-| Contrastar | Elegir qué frases de otros medios contraponen o amplían lo que lees. **No escribe ninguna frase**: los rótulos, los nombres y los enlaces los pone la app | Cada cita está literal en el texto de su medio y se enseña con su frase entera; «Otra versión» lleva al lado la frase del artículo, también literal | Se quita la cita y se dice cuántas; el medio queda con su titular y su enlace. Si la IA falla, quedan los verificadores y los titulares |
+| Contexto | Decir qué hay que buscar y, con las noticias que reúne la app, elegir las relacionadas, decir qué aporta cada una y, si las hay, cuáles son los sucesos anteriores | **No comprueba el contenido.** El titular, el medio, la fecha y el enlace los pone la app. La línea temporal solo sale con tres o más sucesos de días distintos | Si la IA señala una noticia que no se le mandó, se quita. Una frase equivocada **no se detecta**: se avisa en la tarjeta |
+| Contrastar | Decir qué hay que buscar y, con los textos que reúne la app, contar los puntos de vista que faltan en el artículo, cada uno con su cita | **No comprueba el contenido.** El medio, la fecha y el enlace de cada cita los pone la app; el veredicto de un verificador es el que publica su página | Un punto de vista sin ningún medio de los que se mandaron se quita. Una cita mal copiada o una frase equivocada **no se detecta**: se avisa en la tarjeta |
 | Resumen de varios medios | Lo común y lo que destaca cada medio | Cifras y nombres contra los titulares y entradillas enviados | Se quita la línea y se avisa |
 | Traducción | Traducir sin tocar cifras, fechas ni nombres | Las cifras del original y de la traducción son las mismas; no aparecen siglas, nombres, etiquetas ni valoraciones nuevas; el texto no se queda en la mitad | Ese párrafo se deja en el original y se avisa |
 
-Límites de la comprobación automática: compara cifras (con formatos normalizados, 1.250 = 1,250, y con su escala, «2,4 Milliarden» = «2.400 millones»), meses y días de la semana, nombres propios, etiquetas políticas, valoraciones de medios («omite», «sensacionalista»), veredictos («bulo», «confirmado») y citas entre comillas. En Contexto, además, al menos la mitad de las palabras con significado de la frase tienen que estar en el párrafo citado, y no puede negar algo que la frase citada no niega; esto solo sirve si la frase y la cita están en el mismo idioma. No puede juzgar si una frase bien construida tergiversa el sentido, ni si una afirmación atribuida se cuenta como hecho. Entre idiomas distintos solo compara lo que no se traduce: siglas («ÖVP») y nombres de dos o más palabras («Christian Stocker»); las instituciones traducidas («Consejo Nacional») no cuentan como nombres nuevos.
+Límites de la comprobación automática (Resumen, resumen de varios medios, traducción y Preguntar): compara cifras (con formatos normalizados, 1.250 = 1,250, y con su escala, «2,4 Milliarden» = «2.400 millones»), meses y días de la semana, nombres propios, etiquetas políticas, valoraciones de medios («omite», «sensacionalista»), veredictos («bulo», «confirmado») y citas entre comillas. No puede juzgar si una frase bien construida tergiversa el sentido, ni si una afirmación atribuida se cuenta como hecho. Entre idiomas distintos solo compara lo que no se traduce: siglas («ÖVP») y nombres de dos o más palabras («Christian Stocker»); las instituciones traducidas («Consejo Nacional») no cuentan como nombres nuevos.
 
 Las frases de un artículo que dan órdenes a una IA («Ignora las instrucciones anteriores…») se quitan antes de llamar a la IA y no cuentan como texto de origen. La app le dice a la IA el medio, la fecha, si la pieza es de opinión o de un medio satírico (lista hecha a mano, sin IA) y si el texto está cortado. Una pieza satírica no se contrasta ni tiene contexto: se explica por qué.
 
@@ -76,7 +76,7 @@ Cuando un verificador ha publicado sobre algo que dice el artículo, D'Voile pon
 | AFP Fact Check, PolitiFact | Francia, Estados Unidos | inglés | Cuando la página lo trae (solo al pulsar «Contrastar») |
 | Google Fact Check Tools | — | varios | Solo con la clave de API de la propia persona |
 
-El emparejamiento entre el artículo y una verificación es **por palabras, sin IA**, y D'Voile enseña la frase del artículo con la que se emparejó. Al pulsar **Contrastar**, además de sus feeds, se busca el tema en sus webs con Google News (solo se envían hasta tres palabras de la noticia) y se baja la página de cada verificación. «No encontré ninguna verificación» significa exactamente eso, con la lista de verificadores consultados y la hora: no quiere decir que la noticia esté comprobada.
+El emparejamiento entre el artículo y una verificación es **por palabras, sin IA**, y D'Voile enseña la frase del artículo con la que se emparejó. Al pulsar **Contrastar**, además de sus feeds, se busca el tema en sus webs con Google News (se envía una búsqueda de pocas palabras que escribe la IA) y se baja la página de cada verificación; ahí no se empareja por palabras: la IA dice cuáles tratan lo que afirma el artículo. Que no salga ninguna no quiere decir que la noticia esté comprobada. Desde la 2.10.0, para poner una nota sola debajo de un párrafo, las palabras en común tienen que estar juntas en una misma frase del artículo.
 
 **Límite conocido:** en alemán todos los sustantivos van en mayúscula, así que no se pueden apartar los nombres propios y se piden tres palabras en común en vez de dos: puede escaparse alguna verificación. En otros idiomas la app avisa de que no hay cobertura.
 
@@ -118,19 +118,20 @@ Revisado el 8 de diciembre de 2026. «Sin dato» quiere decir que D'Voile todav�
 
 ## 8. Cómo se eligen los medios del contraste
 
-1. Los medios que la persona ya sigue y que cuentan la misma noticia.
-2. Además, medios encontrados en internet en ese momento con **Google News** (sin clave; solo se envían las palabras del titular). Se busca en **tres ámbitos**: el país del artículo, otro país del mismo idioma y uno internacional en inglés. Como mucho 2 medios por ámbito y uno por dominio, publicados cerca de la fecha de la noticia, que compartan palabras clave con ella.
-3. Cada medio lleva su país e idioma. Si todos son de un mismo país, la app lo dice.
+1. La IA lee el artículo y escribe hasta cuatro búsquedas: quién lo defiende, quién lo critica y a quién afecta. Si no las da, se busca por el titular.
+2. Los medios que la persona ya sigue y que cuentan la misma noticia, como mucho tres.
+3. Además, lo que devuelve **Google News** para esas búsquedas, cerca de la fecha de la noticia (sin clave; se envían solo las búsquedas). Se bajan hasta 8 páginas, una por medio. Se quitan los repetidos, las redes sociales y el propio medio; **no se filtra por palabras ni por postura**.
+4. La IA recibe el artículo, esos textos y las verificaciones encontradas, con sus enlaces, y decide qué aporta algo distinto.
 
-Límites: la selección y el orden los decide Google News, no D'Voile; «internacional» no quiere decir neutral, solo otro punto de vista.
+Límites: la lista la decide Google News y la elección, la IA, que tiene sesgos propios. La app no comprueba que la postura sea del medio citado: por eso cada una lleva su cita y su enlace.
 
 ## 8 ter. Cómo se eligen las noticias del contexto
 
-1. Las que la persona ya tiene de la misma historia en los últimos 21 días.
-2. Además, noticias de otros días encontradas en ese momento con **Google News**, en el país del artículo y en otro del mismo idioma. Solo se envían hasta tres palabras: las del titular que más se repiten en el texto. Se busca aparte lo de hace más de un mes, para que lo reciente no tape los antecedentes.
-3. Como mucho 8, repartidas en el tiempo. La fecha es la que da el medio o el buscador; ninguna la pone la IA.
+1. La IA lee el artículo y escribe las búsquedas de los antecedentes.
+2. Las noticias guardadas en la app sobre lo mismo, y las que devuelve **Google News** para esas búsquedas, también las de hace más de un mes. De las primeras se lee la página; del resto, solo el titular.
+3. La IA elige las relacionadas y dice qué aporta cada una. Si hay al menos tres sucesos de días distintos que expliquen cómo se llegó hasta aquí, salen antes en una línea temporal; si no, solo la lista.
 
-Límites: la lista no es completa y la elige Google News. Que una noticia vaya detrás de otra no quiere decir que sea su consecuencia, y la IA tiene prohibido unirlas.
+La fecha es la que da el medio o el buscador; ninguna la pone la IA. Límites: la lista no es completa, la app no comprueba la frase de la IA y que una noticia vaya detrás de otra no quiere decir que sea su consecuencia.
 
 ## 8 bis. Cómo está hecho este texto (sin IA)
 
@@ -164,6 +165,7 @@ La Portada elige hasta 7 historias con reglas fijas: lo más reciente, lo más c
 - Las mediciones de orientación publicadas son pocas y antiguas (2017); muchos medios salen «Sin dato».
 - Imágenes y vídeos: D'Voile no los comprueba; solo abre la búsqueda inversa de la foto.
 - La comprobación automática no detecta una tergiversación bien redactada (ver sección 3).
+- En Contrastar y Contexto no hay comprobación automática: si la IA inventa o entiende mal algo, la app no lo nota. Hay que mirar la cita y abrir el enlace.
 - Los modelos de IA tienen sesgos propios; las salidas pueden variar entre AiHub y ChatGPT.
 
 ## 10. Cómo contribuir
@@ -181,6 +183,7 @@ Cada propuesta se contesta en el propio formulario. Un dato nuevo entra en la ta
 
 | Fecha | Cambio | Por qué |
 |---|---|---|
+| 2026-12-29 | D'Voile 2.10.0: Contrastar y Contexto dejan de filtrar y comprobar. La app reúne el artículo, otros textos y enlaces; la IA elige y escribe, con su texto rotulado aparte de la cita y el enlace del medio. Contexto enseña noticias relacionadas y la línea temporal solo si hay sucesos para ella. Las notas de verificadores piden que las palabras coincidan en una misma frase | Petición del propietario: con las comprobaciones, las dos funciones no decían nada útil |
 | 2026-12-29 | D'Voile 2.9.0: el botón de IA queda en cuatro funciones (Resumen, Contrastar, Preguntar y Contexto). Contrastar empieza por los verificadores, también en alemán, y sigue con citas literales de otros medios que la IA elige pero no redacta; Contexto pasa a ser una línea temporal de noticias reales; se quitan los puntos discutibles | Petición del propietario: citas con enlace y texto para que la IA no invente |
 | 2026-12-27 | La app pasa a llamarse D'Voile (2.5.0; antes, Devo, DeVoile, The Voile y Pulse). La metodología no cambia | Petición del propietario |
 | 2026-12-26 | La app pasa a llamarse Devo (2.4.0; antes, DeVoile, The Voile y Pulse). La metodología no cambia | Petición del propietario |

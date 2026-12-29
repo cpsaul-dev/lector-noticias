@@ -238,7 +238,15 @@ data class ClaimReviewEntry(
     val reviewUrl: String,
     val sourceProvider: String = "ClaimReview",
     val publishedDate: String? = null
-)
+) {
+    /** Veredicto solo si viene de ClaimReview; si no, es una «verificación relacionada». */
+    val verdict: String?
+        get() = ratingLabel.trim().takeIf { it.isNotBlank() && it !in NO_VERDICT_LABELS }
+
+    companion object {
+        val NO_VERDICT_LABELS = setOf("Verificado", "Verificación publicada")
+    }
+}
 
 object ClaimReviewMatcher {
     private val stopWords = setOf(
@@ -296,6 +304,9 @@ object ClaimReviewMatcher {
     private const val MIN_SCORE = 0.60
     private const val MIN_TOPIC_SCORE = 0.50
 
+    /** Parte de las palabras del tema que tienen que estar juntas en una misma frase del artículo. */
+    private const val MIN_SENTENCE_SCORE = 0.60
+
     /**
      * Cruza un artículo con el catálogo. Una verificación solo cuenta si coincide en el tema, no solo en
      * los nombres propios: «Feijóo» en el artículo no basta para enlazar cualquier verificación sobre Feijóo.
@@ -305,6 +316,7 @@ object ClaimReviewMatcher {
         if (articleText.isBlank() || catalog.isEmpty()) return emptyList()
         val articleTokens = normalizeTokens(articleText)
         if (articleTokens.isEmpty()) return emptyList()
+        val sentences = sentencesOf(articleText).map(::normalizeTokens)
 
         return catalog
             .mapNotNull { entry ->
@@ -330,6 +342,12 @@ object ClaimReviewMatcher {
                 if (topicOverlap < minOf(2, topicTokens.size) || topicScore < MIN_TOPIC_SCORE) {
                     return@mapNotNull null
                 }
+                // 2.10.0 (Saúl): palabras sueltas repartidas por un artículo largo no son el mismo tema. Las de
+                // la afirmación tienen que coincidir en una frase, que es donde se enseña la nota.
+                val together = sentences.maxOfOrNull { sentence -> topicTokens.count { it in sentence } } ?: 0
+                if (together < minOf(2, topicTokens.size) || together < topicTokens.size * MIN_SENTENCE_SCORE) {
+                    return@mapNotNull null
+                }
                 entry to (score + topicScore)
             }
             .sortedByDescending { it.second }
@@ -343,19 +361,28 @@ object ClaimReviewMatcher {
     fun bestMatchingSentence(claimText: String, articleText: String): String? {
         val claimTokens = normalizeTokens(claimText)
         if (claimTokens.isEmpty()) return null
+        return sentencesOf(articleText)
+            .map { it to normalizeTokens(it).count { token -> token in claimTokens } }
+            .filter { it.second >= 2 }
+            .maxByOrNull { it.second }
+            ?.first
+    }
+
+    /** Ordena por palabras en común con el artículo, sin quitar ninguna: solo decide cuáles caben en un prompt. */
+    fun closestFirst(articleText: String, claims: List<ClaimReviewEntry>): List<ClaimReviewEntry> {
+        val articleTokens = normalizeTokens(articleText)
+        return claims.sortedByDescending { computeMatchScore(articleTokens, it.claimText) }
+    }
+
+    private fun sentencesOf(articleText: String): List<String> {
         val plain = articleText
             .replace(Regex("""!\[[^\]]*]\([^)]*\)"""), " ")
             .replace(Regex("""\[([^\]]*)]\([^)]*\)"""), "$1")
             .replace(Regex("""(?m)^\s{0,3}(#{1,6}|>|[-*+])\s+"""), "")
             .replace(Regex("""[*_`]+"""), "")
-        val sentences = plain.split(Regex("""(?<=[.!?…])\s+|\n+"""))
+        return plain.split(Regex("""(?<=[.!?…])\s+|\n+"""))
             .map { it.trim() }
             .filter { it.length in 20..400 }
-        return sentences
-            .map { it to normalizeTokens(it).count { token -> token in claimTokens } }
-            .filter { it.second >= 2 }
-            .maxByOrNull { it.second }
-            ?.first
     }
 
     private fun isGenericHubTitle(claimText: String): Boolean {

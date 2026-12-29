@@ -38,7 +38,7 @@ class CompositeAiConnector(
         preference: AIExecutionPreference
     ): AIResult<String> = when (activeSourceProvider()) {
         // El contraste de AiHub va siempre por la nube.
-        AiSourceMode.AIHUB -> if (task is AITaskType.ContrastSources && !isOnline()) {
+        AiSourceMode.AIHUB -> if (task.isContrast && !isOnline()) {
             offline(SOURCE_AIHUB)
         } else {
             label(aiHubConnector.executeTask(task, preference), SOURCE_AIHUB)

@@ -22,6 +22,7 @@ class WebNewsSearchTest {
         assertEquals(1, hits.size)
         assertEquals("El Gobierno aprueba los presupuestos", hits[0].title)
         assertEquals("elpais.com", hits[0].domain)
+        assertEquals("El País", hits[0].outlet)
         assertTrue(hits[0].publishedAt > 0)
         assertEquals("CBMiAU_yqLtest", WebNewsSearch.articleId(hits[0].link))
     }
@@ -57,12 +58,9 @@ class WebNewsSearchTest {
     }
 
     @Test
-    fun sharesTopicNeedsHalfOfTheKeywords() {
-        val keywords = WebNewsSearch.keywords("El Gobierno aprueba los presupuestos de 2027")
-        val same = article("Luz verde a las cuentas", "El Consejo de Ministros aprobó ayer: el Gobierno aprueba los presupuestos.")
-        val other = article("Receta de lentejas", "Las lentejas del Gobierno de la abuela.")
-        assertTrue(WebNewsSearch.sharesTopic(keywords, same))
-        assertFalse(WebNewsSearch.sharesTopic(keywords, other))
+    fun namesFromTheHeadlineSkipTheFirstWord() {
+        assertEquals(listOf("sanchez", "feijoo"), WebNewsSearch.names("El Gobierno de Sánchez y Feijóo pactan").filter { it != "gobierno" })
+        assertTrue(WebNewsSearch.names("la bolsa sube").isEmpty())
     }
 
     @Test

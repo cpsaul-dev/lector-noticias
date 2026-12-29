@@ -90,20 +90,29 @@ class ArticleAiInputRobolectricTest {
         assertTrue(dev.cpsaul.noticias.ai.StoredSummary.isStale(stored, "es"))
     }
 
-    /** «Contexto» manda cada noticia con su medio, su fecha y su texto, y dice cuál está abierta. */
+    /** «Contexto» manda el artículo y cada noticia con su medio, su fecha, su enlace y su texto. */
     @Test
-    fun timelineSendsEveryStoryWithItsDate() = runBlocking {
+    fun relatedNewsSendsTheArticleAndEveryStory() = runBlocking {
         val current = article.copy(publishedAt = 1_796_000_000_000L)
         val older = current.copy(id = "a0", title = "Erster Entwurf für das Klimagesetz", url = "https://orf.at/x", publishedAt = current.publishedAt - 10L * 86_400_000)
-        val entries = dev.cpsaul.noticias.ai.TopicTimelineBuilder.select(current, listOf(older), { it.id })
-        repository.topicTimeline(current, entries)
+        val sources = listOf(current, older).mapIndexed { i, a -> dev.cpsaul.noticias.ai.SourceText.of(i + 1, a, "Medium $i") }
+        repository.relatedNews(current, sources, compact = false)
         val prompt = connector.prompts.single()
         assertEquals(NewsAiRules.TASK_QUICK_CONTEXT, prompt.taskId)
-        assertTrue(prompt.userPrompt.contains("[1] Source: a0"))
+        assertTrue(prompt.userPrompt.contains("[1] Source: Medium 0"))
         assertTrue(prompt.userPrompt.contains("Headline: $title"))
         assertTrue(prompt.userPrompt.contains("Die Opposition kritisiert die Finanzierung."))
-        assertTrue(prompt.systemPrompt.contains("[2] is the one the reader has open"))
+        assertTrue(prompt.userPrompt.contains("[2] Source: Medium 1\nPublished: 2026-11-20\nLink: https://orf.at/x"))
         assertTrue(prompt.systemPrompt.contains("German"))
+    }
+
+    /** Si la IA contesta sin búsquedas que se puedan leer, se busca por el titular. */
+    @Test
+    fun planSearchFallsBackToTheHeadline() = runBlocking {
+        val plan = (repository.planSearch(article, forContrast = true) as dev.cpsaul.noticias.ai.AIResult.Success).data
+        assertEquals(NewsAiRules.TASK_CONTRAST, connector.prompts.single().taskId)
+        assertEquals("de", plan.searches.single().language)
+        assertTrue(title.startsWith(plan.searches.single().query.take(20)))
     }
 
     @Test

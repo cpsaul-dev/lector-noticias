@@ -68,6 +68,8 @@ import dev.cpsaul.noticias.learning.model.SentenceAnalysisResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -87,10 +89,10 @@ data class ArticleAiState(
     val isLoading: Boolean = false,
     val summaryText: String? = null,
     val summaryOrigin: ExecutionTarget? = null,
-    /** «Contrastar»: verificadores primero y otros medios con citas numeradas y comprobadas. */
+    /** «Contrastar»: otros puntos de vista y verificadores, escritos por la IA con la cita de cada medio. */
     val contrast: dev.cpsaul.noticias.ai.SourceContrast? = null,
-    /** «Contexto»: noticias del mismo tema en una línea temporal. */
-    val timeline: dev.cpsaul.noticias.ai.TopicTimeline? = null,
+    /** «Contexto»: noticias relacionadas que ha elegido la IA, con línea temporal si da para ella. */
+    val related: dev.cpsaul.noticias.ai.RelatedNews? = null,
     val statusMessage: String? = null,
     /** Traducción del cuerpo, por bloques, que sustituye al texto original en el lector. */
     val translatedBody: String? = null,
@@ -284,6 +286,9 @@ data class ArticleLearningState(
 
 /** «Escuchar» pasó solo de un artículo a otro; el lector pasa la página si estaba en el primero. */
 data class ListenAdvance(val from: String, val to: String)
+
+/** Medios guardados con la misma noticia que entran en «Contrastar»: el resto del sitio es para los de internet. */
+private const val MAX_SAVED_VIEWS = 3
 
 /** Origen del audio de «Escuchar»: el artículo entero en su idioma. */
 private const val PODCAST_SOURCE = "podcast"
@@ -1415,53 +1420,69 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * «Contexto» (2.9.0): noticias del mismo tema en una línea temporal. Primero las que ya tienes y las que
-     * se encuentran en internet; después la IA resume cada una con su cita y dice cuáles no son del tema. Si
-     * la IA falla, quedan los titulares reales con su fecha y su enlace, y se dice por qué.
+     * «Contexto» (2.10.0): noticias relacionadas y, si da para ella, línea temporal. La IA lee la noticia y dice qué buscar, la app lo busca en
+     * internet y entre las guardadas y se lo manda, y la IA elige, ordena y dice qué aporta cada una. La app no
+     * filtra ni comprueba nada.
      */
-    fun showTopicTimeline(article: ArticleEntity) {
+    fun showRelatedNews(article: ArticleEntity) {
         if (skipSatire(article, R.string.context_satire)) return
         val feedTitles = _uiState.value.feeds.associate { it.id to it.title }
+        val sourceNameOf: (ArticleEntity) -> String = { feedTitles[it.feedId] ?: it.author ?: it.feedId }
+        // AiHub hace esta tarea con el modelo del móvil, donde caben menos textos.
+        val compact = preferences.state.value.aiSourceMode == AiSourceMode.AIHUB
         launchCancellableAiTask(article.id) {
-            val local = storyContextFor(article).chronology.map { fullArticle(it) }
-            val web = try {
-                Result.success(repository.findTopicHistory(article))
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Result.failure(e)
+            fun stop(message: String?) = updateArticleAi(article.id) { it.copy(isLoading = false, statusMessage = message) }
+            updateArticleAi(article.id) { it.copy(related = null) }
+            val plan = when (val res = repository.planSearch(article, forContrast = false)) {
+                is AIResult.Error -> return@launchCancellableAiTask stop(formatAiError(res.exception))
+                is AIResult.Success -> res.data
             }
-            val entries = dev.cpsaul.noticias.ai.TopicTimelineBuilder.select(
-                current = article,
-                found = local + web.getOrDefault(emptyList()),
-                sourceNameOf = { feedTitles[it.feedId] ?: it.author ?: it.feedId }
-            )
-            val nothing = if (web.isFailure) R.string.context_nothing_found_offline else R.string.context_nothing_found
-            if (entries.size < dev.cpsaul.noticias.ai.TopicTimelineBuilder.MIN_ENTRIES) {
-                updateArticleAi(article.id) { it.copy(isLoading = false, timeline = null, statusMessage = appContext.getString(nothing)) }
-                return@launchCancellableAiTask
+            val web = attempt { repository.findRelated(article, plan, compact) }
+            val saved = savedRelatedTo(article, plan, max = if (compact) 4 else 10)
+            val found = (saved + web.getOrDefault(emptyList())).distinctBy { it.url.trim() }
+            if (found.isEmpty()) {
+                val message = if (web.isFailure) R.string.context_nothing_found_offline else R.string.context_nothing_found
+                return@launchCancellableAiTask stop(appContext.getString(message))
             }
-            val headlines = dev.cpsaul.noticias.ai.TopicTimeline(entries, webFailed = web.isFailure)
-            when (val res = repository.topicTimeline(article, entries)) {
+            val sources = (listOf(article) + found).mapIndexed { i, a -> dev.cpsaul.noticias.ai.SourceText.of(i + 1, a, sourceNameOf(a)) }
+            when (val res = repository.relatedNews(article, sources, compact)) {
+                is AIResult.Error -> stop(formatAiError(res.exception))
                 is AIResult.Success -> {
-                    val parsed = dev.cpsaul.noticias.ai.TopicTimelineBuilder.parse(res.data, entries, repository.aiOutputLanguage())
-                        ?.copy(webFailed = web.isFailure, origin = res.executedOn)
-                    updateArticleAi(article.id) {
-                        when {
-                            parsed == null -> it.copy(
-                                isLoading = false, timeline = headlines, statusMessage = appContext.getString(R.string.context_unusable_answer)
+                    val related = dev.cpsaul.noticias.ai.RelatedNewsBuilder.parse(res.data, sources)
+                    when {
+                        related == null -> stop(appContext.getString(R.string.ai_unreadable_answer))
+                        related.isEmpty -> stop(appContext.getString(R.string.context_nothing_found))
+                        else -> updateArticleAi(article.id) {
+                            it.copy(
+                                isLoading = false,
+                                related = related.copy(webFailed = web.isFailure, origin = res.executedOn),
+                                statusMessage = injectionNote(article)
                             )
-                            parsed.entries.size < dev.cpsaul.noticias.ai.TopicTimelineBuilder.MIN_ENTRIES ->
-                                it.copy(isLoading = false, timeline = null, statusMessage = appContext.getString(nothing))
-                            else -> it.copy(isLoading = false, timeline = parsed, statusMessage = injectionNote(article))
                         }
                     }
                 }
-                is AIResult.Error -> updateArticleAi(article.id) {
-                    it.copy(isLoading = false, timeline = headlines, statusMessage = formatAiError(res.exception))
-                }
             }
         }
+    }
+
+    /** Las mismas búsquedas, entre las noticias guardadas: la cronología de la noticia y las que más palabras comparten. */
+    private suspend fun savedRelatedTo(article: ArticleEntity, plan: dev.cpsaul.noticias.ai.SearchPlan, max: Int): List<ArticleEntity> {
+        val chronology = storyContextFor(article).chronology
+        val matching = withContext(Dispatchers.Default) {
+            val searches = plan.searches.map { dev.cpsaul.noticias.data.remote.WebNewsSearch.keywords(it.query) }
+            _uiState.value.articles.map { saved ->
+                saved to searches.maxOf { words -> dev.cpsaul.noticias.data.remote.WebNewsSearch.countKeywords(words, saved.title) }
+            }.filter { it.second >= 2 }.sortedByDescending { it.second }.map { it.first }
+        }
+        return (chronology + matching).filter { it.id != article.id }.distinctBy { it.id }.take(max).map { fullArticle(it) }
+    }
+
+    private suspend fun <T> attempt(block: suspend () -> T): Result<T> = try {
+        Result.success(block())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
     }
 
     /** 1.8.1: una pieza de un medio satírico no se contrasta ni se explica como si fuera real: se dice, sin buscar nada. */
@@ -1883,97 +1904,66 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         }
 
     /**
-     * «Contrastar» (2.9.0). Primero los verificadores, sin IA, que se enseñan en cuanto responden. Después tus
-     * fuentes guardadas del mismo suceso y otros medios que se buscan en internet en ese momento (Google News):
-     * la IA compara sus textos y cada frase queda solo si sus citas se comprueban. Si no hay otro medio o la
-     * IA falla, lo de los verificadores se queda y se dice qué ha pasado.
+     * «Contrastar» (2.10.0): la IA lee el artículo y dice qué puntos de vista faltan, la app busca textos de otros
+     * medios y de verificadores y se los manda con sus enlaces, y la IA elige y cuenta los que aportan algo. La
+     * app no filtra ni comprueba nada: enseña qué escribe la IA y qué dice cada medio.
      */
     fun analyzeContrast(article: ArticleEntity) {
         if (skipSatire(article, R.string.notes_satire)) return
         val feedTitles = _uiState.value.feeds.associate { it.id to it.title }
         val sourceNameOf: (ArticleEntity) -> String = { feedTitles[it.feedId] ?: it.author ?: it.feedId }
+        val outletOf: (ArticleEntity) -> String = { dev.cpsaul.noticias.ai.SourceContrastBuilder.outletKey(it, sourceNameOf(it)) }
         val cluster = _uiState.value.clusters.firstOrNull { c -> c.articles.any { it.id == article.id } }
         launchCancellableAiTask(article.id) {
+            fun stop(message: String?) = updateArticleAi(article.id) { it.copy(isLoading = false, statusMessage = message) }
             updateArticleAi(article.id) { it.copy(contrast = null) }
-            val verifiers = try {
-                repository.recheckArticle(article, preferences.state.value.factCheckConfig, repository.aiOutputLanguage())
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                ErrorLog.record(appContext, "Contrastar: verificadores", e)
-                null
+            val plan = when (val res = repository.planSearch(article, forContrast = true)) {
+                is AIResult.Error -> return@launchCancellableAiTask stop(dev.cpsaul.noticias.ai.SourceContrastBuilder.unavailableMessage(res.exception))
+                is AIResult.Success -> res.data
             }
-            val base = dev.cpsaul.noticias.ai.SourceContrast(verifiers = verifiers)
-            updateArticleAi(article.id) { it.copy(contrast = base) }
-            // 1.15.0: también los medios de «Cómo lo cuentan», que miran todo el archivo y no solo
-            // los artículos agrupados de la Portada.
-            val local = (cluster?.articles.orEmpty() + storyContextFor(article).coverage).distinctBy { it.id }
+            // Un texto por medio: primero tus fuentes con la misma noticia, después los que salen al buscar.
+            val own = outletOf(article)
+            val saved = (cluster?.articles.orEmpty() + storyContextFor(article).coverage)
+                .filter { it.id != article.id && outletOf(it) != own }
+                .distinctBy(outletOf)
+                .take(MAX_SAVED_VIEWS)
                 .map { fullArticle(it) }
-            val saved = dev.cpsaul.noticias.ai.SourceContrastBuilder.selectSources(article, local, sourceNameOf)
-            val excluded = saved.map { dev.cpsaul.noticias.ai.SourceContrastBuilder.outletKey(it.article, it.sourceName) }.toSet()
-            val web = try {
-                Result.success(repository.findWebOutlets(article, excluded))
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Result.failure(e)
-            }
-            val webArticles = web.getOrDefault(emptyList())
-            val candidates = dev.cpsaul.noticias.ai.SourceContrastBuilder.selectSources(
-                current = article,
-                group = local + webArticles,
-                sourceNameOf = sourceNameOf
-            )
-            if (!dev.cpsaul.noticias.ai.SourceContrastBuilder.hasEnoughSources(candidates)) {
-                updateArticleAi(article.id) {
-                    it.copy(
-                        isLoading = false,
-                        statusMessage = appContext.getString(
-                            if (web.isFailure) R.string.contrast_not_enough_sources_offline else R.string.contrast_not_enough_sources,
-                            sourceNameOf(article)
-                        )
-                    )
+            val (web, checks) = coroutineScope {
+                val checks = async {
+                    attempt { repository.factCheckCandidates(article, preferences.state.value.factCheckConfig, plan.factCheckQuery) }
                 }
-                return@launchCancellableAiTask
+                attempt { repository.findViews(article, plan, saved.map(outletOf).toSet() + own) } to checks.await()
             }
-            val first = verifiers?.matches.orEmpty().size + 1
-            // Los titulares de los otros medios y sus enlaces no dependen de la IA: se ven ya, y se quedan si falla.
-            val found = base.copy(
-                views = dev.cpsaul.noticias.ai.SourceContrastBuilder.headlines(candidates, first),
-                sameText = dev.cpsaul.noticias.ai.SourceContrastBuilder.sameTextGroups(candidates),
-                webCount = candidates.count { dev.cpsaul.noticias.data.remote.WebNewsSearch.isWebArticle(it.article) },
-                webFailed = web.isFailure,
-                webCountries = candidates.mapNotNull { dev.cpsaul.noticias.data.remote.WebNewsSearch.scopeOf(it.article)?.first }.distinct(),
-                homeCountry = dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer.detectLanguage(article.contentMarkdown)
-                    .let { lang -> if (lang == "unknown") repository.aiOutputLanguage() else lang }
-                    .let { lang -> dev.cpsaul.noticias.data.remote.WebNewsSearch.scopesFor(lang).first().gl }
-            )
-            updateArticleAi(article.id) { it.copy(contrast = found) }
-            val items = dev.cpsaul.noticias.ai.SourceContrastBuilder.toPromptItems(candidates)
-            when (val res = repository.contrastSources(cluster?.clusterId ?: article.id, items)) {
+            checks.exceptionOrNull()?.let { ErrorLog.record(appContext, "Contrastar: verificadores", it) }
+            val outlets = saved + web.getOrDefault(emptyList())
+            val candidates = checks.getOrNull()
+            if (outlets.isEmpty()) {
+                val message = if (web.isFailure) R.string.contrast_not_enough_sources_offline else R.string.contrast_not_enough_sources
+                return@launchCancellableAiTask stop(appContext.getString(message))
+            }
+            val texts = (listOf(article) + outlets).mapIndexed { i, a -> dev.cpsaul.noticias.ai.SourceText.of(i + 1, a, sourceNameOf(a)) }
+            val sources = texts + candidates?.claims.orEmpty().mapIndexed { i, claim -> dev.cpsaul.noticias.ai.SourceText.of(texts.size + i + 1, claim) }
+            when (val res = repository.contrastSources(cluster?.clusterId ?: article.id, sources)) {
+                is AIResult.Error -> stop(dev.cpsaul.noticias.ai.SourceContrastBuilder.unavailableMessage(res.exception))
                 is AIResult.Success -> {
-                    val checked = withContext(Dispatchers.Default) {
-                        dev.cpsaul.noticias.ai.SourceContrastBuilder.parse(res.data, candidates, first)
-                    }
-                    val quoted = checked?.views.orEmpty().any { it.quote != null }
-                    updateArticleAi(article.id) {
-                        it.copy(
-                            isLoading = false,
-                            contrast = if (checked == null) found
-                            else found.copy(views = checked.views, dropped = checked.dropped, origin = res.executedOn.takeIf { quoted }),
-                            statusMessage = when {
-                                quoted -> null
-                                checked == null || checked.dropped > 0 -> appContext.getString(R.string.contrast_unusable_answer)
-                                else -> appContext.getString(R.string.contrast_nothing_to_compare)
-                            }
+                    val contrast = dev.cpsaul.noticias.ai.SourceContrastBuilder.parse(res.data, sources)
+                    when {
+                        contrast == null -> stop(appContext.getString(R.string.ai_unreadable_answer))
+                        contrast.isEmpty -> stop(
+                            appContext.resources.getQuantityString(R.plurals.contrast_nothing_different, outlets.size, outlets.size)
                         )
+                        else -> updateArticleAi(article.id) {
+                            it.copy(
+                                isLoading = false,
+                                contrast = contrast.copy(
+                                    factCheckersReached = candidates?.reached == true, webFailed = web.isFailure, origin = res.executedOn,
+                                    verifierGap = dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer.detectLanguage(article.contentMarkdown)
+                                        .takeIf(dev.cpsaul.noticias.data.factcheck.VerifierCoverage::hasGap)
+                                ),
+                                statusMessage = injectionNote(article)
+                            )
+                        }
                     }
-                }
-                is AIResult.Error -> updateArticleAi(article.id) {
-                    it.copy(
-                        isLoading = false,
-                        statusMessage = dev.cpsaul.noticias.ai.SourceContrastBuilder.unavailableMessage(res.exception)
-                    )
                 }
             }
         }

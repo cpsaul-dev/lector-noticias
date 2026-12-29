@@ -19,9 +19,9 @@ Pulso separa estrictamente las **verificaciones periodísticas reales** (`Schema
 
 ## 1b. Verificadores en «Contrastar» (1.6.0; en su sitio actual desde la 2.9.0)
 
-- **Dónde:** botón de IA › Contrastar, lo primero de la tarjeta. Solo a demanda y sin IA.
-- **Qué hace:** vuelve a leer ahora los feeds de Maldita.es, Newtral, Chequeado y Full Fact (30 piezas y 6 páginas por verificador), busca el tema en las webs de los verificadores del idioma del artículo (`VerifierWebSearch`: Google News con `site:`, hasta 6 páginas; español, inglés y alemán) y, si hay clave, Google Fact Check (la clave va en la cabecera `X-Goog-Api-Key`, no en la URL). Cruza el artículo entero con `ClaimReviewMatcher`.
-- **Qué enseña:** por cada coincidencia, el verificador, el veredicto (solo si viene en ClaimReview) o «Verificación relacionada», la afirmación verificada, la fecha, el enlace y la frase del artículo con la que se emparejó (`ClaimReviewMatcher.bestMatchingSentence`). Sin coincidencias: «No encontré ninguna verificación sobre esto» y a quién se consultó. Sin red, lo dice y usa lo ya guardado.
+- **Dónde:** botón de IA › Contrastar, al final de la tarjeta. Solo a demanda.
+- **Qué hace:** junta lo ya guardado y lo publicado ahora por los verificadores, busca el tema en sus webs (`VerifierWebSearch`: Google News con `site:`; español, inglés y alemán) y, si hay clave, en Google Fact Check (la clave va en la cabecera `X-Goog-Api-Key`, no en la URL). `FactCheckRepository.candidatesFor` ordena por cercanía y manda hasta 12 a la IA, sin exigir palabras en común (2.10.0).
+- **Qué enseña:** las que la IA dice que tratan algo del artículo, con su frase rotulada, la cita o el titular del verificador, el veredicto (solo si viene en ClaimReview), la fecha y el enlace. Si ninguna lo trata, si no se pudo preguntar o si no hay verificadores en ese idioma (`VerifierCoverage`), lo dice.
 
 ---
 
@@ -50,11 +50,11 @@ Pulso separa estrictamente las **verificaciones periodísticas reales** (`Schema
 
 ## 4. Funciones con IA, comprobadas por la app (1.8.0)
 
-La IA nunca decide sola lo que ve el lector: propone y la app comprueba sin IA (regla P0, ver `METODOLOGIA.md` §3). Lo que no pasa se quita y se avisa.
+La IA propone y la app comprueba sin IA (regla P0, ver `METODOLOGIA.md` §3); lo que no pasa se quita y se avisa. **Contrastar y Contexto son la excepción desde la 2.10.0 (propietario): la app no filtra ni comprueba lo que dicen.**
 
 - **Notas de verificadores:** salen solas, sin IA, de las coincidencias de `ClaimReviewMatcher`, ancladas a la frase emparejada (`ArticleNotesBuilder`). «Puntos discutibles» se quitó en la 2.9.0.
-- **Contrastar** (`matriz_cobertura`, 2.9.0): verificadores primero; después, artículos reales de otros medios de tres ámbitos. La IA solo elige citas (`contrapone` con la frase del artículo abierto, o `amplia`); no redacta nada. `SourceContrastBuilder.parse` exige que estén literales, enseña la frase entera y deja a los medios sin cita con su titular (`headlines`), que también es lo que queda si la IA falla.
-- **Contexto** (`accion_rapida_contexto`, 2.9.0): `WebNewsSearch.findTopicHistory` y la cronología local dan las noticias; `TopicTimelineBuilder` las ordena por fecha y comprueba la frase y la cita de cada una. Si la IA falla, quedan los titulares.
+- **Contrastar** (`matriz_cobertura`, 2.10.0): `PlanSearch` da las búsquedas; la app baja los textos y los manda numerados, con enlace. La IA cuenta cada postura con su cita. `SourceContrastBuilder.parse` solo pone a cada número su medio y su enlace: una cita inventada no se detecta. En pantalla lo de la IA va rotulado y la cita, aparte.
+- **Contexto** (`accion_rapida_contexto`, 2.10.0): igual, con noticias relacionadas y antecedentes. `RelatedNewsBuilder` enseña la línea temporal solo con tres sucesos de días distintos.
 - **Resumen, resumen combinado, traducción y adaptación:** `GroundingChecker` quita las líneas con cifras, nombres o etiquetas que no estén en el original.
 - **Ficha del medio:** datos de `assets/medios/perfiles.json`, cada uno con fuente y año, o «Sin dato». La IA no interviene.
 - **Idioma:** los verificadores consultados publican en español, inglés y alemán. Con un artículo en otro idioma, la tarjeta lo avisa (`VerifierCoverage`).
@@ -63,6 +63,6 @@ Sigue siendo análisis, no verificación: estas funciones no consultan bases de 
 
 ## Pruebas con respuestas simuladas (2.9.0)
 
-`RespuestasSimuladasTest` pasa por las cuatro funciones respuestas de IA fieles y con trampa (citas no literales, medios o páginas inventados, cifras, meses y días cambiados, sentido contrario, citas reales para otra cosa, noticias de otro tema). Salieron de ahí: `CalendarWords` (un mes o un día de la semana que no está en el origen cuenta como fecha inventada, también en Resumen), `EvidenceCheck.answers` (Preguntar) y `sharesSpecificTerm` (Contexto).
+`RespuestasSimuladasTest` pasa por Resumen y Preguntar (hasta la 2.9.0, también por Contrastar y Contexto) respuestas de IA fieles y con trampa (citas no literales, medios o páginas inventados, cifras, meses y días cambiados, sentido contrario, citas reales para otra cosa, noticias de otro tema). Salieron de ahí: `CalendarWords` (un mes o un día de la semana que no está en el origen cuenta como fecha inventada, también en Resumen) y `EvidenceCheck.answers` (Preguntar).
 
-Lo que las reglas no atrapan está en `knownGaps`: un dicho atribuido a otra persona del mismo párrafo, lo contrario dicho sin negación («volverán» por «dejarán») y, entre idiomas distintos, una frase sin cifras ni nombres que no tiene que ver con su cita. Afecta a Preguntar y Contexto; en Contrastar la IA no escribe frases. En los tres casos la cita literal queda a la vista.
+Lo que las reglas no atrapan está en `knownGaps`: un dicho atribuido a otra persona del mismo párrafo, lo contrario dicho sin negación («volverán» por «dejarán») y, entre idiomas distintos, una frase sin cifras ni nombres que no tiene que ver con su cita. Afecta a Preguntar. En los tres casos la cita literal queda a la vista.
