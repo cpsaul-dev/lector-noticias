@@ -1820,7 +1820,7 @@ private fun HomeTabScaffold(
     }
 
     @Composable
-    fun pageHeader(title: String, showBrand: Boolean = false, listenPortada: Boolean = false) {
+    fun pageHeader(title: String, showBrand: Boolean = false, listenPortada: Boolean = false, showSearch: Boolean = true) {
         MainHeader(
             title = title,
             showBrand = showBrand,
@@ -1839,13 +1839,15 @@ private fun HomeTabScaffold(
                     )
                 }
             },
-            // Buscar: discreto junto al perfil (se usa poco, no ocupa la píldora)
+            // Buscar: discreto junto al perfil (se usa poco, no ocupa la píldora). En Portada no sale (2.5.4, Saúl).
             actions = {
-                dev.cpsaul.noticias.ui.components.HeaderIconAction(
-                    icon = Icons.Outlined.Search,
-                    contentDescription = stringResource(R.string.search_open),
-                    onClick = learnNav.onSearch
-                )
+                if (showSearch) {
+                    dev.cpsaul.noticias.ui.components.HeaderIconAction(
+                        icon = Icons.Outlined.Search,
+                        contentDescription = stringResource(R.string.search_open),
+                        onClick = learnNav.onSearch
+                    )
+                }
             }
         )
     }
@@ -1930,7 +1932,7 @@ private fun HomeTabScaffold(
                                     modifier = contentModifier,
                                     header = {
                                         androidx.compose.foundation.layout.Column {
-                                            if (!topTabs) pageHeader(title, showBrand = true, listenPortada = true)
+                                            if (!topTabs) pageHeader(title, showBrand = true, listenPortada = true, showSearch = false)
                                             dev.cpsaul.noticias.ui.components.PortadaAudioStrip(
                                                 playback = uiState.playbackState,
                                                 onToggle = viewModel::togglePortadaAudio,
