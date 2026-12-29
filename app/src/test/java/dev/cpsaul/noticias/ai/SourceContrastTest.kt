@@ -73,51 +73,88 @@ class SourceContrastTest {
         assertFalse(QuoteMatcher.appearsIn("la reforma", rtve))
     }
 
+    private val candidates = SourceContrastBuilder.selectSources(pais, listOf(rtve, diario), nameOf)
+    private fun view(source: Int, quote: String, kind: String = "amplia", here: String = "") =
+        """{"tipo": "$kind", "fuente": $source, "cita": "$quote", "aqui": "$here"}"""
+    private fun parse(vararg views: String, first: Int = 1, among: List<ContrastCandidate> = candidates) =
+        SourceContrastBuilder.parse("""{"visiones": [${views.joinToString(",")}]}""", among, first)!!
+
     @Test
-    fun parseDropsInventedQuotesAndTheirAngle() {
-        val candidates = SourceContrastBuilder.selectSources(pais, listOf(rtve, diario), nameOf)
-        val raw = """
-            ```json
-            {"coincidencias": [
-                {"hecho": "Se aprobó la reforma de las pensiones.", "fuentes": [1, 2, 3]},
-                {"hecho": "Algo que solo dice un medio.", "fuentes": [2]}
-             ],
-             "medios": [
-                {"fuente": 1, "enfoque": "El apoyo sindical.", "cita": "aprobó este martes la reforma de las pensiones con el apoyo de los sindicatos"},
-                {"fuente": 2, "enfoque": "Inventado.", "cita": "la reforma castiga a la clase media con nuevos impuestos"},
-                {"fuente": 9, "enfoque": "Medio que no existe.", "cita": "no importa"}
-             ],
-             "falta": "Solo RTVE habla de las cotizaciones."}
-            ```
-        """.trimIndent()
-
-        val contrast = SourceContrastBuilder.parse(raw, candidates)
-        assertNotNull(contrast)
-        contrast!!
-        assertEquals(1, contrast.points.size)
-        assertEquals(listOf("El País", "RTVE", "elDiario.es"), contrast.points.first().sources)
-
-        val (first, second, third) = contrast.entries
-        assertEquals("El apoyo sindical.", first.focus)
-        assertNotNull(first.quote)
-        assertNull(second.quote)
-        assertNull(second.focus)
-        assertTrue(second.quoteRejected)
-        assertNull(third.quote)
-        assertFalse(third.quoteRejected)
-        assertEquals("Solo RTVE habla de las cotizaciones.", contrast.missing)
+    fun quotesAreShownAsWholeSentencesAndOutletsWithoutQuoteKeepTheirHeadline() {
+        val result = parse(view(2, "eleva las cotizaciones de las rentas más altas"), first = 3)
+        assertEquals(listOf(3, 4), result.views.map { it.number })
+        assertEquals("La reforma eleva las cotizaciones de las rentas más altas a partir de 2027, según el texto aprobado.", result.views[0].quote)
+        assertEquals(ViewKind.ENRICHES, result.views[0].kind)
+        assertEquals(listOf("elDiario.es", null, null), result.views[1].let { listOf(it.sourceName, it.quote, it.kind) })
     }
 
     @Test
-    fun parseReturnsNullWhenNothingCanBeChecked() {
-        val candidates = SourceContrastBuilder.selectSources(pais, listOf(rtve), nameOf)
-        assertNull(SourceContrastBuilder.parse("no es JSON", candidates))
-        assertNull(
-            SourceContrastBuilder.parse(
-                """{"coincidencias": [], "medios": [{"fuente": 1, "enfoque": "x", "cita": "una frase que no está en ningún texto real"}]}""",
-                candidates
-            )
+    fun inventedQuotesAndUnknownOutletsAreDropped() {
+        val result = parse(
+            view(2, "la reforma castiga a la clase media con nuevos impuestos"),
+            view(9, "eleva las cotizaciones de las rentas más altas"),
+            // La cita es real, pero de otro medio.
+            view(3, "eleva las cotizaciones de las rentas más altas"),
+            // El artículo abierto no es «otro medio».
+            view(1, "aprobó este martes la reforma de las pensiones con el apoyo")
         )
+        assertEquals(4, result.dropped)
+        assertTrue(result.views.all { it.quote == null })
+        assertEquals(listOf("RTVE", "elDiario.es"), result.views.map { it.sourceName })
+    }
+
+    /** Un recorte puede decir lo contrario que su frase: se enseña entera. */
+    @Test
+    fun aCutQuoteGetsItsWholeSentenceBack() {
+        val denial = article("d", "rtve", "Pensiones", "El ministro negó que la reforma vaya a recortar las pensiones de los jubilados actuales. Habrá una comisión.")
+        val two = SourceContrastBuilder.selectSources(pais, listOf(denial), nameOf)
+        assertEquals(
+            "El ministro negó que la reforma vaya a recortar las pensiones de los jubilados actuales.",
+            parse(view(2, "la reforma vaya a recortar las pensiones de los jubilados"), among = two).views.single().quote
+        )
+    }
+
+    @Test
+    fun anotherVersionNeedsTheSentenceOfTheOpenArticle() {
+        val a = article("a", "pais", "Incendio en la nave", "El incendio de la nave dejó 12 heridos leves, según los bomberos de la ciudad. La nave estaba vacía desde hace años.")
+        val b = article("b", "rtve", "Fuego en una nave", "El incendio de la nave dejó 15 heridos, según fuentes del hospital comarcal.")
+        val two = SourceContrastBuilder.selectSources(a, listOf(b), nameOf)
+        fun run(here: String) = parse(view(2, "dejó 15 heridos, según fuentes del hospital", "contrapone", here), among = two).views.single()
+        val good = run("dejó 12 heridos leves, según los bomberos")
+        assertEquals(ViewKind.OPPOSES, good.kind)
+        assertEquals("El incendio de la nave dejó 12 heridos leves, según los bomberos de la ciudad.", good.here)
+        // Sin frase del artículo, o inventada, no se dice que lo contrapone.
+        listOf("", "dejó 40 heridos graves, según los bomberos de la ciudad").forEach {
+            assertEquals(ViewKind.ENRICHES, run(it).kind)
+            assertNull(run(it).here)
+        }
+    }
+
+    @Test
+    fun whatTheOpenArticleAlreadySaysAddsNothing() {
+        val copy = article("c", "rtve", "Reforma", pais.contentMarkdown)
+        val two = SourceContrastBuilder.selectSources(pais, listOf(copy), nameOf)
+        val result = parse(view(2, "aprobó este martes la reforma de las pensiones con el apoyo"), among = two)
+        assertNull(result.views.single().quote)
+        assertEquals(0, result.dropped)
+    }
+
+    @Test
+    fun parseReturnsNullOnlyWhenTheAnswerIsNotTheJson() {
+        assertNull(SourceContrastBuilder.parse("no es JSON", candidates))
+        assertNull(SourceContrastBuilder.parse("""{"puntos": []}""", candidates))
+        val empty = SourceContrastBuilder.parse("```json\n{\"visiones\": []}\n```", candidates)
+        assertNotNull(empty)
+        assertEquals(SourceContrastBuilder.headlines(candidates), empty!!.views)
+    }
+
+    @Test
+    fun theSameTextInTwoOutletsIsOneSource() {
+        val wire = "El Consejo de Ministros aprobó este martes la reforma de las pensiones con el apoyo de los sindicatos mayoritarios. " +
+            "La patronal se opone y anuncia que estudiará acciones. El texto pasa ahora al Congreso, que lo votará antes del verano. " +
+            "El Gobierno confía en sumar los apoyos necesarios entre sus socios habituales para que la norma entre en vigor en enero."
+        val same = SourceContrastBuilder.selectSources(article("a", "pais", "Reforma", wire), listOf(article("b", "rtve", "Reforma", wire)), nameOf)
+        assertEquals(listOf(listOf("El País", "RTVE")), SourceContrastBuilder.sameTextGroups(same).map { it.sorted() })
     }
 
     @Test

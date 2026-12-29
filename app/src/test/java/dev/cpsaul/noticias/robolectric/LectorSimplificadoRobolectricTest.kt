@@ -67,21 +67,22 @@ class LectorSimplificadoRobolectricTest {
     // ---------- Menú de IA (1e) ----------
 
     @Test
-    fun menuIa_sinModoAprender_tresAcciones() {
+    fun menuIa_cuatroFuncionesPrimero_yTraducirDebajo() {
         showHub()
         capture("70-menu-ia")
-        listOf("Resumen", "Traducir", "Verificar").forEach { compose.onNodeWithText(it).assertExists() }
-        // Sin el modo aprender idiomas no sale «Aprender»; ni etiquetas largas ni «omite» (G13)
-        listOf("Aprender", "Contexto", "Contraste", "Fuentes y qué omite", "Matriz de cobertura", "Resumen ejecutivo")
+        val tops = listOf("Resumen", "Contrastar", "Preguntar", "Contexto", "Traducir")
+            .map { compose.onNodeWithText(it).fetchSemanticsNode().boundsInRoot.top }
+        assertEquals(tops.sorted(), tops)
+        // Sin el modo aprender idiomas no sale «Aprender»; y ya no hay submenú ni «Puntos discutibles» (2.9.0)
+        listOf("Aprender", "Verificar", "Verificadores", "Puntos discutibles", "Contraste de fuentes", "Cómo está hecho")
             .forEach { compose.onAllNodesWithText(it).assertCountEquals(0) }
     }
 
     @Test
-    fun menuIa_conModoAprender_cuatroAcciones_yAprenderAbreLaHoja() {
+    fun menuIa_conModoAprender_aprenderAbreLaHoja() {
         var opened = 0
         showHub(onOpenLearning = { opened++ })
         capture("70b-menu-ia-aprender")
-        listOf("Resumen", "Traducir", "Verificar", "Aprender").forEach { compose.onNodeWithText(it).assertExists() }
         compose.onNodeWithText("Aprender").performClick()
         assertEquals(1, opened)
     }
@@ -97,7 +98,7 @@ class LectorSimplificadoRobolectricTest {
                 }
             }
         }
-        for (label in listOf("Resumen", "Traducir", "Verificar", "Aprender")) {
+        for (label in listOf("Resumen", "Contrastar", "Preguntar", "Contexto", "Traducir", "Aprender")) {
             val textNode = compose.onNodeWithText(label, useUnmergedTree = true).fetchSemanticsNode()
             val results = mutableListOf<TextLayoutResult>()
             textNode.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
@@ -116,28 +117,16 @@ class LectorSimplificadoRobolectricTest {
     }
 
     @Test
-    fun menuIa_verificar_abreSusCuatroOpcionesYVuelve() {
+    fun menuIa_cadaFuncionAUnToque() {
         val actions = mutableListOf<String>()
         showHub(
             onQuickAction = { actions += it.name },
-            onAnalyzeContrast = { actions += "contraste" },
-            onCheckFactCheckers = { actions += "verificadores" }
+            onAnalyzeContrast = { actions += "contrastar" },
+            onShowContext = { actions += "contexto" },
+            onAsk = { actions += "preguntar" }
         )
-        compose.onNodeWithText("Verificar").performClick()
-        capture("71-menu-ia-verificar")
-        listOf("Atrás", "Contexto", "Puntos discutibles", "Contraste de fuentes", "Verificadores")
-            .forEach { compose.onNodeWithText(it).assertExists() }
-        compose.onNodeWithText("Verificadores").performClick()
-        assertEquals(listOf("verificadores"), actions)
-    }
-
-    @Test
-    fun menuIa_atras_vuelveALasTresAcciones() {
-        showHub()
-        compose.onNodeWithText("Verificar").performClick()
-        compose.onNodeWithText("Atrás").performClick()
-        compose.onNodeWithText("Resumen").assertExists()
-        compose.onAllNodesWithText("Verificadores").assertCountEquals(0)
+        listOf("Contrastar", "Preguntar", "Contexto", "Traducir").forEach { compose.onNodeWithText(it).performClick() }
+        assertEquals(listOf("contrastar", "preguntar", "contexto", "TRANSLATE"), actions)
     }
 
     // ---------- Cierre de la lectura (1d) ----------
@@ -284,15 +273,17 @@ class LectorSimplificadoRobolectricTest {
     private fun showHub(
         onQuickAction: (ActionKind) -> Unit = {},
         onAnalyzeContrast: () -> Unit = {},
-        onCheckFactCheckers: () -> Unit = {},
+        onShowContext: () -> Unit = {},
+        onAsk: () -> Unit = {},
         onOpenLearning: (() -> Unit)? = null
-    ) = setContent { hub(onQuickAction, onAnalyzeContrast, onCheckFactCheckers, onOpenLearning) }
+    ) = setContent { hub(onQuickAction, onAnalyzeContrast, onShowContext, onAsk, onOpenLearning) }
 
     @Composable
     private fun hub(
         onQuickAction: (ActionKind) -> Unit = {},
         onAnalyzeContrast: () -> Unit = {},
-        onCheckFactCheckers: () -> Unit = {},
+        onShowContext: () -> Unit = {},
+        onAsk: () -> Unit = {},
         onOpenLearning: (() -> Unit)? = null
     ) {
         FloatingAiActionHub(
@@ -305,7 +296,8 @@ class LectorSimplificadoRobolectricTest {
             onSummarize = {},
             onQuickAction = onQuickAction,
             onAnalyzeContrast = onAnalyzeContrast,
-            onCheckFactCheckers = onCheckFactCheckers,
+            onShowContext = onShowContext,
+            onAsk = onAsk,
             onStopAi = {},
             onOpenLearning = onOpenLearning
         )

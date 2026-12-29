@@ -78,16 +78,26 @@
     <string name="quick_action_translate">Translate</string>
     <string name="action_stop_ai">Stop</string>
     <string name="ai_operation_cancelled">Operation cancelled</string>
-    <string name="contrast_title">Source contrast</string>
-    <string name="contrast_shared">Where they agree</string>
-    <string name="contrast_missing">What only some report</string>
-    <string name="contrast_quote_checked">Quote checked in its text</string>
-    <string name="contrast_quote_rejected">The AI gave no quote that appears in its text, so its angle is not shown.</string>
-    <string name="contrast_no_answer">The AI said nothing about this outlet.</string>
-    <string name="contrast_read_in">Read in %1$s</string>
-    <string name="contrast_footer">Agreements and angles are summarised by AI. Quotes are checked word for word against the text of each outlet.</string>
+    <string name="contrast_title">Contrast</string>
+    <string name="contrast_verifiers">Fact-checkers</string>
+    <string name="contrast_opposes">Another version</string>
+    <string name="contrast_enriches">Adding context</string>
+    <string name="contrast_headlines">Also reported by</string>
+    <string name="contrast_this_article">This article</string>
+    <string name="contrast_nothing_to_compare">The AI found nothing in these outlets that adds to or challenges what you are reading. Their headlines remain.</string>
+    <string name="factcheck_none_found">No fact-check found on this. That does not mean it has been verified.</string>
+    <string name="context_title">Context</string>
+    <string name="context_nothing_found">No stories from other days were found on this topic, so there is no timeline.</string>
+    <string name="context_nothing_found_offline">You have no stories from other days on this topic, and the web could not be searched right now (offline?).</string>
+    <string name="context_web_failed">The web could not be searched: only stories from your sources are shown.</string>
+    <string name="context_footer_headlines">These are each outlet\'s headlines, without AI: a story on another topic may slip in.</string>
+    <plurals name="context_dropped">
+        <item quantity="one">%d story shows the outlet\'s headline: the AI sentence could not be checked.</item>
+        <item quantity="other">%d stories show the outlet\'s headline: the AI sentence could not be checked.</item>
+    </plurals>
+    <string name="contrast_footer">The AI only picks which sentences to show: it writes none. Each one is verbatim and checked in its outlet\'s text. Tap one to read it in place.</string>
     <string name="contrast_not_enough_sources">Among your sources only %1$s covers this story, and no other outlet turned up on the web. There is no contrast without at least one more outlet.</string>
-    <string name="contrast_unusable_answer">The AI did not return a contrast that can be checked against the texts. Try again.</string>
+    <string name="contrast_unusable_answer">The AI picked no quotes that can be checked in the texts. Each outlet\'s headline remains.</string>
     <string name="source_profile_public_es">Public broadcaster (Spain)</string>
     <string name="source_profile_public_at">Public broadcaster (Austria)</string>
     <string name="source_profile_public_uk">Public broadcaster (UK)</string>
@@ -95,7 +105,6 @@
     <string name="article_bookmark">Save</string>
     <string name="article_bookmarked">Saved</string>
     <string name="article_open_original">Open original</string>
-    <string name="article_verify">Re-check with fact-checkers</string>
 
     <!-- News fact-checking (ClaimReview / Full Fact / Google Fact Check) -->
     <string name="factcheck_section_title">Related fact-checks</string>
@@ -239,8 +248,6 @@
     <string name="summary_generate_short">AI Summary</string>
     <string name="ai_sheet_title">Reading assistant</string>
     <string name="ai_summary_3_keys">3-point summary</string>
-    <string name="quick_action_source_audit">Debatable points</string>
-    <string name="quick_action_context">Quick context</string>
     <string name="action_swipe_save">Save</string>
     <string name="action_swipe_unsave">Remove</string>
     <string name="action_swipe_read">Read</string>
@@ -530,20 +537,14 @@
     <string name="recipe_hours">%1$d h</string>
     <string name="recipe_hours_minutes">%1$d h %2$d min</string>
     <string name="recipe_from_article">From the article</string>
-    <string name="factcheck_recheck_title">Re-check with fact-checkers</string>
-    <string name="factcheck_recheck_running">Asking the fact-checkers…</string>
     <string name="factcheck_recheck_offline">The fact-checkers could not be reached right now (offline?). Showing what was already saved.</string>
-    <string name="factcheck_recheck_none">No fact-checker has published on this (checked: %1$s, at %2$s).</string>
     <string name="factcheck_recheck_consulted">Checked: %1$s, at %2$s.</string>
     <string name="factcheck_recheck_footer">A verdict only appears if the fact-checker publishes it in its structured record (ClaimReview). Matching is by words, without AI: compare the article sentence with the fact-check.</string>
-    <string name="factcheck_recheck_again">Check again</string>
     <string name="factcheck_verdict_by">%1$s: %2$s</string>
     <string name="factcheck_related_by">Related fact-check · %1$s</string>
     <string name="factcheck_matched_sentence">In the article: “%1$s”</string>
-    <string name="factcheck_recheck_error">Could not re-check. Try again.</string>
     <string name="ai_tile_summary">Summary</string>
     <string name="ai_tile_context">Context</string>
-    <string name="ai_tile_sources">Sources</string>
     <string name="ai_tile_contrast">Contrast</string>
     <string name="learning_text_title">Text</string>
     <string name="learning_version_adapted_short">Adapted</string>
@@ -567,11 +568,6 @@
         <item quantity="other">Includes %d outlets found on the web (Google News search with the headline keywords).</item>
     </plurals>
     <string name="karaoke_listen_repeat_short">Repeat</string>
-    <string name="ai_tile_verify">Verify</string>
-    <string name="ai_verify_back">Back</string>
-    <string name="ai_verify_sources">Debatable points</string>
-    <string name="ai_verify_contrast">Compare sources</string>
-    <string name="ai_verify_checkers">Fact-checkers</string>
     <string name="audio_tool_subtitles">Translated subtitles</string>
     <string name="learn_settings_section">Learn</string>
     <string name="learning_spoken_translation_title">Spoken translation</string>
@@ -595,9 +591,8 @@
         <item quantity="other">Removed %d lines with details that are not in the text.</item>
     </plurals>
     <!-- Quick context (1.8.0): only from the text itself, each point with its quote. -->
-    <string name="context_footer">Based only on this text: each point comes with the sentence from the article that supports it.</string>
-    <string name="context_none_in_text">The text gives no background, so there is no context to draw from it.</string>
-    <string name="context_unusable_answer">The AI did not give a context that can be checked against the text, so nothing is shown.</string>
+    <string name="context_footer">Dates, outlets and links are those of each story. The AI writes the sentences, each with its checked quote. One story coming after another does not mean it was caused by it.</string>
+    <string name="context_unusable_answer">The AI did not give a summary that can be checked, so only the headlines are shown.</string>
     <!-- Outlet profile (1.8.0): only data with a source and year; never from the AI. -->
     <string name="outlet_open_profile">Open the profile of %1$s</string>
     <string name="outlet_facts">Who is behind it</string>
@@ -620,28 +615,8 @@
     <!-- 1.8.0: Debatable points, notes under the paragraph -->
     <string name="note_kind_verifier_verdict">Fact-checker</string>
     <string name="note_kind_verifier_related">Related fact-check</string>
-    <string name="note_kind_figure">Figure without source</string>
-    <string name="note_kind_no_public_source">No public source</string>
-    <string name="note_kind_forecast">Forecast</string>
-    <string name="note_kind_cause">Debatable cause</string>
-    <string name="note_kind_open_debate">Open debate</string>
-    <string name="note_kind_disputed_term">Disputed term</string>
-    <string name="note_kind_opinion">Opinion</string>
-    <string name="note_kind_testimony">Testimony</string>
-    <string name="note_kind_satire">Humor</string>
     <string name="note_meaning_verifier_verdict">A fact-checker published a verdict on a claim similar to this sentence.</string>
     <string name="note_meaning_verifier_related">A fact-checker published something related to this sentence, without a structured verdict.</string>
-    <string name="note_meaning_figure">It is an important figure and the text does not say where it comes from.</string>
-    <string name="note_meaning_no_public_source">It is attributed to sources that are not named or cannot be checked.</string>
-    <string name="note_meaning_forecast">It is about the future: it cannot be checked yet.</string>
-    <string name="note_meaning_cause">It claims a cause. The data can be checked; the cause is often debated.</string>
-    <string name="note_meaning_open_debate">It is a question without consensus.</string>
-    <string name="note_meaning_disputed_term">The meaning of this word depends on who uses it.</string>
-    <string name="note_meaning_opinion">It is an unattributed opinion inside a news piece.</string>
-    <string name="note_meaning_testimony">It is a personal experience: it cannot be generalized.</string>
-    <string name="note_meaning_satire">It looks like a humor or satire piece: it is not news.</string>
-    <string name="note_attributed_to">According to the text, it comes from: %1$s</string>
-    <string name="note_method_ai">Flagged by the AI. D\'Voile checked that the sentence is verbatim in the article.</string>
     <string name="note_method_checker">Found at %1$s, without AI, by matching words.</string>
     <string name="note_open_check">See fact-check</string>
     <string name="note_state_open">Open</string>
@@ -650,15 +625,11 @@
         <item quantity="one">%d note under its paragraph. Tap it to see why.</item>
         <item quantity="other">%d notes under their paragraphs. Tap them to see why.</item>
     </plurals>
-    <string name="notes_none">There are no debatable points in this text, so no notes are added.</string>
-    <string name="notes_unusable">The AI did not flag sentences that are in the text, so no notes are added.</string>
-    <string name="notes_unknown_type">The AI flagged sentences with a type D\'Voile does not know, so no notes are added.</string>
-    <string name="notes_opinion_piece">This is an opinion piece: what it says is its author\'s view, so no single sentences are flagged.</string>
     <string name="notes_satire">This is a humor piece from a satirical outlet: it is not news and is not checked.</string>
     <string name="context_satire">This is a humor piece from a satirical outlet: there is no real background to explain.</string>
     <string name="ai_injection_removed">A sentence giving orders to the AI was removed from the text.</string>
     <string name="notes_only_original">The notes are on the original text.</string>
-    <string name="factcheck_language_gap">The fact-checkers D\'Voile consults publish in Spanish and English; none in %1$s. Finding nothing does not mean it has been checked.</string>
+    <string name="factcheck_language_gap">The fact-checkers D\'Voile consults publish in Spanish, English and German; none in %1$s. Finding nothing does not mean it has been checked.</string>
     <!-- Natural voice (Supertonic 3 with sherpa-onnx), Settings -->
     <string name="natural_voice_section">Reading voice</string>
     <string name="continuous_listening_title">Continuous listening</string>
@@ -700,6 +671,10 @@
     <string name="ask_outside_not_found">I can\'t find it in the pages I could read.</string>
     <string name="ask_outside_unverified">Not shown: the answer had details that are not in the pages consulted.</string>
     <string name="ask_outside_single">Only one source says this.</string>
+    <plurals name="contrast_dropped">
+        <item quantity="one">%d quote that isn\'t in its outlet\'s text was removed.</item>
+        <item quantity="other">%d quotes that aren\'t in their outlet\'s text were removed.</item>
+    </plurals>
     <plurals name="ask_outside_dropped">
         <item quantity="one">%d sentence that couldn\'t be checked was removed.</item>
         <item quantity="other">%d sentences that couldn\'t be checked were removed.</item>

@@ -37,25 +37,24 @@ Every request carries the rule "use only the text; do not add figures, dates, na
 | Feature | What D'Voile asks the AI | What D'Voile checks without AI | If it fails |
 |---|---|---|---|
 | Summary | Three points and the figures and deadlines as written | Every figure (with its scale), proper name, label, judgement word and quotation is in the article | Line removed and flagged; if over a third is lost, nothing is shown |
-| Context | What you need to know to understand the text, **according to the text itself**, each point with a verbatim quote | Quote appears word for word; no new data | Point removed and flagged |
-| Debatable points | Up to 5 sentences worth checking, with their type | Sentence is verbatim in the article; type from the list; explanation adds no data | Point removed |
-| Source contrast | What all report, each outlet's angle (with its own quote) and what only some report | Quotes verbatim in each outlet's text; each shared fact's figures and names are in the outlets that report it | Removed; fewer than 2 outlets = no contrast |
+| Context | One sentence with its verbatim quote for each story on the same topic the app has found, and which are off topic. The app sets date, outlet and link | Quote appears word for word in that story; no new data; the sentence is about what the quoted paragraph says | The outlet's headline is shown instead, and flagged |
+| Contrast | Pick which sentences from other outlets challenge or add to what you are reading. **It writes no sentences**: labels, names and links come from the app | Each quote is verbatim in its outlet's text and shown as a whole sentence; "Another version" also shows the article's own sentence, verbatim | Quote removed and counted; the outlet keeps its headline and link. If the AI fails, fact-checkers and headlines remain |
 | Multi-outlet summary | What is shared and what each outlet stresses | Figures and names against the headlines and leads sent | Line removed and flagged |
 | Translation | Translate without touching figures, dates or names | Same figures in original and translation; no new acronyms, names, labels or judgement words; no half-length text | Paragraph kept in the original and flagged |
 
-Limits: it compares figures (normalised formats and scales, «2,4 Milliarden» = «2.400 millones»), proper names, political labels, judgement words about outlets («omits», «sensationalist»), verdicts («hoax», «confirmed») and quotations. It cannot judge whether a well-written sentence distorts the meaning, or whether an attributed claim is told as fact. Across languages it only compares what is not translated: acronyms and names of two or more words; translated institutions do not count as new names.
+Limits: it compares figures (normalised formats and scales, «2,4 Milliarden» = «2.400 millones»), months and weekdays, proper names, political labels, judgement words about outlets («omits», «sensationalist»), verdicts («hoax», «confirmed») and quotations. It cannot judge whether a well-written sentence distorts the meaning, or whether an attributed claim is told as fact. Across languages it only compares what is not translated: acronyms and names of two or more words; translated institutions do not count as new names.
 
-Sentences in an article that give orders to an AI are removed before calling the AI and do not count as source text. The app tells the AI the outlet, date, whether the piece is opinion or from a satirical outlet (a hand-made list, no AI) and whether the text is cut off. Satire gets no debatable points or context, and opinion pieces get no single flagged sentences: the app says why.
+Sentences in an article that give orders to an AI are removed before calling the AI and do not count as source text. The app tells the AI the outlet, date, whether the piece is opinion or from a satirical outlet (a hand-made list, no AI) and whether the text is cut off. Satire gets no contrast or context: the app says why.
 
 Six **trap cases** that invite invention (cut-off article, article without figures, news newer than the model, person named without role, exaggerating headline, hidden instruction) are tested on every version: [`casos.json`](app/src/test/resources/casos-trampa/casos.json).
 
-## 4. Debatable points inside the article
+## 4. Fact-checker notes inside the article
 
-With **Verify › Debatable points**, a discreet note appears **under the paragraph** that contains a point worth checking. **If a paragraph has nothing debatable, nothing is added.** At most 5 notes. Note types: fact-checker verdict, related fact-check, figure without source, forecast, no public source, debatable cause, open debate, disputed term, opinion (in a news piece), testimony. Settled facts, well-attributed quotes and opinion pieces get no note. Fact-checker notes appear on their own, without AI; the rest only when the button is pressed.
+When a fact-checker has published on something the article says, a discreet note appears **under that paragraph**, without AI and without asking. At most 5 notes. The AI notes («Debatable points») were removed in 2.9.0.
 
 ## 5. Fact-checkers consulted
 
-Maldita.es (Spain, Spanish; no ClaimReview on its pages, so D'Voile shows "Related fact-check" without verdict), Newtral (Spain), Chequeado (Argentina), Full Fact (UK), and Google Fact Check Tools with the user's own API key. Matching is **by words, without AI**, and D'Voile shows the article sentence it matched. **Known gap:** no German-language fact-checkers yet; for Austrian stories the app says so.
+Maldita.es (Spain, Spanish; no ClaimReview on its pages, so D'Voile shows "Related fact-check" without verdict), Newtral (Spain), Chequeado (Argentina), Full Fact (UK), and Google Fact Check Tools with the user's own API key. Matching is **by words, without AI**, and D'Voile shows the article sentence it matched. **Contrast** also searches the topic on fact-checkers' own sites through Google News (at most three words are sent): EFE Verifica and AFP Factual (Spanish), APA, CORRECTIV, dpa, AFP and Mimikama (German), AFP Fact Check and PolitiFact (English). A verdict appears only if the page publishes ClaimReview. In German, where every noun is capitalised, three shared words are required instead of two.
 
 ## 6. How an outlet's leaning is measured (and what D'Voile uses)
 
@@ -71,13 +70,17 @@ Reviewed 8 December 2026. See the table in [METODOLOGIA.md §7](METODOLOGIA.md#7
 
 Outlets the user already follows that cover the story, plus outlets found on **Google News** at that moment (no key; only the headline's keywords are sent) in **three scopes**: the article's country, another country with the same language, and an international one in English. At most 2 per scope, one per domain, close to the story's date. Each shows country and language; if all come from one country, the app says so. Google News decides selection and order; "international" does not mean neutral.
 
+## 8 ter. How context stories are chosen
+
+Stories the user already has from the last 21 days, plus stories from other days found on **Google News** (at most three words are sent), in the article's country and another with the same language; older than a month are searched separately. At most 8, spread over time. Dates come from the outlet or the search engine, never from the AI. The list is not complete, and order does not mean cause.
+
 ## 8 bis. How this text is built (no AI)
 
-**Verify › How it's built** counts, with rules and no AI, what the text itself shows, following the [Trust Project](https://thetrustproject.org/wp-content/uploads/2024/09/TrustProject_Trust-Indicators_Download.pdf) indicators and IFCN fact-checkers' steps ([AAP FactCheck](https://www.aap.com.au/factcheck-resources/how-we-check-the-facts/)): sentences with named and unnamed sources (quoted verbatim), figures with no source in that sentence or the one before, institutions that publish their own data (closed list) with their official site or the linked document, paid content, press releases, agency copy, corrections, headline figures or names missing from the text, question headlines, dates over a year old, breaking news (under 2 hours), and reverse image search links (no results does not prove a photo is original). On request it also checks the original page (still published, headline changed, correction noted, Internet Archive copies). In "How they tell it" it flags outlets running almost the same text (not independent sources), figures that differ between outlets (each sentence and time, no verdict) and each outlet's country and language. No score, no traffic lights, no verdict. **This is not a fact-check**: a fact-checker also goes to the original document, asks whoever made the claim and consults experts.
+**More › How it's built** counts, with rules and no AI, what the text itself shows, following the [Trust Project](https://thetrustproject.org/wp-content/uploads/2024/09/TrustProject_Trust-Indicators_Download.pdf) indicators and IFCN fact-checkers' steps ([AAP FactCheck](https://www.aap.com.au/factcheck-resources/how-we-check-the-facts/)): sentences with named and unnamed sources (quoted verbatim), figures with no source in that sentence or the one before, institutions that publish their own data (closed list) with their official site or the linked document, paid content, press releases, agency copy, corrections, headline figures or names missing from the text, question headlines, dates over a year old, breaking news (under 2 hours), and reverse image search links (no results does not prove a photo is original). On request it also checks the original page (still published, headline changed, correction noted, Internet Archive copies). In "How they tell it" it flags outlets running almost the same text (not independent sources), figures that differ between outlets (each sentence and time, no verdict) and each outlet's country and language. No score, no traffic lights, no verdict. **This is not a fact-check**: a fact-checker also goes to the original document, asks whoever made the claim and consults experts.
 
 ## 9. Known limits
 
-No German fact-checkers; few and old (2017) published leaning measurements; images and video out of scope; automated checks cannot catch well-written distortion; AI models have their own biases.
+Searching fact-checkers' sites depends on what Google News has from them; few and old (2017) published leaning measurements; images and video out of scope; automated checks cannot catch well-written distortion; AI models have their own biases.
 
 ## 10. How to contribute
 

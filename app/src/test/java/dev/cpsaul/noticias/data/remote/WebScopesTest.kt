@@ -57,7 +57,7 @@ class WebScopesTest {
 
     @Test
     fun noForeignOutletsIsFlagged() {
-        val base = SourceContrast(points = emptyList(), entries = emptyList(), missing = null)
+        val base = SourceContrast()
         assertTrue(base.copy(webCountries = listOf("ES"), homeCountry = "ES").noForeignOutlets)
         assertFalse(base.copy(webCountries = listOf("ES", "GB"), homeCountry = "ES").noForeignOutlets)
         assertFalse(base.copy(webFailed = true, homeCountry = "ES").noForeignOutlets)

@@ -71,14 +71,15 @@ class AiRoutingAndRedactorTest {
         val tasks = listOf(
             AITaskType.Summarize("1", "Texto del artículo"),
             AITaskType.QuickAction(ActionKind.TRANSLATE, "Hello world"),
-            AITaskType.QuickAction(ActionKind.SOURCE_AUDIT, "Fuente primaria"),
-            AITaskType.QuickAction(ActionKind.BACKGROUND_CONTEXT, "Antecedentes"),
+            AITaskType.TopicTimeline("1", listOf(TimelineItem("Medio A", "2026-12-01", "Titular A", "Texto A")), 1),
             AITaskType.ContrastSources("c1", listOf(StorySourceItem("Medio A", "Titular A", "Texto A"), StorySourceItem("Medio B", "Titular B", "Texto B")))
         )
 
         tasks.forEach { task ->
             val enSpec = AiPromptBuilder.build(task, redactForCloud = false, outputLanguageCode = "en")
-            assertTrue("Missing English instruction for ${task::class.simpleName}", enSpec.systemPrompt.contains("English"))
+            // 2.9.0: Contrastar solo elige citas, que van en el idioma de su medio.
+            val language = if (task is AITaskType.ContrastSources) "in its original language" else "English"
+            assertTrue("Missing language instruction for ${task::class.simpleName}", enSpec.systemPrompt.contains(language))
             assertTrue("Missing nonce delimiter for ${task::class.simpleName}", enSpec.userPrompt.contains("<<<DATO-"))
         }
     }
@@ -149,7 +150,7 @@ class AiRoutingAndRedactorTest {
         val connector = DefaultAiHubConnector(client, userAllowsCloud = { true })
 
         val result = connector.executeTask(
-            AITaskType.QuickAction(ActionKind.SOURCE_AUDIT, "BCE"),
+            AITaskType.AskArticle("a1", "¿Quién?", "BCE"),
             AIExecutionPreference.PREFER_LOCAL
         )
         assertTrue(result is AIResult.Error)
@@ -194,7 +195,7 @@ class AiRoutingAndRedactorTest {
         val disabledSummary = disabledComposite.executeTask(AITaskType.Summarize("a1", "Texto"))
         assertTrue(disabledSummary is AIResult.Success)
         assertEquals(ExecutionTarget.DETERMINISTIC_FALLBACK, (disabledSummary as AIResult.Success).executedOn)
-        assertTrue(disabledComposite.executeTask(AITaskType.QuickAction(ActionKind.SOURCE_AUDIT, "Texto")) is AIResult.Error)
+        assertTrue(disabledComposite.executeTask(AITaskType.AskArticle("a1", "¿Quién?", "Texto")) is AIResult.Error)
         assertFalse(disabledComposite.isCloudGranted())
         assertFalse(disabledComposite.checkHealth())
 
@@ -217,7 +218,7 @@ class AiRoutingAndRedactorTest {
         assertTrue(summary is AIResult.Success)
 
         val explain = DeterministicAiFallback.resolve(
-            AITaskType.QuickAction(ActionKind.SOURCE_AUDIT, "BCE"),
+            AITaskType.AskArticle("a1", "¿Quién?", "BCE"),
             AIExecutionPreference.LOCAL_ONLY
         )
         assertTrue(explain is AIResult.Error)

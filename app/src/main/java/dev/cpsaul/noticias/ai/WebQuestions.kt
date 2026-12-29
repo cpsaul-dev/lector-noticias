@@ -108,7 +108,10 @@ object WebQuestions {
             checkNames = GroundingChecker.namesComparable(outputLanguage, UnicodeTextTokenizer.detectLanguage(page.text)),
             outputLanguage = outputLanguage
         )
-        return if (report.isGrounded) WebPoint(text, quote, page) else null
+        if (!report.isGrounded) return null
+        val sameLanguage = UnicodeTextTokenizer.detectLanguage(page.text) == outputLanguage.lowercase().take(2)
+        if (sameLanguage && !EvidenceCheck.answers(text, listOf(page.title, paragraph), listOf(EvidenceCheck.citedSentence(quote, paragraph)))) return null
+        return WebPoint(text, quote, page)
     }
 
     /**

@@ -16,6 +16,8 @@ import dev.cpsaul.noticias.ai.OnDeviceLanguages
 import dev.cpsaul.noticias.ai.OnDeviceResult
 import dev.cpsaul.noticias.ai.ExecutionTarget
 import dev.cpsaul.noticias.ai.StorySourceItem
+import dev.cpsaul.noticias.ai.TimelineEntry
+import dev.cpsaul.noticias.ai.TopicTimelineBuilder
 import dev.cpsaul.noticias.ai.StoredSummary
 import dev.cpsaul.noticias.data.factcheck.FactCheckRepository
 import dev.cpsaul.noticias.data.local.ArticleEntity
@@ -529,39 +531,6 @@ class NewsRepository(
         return AIResult.Success(grounded, result.executedOn)
     }
 
-    suspend fun runQuickAction(article: ArticleEntity, action: ActionKind): AIResult<String> {
-        val lang = aiOutputLanguage()
-        // «v3»: los prompts cambiaron en la 1.8.0 (P0) y en la 1.8.1 (prueba de plantillas) y las respuestas guardadas de antes no valen.
-        val inputHash = sha256("$lang|v3|${article.title}|" + article.contentMarkdown.take(4_000)).take(16)
-        val cached = dao.getQuickActionCache(article.id, action.name, inputHash)
-        if (cached != null) {
-            return AIResult.Success(cached.outputResult, ExecutionTarget.LOCAL_ONNX_GEMMA)
-        }
-        val result = aiConnector.executeTask(
-            task = AITaskType.QuickAction(
-                action,
-                article.contentMarkdown,
-                outputLanguageCode = lang,
-                title = article.title,
-                meta = dev.cpsaul.noticias.ai.ArticleMeta.of(article)
-            ),
-            preference = AIExecutionPreference.PREFER_LOCAL
-        )
-        if (result is AIResult.Success && result.executedOn != ExecutionTarget.DETERMINISTIC_FALLBACK) {
-            dao.upsertQuickActionCache(
-                QuickActionCacheEntity(
-                    id = "${article.id}-${action.name}-$inputHash",
-                    articleId = article.id,
-                    actionType = action.name,
-                    inputHash = inputHash,
-                    outputResult = result.data,
-                    createdAt = System.currentTimeMillis()
-                )
-            )
-        }
-        return result
-    }
-
     /**
      * «Preguntar» (1.12.0): una pregunta abierta sobre el artículo. Sin caché ni memoria: cada pregunta
      * va con el artículo y, como mucho, las dos últimas respuestas ya comprobadas de esta lectura.
@@ -778,6 +747,25 @@ class NewsRepository(
         val lang = if (detected == "unknown") aiOutputLanguage() else detected
         return webNewsSearch.findOtherOutlets(article.title, lang, excludedDomains, article.publishedAt)
     }
+
+    /** Noticias del mismo tema en otras fechas, buscadas ahora en internet («Contexto»). */
+    suspend fun findTopicHistory(article: ArticleEntity): List<ArticleEntity> {
+        val detected = dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer.detectLanguage(article.contentMarkdown)
+        val lang = if (detected == "unknown") aiOutputLanguage() else detected
+        return webNewsSearch.findTopicHistory(TopicTimelineBuilder.topicTerms(article), lang, article.publishedAt)
+    }
+
+    /** Una frase con su cita por cada noticia de la línea temporal. */
+    suspend fun topicTimeline(article: ArticleEntity, entries: List<TimelineEntry>): AIResult<String> =
+        aiConnector.executeTask(
+            task = AITaskType.TopicTimeline(
+                articleId = article.id,
+                items = TopicTimelineBuilder.toPromptItems(entries, TopicTimelineBuilder.topicTerms(article)),
+                openItem = entries.first { it.isCurrent }.number,
+                outputLanguageCode = aiOutputLanguage()
+            ),
+            preference = AIExecutionPreference.PREFER_LOCAL
+        )
 
     /** Contraste de puntos de vista con extractos reales de cada medio ([SourceContrastBuilder]). */
     suspend fun contrastSources(clusterId: String, sources: List<StorySourceItem>): AIResult<String> =

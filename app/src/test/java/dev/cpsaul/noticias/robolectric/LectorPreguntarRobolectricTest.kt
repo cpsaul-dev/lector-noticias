@@ -187,7 +187,7 @@ class LectorPreguntarRobolectricTest {
         }
         compose.waitForIdle()
         compose.onNodeWithText("El artículo no lo dice.").assertExists()
-        compose.onNodeWithText("«El PP lo criticó el martes por la tarde»").assertExists()
+        compose.onNodeWithText("[1] «El PP lo criticó el martes por la tarde»").assertExists()
         compose.onNodeWithText("ChatGPT: no has iniciado sesión. Hazlo en Ajustes › IA.").assertExists()
         capture("81-preguntar-conversacion")
         // Se puede seguir conversando

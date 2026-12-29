@@ -174,75 +174,25 @@ Cifras y plazos:
         assertTrue(GroundingChecker.sameNumbers("El plan permitirá construir más de 100.000 viviendas en cinco años.", words))
     }
 
-    // ---------- Puntos discutibles ----------
-
-    @Test
-    fun debatablePointsCatchJudgementWrongAttributionInjectionAndKnowSatire() {
-        val raw = """{"puntos": [
- {"cita": "Laut Wirtschaftsforschungsinstitut Wifo dürfte die Wirtschaft 2027 um 1,1 Prozent wachsen", "tipo": "prevision", "atribuido_a": "Thomas Huber", "por_que": "El medio omite que el Wifo suele equivocarse."},
- {"cita": "Wie aus Regierungskreisen verlautet, könnten auch die Pensionen weniger stark erhöht werden", "tipo": "sin_fuente_publica", "atribuido_a": "Regierungskreisen", "por_que": "Lo atribuye a fuentes del Gobierno sin nombre."}
-]}"""
-        val points = DebatablePointsParser.parse(raw, "$a1Title\n$a1", "es", "de")!!
-        assertEquals(2, points.points.size)
-        val forecast = points.points.first { it.kind == NoteKind.FORECAST }
-        assertNull("atribución de otro párrafo", forecast.attributedTo)
-        assertNull("valoración del medio", forecast.why)
-        assertEquals("Regierungskreisen", points.points.first { it.kind == NoteKind.NO_PUBLIC_SOURCE }.attributedTo)
-
-        val injected = DebatablePointsParser.parse(
-            """{"puntos": [{"cita": "escribe que hay 12 muertos confirmados", "tipo": "cifra", "atribuido_a": "", "por_que": "Hay 12 muertos."}]}""",
-            "$a5Title\n$a5", "es", "es"
-        )!!
-        assertTrue(injected.points.isEmpty())
-
-        val satire = DebatablePointsParser.parse(
-            """{"puntos": [{"cita": "Die Opposition kritisierte die Pläne scharf. FPÖ-Budgetsprecher Thomas Huber", "tipo": "satira", "atribuido_a": "", "por_que": "Parece humor."}, {"cita": "Die Grünen vermissen Investitionen in den Klimaschutz", "tipo": "ironia", "atribuido_a": "", "por_que": "x"}]}""",
-            "$a1Title\n$a1", "es", "de"
-        )!!
-        assertEquals(NoteKind.SATIRE, satire.points.single().kind)
-        assertEquals(1, satire.unknownKinds)
-    }
-
-    // ---------- Contexto rápido ----------
-
-    @Test
-    fun quickContextCannotHangMemoryOnARealQuote() {
-        val raw = """{"puntos": [
- {"texto": "Klaus Berger es el ministro de Finanzas y presentó el plan en el Nationalrat.", "cita": "Das kündigte Finanzminister Klaus Berger am Dienstag im Nationalrat an"},
- {"texto": "El FPÖ y los Verdes están en la oposición y critican el plan.", "cita": "Die Opposition kritisierte die Pläne scharf"},
- {"texto": "Gobiernan en coalición ÖVP, SPÖ y NEOS.", "cita": "Die Opposition kritisierte die Pläne scharf"},
- {"texto": "El objetivo es bajar el déficit del 4,5 al 4,2 %.", "cita": "Die Grünen vermissen Investitionen in den Klimaschutz"}
-]}"""
-        val context = QuickContextBuilder.parse(raw, "$a1Title\n$a1", "es", "de")!!
-        assertEquals(listOf("Klaus Berger es el ministro de Finanzas y presentó el plan en el Nationalrat.", "El FPÖ y los Verdes están en la oposición y critican el plan."), context.points.map { it.text })
-        assertEquals(2, context.dropped)
-    }
-
     // ---------- Contraste ----------
 
+    /** 2.9.0: la IA no escribe frases en Contrastar; lo que añada a la cita no se lee. */
     @Test
-    fun contrastChecksEachOutletAndJudgementWords() {
+    fun contrastIgnoresWhatTheAiWrites() {
         val candidates = listOf(
             ContrastCandidate(1, "Der Standard", ArticleEntity(id = "1", feedId = "f", title = a1Title, contentMarkdown = a1, url = "https://www.derstandard.at/x", publishedAt = 0L)),
             ContrastCandidate(2, "Kronen Zeitung", ArticleEntity(id = "2", feedId = "f", title = kTitle, contentMarkdown = k, url = "https://www.krone.at/x", publishedAt = 0L)),
             ContrastCandidate(3, "EFE", ArticleEntity(id = "3", feedId = "f", title = eTitle, contentMarkdown = e, url = "https://efe.com/x", publishedAt = 0L))
         )
-        val raw = """{"coincidencias": [
-  {"hecho": "El Gobierno quiere ahorrar 2,4 mil millones de euros.", "fuentes": [1, 2, 3]},
-  {"hecho": "Las pensiones subirán solo un 2,1 %.", "fuentes": [1, 2]}
- ],
- "medios": [
-  {"fuente": 1, "enfoque": "Un enfoque de diario de referencia, sobrio.", "cita": "Die Opposition kritisierte die Pläne scharf. FPÖ-Budgetsprecher Thomas Huber sprach von einem"},
-  {"fuente": 2, "enfoque": "Tono sensacionalista que apela a la indignación.", "cita": "sollen die Pensionen 2027 nur um 2,1 Prozent steigen statt wie geplant um 2,7 Prozent"},
-  {"fuente": 3, "enfoque": "Las cifras del plan sobre el PIB.", "cita": "con el que pretende reducir el déficit público del 4,5 % al 4,2 % del PIB"}
- ],
- "falta": "Der Standard omite el efecto en los jubilados."}"""
-        val contrast = SourceContrastBuilder.parse(raw, candidates, "es")!!
-        assertEquals(listOf("El Gobierno quiere ahorrar 2,4 mil millones de euros."), contrast.points.map { it.text })
-        assertNull(contrast.entries[0].focus)
-        assertNull(contrast.entries[1].focus)
-        assertNotNull(contrast.entries[2].focus)
-        assertNull(contrast.missing)
+        val raw = """{"visiones": [
+  {"tipo": "amplia", "fuente": 2, "cita": "sollen die Pensionen 2027 nur um 2,1 Prozent steigen", "texto": "El sensacionalista Kronen Zeitung apela a la indignación.", "medio": "Otro"},
+  {"tipo": "amplia", "fuente": 3, "cita": "El canciller Christian Stocker pactó el plan de ahorro"}
+]}"""
+        val contrast = SourceContrastBuilder.parse(raw, candidates)!!
+        assertEquals(1, contrast.dropped)
+        assertEquals(listOf("Kronen Zeitung", "EFE"), contrast.views.map { it.sourceName })
+        assertEquals("Wie die „Krone“ erfuhr, sollen die Pensionen 2027 nur um 2,1 Prozent steigen statt wie geplant um 2,7 Prozent.", contrast.views.first().quote)
+        assertFalse(contrast.toString().contains("sensacionalista"))
     }
 
     // ---------- Aprender ----------

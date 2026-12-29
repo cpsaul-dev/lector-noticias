@@ -28,8 +28,7 @@ class AiTemplatesPromptsTest {
         linkedMapOf(
             NewsAiRules.TASK_SUMMARIZE to AITaskType.Summarize("a", "x", outputLanguageCode = "de"),
             NewsAiRules.TASK_QUICK_TRANSLATE to AITaskType.QuickAction(ActionKind.TRANSLATE, "x", "de"),
-            NewsAiRules.TASK_QUICK_SOURCE_AUDIT to AITaskType.QuickAction(ActionKind.SOURCE_AUDIT, "x", "de"),
-            NewsAiRules.TASK_QUICK_CONTEXT to AITaskType.QuickAction(ActionKind.BACKGROUND_CONTEXT, "x", "de"),
+            NewsAiRules.TASK_QUICK_CONTEXT to AITaskType.TopicTimeline("a", List(3) { TimelineItem("A", "2026-12-0${it + 1}", "t", "l") }, 3, "de"),
             NewsAiRules.TASK_QUICK_ASK to AITaskType.AskArticle("a", "q", "x", "de"),
             NewsAiRules.TASK_CONTRAST to AITaskType.ContrastSources("c", sources, "de"),
             NewsAiRules.TASK_STORY_SUMMARY to AITaskType.SummarizeStory("s", sources, "de")
@@ -44,7 +43,7 @@ class AiTemplatesPromptsTest {
             val t = templates.getJSONObject(taskId)
             val filled = fill(
                 t.getString("system"),
-                mapOf("output_language" to "German", "figures_label" to AiPromptBuilder.figuresLabel("de"), "sources_count" to "3")
+                mapOf("output_language" to "German", "figures_label" to AiPromptBuilder.figuresLabel("de"), "sources_count" to "3", "items_count" to "3", "open_item" to "3")
             )
             assertEquals("$taskId: system", spec.systemPrompt, filled)
             assertEquals("$taskId: max_output_tokens", spec.maxOutputTokens, t.getInt("max_output_tokens"))
@@ -140,10 +139,32 @@ class AiTemplatesPromptsTest {
         listOf(raw, "```json\n$raw\n```").forEach { response ->
             val contrast = SourceContrastBuilder.parse(response, candidates)
             assertTrue("No se pudo leer el ejemplo", contrast != null)
-            assertTrue(contrast!!.points.isNotEmpty())
-            assertEquals(candidates.size, contrast.entries.size)
-            contrast.entries.forEach { assertTrue("Cita no comprobada: ${it.sourceName}", it.quote != null) }
+            assertEquals(3, contrast!!.views.count { it.quote != null })
+            assertEquals(1, contrast.views.count { it.here != null })
+            assertEquals(0, contrast.dropped)
         }
+    }
+
+    /** La respuesta de ejemplo de «Contexto» pasa por el mismo comprobador que usa la app. */
+    @Test
+    fun timelineExampleOutputPassesTheChecker() {
+        val e = examples.getJSONObject(NewsAiRules.TASK_QUICK_CONTEXT)
+        val blocks = e.getString("prompt_filled").lines().drop(1).dropLast(1).joinToString("\n").split("\n\n")
+        val entries = blocks.mapIndexed { index, block ->
+            val lines = block.lines()
+            TimelineEntry(
+                number = index + 1,
+                article = dev.cpsaul.noticias.data.local.ArticleEntity(
+                    id = "a$index", feedId = "f", title = lines[2].substringAfter("Headline: "), contentMarkdown = lines[3].substringAfter("Text: "),
+                    url = "https://example.org/$index", publishedAt = 0L
+                ),
+                sourceName = lines[0].substringAfter("Source: "),
+                isCurrent = index == blocks.lastIndex
+            )
+        }
+        val timeline = TopicTimelineBuilder.parse(e.getString("output_example"), entries, "es")!!
+        assertEquals(0, timeline.dropped)
+        assertTrue(timeline.entries.all { it.sentence != null && it.quote != null })
     }
 
     /** La respuesta de ejemplo de «Preguntar» pasa por el mismo comprobador que usa la app. */
