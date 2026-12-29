@@ -249,14 +249,10 @@ internal fun LocalThumbnail(
 ) {
     if (imageLocalPath.isNullOrBlank()) return
     val maxDim = if (large) 960 else 256
-    val bitmap = dev.cpsaul.noticias.ui.components.rememberScaledFileBitmap(imageLocalPath, maxDimensionPx = maxDim)
-        ?: return
-
-    Image(
-        bitmap = bitmap,
-        contentDescription = null,
-        contentScale = ContentScale.Crop,
-        modifier = modifier.clip(RoundedCornerShape(cornerRadius))
+    dev.cpsaul.noticias.ui.components.PhotoInPlace(
+        photo = dev.cpsaul.noticias.ui.components.rememberFilePhoto(imageLocalPath, maxDimensionPx = maxDim),
+        shape = RoundedCornerShape(cornerRadius),
+        modifier = modifier
     )
 }
 
@@ -439,7 +435,7 @@ fun BriefingScreen(
                 }
                 val hero = displayedArticles.first()
                 if (layout.composedFront) {
-                    wide(key = "hero-${hero.id}") { ComposedFront(displayedArticles.take(FRONT_STORIES), item) }
+                    wide(key = "front") { ComposedFront(displayedArticles.take(FRONT_STORIES), item) }
                     news(displayedArticles.drop(FRONT_STORIES), key = { it.id }) { item(it, ArticleItemStyle.ROW) }
                 } else {
                     // Primera noticia como Tarjeta Hero editorial (24 dp)
@@ -764,17 +760,7 @@ private fun HeroArticleCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             // Guarda su sitio mientras se lee del disco: el titular no salta de lado cuando aparece.
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(220.dp)
-                    .clip(Fiordo.cornerSmall)
-                    .background(MaterialTheme.colorScheme.surfaceContainer)
-            ) {
-                sidePhoto.bitmap?.let {
-                    Image(bitmap = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
-                }
-            }
+            dev.cpsaul.noticias.ui.components.PhotoInPlace(sidePhoto, Fiordo.cornerSmall, Modifier.weight(1f).height(220.dp))
             headline(Modifier.weight(1f), 4)
         }
         return
@@ -1029,6 +1015,7 @@ fun FeedScreen(
                         NewsList(
                             modifier = Modifier.fillMaxSize(),
                             columnGap = if (layout.topTabs) Fiordo.gapLarge else 0.dp,
+                            order = remember(pageArticles) { pageArticles.map { it.id } },
                             contentPadding = PaddingValues(
                                 start = layout.pageMargin,
                                 end = layout.pageMargin,

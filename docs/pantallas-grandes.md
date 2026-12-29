@@ -15,6 +15,8 @@ El reparto depende del tamaño de la ventana, no del aparato: vale también para
 
 - **Cada categoría es una pestaña.** En tablet no hay «Artículos»: la fila (`TopTabsBar`) lleva Portada, Todas, las categorías, Opinión si hay y Aprender. Mueve los mismos pagers que en el móvil (`HomeTabScaffold`); no hay otro estado.
 - **La fila de arriba no se mueve al cambiar de pestaña (2.5.1).** «Escuchar» solo se ve en Portada, pero guarda su hueco (`PortadaListenSlot`), y cada pestaña reserva el ancho de su negrita.
+- **Ninguna pestaña se ve cortada (2.5.3).** Con muchas categorías la fila se desliza; la palabra que no cabe entera se desvanece antes de tocar el borde (`wholeWordAlpha`), también mientras se mueve.
+- **Al llegar noticias, cada hueco de la cuadrícula se funde con la nueva (2.5.3).** La clave de la tarjeta lleva su sitio (`GridNews`); si se movieran, se cruzarían unas sobre otras.
 - **El lector, siempre a pantalla completa** y sin botones a los lados. Se pasa de artículo deslizando. `ArticleReader` (en `MainActivity.kt`) es uno solo.
 - **Un solo sitio para las pestañas.** `HomeTabScaffold` se llama una vez para todos los tamaños. Con una rama por tamaño, Compose no encuentra el estado guardado al girar.
 - **Girar no pierde el sitio.** `NewsList` guarda el número del primer elemento, igual en columna y en cuadrícula.

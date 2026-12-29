@@ -1,14 +1,27 @@
 package dev.cpsaul.noticias.ui.components
 
 import android.graphics.BitmapFactory
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
 
 /**
  * Caché en memoria de miniaturas ya decodificadas. Al volver a una tarjeta con el scroll
@@ -96,6 +109,30 @@ internal fun rememberFilePhoto(filePath: String?, maxDimensionPx: Int): FilePhot
     }
     return photo
 }
+
+/**
+ * La foto en su sitio: guarda el hueco mientras se lee del disco, para que el texto de al lado no se mueva,
+ * y aparece con un fundido corto si no estaba ya en memoria. Si no hay forma de enseñarla, no deja hueco.
+ */
+@Composable
+internal fun PhotoInPlace(photo: FilePhoto, shape: Shape, modifier: Modifier) {
+    val bitmap = photo.bitmap
+    if (bitmap == null && !photo.isLoading) return
+    val shown = remember { Animatable(if (bitmap != null) 1f else 0f) }
+    LaunchedEffect(bitmap != null) { if (bitmap != null) shown.animateTo(1f, tween(PHOTO_FADE_MS)) }
+    Box(modifier = modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceContainer)) {
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize().graphicsLayer { alpha = shown.value }
+            )
+        }
+    }
+}
+
+private const val PHOTO_FADE_MS = 200
 
 private fun decodeScaledFile(path: String, maxDimensionPx: Int): ImageBitmap? = runCatching {
     val file = File(path)

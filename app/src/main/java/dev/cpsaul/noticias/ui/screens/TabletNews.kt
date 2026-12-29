@@ -1,7 +1,11 @@
 package dev.cpsaul.noticias.ui.screens
 
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,8 +22,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.traversalIndex
@@ -33,7 +35,10 @@ import dev.cpsaul.noticias.data.local.ArticleEntity
 import dev.cpsaul.noticias.domain.engine.ReadabilityMarkdownExtractor
 import dev.cpsaul.noticias.ui.components.ArticleSourceRow
 import dev.cpsaul.noticias.ui.components.LocalAdaptiveLayout
+import dev.cpsaul.noticias.ui.components.NEWS_FADE_IN_MS
+import dev.cpsaul.noticias.ui.components.NEWS_FADE_OUT_MS
 import dev.cpsaul.noticias.ui.components.NewsListScope
+import dev.cpsaul.noticias.ui.components.PhotoInPlace
 import dev.cpsaul.noticias.ui.components.rememberFilePhoto
 import dev.cpsaul.noticias.ui.theme.Fiordo
 import dev.cpsaul.noticias.ui.theme.FiordoText
@@ -65,11 +70,24 @@ internal fun ComposedFront(
             if (left.isNotEmpty()) SideStories(left, item, Modifier.weight(1f))
             // Lector de pantalla: la principal, primero.
             Box(modifier = Modifier.weight(2.1f).semantics { isTraversalGroup = true; traversalIndex = -1f }) {
-                item(stories.first(), ArticleItemStyle.FRONT)
+                StorySwap(stories.first()) { item(it, ArticleItemStyle.FRONT) }
             }
             if (right.isNotEmpty()) SideStories(right, item, Modifier.weight(1f))
         }
     }
+}
+
+/** Un sitio de la Portada compuesta: si entra otra noticia, una se funde con la otra (2.5.3). */
+@Composable
+private fun StorySwap(article: ArticleEntity, content: @Composable (ArticleEntity) -> Unit) {
+    AnimatedContent(
+        targetState = article,
+        contentKey = { it.id },
+        transitionSpec = {
+            fadeIn(tween(NEWS_FADE_IN_MS)) togetherWith fadeOut(tween(NEWS_FADE_OUT_MS)) using SizeTransform(clip = false)
+        },
+        label = "portada_story"
+    ) { content(it) }
 }
 
 @Composable
@@ -85,7 +103,7 @@ private fun SideStories(
                 color = MaterialTheme.colorScheme.outlineVariant,
                 modifier = Modifier.padding(bottom = Fiordo.inset)
             )
-            item(article, ArticleItemStyle.CARD)
+            StorySwap(article) { item(it, ArticleItemStyle.CARD) }
         }
     }
 }
@@ -174,13 +192,7 @@ internal fun TabletArticleCard(
 private fun CardPhoto(article: ArticleEntity, large: Boolean, modifier: Modifier) {
     if (article.imageLocalPath.isNullOrBlank()) return
     val photo = rememberFilePhoto(article.imageLocalPath, maxDimensionPx = if (large) 1280 else 640)
-    val bitmap = photo.bitmap
-    if (bitmap == null && !photo.isLoading) return
-    Box(modifier = modifier.clip(Fiordo.cornerCard).background(MaterialTheme.colorScheme.surfaceContainer)) {
-        if (bitmap != null) {
-            Image(bitmap = bitmap, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
-        }
-    }
+    PhotoInPlace(photo, Fiordo.cornerCard, modifier)
 }
 
 @Composable
