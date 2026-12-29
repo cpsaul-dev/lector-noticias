@@ -22,8 +22,10 @@ import dev.cpsaul.noticias.MainActivity
 import dev.cpsaul.noticias.R
 import dev.cpsaul.noticias.ai.AiHubIssue
 import dev.cpsaul.noticias.ai.ChatGptOAuthSession
+import dev.cpsaul.noticias.ai.ChatGptSignInStep
 import dev.cpsaul.noticias.auth.ChatGptReturnActivity
 import dev.cpsaul.noticias.auth.ChatGptSignInService
+import dev.cpsaul.noticias.auth.chatGptBrowserPage
 import dev.cpsaul.noticias.data.local.AiSourceMode
 import dev.cpsaul.noticias.data.local.AppSettingsState
 import dev.cpsaul.noticias.data.local.ThemeMode
@@ -31,6 +33,7 @@ import dev.cpsaul.noticias.ui.screens.SettingsScreen
 import dev.cpsaul.noticias.ui.theme.PulsoTheme
 import dev.cpsaul.noticias.ui.viewmodel.NewsUiState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -158,6 +161,25 @@ class AjustesIaRobolectricTest {
             capture("ajustes-resto-${index + 1}")
         }
         compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(text(R.string.settings_ai_cloud_chatgpt)))
+    }
+
+    @Test
+    fun theBrowserPage_saysWhatAiDoesAndItsButtonOpensTheApp() {
+        val app = RobolectricDb.context()
+        val dir = File("build/capturas-interfaz").apply { mkdirs() }
+        val pages = ChatGptSignInStep.entries.associateWith { chatGptBrowserPage(app, it) }
+        pages.forEach { (step, html) -> File(dir, "vuelta-chatgpt-$step.html").writeText(html) }
+        val done = pages.getValue(ChatGptSignInStep.DONE)
+        assertTrue(done.contains(text(R.string.chatgpt_page_done_title)) && done.contains(text(R.string.chatgpt_page_ask)))
+        // Solo se anuncia lo que hace la IA si de verdad se ha entrado.
+        assertFalse(pages.getValue(ChatGptSignInStep.FAILED).contains("<li>"))
+        // Sin saltos solos: el navegador los para y la página se quedaba cargando.
+        assertFalse(done.contains("http-equiv") || done.contains("<script"))
+
+        val link = Regex("href=\"([^\"]+)\"").find(done)!!.groupValues[1]
+        val intent = Intent.parseUri(link, Intent.URI_INTENT_SCHEME)
+        val target = app.packageManager.queryIntentActivities(intent, 0).single().activityInfo.name
+        assertEquals(ChatGptReturnActivity::class.java.name, target)
     }
 
     @Test

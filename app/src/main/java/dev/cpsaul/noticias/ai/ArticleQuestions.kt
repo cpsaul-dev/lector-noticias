@@ -103,6 +103,11 @@ object ArticleQuestions {
             outputLanguage = outputLanguage
         )
         if (!report.isGrounded) return AskTurn(question, AskStatus.UNVERIFIED)
+        val cited = quotes.map { quote -> EvidenceCheck.citedSentence(quote, QuoteMatcher.paragraphOf(quote, articleText) ?: quote) }
+        // 2.9.0: en el mismo idioma, además, tiene que hablar de lo citado y no decir lo contrario.
+        if (sourceLanguage.lowercase().take(2) == outputLanguage.lowercase().take(2) && !EvidenceCheck.answers(answer, paragraphs, cited)) {
+            return AskTurn(question, AskStatus.UNVERIFIED)
+        }
         return AskTurn(question, AskStatus.ANSWERED, answer = answer, quotes = quotes)
     }
 }

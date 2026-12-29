@@ -3,6 +3,7 @@ package dev.cpsaul.noticias.ai
 import android.content.Context
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -12,6 +13,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -23,6 +25,7 @@ import java.io.IOException
 import java.io.InputStreamReader
 import java.net.InetAddress
 import java.net.ServerSocket
+import java.net.Socket
 import java.net.SocketTimeoutException
 import java.net.URLDecoder
 import java.net.URLEncoder
@@ -214,7 +217,9 @@ class ChatGptOAuthManager(
     private val tokenEndpoint: String = ChatGptOAuthConfig.TOKEN_ENDPOINT,
     private val idTokenVerifier: JwksIdTokenVerifier? = JwksIdTokenVerifier(httpClient),
     /** Esperas entre intentos si se corta la red; tantas como reintentos. */
-    private val networkRetryDelaysMillis: List<Long> = listOf(1_000L, 2_000L, 4_000L)
+    private val networkRetryDelaysMillis: List<Long> = listOf(1_000L, 2_000L, 4_000L),
+    /** Lo que espera el navegador antes de recibir la página de «aún estamos en ello». */
+    private val pageWaitMillis: Long = 5_000L
 ) {
     private val _session = MutableStateFlow(store.loadSession())
     val session: StateFlow<ChatGptOAuthSession?> = _session.asStateFlow()
@@ -255,9 +260,11 @@ class ChatGptOAuthManager(
 
     /**
      * Inicia un listener loopback en 127.0.0.1, invoca `onLaunchBrowser(authUrl)` y completa el intercambio PKCE.
+     * [page] es el HTML que ve el usuario en el navegador al acabar: se manda cuando ya se sabe si ha ido bien.
      */
     suspend fun signInWithLoopback(
         timeoutMillis: Int = SIGN_IN_TIMEOUT_MS,
+        page: (ChatGptSignInStep) -> String = { it.name },
         onLaunchBrowser: (String) -> Unit
     ): ChatGptAuthResult = withContext(Dispatchers.IO) {
         val verifier = PkceHelper.generateVerifier()
@@ -273,87 +280,103 @@ class ChatGptOAuthManager(
             val authUrl = buildAuthorizationUrl(redirectUri, state, nonce, challenge, existing)
             onLaunchBrowser(authUrl)
 
-            var callbackParams: Map<String, String>? = null
-            val deadline = System.currentTimeMillis() + timeoutMillis
-            while (callbackParams == null) {
-                currentCoroutineContext().ensureActive()
-                if (System.currentTimeMillis() >= deadline) {
-                    return@withContext ChatGptAuthResult.Error("ChatGPT: no llegó la respuesta del navegador a tiempo. Vuelve a iniciar sesión.")
+            val (browser, params) = awaitCallback(server, System.currentTimeMillis() + timeoutMillis)
+                ?: return@withContext ChatGptAuthResult.Error("ChatGPT: no llegó la respuesta del navegador a tiempo. Vuelve a iniciar sesión.")
+            browser.use {
+                val signIn = async { finishSignIn(params, state, nonce, verifier, redirectUri, existing) }
+                // Lo normal es menos de un segundo. Si la red va lenta, el navegador no se queda en blanco esperando.
+                val quick = withTimeoutOrNull(pageWaitMillis) { signIn.await() }
+                val step = when (quick) {
+                    is ChatGptAuthResult.Success -> ChatGptSignInStep.DONE
+                    is ChatGptAuthResult.Error -> ChatGptSignInStep.FAILED
+                    null -> ChatGptSignInStep.STILL_WORKING
                 }
-                val socket = try {
-                    server.accept()
-                } catch (_: SocketTimeoutException) {
-                    continue
-                }
-
-                callbackParams = socket.use { client ->
-                    // El navegador abre a veces conexiones que no usa: no se espera por ellas.
-                    client.soTimeout = CLIENT_READ_TIMEOUT_MS
-                    val reader = BufferedReader(InputStreamReader(client.getInputStream()))
-                    val requestLine = runCatching { reader.readLine() }.getOrNull().orEmpty()
-                    val path = requestLine.split(" ").getOrNull(1).orEmpty()
-                    if (!path.startsWith(ChatGptOAuthConfig.CALLBACK_PATH)) {
-                        val notFound = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-                        client.getOutputStream().write(notFound.toByteArray(Charsets.UTF_8))
-                        client.getOutputStream().flush()
-                        null
-                    } else {
-                        val returnUri = "pulse://oauth-done"
-                        val htmlResponse = """
-                            <!DOCTYPE html>
-                            <html><head>
-                            <meta charset="utf-8">
-                            <meta http-equiv="refresh" content="0;url=$returnUri">
-                            <meta name="viewport" content="width=device-width,initial-scale=1">
-                            </head><body style="font-family:sans-serif;text-align:center;padding:48px 24px">
-                            <h2>D'Voile</h2>
-                            <p>Autenticación recibida. Volviendo a la aplicación…</p>
-                            <p><a href="$returnUri" style="display:inline-block;margin-top:16px;padding:12px 24px;background:#0B57D0;color:#fff;text-decoration:none;border-radius:24px;font-weight:600">Volver a D'Voile</a></p>
-                            <script>setTimeout(function(){ window.location.replace("$returnUri"); }, 50);</script>
-                            </body></html>
-                        """.trimIndent()
-                        val htmlBytes = htmlResponse.toByteArray(Charsets.UTF_8)
-                        val httpResp = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: ${htmlBytes.size}\r\nConnection: close\r\n\r\n"
-                        client.getOutputStream().write(httpResp.toByteArray(Charsets.UTF_8))
-                        client.getOutputStream().write(htmlBytes)
-                        client.getOutputStream().flush()
-                        parseQueryFromHttpRequestLine(requestLine)
-                    }
-                }
+                // Si cerró la pestaña no hay a quién contestar, pero la sesión vale igual.
+                runCatching { respond(browser, "200 OK", page(step)) }
+                quick ?: signIn.await()
             }
-            val queryParams = callbackParams
-
-            if (queryParams["state"] != state) {
-                return@withContext failed("state distinto del enviado")
-            }
-            val oauthError = queryParams["error"]
-            if (!oauthError.isNullOrBlank()) {
-                return@withContext if (oauthError == "access_denied") {
-                    ChatGptAuthResult.Error("ChatGPT: no se dio permiso en la página de OpenAI.")
-                } else {
-                    failed("error de OpenAI: $oauthError")
-                }
-            }
-            val code = queryParams["code"]
-                ?: return@withContext failed("la vuelta no trae código")
-
-            val returnedClientId = queryParams["client_id"]?.takeIf { it.isNotBlank() }
-            if (existing != null && returnedClientId != null && returnedClientId != existing.issuedClientId) {
-                return@withContext failed("client_id distinto del registrado")
-            }
-            val issuedClientId = returnedClientId
-                ?: existing?.issuedClientId
-                ?: return@withContext failed("falta el client_id emitido")
-
-            exchangeAuthorizationCode(
-                code = code,
-                issuedClientId = issuedClientId,
-                codeVerifier = verifier,
-                redirectUri = redirectUri,
-                expectedNonce = nonce,
-                expectedSubject = existing?.subject
-            )
         }
+    }
+
+    /** Espera la vuelta de OpenAI y deja su conexión abierta para contestarla; null si se acaba el tiempo. */
+    private suspend fun awaitCallback(server: ServerSocket, deadline: Long): Pair<Socket, Map<String, String>>? {
+        while (System.currentTimeMillis() < deadline) {
+            currentCoroutineContext().ensureActive()
+            val client = try {
+                server.accept()
+            } catch (_: SocketTimeoutException) {
+                continue
+            }
+            val requestLine = runCatching { readRequest(client) }.getOrNull()
+            val path = requestLine.orEmpty().split(" ").getOrNull(1).orEmpty()
+            if (path.startsWith(ChatGptOAuthConfig.CALLBACK_PATH)) {
+                return client to parseQueryFromHttpRequestLine(requestLine.orEmpty())
+            }
+            // Lo demás (el icono de la página, una conexión que el navegador abre y no usa) no cuenta.
+            client.use { if (requestLine != null) runCatching { respond(it, "404 Not Found", "") } }
+        }
+        return null
+    }
+
+    /**
+     * La primera línea de la petición; null si no llega. Lee también las cabeceras: si se cierra con datos sin leer,
+     * el navegador recibe un corte y no enseña la página.
+     */
+    private fun readRequest(client: Socket): String? {
+        client.soTimeout = CLIENT_READ_TIMEOUT_MS
+        val reader = BufferedReader(InputStreamReader(client.getInputStream()))
+        val requestLine = reader.readLine() ?: return null
+        runCatching { while (!reader.readLine().isNullOrEmpty()) Unit }
+        return requestLine
+    }
+
+    private fun respond(client: Socket, status: String, html: String) {
+        val body = html.toByteArray(Charsets.UTF_8)
+        val head = "HTTP/1.1 $status\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: ${body.size}\r\n" +
+            "Cache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n"
+        client.getOutputStream().apply {
+            write(head.toByteArray(Charsets.UTF_8))
+            write(body)
+            flush()
+        }
+        client.shutdownOutput()
+    }
+
+    private suspend fun finishSignIn(
+        params: Map<String, String>,
+        state: String,
+        nonce: String,
+        verifier: String,
+        redirectUri: String,
+        existing: ChatGptOAuthSession?
+    ): ChatGptAuthResult {
+        if (params["state"] != state) return failed("state distinto del enviado")
+        val oauthError = params["error"]
+        if (!oauthError.isNullOrBlank()) {
+            return if (oauthError == "access_denied") {
+                ChatGptAuthResult.Error("ChatGPT: no se dio permiso en la página de OpenAI.")
+            } else {
+                failed("error de OpenAI: $oauthError")
+            }
+        }
+        val code = params["code"] ?: return failed("la vuelta no trae código")
+
+        val returnedClientId = params["client_id"]?.takeIf { it.isNotBlank() }
+        if (existing != null && returnedClientId != null && returnedClientId != existing.issuedClientId) {
+            return failed("client_id distinto del registrado")
+        }
+        val issuedClientId = returnedClientId
+            ?: existing?.issuedClientId
+            ?: return failed("falta el client_id emitido")
+
+        return exchangeAuthorizationCode(
+            code = code,
+            issuedClientId = issuedClientId,
+            codeVerifier = verifier,
+            redirectUri = redirectUri,
+            expectedNonce = nonce,
+            expectedSubject = existing?.subject
+        )
     }
 
     suspend fun exchangeAuthorizationCode(
@@ -521,7 +544,7 @@ class ChatGptOAuthManager(
         /** Menos que los 3 minutos que Android deja vivo a [ChatGptSignInService]. */
         const val SIGN_IN_TIMEOUT_MS = 170_000
         private const val ACCEPT_POLL_MS = 500
-        private const val CLIENT_READ_TIMEOUT_MS = 3_000
+        private const val CLIENT_READ_TIMEOUT_MS = 1_000
 
         const val NOT_SIGNED_IN = "ChatGPT: no has iniciado sesión. Hazlo en Ajustes › IA."
         const val SESSION_EXPIRED = "ChatGPT: la sesión ha caducado. Ciérrala y vuelve a iniciarla en Ajustes › IA."

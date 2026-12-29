@@ -60,3 +60,9 @@ La IA nunca decide sola lo que ve el lector: propone y la app comprueba sin IA (
 - **Idioma:** los verificadores consultados publican en español, inglés y alemán. Con un artículo en otro idioma, la tarjeta lo avisa (`VerifierCoverage`).
 
 Sigue siendo análisis, no verificación: estas funciones no consultan bases de hechos. D'Voile no muestra semáforos de sesgo ni etiquetas partidistas, y la orientación de un medio nunca la pone la IA.
+
+## Pruebas con respuestas simuladas (2.9.0)
+
+`RespuestasSimuladasTest` pasa por las cuatro funciones respuestas de IA fieles y con trampa (citas no literales, medios o páginas inventados, cifras, meses y días cambiados, sentido contrario, citas reales para otra cosa, noticias de otro tema). Salieron de ahí: `CalendarWords` (un mes o un día de la semana que no está en el origen cuenta como fecha inventada, también en Resumen), `EvidenceCheck.answers` (Preguntar) y `sharesSpecificTerm` (Contexto).
+
+Lo que las reglas no atrapan está en `knownGaps`: un dicho atribuido a otra persona del mismo párrafo, lo contrario dicho sin negación («volverán» por «dejarán») y, entre idiomas distintos, una frase sin cifras ni nombres que no tiene que ver con su cita. En los tres casos la cita literal queda a la vista.

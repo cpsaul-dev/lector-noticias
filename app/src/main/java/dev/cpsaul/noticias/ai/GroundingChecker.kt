@@ -437,6 +437,7 @@ object GroundingChecker {
         val unsupportedNumbers = mentionsIn(output).filterNot { mention ->
             mention.keys().any { it in sourceNumbers } || isEnumeration(mention.raw, output)
         }.map { it.key() }.toSet()
+        val unsupportedDates = CalendarWords.missing(output, sourceText)
         val unsupportedNames = if (checkNames) {
             namesIn(output).filterNot { name -> sourceFolded.contains(stem(name)) }.toSet()
         } else {
@@ -449,7 +450,7 @@ object GroundingChecker {
         } else {
             emptySet()
         }
-        return Report(unsupportedNumbers, unsupportedNames, unsupportedLabels, unsupportedQuotes)
+        return Report(unsupportedNumbers + unsupportedDates, unsupportedNames, unsupportedLabels, unsupportedQuotes)
     }
 
     /** Etiquetas o valoraciones de la salida cuyo grupo no aparece en el origen (en ningún idioma). */

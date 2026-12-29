@@ -2026,28 +2026,34 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         signInJob = viewModelScope.launch {
             _uiState.update { it.copy(isAuthInProgress = true) }
             dev.cpsaul.noticias.auth.ChatGptSignInService.start(appContext)
-            val result = try {
-                chatGptOAuthManager.signInWithLoopback(onLaunchBrowser = onLaunchBrowser)
+            try {
+                val result = chatGptOAuthManager.signInWithLoopback(
+                    page = { dev.cpsaul.noticias.auth.chatGptBrowserPage(appContext, it) },
+                    onLaunchBrowser = onLaunchBrowser
+                )
+                _uiState.update { it.copy(isAuthInProgress = false) }
+                when (result) {
+                    is ChatGptAuthResult.Success -> {
+                        preferences.setAiSourceMode(AiSourceMode.CHATGPT_OAUTH)
+                        refreshDiagnosticsAndCloudState()
+                        _uiState.update {
+                            it.copy(
+                                snackbarMessage = result.session.email?.let { mail -> "ChatGPT: $mail" }
+                                    ?: appContext.getString(R.string.chatgpt_connected_msg)
+                            )
+                        }
+                        // 2.8.1: el navegador sigue delante, con la página de D'Voile. Los modelos se piden antes de
+                        // soltar el servicio: sin él, Android puede cortar la red y no se podrían leer.
+                        kotlinx.coroutines.withTimeoutOrNull(MODELS_AFTER_SIGN_IN_MS) { loadChatGptModels() }
+                    }
+                    is ChatGptAuthResult.Error -> {
+                        result.detail?.let { ErrorLog.record(appContext, "Iniciar sesión en ChatGPT", IllegalStateException(it)) }
+                        _uiState.update { it.copy(snackbarMessage = result.message) }
+                    }
+                }
             } finally {
                 dev.cpsaul.noticias.auth.ChatGptSignInService.stop()
                 _uiState.update { it.copy(isAuthInProgress = false) }
-            }
-            when (result) {
-                is ChatGptAuthResult.Success -> {
-                    preferences.setAiSourceMode(AiSourceMode.CHATGPT_OAUTH)
-                    refreshDiagnosticsAndCloudState()
-                    refreshChatGptModels()
-                    _uiState.update {
-                        it.copy(
-                            snackbarMessage = result.session.email?.let { mail -> "ChatGPT: $mail" }
-                                ?: appContext.getString(R.string.chatgpt_connected_msg)
-                        )
-                    }
-                }
-                is ChatGptAuthResult.Error -> {
-                    result.detail?.let { ErrorLog.record(appContext, "Iniciar sesión en ChatGPT", IllegalStateException(it)) }
-                    _uiState.update { it.copy(snackbarMessage = result.message) }
-                }
             }
         }
     }
@@ -2112,12 +2118,14 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
      * ellos (por ejemplo, un nombre antiguo), se elige el primero disponible.
      */
     fun refreshChatGptModels() {
-        viewModelScope.launch {
-            val models = runCatching { chatGptConnector.listModels() }.getOrDefault(emptyList())
-            _uiState.update { it.copy(chatGptModels = models) }
-            if (models.isNotEmpty() && preferences.state.value.chatGptModel !in models) {
-                preferences.setChatGptModel(models.first())
-            }
+        viewModelScope.launch { loadChatGptModels() }
+    }
+
+    private suspend fun loadChatGptModels() {
+        val models = runCatching { chatGptConnector.listModels() }.getOrDefault(emptyList())
+        _uiState.update { it.copy(chatGptModels = models) }
+        if (models.isNotEmpty() && preferences.state.value.chatGptModel !in models) {
+            preferences.setChatGptModel(models.first())
         }
     }
 
@@ -4168,6 +4176,8 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
 
         const val MAX_CLUSTERED_ARTICLES = 250
         /** Lo más que espera la sincronización al abrir a que salga lo guardado (1.26.0). */
+        /** Con el inicio de sesión en ChatGPT recién hecho, lo que se espera por la lista de modelos (2.8.1). */
+        const val MODELS_AFTER_SIGN_IN_MS = 8_000L
         const val FIRST_LOAD_WAIT_MS = 4_000L
 
         /** Intervalo mínimo entre repintados de las listas mientras se sincroniza (1.33.0). */

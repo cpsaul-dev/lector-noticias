@@ -247,7 +247,7 @@ object SourceContrastBuilder {
             val sources = among.flatMap { listOf(it.candidate.sourceName, it.paragraph) }
             if (!GroundingChecker.check(text, sources, comparable, outputLanguage).isGrounded) return false
             val sameLanguage = among.all { languages[it.candidate.number] == outputLanguage.lowercase().take(2) }
-            return !sameLanguage || EvidenceCheck.supports(text, paragraphs)
+            return !sameLanguage || EvidenceCheck.supports(text, paragraphs, among.map { EvidenceCheck.citedSentence(it.quote, it.paragraph) })
         }
         return when (kind) {
             ClaimKind.SHARED -> quotes.size >= MIN_SOURCES && quotes.all { backedBy(listOf(it)) }

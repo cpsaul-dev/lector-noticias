@@ -60,6 +60,7 @@ object TopicTimelineBuilder {
         if (current.publishedAt <= 0L) return emptyList()
         val others = found
             .filter { it.id != current.id && it.publishedAt > 0L && it.url.trim() != current.url.trim() }
+            .filter { sharesSpecificTerm(current, it) }
             .distinctBy { it.url.trim() }
             .sortedBy { it.publishedAt }
             .distinctBy(::outletDay)
@@ -70,6 +71,25 @@ object TopicTimelineBuilder {
         return (spread(others, MAX_ENTRIES - 1) + current).sortedBy { it.publishedAt }.mapIndexed { index, article ->
             TimelineEntry(index + 1, article, sourceNameOf(article).trim(), isCurrent = article.id == current.id)
         }
+    }
+
+    /** Palabras de instituciones: «Congreso» y «aprueba» también salen en una noticia de la FIFA. */
+    private val institutions = setOf(
+        "congreso", "senado", "gobierno", "parlamento", "consejo", "tribunal", "ministro", "ministra", "ministerio", "presidente", "presidenta",
+        "regierung", "parlament", "nationalrat", "bundesrat", "bundestag", "gericht", "minister", "ministerin", "ministerium", "prasident", "prasidentin",
+        "government", "congress", "senate", "parliament", "council", "court", "ministry", "president"
+    )
+
+    /**
+     * Una noticia del mismo tema comparte con la abierta al menos una palabra del tema que no sea una
+     * institución. Entre idiomas distintos no se puede comparar y decide la IA.
+     */
+    internal fun sharesSpecificTerm(current: ArticleEntity, other: ArticleEntity): Boolean {
+        val terms = topicTerms(current).filter { it !in institutions }
+        if (terms.isEmpty()) return true
+        val language = UnicodeTextTokenizer.detectLanguage(current.contentMarkdown)
+        if (UnicodeTextTokenizer.detectLanguage(other.contentMarkdown) != language) return true
+        return WebNewsSearch.countKeywords(terms, "${other.title}\n${other.contentMarkdown}") >= 1
     }
 
     /** [max] elementos repartidos por la lista, con el primero y el último. */
@@ -124,7 +144,7 @@ object TopicTimelineBuilder {
         val evidence = listOf(article.title, paragraph)
         val comparable = GroundingChecker.namesComparable(outputLanguage, language)
         if (!GroundingChecker.check(text, evidence, comparable, outputLanguage).isGrounded) return null
-        if (language == outputLanguage.lowercase().take(2) && !EvidenceCheck.supports(text, evidence)) return null
+        if (language == outputLanguage.lowercase().take(2) && !EvidenceCheck.supports(text, evidence, listOf(EvidenceCheck.citedSentence(quote, paragraph)))) return null
         return text to quote
     }
 
