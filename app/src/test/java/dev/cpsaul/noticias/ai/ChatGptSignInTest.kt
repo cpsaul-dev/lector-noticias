@@ -20,6 +20,8 @@ import java.net.Socket
 import java.net.URI
 import java.net.URLDecoder
 import java.net.UnknownHostException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /** Iniciar sesión en ChatGPT con cortes de red, cancelar, y sesión caducada frente a «sin red» (2.7.1). */
@@ -37,13 +39,15 @@ class ChatGptSignInTest {
     private fun manager(
         client: OkHttpClient,
         server: MockWebServer,
-        store: ChatGptSessionStore = InMemoryChatGptSessionStore()
+        store: ChatGptSessionStore = InMemoryChatGptSessionStore(),
+        pageWaitMillis: Long = 10_000L
     ) = ChatGptOAuthManager(
         store = store,
         httpClient = client,
         tokenEndpoint = server.url("/token").toString(),
         idTokenVerifier = null,
-        networkRetryDelaysMillis = listOf(0L, 0L, 0L)
+        networkRetryDelaysMillis = listOf(0L, 0L, 0L),
+        pageWaitMillis = pageWaitMillis
     )
 
     private fun MockWebServer.answer(code: Int, body: String = "{}") =
@@ -74,11 +78,44 @@ class ChatGptSignInTest {
 
         val page = get(sent.getValue("redirect_uri"), "code=c1&client_id=oaiapp_1&state=${sent["state"]}")
 
-        assertTrue(page.contains("pulse://oauth-done"))
+        // La página dice que está conectado solo cuando de verdad lo está (2.7.3).
+        assertTrue(page, page.startsWith("HTTP/1.1 200 OK") && page.endsWith("DONE"))
         val result = withTimeout(10_000) { signIn.await() }
         assertTrue("$result", result is ChatGptAuthResult.Success)
         assertEquals("acc", manager.session.value?.accessToken)
         idle.close()
+        server.close()
+    }
+
+    @Test
+    fun theBrowserPage_neverSaysConnectedWhenOpenAiSaysNo() = runBlocking {
+        val server = MockWebServer().apply { start() }
+        server.answer(400)
+        val opened = CompletableDeferred<String>()
+        val signIn = async { manager(OkHttpClient(), server).signInWithLoopback { opened.complete(it) } }
+        val sent = params(opened.await())
+        val page = get(sent.getValue("redirect_uri"), "code=c1&client_id=oaiapp_1&state=${sent["state"]}")
+        assertTrue(page, page.endsWith("FAILED"))
+        assertTrue(signIn.await() is ChatGptAuthResult.Error)
+        server.close()
+    }
+
+    @Test
+    fun withASlowNetwork_theBrowserIsAnsweredAndTheSignInGoesOn() = runBlocking {
+        val server = MockWebServer().apply { start() }
+        server.answer(200, """{"access_token":"acc","expires_in":3600}""")
+        val gate = CountDownLatch(1)
+        val slow = OkHttpClient.Builder().addInterceptor { chain ->
+            gate.await(10, TimeUnit.SECONDS)
+            chain.proceed(chain.request())
+        }.build()
+        val opened = CompletableDeferred<String>()
+        val signIn = async { manager(slow, server, pageWaitMillis = 100L).signInWithLoopback { opened.complete(it) } }
+        val sent = params(opened.await())
+        val page = withTimeout(5_000) { get(sent.getValue("redirect_uri"), "code=c1&client_id=oaiapp_1&state=${sent["state"]}") }
+        assertTrue(page, page.endsWith("STILL_WORKING"))
+        gate.countDown()
+        assertTrue(withTimeout(10_000) { signIn.await() } is ChatGptAuthResult.Success)
         server.close()
     }
 
