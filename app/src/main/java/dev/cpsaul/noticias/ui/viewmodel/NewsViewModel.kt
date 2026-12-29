@@ -598,6 +598,10 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     private val _uiState = MutableStateFlow(NewsUiState())
     val uiState: StateFlow<NewsUiState> = _uiState.asStateFlow()
 
+    /** Parte de las fuentes ya actualizada, de 0 a 1. Fuera de [NewsUiState]: cambia con cada fuente y solo repinta el muelle. */
+    private val _syncProgress = MutableStateFlow(0f)
+    val syncProgress: StateFlow<Float> = _syncProgress.asStateFlow()
+
     private var activeAiJob: Job? = null
     /** Último intento de actualización automática al abrir la app (para no repetirlo si falla). */
     private var lastAutoSyncAttempt = 0L
@@ -977,7 +981,8 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                 val summary = repository.syncAllFeeds(
                     claimReviewDumpUrl = fcConfig.claimReviewDumpUrl,
                     syncOpenFactCheck = fcConfig.offlineCatalogEnabled,
-                    ignoreBackoff = true
+                    ignoreBackoff = true,
+                    onProgress = { done, total -> _syncProgress.value = done / total.toFloat() }
                 )
                 syncWhenOnline = summary.noConnection
                 val msg = when {
@@ -1014,6 +1019,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     /** Una sincronización cada vez: si la anterior se cortó al irse la red, se espera a que cierre. */
     private fun launchSync(block: suspend () -> Unit) {
         val previous = syncJob
+        _syncProgress.value = 0f
         _uiState.update { it.copy(isSyncing = true) }
         syncJob = viewModelScope.launch {
             previous?.join()

@@ -63,6 +63,7 @@ fun TopTabsBar(
     profileName: String,
     modifier: Modifier = Modifier,
     isSyncing: Boolean = false,
+    syncProgress: () -> Float = { 0f },
     actions: @Composable RowScope.() -> Unit = {}
 ) {
     val layout = LocalAdaptiveLayout.current
@@ -73,7 +74,7 @@ fun TopTabsBar(
             modifier = Modifier.fillMaxWidth().height(BAR_HEIGHT).padding(start = layout.pageMargin, end = endPadding),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Brand(title, isSyncing, modifier = if (layout.stackedTopBar) Modifier.weight(1f) else Modifier.padding(end = Fiordo.gapSmall))
+            Brand(title, isSyncing, syncProgress, modifier = if (layout.stackedTopBar) Modifier.weight(1f) else Modifier.padding(end = Fiordo.gapSmall))
             if (!layout.stackedTopBar) {
                 Tabs(tabs, selectedIndex, onSelect, PaddingValues(horizontal = Fiordo.gap), Arrangement.Center, Modifier.weight(1f))
             }
@@ -94,7 +95,7 @@ fun TopTabsBar(
 }
 
 @Composable
-private fun Brand(title: String, isSyncing: Boolean, modifier: Modifier) {
+private fun Brand(title: String, isSyncing: Boolean, syncProgress: () -> Float, modifier: Modifier) {
     val date = rememberHeaderDate()
     Column(modifier = modifier) {
         Row(
@@ -103,8 +104,19 @@ private fun Brand(title: String, isSyncing: Boolean, modifier: Modifier) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             PulseMark()
-            Text(text = title, style = FiordoText.masthead, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
-            SyncRing(isSyncing, Modifier.padding(start = 4.dp))
+            Text(
+                text = title,
+                style = FiordoText.masthead,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                modifier = Modifier.alignByBaseline()
+            )
+            SyncWave(
+                isSyncing = isSyncing,
+                progress = syncProgress,
+                modifier = Modifier.width(SYNC_WAVE_MIN_WIDTH).alignBy { it.measuredHeight },
+                overhang = SYNC_WAVE_OVERHANG
+            )
         }
         if (date.isNotBlank()) {
             Text(
@@ -118,6 +130,9 @@ private fun Brand(title: String, isSyncing: Boolean, modifier: Modifier) {
         }
     }
 }
+
+/** Más allá de su sitio, el muelle llega hasta donde acaba la fecha, sin tocar las pestañas. */
+private val SYNC_WAVE_OVERHANG = 21.dp
 
 private val TAB_PADDING = 14.dp
 private val DIVIDER_WIDTH = 1.dp

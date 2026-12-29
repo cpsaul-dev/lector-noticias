@@ -88,8 +88,9 @@ fun MainHeader(
     showBrand: Boolean = false,
     profilePhoto: ByteArray? = null,
     profileName: String = "",
-    /** Con [showBrand], gira un círculo a la derecha del nombre (1.43.1). */
+    /** Con [showBrand], un muelle sale del nombre ([SyncWave], 2.6.0) y crece con [syncProgress], de 0 a 1. */
     isSyncing: Boolean = false,
+    syncProgress: () -> Float = { 0f },
     leadingActions: @Composable RowScope.() -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {}
 ) {
@@ -120,6 +121,7 @@ fun MainHeader(
                     PulseMark()
                     Text(
                         text = title,
+                        modifier = Modifier.alignByBaseline().leaveRoomForSyncWave(HEADER_MARK_GAP),
                         style = FiordoText.masthead,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
@@ -127,7 +129,7 @@ fun MainHeader(
                         // Con letra grande el nombre se reduce un poco antes que cortarse.
                         autoSize = TextAutoSize.StepBased(minFontSize = 18.sp, maxFontSize = FiordoText.masthead.fontSize)
                     )
-                    SyncRing(isSyncing, Modifier.padding(start = 4.dp))
+                    SyncWave(isSyncing, syncProgress, Modifier.weight(1f).alignBy { it.measuredHeight }.padding(end = SYNC_WAVE_END_GAP))
                 }
                 leadingActions()
                 actions()
@@ -209,6 +211,9 @@ internal fun rememberHeaderDate(): String {
 /** Ancho del logo de Pulse y hueco hasta el nombre: la fecha empieza justo bajo la «D». */
 internal val HEADER_MARK_WIDTH = 26.dp
 internal val HEADER_MARK_GAP = 8.dp
+
+/** Aire entre el muelle y el primer icono. */
+private val SYNC_WAVE_END_GAP = 12.dp
 
 /** Los iconos tocan en 48 dp: con 8 dp al borde, el dibujo queda a la par del margen de 20 dp. */
 private val HEADER_END_PADDING = 8.dp

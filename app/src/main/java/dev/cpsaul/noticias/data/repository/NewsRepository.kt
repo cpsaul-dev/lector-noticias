@@ -405,7 +405,9 @@ class NewsRepository(
         claimReviewDumpUrl: String = "",
         syncOpenFactCheck: Boolean = true,
         /** Al tocar «Actualizar» no se respeta la espera por fallos: sin red, cada fuente acumulaba horas de espera. */
-        ignoreBackoff: Boolean = false
+        ignoreBackoff: Boolean = false,
+        /** Fuentes terminadas y total, cada vez que acaba una (mueve el muelle de la cabecera, 2.6.0). */
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> }
     ): SyncSummary = coroutineScope {
         val feeds = dao.getAllFeeds()
         val owners = loadOwners()
@@ -423,6 +425,7 @@ class NewsRepository(
         val silent = java.util.concurrent.atomic.AtomicInteger(0)
         val anyAnswer = java.util.concurrent.atomic.AtomicBoolean(false)
         fun looksOffline() = !anyAnswer.get() && silent.get() >= minOf(OFFLINE_AFTER_SILENT_FEEDS, feeds.size)
+        var finished = 0
         /** true si la fuente se ha pedido; false si se ha saltado porque parecía que no había internet. */
         suspend fun syncOne(feed: FeedEntity): Boolean {
             val known = ArticleOwnership.knownItemIds(feed.id, owners)
@@ -441,6 +444,7 @@ class NewsRepository(
                 } else {
                     totalNew += saveSyncResult(feed, result.feed, result.newArticles, owners, result.editorialTopItemIds)
                 }
+                onProgress(++finished, feeds.size)
             }
             return true
         }
