@@ -989,7 +989,7 @@
     <string name="settings_fc_google_no_key">Key missing: add it in “Set up fact-checkers”</string>
     <string name="chatgpt_signin_notification">Signing in to ChatGPT…</string>
     <string name="chatgpt_signin_channel">ChatGPT sign-in</string>
-    <!-- 2.7.3: la página de D'Voile en el navegador al terminar de iniciar sesión en ChatGPT -->
+    <!-- 2.8.1: la página de D'Voile en el navegador al terminar de iniciar sesión en ChatGPT -->
     <string name="chatgpt_page_done_title">ChatGPT is connected</string>
     <string name="chatgpt_page_done_body">With AI in D\'Voile you can:</string>
     <string name="chatgpt_page_failed_title">Could not connect</string>

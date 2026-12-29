@@ -992,7 +992,7 @@
     <string name="settings_fc_google_no_key">Falta la clave: ponla en «Configurar verificadores»</string>
     <string name="chatgpt_signin_notification">Iniciando sesión en ChatGPT…</string>
     <string name="chatgpt_signin_channel">Inicio de sesión en ChatGPT</string>
-    <!-- 2.7.3: la página de D'Voile en el navegador al terminar de iniciar sesión en ChatGPT -->
+    <!-- 2.8.1: la página de D'Voile en el navegador al terminar de iniciar sesión en ChatGPT -->
     <string name="chatgpt_page_done_title">ChatGPT ya está conectado</string>
     <string name="chatgpt_page_done_body">Con la IA de D\'Voile puedes:</string>
     <string name="chatgpt_page_failed_title">No se ha podido conectar</string>

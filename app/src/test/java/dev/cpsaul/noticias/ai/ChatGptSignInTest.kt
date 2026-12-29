@@ -78,7 +78,7 @@ class ChatGptSignInTest {
 
         val page = get(sent.getValue("redirect_uri"), "code=c1&client_id=oaiapp_1&state=${sent["state"]}")
 
-        // La página dice que está conectado solo cuando de verdad lo está (2.7.3).
+        // La página dice que está conectado solo cuando de verdad lo está (2.8.1).
         assertTrue(page, page.startsWith("HTTP/1.1 200 OK") && page.endsWith("DONE"))
         val result = withTimeout(10_000) { signIn.await() }
         assertTrue("$result", result is ChatGptAuthResult.Success)

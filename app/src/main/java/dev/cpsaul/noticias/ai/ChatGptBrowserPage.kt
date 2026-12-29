@@ -1,6 +1,6 @@
 package dev.cpsaul.noticias.ai
 
-/** Cómo va el inicio de sesión cuando hay que contestar al navegador (2.7.3). */
+/** Cómo va el inicio de sesión cuando hay que contestar al navegador (2.8.1). */
 enum class ChatGptSignInStep { DONE, FAILED, STILL_WORKING }
 
 /** Lo que dice la página: [points] es lo que se puede hacer con la IA (vacío si no hay nada que contar). */
@@ -13,7 +13,7 @@ data class ChatGptBrowserText(
 )
 
 /**
- * La página de D'Voile que se queda en el navegador al volver de OpenAI (2.7.3). Sin saltos automáticos: el
+ * La página de D'Voile que se queda en el navegador al volver de OpenAI (2.8.1). Sin saltos automáticos: el
  * navegador no abre una app sin que se toque algo, y la de antes se quedaba en «Volviendo a la aplicación…».
  * El botón es un `intent:` con el paquete: solo puede abrir esta app.
  */

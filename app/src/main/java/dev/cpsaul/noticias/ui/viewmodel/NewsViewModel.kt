@@ -2093,7 +2093,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                                     ?: appContext.getString(R.string.chatgpt_connected_msg)
                             )
                         }
-                        // 2.7.3: el navegador sigue delante, con la página de D'Voile. Los modelos se piden antes de
+                        // 2.8.1: el navegador sigue delante, con la página de D'Voile. Los modelos se piden antes de
                         // soltar el servicio: sin él, Android puede cortar la red y no se podrían leer.
                         kotlinx.coroutines.withTimeoutOrNull(MODELS_AFTER_SIGN_IN_MS) { loadChatGptModels() }
                     }
@@ -4227,7 +4227,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
 
         const val MAX_CLUSTERED_ARTICLES = 250
         /** Lo más que espera la sincronización al abrir a que salga lo guardado (1.26.0). */
-        /** Con el inicio de sesión en ChatGPT recién hecho, lo que se espera por la lista de modelos (2.7.3). */
+        /** Con el inicio de sesión en ChatGPT recién hecho, lo que se espera por la lista de modelos (2.8.1). */
         const val MODELS_AFTER_SIGN_IN_MS = 8_000L
         const val FIRST_LOAD_WAIT_MS = 4_000L
 
