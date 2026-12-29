@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -75,7 +74,8 @@ data class NavDestination(
 
 /**
  * §1 y §2 Cabecera principal, Fiordo sobrio con botones escritos (sin iconos de Material).
- * Con [showBrand] (Portada y Artículos): logo y «D'Voile» solos en la primera línea; debajo, la fecha a la
+ * Con [showBrand] (Portada y Artículos): «D'Voile», con el icono en lugar de la «D» ([BrandName]), en la
+ * primera línea; debajo, la fecha a la
  * izquierda y [leadingActions], [actions] y «Perfil» a la derecha. «D'Voile» queda por encima de los botones. Sin filetes ni tipografía de diario
  * (1.29.1: a Saúl no le gustó la mancheta de periódico de 1.29.0).
  * Sin él (Aprender), el título de la sección con la fecha encima y las acciones escritas a la derecha.
@@ -104,7 +104,7 @@ fun MainHeader(
     ) {
         if (showBrand) {
             // 1.32.0 (Saúl, opción B): iconos de trazo fino en la línea de «D'Voile», centrados con su
-            // texto, y Perfil con tu foto en círculo. Debajo, solo la fecha, empezando bajo la «D».
+            // texto, y Perfil con tu foto en círculo. Debajo, solo la fecha, empezando bajo el icono que hace de «D».
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -115,20 +115,10 @@ fun MainHeader(
                     modifier = Modifier
                         .weight(1f)
                         .testTag(HEADER_BRAND_TAG),
-                    horizontalArrangement = Arrangement.spacedBy(HEADER_MARK_GAP),
+                    horizontalArrangement = Arrangement.spacedBy(HEADER_BRAND_GAP),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    PulseMark()
-                    Text(
-                        text = title,
-                        modifier = Modifier.alignByBaseline().leaveRoomForSyncWave(HEADER_MARK_GAP),
-                        style = FiordoText.masthead,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        // Con letra grande el nombre se reduce un poco antes que cortarse.
-                        autoSize = TextAutoSize.StepBased(minFontSize = 18.sp, maxFontSize = FiordoText.masthead.fontSize)
-                    )
+                    BrandName(title, Modifier.alignByBaseline().leaveRoomForSyncWave(HEADER_BRAND_GAP))
                     SyncWave(isSyncing, syncProgress, Modifier.weight(1f).alignBy { it.measuredHeight }.padding(end = SYNC_WAVE_END_GAP))
                 }
                 leadingActions()
@@ -149,7 +139,7 @@ fun MainHeader(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
-                        .padding(start = Fiordo.gutter + HEADER_MARK_WIDTH + HEADER_MARK_GAP, end = Fiordo.gutter)
+                        .padding(horizontal = Fiordo.gutter)
                         .testTag(HEADER_DATE_TAG)
                 )
             }
@@ -208,9 +198,8 @@ internal fun rememberHeaderDate(): String {
     }
 }
 
-/** Ancho del logo de Pulse y hueco hasta el nombre: la fecha empieza justo bajo la «D». */
-internal val HEADER_MARK_WIDTH = 26.dp
-internal val HEADER_MARK_GAP = 8.dp
+/** Hueco entre el nombre y el muelle de carga. */
+internal val HEADER_BRAND_GAP = 8.dp
 
 /** Aire entre el muelle y el primer icono. */
 private val SYNC_WAVE_END_GAP = 12.dp
@@ -736,20 +725,3 @@ private fun parseInlineMarkdown(
 const val HEADER_BRAND_TAG = "header_brand"
 const val HEADER_DATE_TAG = "header_date"
 const val HEADER_PROFILE_TAG = "header_profile"
-
-/** Logo de Pulse (las líneas de titular del icono): cuerpo del color del texto, para que se vea en claro y oscuro, y el acento terracota. */
-@Composable
-internal fun PulseMark() {
-    Box(modifier = Modifier.size(width = HEADER_MARK_WIDTH, height = 25.dp)) {
-        androidx.compose.material3.Icon(
-            painter = androidx.compose.ui.res.painterResource(R.drawable.ic_pulse_mark_body),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurface
-        )
-        androidx.compose.material3.Icon(
-            painter = androidx.compose.ui.res.painterResource(R.drawable.ic_pulse_mark_accent),
-            contentDescription = null,
-            tint = androidx.compose.ui.graphics.Color(0xFFB86B4B)
-        )
-    }
-}
