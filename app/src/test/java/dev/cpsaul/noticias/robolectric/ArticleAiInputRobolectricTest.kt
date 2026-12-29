@@ -5,7 +5,6 @@ import dev.cpsaul.noticias.ai.AIExecutionPreference
 import dev.cpsaul.noticias.ai.AIHubConnector
 import dev.cpsaul.noticias.ai.AIResult
 import dev.cpsaul.noticias.ai.AITaskType
-import dev.cpsaul.noticias.ai.ActionKind
 import dev.cpsaul.noticias.ai.AiPromptBuilder
 import dev.cpsaul.noticias.ai.AiPromptSpec
 import dev.cpsaul.noticias.ai.ExecutionTarget
@@ -91,24 +90,20 @@ class ArticleAiInputRobolectricTest {
         assertTrue(dev.cpsaul.noticias.ai.StoredSummary.isStale(stored, "es"))
     }
 
+    /** «Contexto» manda cada noticia con su medio, su fecha y su texto, y dice cuál está abierta. */
     @Test
-    fun sourceAuditAndContextGetTitleAndBodyAndAreCached() = runBlocking {
-        listOf(ActionKind.SOURCE_AUDIT, ActionKind.BACKGROUND_CONTEXT).forEach { action ->
-            repository.runQuickAction(article, action)
-        }
-        assertEquals(
-            listOf(NewsAiRules.TASK_QUICK_SOURCE_AUDIT, NewsAiRules.TASK_QUICK_CONTEXT),
-            connector.prompts.map { it.taskId }
-        )
-        connector.prompts.forEach { prompt ->
-            assertTrue("${prompt.taskId}: falta el titular", prompt.userPrompt.contains("Title: $title"))
-            assertTrue("${prompt.taskId}: falta el cuerpo", prompt.userPrompt.contains("Die Opposition kritisiert die Finanzierung."))
-            assertTrue(prompt.systemPrompt.contains("German"))
-        }
-        // Segunda vez: sale de la caché de Room, sin volver a llamar a la IA.
-        val again = repository.runQuickAction(article, ActionKind.SOURCE_AUDIT)
-        assertEquals(2, connector.prompts.size)
-        assertEquals("Antwort 1", (again as AIResult.Success).data)
+    fun timelineSendsEveryStoryWithItsDate() = runBlocking {
+        val current = article.copy(publishedAt = 1_796_000_000_000L)
+        val older = current.copy(id = "a0", title = "Erster Entwurf für das Klimagesetz", url = "https://orf.at/x", publishedAt = current.publishedAt - 10L * 86_400_000)
+        val entries = dev.cpsaul.noticias.ai.TopicTimelineBuilder.select(current, listOf(older), { it.id })
+        repository.topicTimeline(current, entries)
+        val prompt = connector.prompts.single()
+        assertEquals(NewsAiRules.TASK_QUICK_CONTEXT, prompt.taskId)
+        assertTrue(prompt.userPrompt.contains("[1] Source: a0"))
+        assertTrue(prompt.userPrompt.contains("Headline: $title"))
+        assertTrue(prompt.userPrompt.contains("Die Opposition kritisiert die Finanzierung."))
+        assertTrue(prompt.systemPrompt.contains("[2] is the one the reader has open"))
+        assertTrue(prompt.systemPrompt.contains("German"))
     }
 
     @Test

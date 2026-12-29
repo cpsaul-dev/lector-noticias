@@ -249,8 +249,14 @@ object ClaimReviewMatcher {
         "cuando", "donde", "todo", "todos", "toda", "todas", "otro", "otra", "otros", "otras",
         "tiene", "tienen", "puede", "hace", "dice", "dijo", "haya", "habia", "sido", "estan",
         "the", "of", "in", "and", "or", "to", "for", "on", "with", "at", "by", "from", "is", "are", "that", "this",
-        "what", "about", "have", "says", "said", "does", "were", "been"
+        "what", "about", "have", "says", "said", "does", "were", "been",
+        "eine", "einen", "einem", "einer", "eines", "nicht", "kein", "keine", "keinen", "wird", "werden", "wurde", "wurden",
+        "sind", "haben", "hatte", "sich", "auch", "nach", "uber", "oder", "aber", "dass", "dieser", "diese", "dieses", "diesem",
+        "durch", "gegen", "ohne", "beim", "noch", "mehr", "doch", "soll", "sollen", "kann", "konnen", "seit", "unter", "zwischen"
     )
+
+    /** Palabras que delatan un titular en alemán, donde todos los sustantivos van en mayúscula. */
+    private val germanMarkers = Regex("""(?i)\b(der|das|den|dem|und|nicht|ist|von|mit|für|kein|keine|keinen|wurde|wird|ein|eine|einen|auf|zu|im|sind|haben|hat)\b""")
 
     /**
      * Palabras propias del formato de una verificación («No, este vídeo no muestra…»). Aparecen en
@@ -262,7 +268,9 @@ object ClaimReviewMatcher {
         "circula", "circulan", "mensaje", "mensajes", "sabemos", "verificacion", "verificado",
         "desinformacion", "desinformaciones", "contexto", "captura", "supuesto",
         "supuesta", "supuestamente", "afirma", "afirmacion", "asegura", "claim", "claims", "false",
-        "fake", "image", "shows", "viral"
+        "fake", "image", "shows", "viral",
+        "faktencheck", "falsch", "falsche", "behauptung", "behauptungen", "falschbehauptung", "falschmeldung", "zeigt", "bild",
+        "angeblich", "angebliche", "irrefuhrend", "umlauf", "kursiert"
     )
 
     private val genericHubPrefixes = listOf(
@@ -310,9 +318,14 @@ object ClaimReviewMatcher {
                 if (score < MIN_SCORE || overlap < minOverlap) return@mapNotNull null
 
                 // Tema: palabras de la afirmación que no son nombres propios ni muletillas de verificación.
-                val topicTokens = claimTokens - properNameTokens(entry.claimText) - factCheckBoilerplate
+                // En alemán los sustantivos comunes también van en mayúscula: no se pueden apartar los nombres
+                // propios, así que se piden tres palabras del tema en vez de dos.
+                val german = germanMarkers.containsMatchIn(entry.claimText)
+                val names = if (german) emptySet() else properNameTokens(entry.claimText)
+                val topicTokens = claimTokens - names - factCheckBoilerplate
                 if (topicTokens.isEmpty()) return@mapNotNull null
                 val topicOverlap = topicTokens.count { it in articleTokens }
+                if (german && topicOverlap < 3) return@mapNotNull null
                 val topicScore = topicOverlap.toDouble() / topicTokens.size.toDouble()
                 if (topicOverlap < minOf(2, topicTokens.size) || topicScore < MIN_TOPIC_SCORE) {
                     return@mapNotNull null

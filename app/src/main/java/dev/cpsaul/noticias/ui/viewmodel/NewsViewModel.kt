@@ -87,12 +87,10 @@ data class ArticleAiState(
     val isLoading: Boolean = false,
     val summaryText: String? = null,
     val summaryOrigin: ExecutionTarget? = null,
-    val quickActionText: String? = null,
-    val quickActionOrigin: ExecutionTarget? = null,
-    /** Contraste de puntos de vista con artículos reales de otros medios (citas comprobadas). */
+    /** «Contrastar»: verificadores primero y otros medios con citas numeradas y comprobadas. */
     val contrast: dev.cpsaul.noticias.ai.SourceContrast? = null,
-    /** «Puntos discutibles»: frases comprobadas que el lector pone como nota bajo su párrafo. */
-    val debatablePoints: dev.cpsaul.noticias.ai.DebatablePoints? = null,
+    /** «Contexto»: noticias del mismo tema en una línea temporal. */
+    val timeline: dev.cpsaul.noticias.ai.TopicTimeline? = null,
     val statusMessage: String? = null,
     /** Traducción del cuerpo, por bloques, que sustituye al texto original en el lector. */
     val translatedBody: String? = null,
@@ -130,13 +128,6 @@ data class ArticleFactCheckState(
     val isChecking: Boolean = false,
     val matches: List<ClaimReviewEntry> = emptyList(),
     val checkedOnce: Boolean = false,
-    /** «Recontrastar con verificadores»: en curso y su último resultado. */
-    val isRechecking: Boolean = false,
-    val recheck: dev.cpsaul.noticias.data.factcheck.FactCheckRecheck? = null,
-    /** El botón de IA fijo pidió abrir la hoja de verificadores; el lector la abre y lo consume. */
-    val sheetRequested: Boolean = false,
-    /** El botón de IA fijo pidió «Cómo está hecho este texto»; el lector la abre y lo consume. */
-    val textReportRequested: Boolean = false,
     /** «Comprobar la página original» (1.22.0): en curso y su último resultado en esta sesión. */
     val isCheckingPage: Boolean = false,
     val pageCheck: dev.cpsaul.noticias.domain.engine.PageCheckResult? = null
@@ -1332,41 +1323,8 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun runQuickAction(article: ArticleEntity, action: ActionKind) {
-        if (action == ActionKind.TRANSLATE) {
-            translateArticle(article)
-            return
-        }
-        // 1.8.1: una pieza de un medio satírico no se verifica ni se explica como si fuera real, y en un texto
-        // de opinión no se marcan frases sueltas: se dice por qué, sin llamar a la IA.
-        val kind = dev.cpsaul.noticias.ai.PieceKindDetector.detect(article)
-        val skipReason = when {
-            kind == dev.cpsaul.noticias.ai.PieceKind.SATIRE && action == ActionKind.SOURCE_AUDIT -> R.string.notes_satire
-            kind == dev.cpsaul.noticias.ai.PieceKind.SATIRE && action == ActionKind.BACKGROUND_CONTEXT -> R.string.context_satire
-            kind == dev.cpsaul.noticias.ai.PieceKind.OPINION && action == ActionKind.SOURCE_AUDIT -> R.string.notes_opinion_piece
-            else -> null
-        }
-        if (skipReason != null) {
-            updateArticleAi(article.id) { it.copy(isLoading = false, statusMessage = appContext.getString(skipReason)) }
-            return
-        }
-        launchCancellableAiTask(article.id) {
-            when (val res = repository.runQuickAction(article, action)) {
-                is AIResult.Success -> if (action == ActionKind.BACKGROUND_CONTEXT) {
-                    showQuickContext(article, res.data, res.executedOn)
-                } else if (action == ActionKind.SOURCE_AUDIT) {
-                    showDebatablePoints(article, res.data)
-                } else updateArticleAi(article.id) {
-                    it.copy(
-                        isLoading = false,
-                        quickActionText = dev.cpsaul.noticias.ai.AiOpinionLabeler.labelQuickAction(action, res.data),
-                        quickActionOrigin = res.executedOn,
-                        statusMessage = null
-                    )
-                }
-                is AIResult.Error -> updateArticleAi(article.id) {
-                    it.copy(isLoading = false, statusMessage = formatAiError(res.exception))
-                }
-            }
+        when (action) {
+            ActionKind.TRANSLATE -> translateArticle(article)
         }
     }
 
@@ -1457,60 +1415,60 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Puntos discutibles (1.8.0): solo las frases que están literales en el artículo, con un tipo de
-     * la lista. El lector las pone como nota bajo su párrafo; si no hay ninguna, se dice.
+     * «Contexto» (2.9.0): noticias del mismo tema en una línea temporal. Primero las que ya tienes y las que
+     * se encuentran en internet; después la IA resume cada una con su cita y dice cuáles no son del tema. Si
+     * la IA falla, quedan los titulares reales con su fecha y su enlace, y se dice por qué.
      */
-    private fun showDebatablePoints(article: ArticleEntity, raw: String) {
-        val points = dev.cpsaul.noticias.ai.DebatablePointsParser.parse(
-            rawResponse = raw,
-            articleText = "${article.title}\n${article.contentMarkdown}",
-            outputLanguage = repository.aiOutputLanguage(),
-            sourceLanguage = dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer.detectLanguage(article.contentMarkdown)
-        )
-        updateArticleAi(article.id) {
-            when {
-                points == null -> it.copy(isLoading = false, statusMessage = appContext.getString(R.string.notes_unusable))
-                points.points.isEmpty() && points.dropped == 0 ->
-                    it.copy(isLoading = false, debatablePoints = points, statusMessage = appContext.getString(R.string.notes_none))
-                points.points.isEmpty() && points.unknownKinds > 0 ->
-                    it.copy(isLoading = false, statusMessage = appContext.getString(R.string.notes_unknown_type))
-                points.points.isEmpty() -> it.copy(isLoading = false, statusMessage = appContext.getString(R.string.notes_unusable))
-                else -> it.copy(
-                    isLoading = false,
-                    debatablePoints = points,
-                    statusMessage = joinNotes(groundingRemovedNote(points.dropped), injectionNote(article))
-                )
+    fun showTopicTimeline(article: ArticleEntity) {
+        if (skipSatire(article, R.string.context_satire)) return
+        val feedTitles = _uiState.value.feeds.associate { it.id to it.title }
+        launchCancellableAiTask(article.id) {
+            val local = storyContextFor(article).chronology.map { fullArticle(it) }
+            val web = try {
+                Result.success(repository.findTopicHistory(article))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+            val entries = dev.cpsaul.noticias.ai.TopicTimelineBuilder.select(
+                current = article,
+                found = local + web.getOrDefault(emptyList()),
+                sourceNameOf = { feedTitles[it.feedId] ?: it.author ?: it.feedId }
+            )
+            val nothing = if (web.isFailure) R.string.context_nothing_found_offline else R.string.context_nothing_found
+            if (entries.size < dev.cpsaul.noticias.ai.TopicTimelineBuilder.MIN_ENTRIES) {
+                updateArticleAi(article.id) { it.copy(isLoading = false, timeline = null, statusMessage = appContext.getString(nothing)) }
+                return@launchCancellableAiTask
+            }
+            val headlines = dev.cpsaul.noticias.ai.TopicTimeline(entries, webFailed = web.isFailure)
+            when (val res = repository.topicTimeline(article, entries)) {
+                is AIResult.Success -> {
+                    val parsed = dev.cpsaul.noticias.ai.TopicTimelineBuilder.parse(res.data, entries, repository.aiOutputLanguage())
+                        ?.copy(webFailed = web.isFailure, origin = res.executedOn)
+                    updateArticleAi(article.id) {
+                        when {
+                            parsed == null -> it.copy(
+                                isLoading = false, timeline = headlines, statusMessage = appContext.getString(R.string.context_unusable_answer)
+                            )
+                            parsed.entries.size < dev.cpsaul.noticias.ai.TopicTimelineBuilder.MIN_ENTRIES ->
+                                it.copy(isLoading = false, timeline = null, statusMessage = appContext.getString(nothing))
+                            else -> it.copy(isLoading = false, timeline = parsed, statusMessage = injectionNote(article))
+                        }
+                    }
+                }
+                is AIResult.Error -> updateArticleAi(article.id) {
+                    it.copy(isLoading = false, timeline = headlines, statusMessage = formatAiError(res.exception))
+                }
             }
         }
     }
 
-    /**
-     * Contexto rápido (1.8.0, P0): solo los puntos con su cita literal en el artículo y sin datos
-     * nuevos. Si no queda ninguno, se dice por qué en lugar de enseñar algo sin comprobar.
-     */
-    private fun showQuickContext(article: ArticleEntity, raw: String, origin: ExecutionTarget) {
-        val articleText = "${article.title}\n${article.contentMarkdown}"
-        val context = dev.cpsaul.noticias.ai.QuickContextBuilder.parse(
-            rawResponse = raw,
-            articleText = articleText,
-            outputLanguage = repository.aiOutputLanguage(),
-            sourceLanguage = dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer.detectLanguage(article.contentMarkdown)
-        )
-        updateArticleAi(article.id) {
-            when {
-                context == null -> it.copy(isLoading = false, statusMessage = appContext.getString(R.string.context_unusable_answer))
-                context.points.isEmpty() && context.dropped == 0 ->
-                    it.copy(isLoading = false, statusMessage = appContext.getString(R.string.context_none_in_text))
-                context.points.isEmpty() -> it.copy(isLoading = false, statusMessage = appContext.getString(R.string.context_unusable_answer))
-                else -> it.copy(
-                    isLoading = false,
-                    quickActionText = dev.cpsaul.noticias.ai.QuickContextBuilder.format(context) + "\n\n" +
-                        appContext.getString(R.string.context_footer),
-                    quickActionOrigin = origin,
-                    statusMessage = joinNotes(groundingRemovedNote(context.dropped), injectionNote(article))
-                )
-            }
-        }
+    /** 1.8.1: una pieza de un medio satírico no se contrasta ni se explica como si fuera real: se dice, sin buscar nada. */
+    private fun skipSatire(article: ArticleEntity, reason: Int): Boolean {
+        if (dev.cpsaul.noticias.ai.PieceKindDetector.detect(article) != dev.cpsaul.noticias.ai.PieceKind.SATIRE) return false
+        updateArticleAi(article.id) { it.copy(isLoading = false, statusMessage = appContext.getString(reason)) }
+        return true
     }
 
     /**
@@ -1902,11 +1860,6 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Contraste de fuentes: tus fuentes guardadas del mismo suceso y, además, otros medios que se
-     * buscan en internet en ese momento (Google News; pedido por Saúl el 8 de diciembre). Cada medio
-     * es un artículo real con su enlace, y cada cita se comprueba en su texto.
-     */
-    /**
      * Cronología y cobertura del artículo abierto (1.15.0), sin IA. Fuera quedan las recetas y la
      * opinión (salvo el propio artículo): se compara cómo se cuenta una noticia.
      */
@@ -1929,11 +1882,29 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
 
+    /**
+     * «Contrastar» (2.9.0). Primero los verificadores, sin IA, que se enseñan en cuanto responden. Después tus
+     * fuentes guardadas del mismo suceso y otros medios que se buscan en internet en ese momento (Google News):
+     * la IA compara sus textos y cada frase queda solo si sus citas se comprueban. Si no hay otro medio o la
+     * IA falla, lo de los verificadores se queda y se dice qué ha pasado.
+     */
     fun analyzeContrast(article: ArticleEntity) {
+        if (skipSatire(article, R.string.notes_satire)) return
         val feedTitles = _uiState.value.feeds.associate { it.id to it.title }
         val sourceNameOf: (ArticleEntity) -> String = { feedTitles[it.feedId] ?: it.author ?: it.feedId }
         val cluster = _uiState.value.clusters.firstOrNull { c -> c.articles.any { it.id == article.id } }
         launchCancellableAiTask(article.id) {
+            updateArticleAi(article.id) { it.copy(contrast = null) }
+            val verifiers = try {
+                repository.recheckArticle(article, preferences.state.value.factCheckConfig, repository.aiOutputLanguage())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ErrorLog.record(appContext, "Contrastar: verificadores", e)
+                null
+            }
+            val base = dev.cpsaul.noticias.ai.SourceContrast(verifiers = verifiers)
+            updateArticleAi(article.id) { it.copy(contrast = base) }
             // 1.15.0: también los medios de «Cómo lo cuentan», que miran todo el archivo y no solo
             // los artículos agrupados de la Portada.
             val local = (cluster?.articles.orEmpty() + storyContextFor(article).coverage).distinctBy { it.id }
@@ -1957,7 +1928,6 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                 updateArticleAi(article.id) {
                     it.copy(
                         isLoading = false,
-                        contrast = null,
                         statusMessage = appContext.getString(
                             if (web.isFailure) R.string.contrast_not_enough_sources_offline else R.string.contrast_not_enough_sources,
                             sourceNameOf(article)
@@ -1969,19 +1939,36 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             val items = dev.cpsaul.noticias.ai.SourceContrastBuilder.toPromptItems(candidates)
             when (val res = repository.contrastSources(cluster?.clusterId ?: article.id, items)) {
                 is AIResult.Success -> {
-                    val contrast = dev.cpsaul.noticias.ai.SourceContrastBuilder.parse(res.data, candidates, repository.aiOutputLanguage())?.copy(
+                    val checked = withContext(Dispatchers.Default) {
+                        dev.cpsaul.noticias.ai.SourceContrastBuilder.parse(
+                            rawResponse = res.data,
+                            candidates = candidates,
+                            outputLanguage = repository.aiOutputLanguage(),
+                            firstNumber = verifiers?.matches.orEmpty().size + 1
+                        )
+                    }
+                    val contrast = if (checked == null) base else base.copy(
+                        claims = checked.claims,
+                        citations = checked.citations,
+                        dropped = checked.dropped,
+                        sameText = dev.cpsaul.noticias.ai.SourceContrastBuilder.sameTextGroups(candidates),
                         webCount = candidates.count { dev.cpsaul.noticias.data.remote.WebNewsSearch.isWebArticle(it.article) },
                         webFailed = web.isFailure,
                         webCountries = candidates.mapNotNull { dev.cpsaul.noticias.data.remote.WebNewsSearch.scopeOf(it.article)?.first }.distinct(),
                         homeCountry = dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer.detectLanguage(article.contentMarkdown)
                             .let { lang -> if (lang == "unknown") repository.aiOutputLanguage() else lang }
-                            .let { lang -> dev.cpsaul.noticias.data.remote.WebNewsSearch.scopesFor(lang).first().gl }
+                            .let { lang -> dev.cpsaul.noticias.data.remote.WebNewsSearch.scopesFor(lang).first().gl },
+                        origin = res.executedOn
                     )
                     updateArticleAi(article.id) {
                         it.copy(
                             isLoading = false,
                             contrast = contrast,
-                            statusMessage = if (contrast == null) appContext.getString(R.string.contrast_unusable_answer) else null
+                            statusMessage = when {
+                                checked == null || (checked.claims.isEmpty() && checked.dropped > 0) -> appContext.getString(R.string.contrast_unusable_answer)
+                                checked.claims.isEmpty() -> appContext.getString(R.string.contrast_nothing_to_compare)
+                                else -> null
+                            }
                         )
                     }
                 }
@@ -2014,17 +2001,6 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** «Verificar › Verificadores» desde el botón de IA fijo: consulta y pide al lector abrir la hoja. */
-    fun openFactCheckers(article: ArticleEntity, languageCode: String) {
-        updateArticleFactCheck(article.id) { it.copy(sheetRequested = true) }
-        recheckWithFactCheckers(article, languageCode)
-    }
-
-    /** «Verificar › Cómo está hecho» desde el botón de IA fijo: sin red ni IA, solo abre la hoja. */
-    fun openTextReport(articleId: String) {
-        updateArticleFactCheck(articleId) { it.copy(textReportRequested = true) }
-    }
-
     /** Pide la página del medio ahora; un segundo toque mientras comprueba no hace nada. */
     fun checkOriginalPage(article: ArticleEntity) {
         if (_uiState.value.articleFactCheckStates[article.id]?.isCheckingPage == true) return
@@ -2039,33 +2015,6 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             } catch (e: Exception) {
                 ErrorLog.record(appContext, "Comprobar la página original", e)
                 updateArticleFactCheck(article.id) { it.copy(isCheckingPage = false) }
-            }
-        }
-    }
-
-    fun consumeTextReportRequest(articleId: String) {
-        updateArticleFactCheck(articleId) { it.copy(textReportRequested = false) }
-    }
-
-    fun consumeFactCheckSheetRequest(articleId: String) {
-        updateArticleFactCheck(articleId) { it.copy(sheetRequested = false) }
-    }
-
-    /** Recontrasta la noticia con los verificadores ahora mismo; un segundo toque mientras busca no hace nada. */
-    fun recheckWithFactCheckers(article: ArticleEntity, languageCode: String) {
-        if (_uiState.value.articleFactCheckStates[article.id]?.isRechecking == true) return
-        updateArticleFactCheck(article.id) { it.copy(isRechecking = true) }
-        viewModelScope.launch {
-            try {
-                val result = repository.recheckArticle(article, preferences.state.value.factCheckConfig, languageCode)
-                updateArticleFactCheck(article.id) { it.copy(isRechecking = false, recheck = result) }
-            } catch (e: CancellationException) {
-                updateArticleFactCheck(article.id) { it.copy(isRechecking = false) }
-                throw e
-            } catch (e: Exception) {
-                ErrorLog.record(appContext, "Recontrastar con verificadores", e)
-                updateArticleFactCheck(article.id) { it.copy(isRechecking = false) }
-                _uiState.update { it.copy(snackbarMessage = appContext.getString(R.string.factcheck_recheck_error)) }
             }
         }
     }

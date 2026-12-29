@@ -30,8 +30,6 @@ class AiArticleInputBugsTest {
         val info = "article_info" to meta.promptLine()
         val cases = listOf(
             AITaskType.Summarize("a", body, title = title, meta = meta) to mapOf("article_title" to title, "article_markdown" to body, info),
-            AITaskType.QuickAction(ActionKind.SOURCE_AUDIT, body, "es", title = title, meta = meta) to mapOf("article_title" to title, "text_segment" to body, info),
-            AITaskType.QuickAction(ActionKind.BACKGROUND_CONTEXT, body, "es", title = title, meta = meta) to mapOf("article_title" to title, "text_segment" to body, info),
             AITaskType.QuickAction(ActionKind.TRANSLATE, body, "es") to mapOf("text_segment" to body)
         )
         cases.forEach { (task, values) ->

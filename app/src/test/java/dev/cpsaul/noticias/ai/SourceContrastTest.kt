@@ -73,51 +73,107 @@ class SourceContrastTest {
         assertFalse(QuoteMatcher.appearsIn("la reforma", rtve))
     }
 
+    private val candidates = SourceContrastBuilder.selectSources(pais, listOf(rtve, diario), nameOf)
+    private val aproboPais = """{"fuente": 1, "cita": "aprobó este martes la reforma de las pensiones con el apoyo de los sindicatos"}"""
+    private val elevaRtve = """{"fuente": 2, "cita": "eleva las cotizaciones de las rentas más altas a partir de 2027"}"""
+    private val protegeDiario = """{"fuente": 3, "cita": "CCOO y UGT consideran que la reforma \"protege a los pensionistas\" frente a la inflación"}"""
+    private fun point(kind: String, text: String, vararg quotes: String) =
+        """{"tipo": "$kind", "texto": "$text", "citas": [${quotes.joinToString(",")}]}"""
+    private fun parse(vararg points: String, first: Int = 1) =
+        SourceContrastBuilder.parse("""{"puntos": [${points.joinToString(",")}]}""", candidates, "es", first)!!
+
     @Test
-    fun parseDropsInventedQuotesAndTheirAngle() {
-        val candidates = SourceContrastBuilder.selectSources(pais, listOf(rtve, diario), nameOf)
-        val raw = """
-            ```json
-            {"coincidencias": [
-                {"hecho": "Se aprobó la reforma de las pensiones.", "fuentes": [1, 2, 3]},
-                {"hecho": "Algo que solo dice un medio.", "fuentes": [2]}
-             ],
-             "medios": [
-                {"fuente": 1, "enfoque": "El apoyo sindical.", "cita": "aprobó este martes la reforma de las pensiones con el apoyo de los sindicatos"},
-                {"fuente": 2, "enfoque": "Inventado.", "cita": "la reforma castiga a la clase media con nuevos impuestos"},
-                {"fuente": 9, "enfoque": "Medio que no existe.", "cita": "no importa"}
-             ],
-             "falta": "Solo RTVE habla de las cotizaciones."}
-            ```
-        """.trimIndent()
-
-        val contrast = SourceContrastBuilder.parse(raw, candidates)
-        assertNotNull(contrast)
-        contrast!!
-        assertEquals(1, contrast.points.size)
-        assertEquals(listOf("El País", "RTVE", "elDiario.es"), contrast.points.first().sources)
-
-        val (first, second, third) = contrast.entries
-        assertEquals("El apoyo sindical.", first.focus)
-        assertNotNull(first.quote)
-        assertNull(second.quote)
-        assertNull(second.focus)
-        assertTrue(second.quoteRejected)
-        assertNull(third.quote)
-        assertFalse(third.quoteRejected)
-        assertEquals("Solo RTVE habla de las cotizaciones.", contrast.missing)
+    fun everySentenceCarriesItsNumberedQuotesAndSharedQuotesKeepTheirNumber() {
+        val result = parse(
+            point("anade", "La reforma eleva las cotizaciones de las rentas más altas a partir de 2027.", elevaRtve),
+            point("añade", "CCOO y UGT consideran que protege a los pensionistas frente a la inflación.", protegeDiario),
+            point("anade", "Las rentas más altas pagarán más cotizaciones.", elevaRtve),
+            first = 3
+        )
+        assertEquals(listOf(listOf(3), listOf(4), listOf(3)), result.claims.map { it.citations })
+        assertEquals(listOf(3, 4), result.citations.map { it.number })
+        assertEquals("RTVE", result.citations.first().sourceName)
+        assertEquals("2", result.citations.first().article.id)
+        assertEquals(0, result.dropped)
     }
 
     @Test
-    fun parseReturnsNullWhenNothingCanBeChecked() {
-        val candidates = SourceContrastBuilder.selectSources(pais, listOf(rtve), nameOf)
-        assertNull(SourceContrastBuilder.parse("no es JSON", candidates))
-        assertNull(
-            SourceContrastBuilder.parse(
-                """{"coincidencias": [], "medios": [{"fuente": 1, "enfoque": "x", "cita": "una frase que no está en ningún texto real"}]}""",
-                candidates
-            )
+    fun inventedQuotesAndUnknownOutletsAreDropped() {
+        val result = parse(
+            point("anade", "La reforma castiga a la clase media.", """{"fuente": 2, "cita": "la reforma castiga a la clase media con nuevos impuestos"}"""),
+            point("anade", "Un medio que no existe.", """{"fuente": 9, "cita": "aprobó este martes la reforma de las pensiones"}"""),
+            // La cita es real, pero de otro medio.
+            point("anade", "La reforma eleva las cotizaciones.", """{"fuente": 3, "cita": "eleva las cotizaciones de las rentas más altas a partir de 2027"}"""),
+            point("anade", "Sin cita.")
         )
+        assertTrue(result.claims.isEmpty())
+        assertTrue(result.citations.isEmpty())
+        assertEquals(4, result.dropped)
+    }
+
+    /** Una cita real no vale de percha: la frase tiene que contar lo que dice su párrafo. */
+    @Test
+    fun aRealQuoteCannotCarryAnotherStory() {
+        val result = parse(
+            point("anade", "La reforma eleva las cotizaciones un 4 %.", elevaRtve),
+            point("anade", "Los hospitales públicos cerrarán varias plantas durante las vacaciones.", elevaRtve),
+            point("anade", "La reforma no eleva las cotizaciones de las rentas más altas.", elevaRtve)
+        )
+        assertTrue(result.claims.toString(), result.claims.isEmpty())
+        assertEquals(3, result.dropped)
+    }
+
+    @Test
+    fun agreementNeedsTwoOutletsThatEachSayIt() {
+        val result = parse(
+            point("coincide", "Se aprobó la reforma de las pensiones con el apoyo de los sindicatos.", aproboPais),
+            // RTVE no habla del apoyo sindical: no es una coincidencia.
+            point("coincide", "Los sindicatos apoyaron la reforma aprobada este martes.", aproboPais, elevaRtve)
+        )
+        assertTrue(result.claims.toString(), result.claims.isEmpty())
+        val body = "El Consejo de Ministros aprobó la reforma de las pensiones este martes, con el apoyo de los sindicatos y sin la patronal."
+        val both = SourceContrastBuilder.selectSources(pais, listOf(article("5", "rtve", "Reforma", body)), nameOf)
+        val ok = SourceContrastBuilder.parse(
+            """{"puntos": [${point("coincide", "El Consejo de Ministros aprobó la reforma de las pensiones con el apoyo de los sindicatos.", aproboPais,
+                """{"fuente": 2, "cita": "aprobó la reforma de las pensiones este martes, con el apoyo de los sindicatos"}""")}]}""",
+            both, "es"
+        )!!
+        assertEquals(listOf(1, 2), ok.claims.single().citations)
+    }
+
+    /** En lo que difieren, las cifras las dan las citas: la frase no puede repartirlas entre los medios. */
+    @Test
+    fun differencesNameTheTopicAndLetTheQuotesSpeak() {
+        val a = article("a", "pais", "Incendio en la nave", "El incendio de la nave dejó 12 heridos leves, según los bomberos de la ciudad.")
+        val b = article("b", "rtve", "Fuego en una nave", "El incendio de la nave dejó 15 heridos, según fuentes del hospital comarcal.")
+        val two = SourceContrastBuilder.selectSources(a, listOf(b), nameOf)
+        val q = arrayOf("""{"fuente": 1, "cita": "dejó 12 heridos leves, según los bomberos"}""", """{"fuente": 2, "cita": "dejó 15 heridos, según fuentes del hospital"}""")
+        fun run(text: String) = SourceContrastBuilder.parse("""{"puntos": [${point("difiere", text, *q)}]}""", two, "es")!!
+        assertEquals(1, run("El número de heridos del incendio de la nave.").claims.size)
+        assertTrue(run("Hubo 15 heridos según El País y 12 según RTVE en el incendio.").claims.isEmpty())
+    }
+
+    @Test
+    fun whatAnotherOutletAddsCannotComeFromTheOpenArticle() {
+        assertTrue(parse(point("anade", "El Consejo de Ministros aprobó la reforma de las pensiones.", aproboPais)).claims.isEmpty())
+    }
+
+    @Test
+    fun parseReturnsNullOnlyWhenTheAnswerIsNotTheJson() {
+        assertNull(SourceContrastBuilder.parse("no es JSON", candidates, "es"))
+        assertNull(SourceContrastBuilder.parse("""{"coincidencias": []}""", candidates, "es"))
+        val empty = SourceContrastBuilder.parse("```json\n{\"puntos\": []}\n```", candidates, "es")
+        assertNotNull(empty)
+        assertTrue(empty!!.claims.isEmpty())
+    }
+
+    @Test
+    fun theSameTextInTwoOutletsIsOneSource() {
+        val wire = "El Consejo de Ministros aprobó este martes la reforma de las pensiones con el apoyo de los sindicatos mayoritarios. " +
+            "La patronal se opone y anuncia que estudiará acciones. El texto pasa ahora al Congreso, que lo votará antes del verano. " +
+            "El Gobierno confía en sumar los apoyos necesarios entre sus socios habituales para que la norma entre en vigor en enero."
+        val same = SourceContrastBuilder.selectSources(article("a", "pais", "Reforma", wire), listOf(article("b", "rtve", "Reforma", wire)), nameOf)
+        assertEquals(listOf(listOf("El País", "RTVE")), SourceContrastBuilder.sameTextGroups(same).map { it.sorted() })
     }
 
     @Test

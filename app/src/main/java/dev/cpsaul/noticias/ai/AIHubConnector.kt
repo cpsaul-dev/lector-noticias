@@ -83,6 +83,17 @@ sealed class AITaskType {
         val previous: List<AskContext> = emptyList()
     ) : AITaskType()
 
+    /**
+     * «Contexto» (2.9.0): noticias reales del mismo tema, de la más antigua a la más nueva, que la app ya ha
+     * buscado y bajado. [openItem] es el número de la que se está leyendo. La IA resume cada una con su cita.
+     */
+    data class TopicTimeline(
+        val articleId: String,
+        val items: List<TimelineItem>,
+        val openItem: Int,
+        override val outputLanguageCode: String = DEFAULT_OUTPUT_LANGUAGE
+    ) : AITaskType()
+
     /** Resumen combinado de una historia contada por varios medios (solo titulares y entradillas). */
     data class SummarizeStory(
         val storyId: String,
@@ -102,9 +113,7 @@ data class StorySourceItem(
 )
 
 enum class ActionKind {
-    TRANSLATE,
-    SOURCE_AUDIT,
-    BACKGROUND_CONTEXT
+    TRANSLATE
 }
 
 enum class AIExecutionPreference {
@@ -171,7 +180,7 @@ interface AIHubConnector {
 object NewsAiRules {
     const val TASK_SUMMARIZE = "resumen_ejecutivo"
     const val TASK_QUICK_TRANSLATE = "accion_rapida_traducir"
-    const val TASK_QUICK_SOURCE_AUDIT = "accion_rapida_fuentes"
+    /** «Contexto» en línea temporal (2.9.0). Conserva el nombre del contexto rápido para no pedir permisos nuevos en AiHub. */
     const val TASK_QUICK_CONTEXT = "accion_rapida_contexto"
     /** «Preguntar» sobre la noticia (1.12.0). */
     const val TASK_QUICK_ASK = "accion_rapida_preguntar"
@@ -192,7 +201,6 @@ object NewsAiRules {
         listOf(
             TaskRule(TASK_SUMMARIZE, AiOption.LOCAL, Privacy.ALLOW_CLOUD, maxWaitMillis = 45_000L),
             TaskRule(TASK_QUICK_TRANSLATE, AiOption.LOCAL, Privacy.LOCAL_ONLY, maxWaitMillis = 25_000L),
-            TaskRule(TASK_QUICK_SOURCE_AUDIT, AiOption.LOCAL, Privacy.LOCAL_ONLY, maxWaitMillis = 30_000L),
             TaskRule(TASK_QUICK_CONTEXT, AiOption.LOCAL, Privacy.LOCAL_ONLY, maxWaitMillis = 30_000L),
             TaskRule(TASK_QUICK_ASK, AiOption.LOCAL, Privacy.LOCAL_ONLY, maxWaitMillis = 45_000L),
             TaskRule(TASK_CONTRAST, AiOption.COMPLEX, Privacy.ALLOW_CLOUD, maxWaitMillis = 60_000L),
@@ -224,7 +232,7 @@ object NewsAiRules {
     fun callTimeoutMillis(taskId: String): Long =
         maxWaitMillis(taskId) + (GENERATION_MARGIN_MILLIS[taskId] ?: 0L)
 
-    private val GENERATION_MARGIN_MILLIS = mapOf(TASK_QUICK_TRANSLATE to 65_000L)
+    private val GENERATION_MARGIN_MILLIS = mapOf(TASK_QUICK_TRANSLATE to 65_000L, TASK_QUICK_CONTEXT to 60_000L)
 }
 
 /** Por qué AiHub no está lista (2.7.1). */

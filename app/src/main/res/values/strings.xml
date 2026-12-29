@@ -79,14 +79,26 @@
     <string name="quick_action_translate">Traducir</string>
     <string name="action_stop_ai">Detener</string>
     <string name="ai_operation_cancelled">Operación cancelada</string>
-    <string name="contrast_title">Contraste de fuentes</string>
+    <string name="contrast_title">Contraste</string>
+    <string name="contrast_verifiers">Verificadores</string>
+    <string name="contrast_different">En qué difieren</string>
+    <string name="contrast_added">Qué añaden otros medios</string>
+    <string name="contrast_citations">Citas</string>
+    <string name="contrast_this_article">Este artículo</string>
+    <string name="contrast_nothing_to_compare">La IA no encontró nada que contrastar entre los textos de estos medios.</string>
+    <string name="factcheck_none_found">No encontré ninguna verificación sobre esto. No quiere decir que esté comprobado.</string>
+    <string name="context_title">Contexto</string>
+    <string name="context_nothing_found">No encontré noticias de otros días sobre este tema, así que no hay línea temporal.</string>
+    <string name="context_nothing_found_offline">No tienes noticias de otros días sobre este tema, y ahora no se pudo buscar en internet (¿sin red?).</string>
+    <string name="context_web_failed">No se pudo buscar en internet: solo salen noticias de tus fuentes.</string>
+    <string name="context_footer_headlines">Son los titulares de cada medio, sin IA: puede colarse alguna noticia de otro tema.</string>
+    <plurals name="context_dropped">
+        <item quantity="one">En %d noticia sale el titular del medio: la frase de la IA no se pudo comprobar.</item>
+        <item quantity="many">En %d noticias sale el titular del medio: la frase de la IA no se pudo comprobar.</item>
+        <item quantity="other">En %d noticias sale el titular del medio: la frase de la IA no se pudo comprobar.</item>
+    </plurals>
     <string name="contrast_shared">En qué coinciden</string>
-    <string name="contrast_missing">Qué solo cuentan algunos</string>
-    <string name="contrast_quote_checked">Cita comprobada en su texto</string>
-    <string name="contrast_quote_rejected">La IA no dio una cita que esté en su texto, así que no se muestra su enfoque.</string>
-    <string name="contrast_no_answer">La IA no dijo nada de este medio.</string>
-    <string name="contrast_read_in">Leer en %1$s</string>
-    <string name="contrast_footer">Coincidencias y enfoques los resume la IA. Las citas están comprobadas, palabra por palabra, en el texto de cada medio.</string>
+    <string name="contrast_footer">Las frases las escribe la IA; las citas están comprobadas, palabra por palabra, en el texto de cada medio. Toca una para leerla en su sitio.</string>
     <string name="contrast_not_enough_sources">Solo %1$s cuenta esta noticia entre tus fuentes y no apareció otro medio en internet. Sin al menos otro medio no hay contraste.</string>
     <string name="contrast_unusable_answer">La IA no devolvió un contraste que se pueda comprobar con los textos. Inténtalo de nuevo.</string>
     <string name="source_profile_public_es">Medio público (España)</string>
@@ -240,8 +252,6 @@
     <string name="summary_generate_short">Resumir IA</string>
     <string name="ai_sheet_title">Asistente de lectura</string>
     <string name="ai_summary_3_keys">Resumen en 3 claves</string>
-    <string name="quick_action_source_audit">Puntos discutibles</string>
-    <string name="quick_action_context">Contexto rápido</string>
     <string name="action_swipe_save">Guardar</string>
     <string name="action_swipe_unsave">Quitar</string>
     <string name="action_swipe_read">Leído</string>
@@ -531,21 +541,15 @@
     <string name="recipe_hours">%1$d h</string>
     <string name="recipe_hours_minutes">%1$d h %2$d min</string>
     <string name="recipe_from_article">Del artículo</string>
-    <string name="factcheck_recheck_title">Recontrastar con verificadores</string>
-    <string name="factcheck_recheck_running">Consultando a los verificadores…</string>
     <string name="factcheck_recheck_offline">Ahora no se pudo leer a los verificadores (¿sin red?). Se usa lo que ya estaba guardado.</string>
-    <string name="factcheck_recheck_none">Ningún verificador ha publicado sobre esto (consultado: %1$s, a las %2$s).</string>
     <string name="factcheck_recheck_consulted">Consultado: %1$s, a las %2$s.</string>
     <string name="factcheck_recheck_footer">El veredicto solo aparece si el verificador lo publica en su ficha estructurada (ClaimReview). El emparejamiento es por palabras, sin IA: compara la frase del artículo con la verificación.</string>
-    <string name="factcheck_recheck_again">Volver a consultar</string>
     <string name="factcheck_verdict_by">%1$s: %2$s</string>
     <string name="factcheck_related_by">Verificación relacionada · %1$s</string>
     <string name="factcheck_matched_sentence">En el artículo: «%1$s»</string>
-    <string name="factcheck_recheck_error">No se pudo recontrastar. Inténtalo de nuevo.</string>
     <string name="ai_tile_summary">Resumen</string>
     <string name="ai_tile_context">Contexto</string>
-    <string name="ai_tile_sources">Fuentes</string>
-    <string name="ai_tile_contrast">Contraste</string>
+    <string name="ai_tile_contrast">Contrastar</string>
     <string name="learning_text_title">Texto</string>
     <string name="learning_version_adapted_short">Adaptado</string>
     <string name="learning_adapted_level">Adaptado a tu nivel (%1$s)</string>
@@ -568,11 +572,6 @@
         <item quantity="other">Incluye %d medios encontrados en internet (búsqueda en Google News con las palabras del titular).</item>
     </plurals>
     <string name="karaoke_listen_repeat_short">Repite</string>
-    <string name="ai_tile_verify">Verificar</string>
-    <string name="ai_verify_back">Atrás</string>
-    <string name="ai_verify_sources">Puntos discutibles</string>
-    <string name="ai_verify_contrast">Contraste de fuentes</string>
-    <string name="ai_verify_checkers">Verificadores</string>
     <string name="audio_tool_subtitles">Subtítulos traducidos</string>
     <string name="learn_settings_section">Aprender</string>
     <string name="learning_spoken_translation_title">Traducción hablada</string>
@@ -596,9 +595,8 @@
         <item quantity="other">Se quitaron %d líneas con datos que no están en el texto.</item>
     </plurals>
     <!-- Contexto rápido (1.8.0): solo con lo que dice el propio texto, cada punto con su cita. -->
-    <string name="context_footer">Basado solo en este texto: cada punto lleva la frase del artículo que lo respalda.</string>
-    <string name="context_none_in_text">El texto no da antecedentes: no hay contexto que sacar de él.</string>
-    <string name="context_unusable_answer">La IA no dio un contexto que se pueda comprobar con el texto, así que no se muestra.</string>
+    <string name="context_footer">Fechas, medios y enlaces son los de cada noticia. Las frases las escribe la IA, cada una con su cita comprobada. Que una noticia vaya detrás de otra no quiere decir que sea su consecuencia.</string>
+    <string name="context_unusable_answer">La IA no dio un resumen que se pueda comprobar, así que se enseñan solo los titulares.</string>
     <!-- Ficha del medio (1.8.0): solo datos con fuente y año; nunca de la IA. -->
     <string name="outlet_open_profile">Ver la ficha de %1$s</string>
     <string name="outlet_facts">Quién está detrás</string>
@@ -618,31 +616,11 @@
     <string name="contrast_web_chosen_by_google">Los medios de internet los eligió y ordenó Google News, no D\'Voile. Internacional no quiere decir neutral: es otro punto de vista.</string>
     <string name="contrast_no_foreign_outlets">No se encontraron medios de otros países sobre esta noticia.</string>
     <string name="contrast_all_web_one_country">Todos los medios encontrados en internet son de %1$s.</string>
-    <!-- 1.8.0: Puntos discutibles, notas bajo el párrafo -->
+    <!-- Notas de verificadores bajo el párrafo -->
     <string name="note_kind_verifier_verdict">Verificador</string>
     <string name="note_kind_verifier_related">Verificación relacionada</string>
-    <string name="note_kind_figure">Cifra sin fuente</string>
-    <string name="note_kind_no_public_source">Sin fuente pública</string>
-    <string name="note_kind_forecast">Previsión</string>
-    <string name="note_kind_cause">Causa discutible</string>
-    <string name="note_kind_open_debate">Debate abierto</string>
-    <string name="note_kind_disputed_term">Término en disputa</string>
-    <string name="note_kind_opinion">Valoración</string>
-    <string name="note_kind_testimony">Testimonio</string>
-    <string name="note_kind_satire">Humor</string>
     <string name="note_meaning_verifier_verdict">Un verificador publicó un veredicto sobre una afirmación parecida a esta frase.</string>
     <string name="note_meaning_verifier_related">Un verificador publicó algo relacionado con esta frase, sin veredicto estructurado.</string>
-    <string name="note_meaning_figure">Es una cifra importante y el texto no dice de dónde sale.</string>
-    <string name="note_meaning_no_public_source">Se atribuye a fuentes que no se nombran o no se pueden consultar.</string>
-    <string name="note_meaning_forecast">Habla del futuro: no se puede comprobar todavía.</string>
-    <string name="note_meaning_cause">Afirma una causa. Los datos se pueden comprobar; la causa suele estar en debate.</string>
-    <string name="note_meaning_open_debate">Es una cuestión sin consenso.</string>
-    <string name="note_meaning_disputed_term">El sentido de esta palabra depende de quién la use.</string>
-    <string name="note_meaning_opinion">Es una opinión sin atribuir dentro de una pieza informativa.</string>
-    <string name="note_meaning_testimony">Es una experiencia personal: no se puede generalizar.</string>
-    <string name="note_meaning_satire">Parece una pieza de humor o sátira: no es una noticia.</string>
-    <string name="note_attributed_to">Según el texto, lo dice: %1$s</string>
-    <string name="note_method_ai">Señalado por la IA. D\'Voile comprobó que la frase está literal en el artículo.</string>
     <string name="note_method_checker">Encontrado en %1$s, sin IA, comparando palabras.</string>
     <string name="note_open_check">Ver verificación</string>
     <string name="note_state_open">Abierta</string>
@@ -651,15 +629,11 @@
         <item quantity="one">%d nota bajo su párrafo. Tócala para ver por qué.</item>
         <item quantity="other">%d notas bajo sus párrafos. Tócalas para ver por qué.</item>
     </plurals>
-    <string name="notes_none">No hay puntos discutibles en este texto: no se añade ninguna nota.</string>
-    <string name="notes_unusable">La IA no señaló frases que estén en el texto, así que no se añade ninguna nota.</string>
-    <string name="notes_unknown_type">La IA marcó frases con un tipo que D\'Voile no conoce, así que no se añade ninguna nota.</string>
-    <string name="notes_opinion_piece">Es un texto de opinión: lo que dice es la valoración de su autor, así que no se marcan frases sueltas.</string>
     <string name="notes_satire">Es una pieza de humor de un medio satírico: no es una noticia y no se verifica.</string>
     <string name="context_satire">Es una pieza de humor de un medio satírico: no hay contexto real que explicar.</string>
     <string name="ai_injection_removed">Se quitó del texto una frase que daba órdenes a la IA.</string>
     <string name="notes_only_original">Las notas están en el texto original.</string>
-    <string name="factcheck_language_gap">Los verificadores que consulta D\'Voile publican en español e inglés; ninguno en %1$s. Que no salga nada no quiere decir que esté comprobado.</string>
+    <string name="factcheck_language_gap">Los verificadores que consulta D\'Voile publican en español, inglés y alemán; ninguno en %1$s. Que no salga nada no quiere decir que esté comprobado.</string>
     <!-- Voz natural (Supertonic 3 con sherpa-onnx), Ajustes -->
     <string name="natural_voice_section">Voz de lectura</string>
     <string name="continuous_listening_title">Lectura continua</string>

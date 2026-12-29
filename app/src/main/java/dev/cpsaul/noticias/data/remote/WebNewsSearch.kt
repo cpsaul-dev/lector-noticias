@@ -117,6 +117,59 @@ class WebNewsSearch(
     }
 
     /**
+     * Noticias del mismo tema en otras fechas (2.9.0, «Contexto»): se buscan [terms] (salen del artículo) sin
+     * límite de fechas y otra vez de hace más de un mes, para que las recientes no tapen los antecedentes. Se
+     * baja la página de cada una y solo queda la que de verdad habla del tema. Las del mismo día no entran:
+     * eso es «Contrastar».
+     */
+    suspend fun findTopicHistory(
+        terms: List<String>,
+        language: String,
+        aroundMillis: Long,
+        nowMillis: Long = System.currentTimeMillis()
+    ): List<ArticleEntity> = coroutineScope {
+        if (terms.size < MIN_TOPIC_TERMS || aroundMillis <= 0L) return@coroutineScope emptyList()
+        val query = terms.joinToString(" ")
+        val (home, sameLanguage) = scopesFor(language)
+        val day = java.time.Instant.ofEpochMilli(aroundMillis).atZone(java.time.ZoneOffset.UTC).toLocalDate()
+        val searches = buildList {
+            add("$query before:$day" to home)
+            add("$query before:${day.minusDays(30)}" to home)
+            add("$query before:$day" to sameLanguage)
+            // Una noticia guardada de hace días también tiene continuación.
+            if (nowMillis - aroundMillis > 2 * DAY_MS) add("$query after:$day" to home)
+        }
+        val results = searches.map { (q, scope) ->
+            async {
+                try {
+                    Result.success(searchAnyDate(q, scope).take(HITS_PER_SEARCH).map { it to scope })
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Result.failure(e)
+                }
+            }
+        }.awaitAll()
+        if (results.all { it.isFailure }) throw results.first().exceptionOrNull() ?: java.io.IOException("Google News")
+        val hits = results.flatMap { it.getOrDefault(emptyList()) }
+            .filter { (hit, _) -> hit.publishedAt in 1..nowMillis && kotlin.math.abs(hit.publishedAt - aroundMillis) >= DAY_MS }
+            .filter { (hit, _) -> countKeywords(terms, hit.title) >= MIN_TOPIC_TERMS }
+            .distinctBy { (hit, _) -> strip(hit.title.lowercase()) }
+            .distinctBy { (hit, _) -> hit.publishedAt / DAY_MS }
+            .sortedBy { (hit, _) -> hit.publishedAt }
+        dev.cpsaul.noticias.ai.TopicTimelineBuilder.spread(hits, MAX_HISTORY_PAGES).map { (hit, scope) ->
+            async(Dispatchers.IO) {
+                withTimeoutOrNull(PAGE_TIMEOUT_MS) {
+                    kotlinx.coroutines.runInterruptible {
+                        runCatching { resolve(hit.link)?.let { real -> downloadArticle(hit, real, scope) } }.getOrNull()
+                    }
+                }
+            }
+        }.awaitAll().filterNotNull()
+            .filter { countKeywords(terms, "${it.title}\n${it.contentMarkdown}") >= MIN_TOPIC_TERMS }
+    }
+
+    /**
      * Enlace real del artículo. Los enlaces antiguos de Google News llevan la URL dentro (base64);
      * los nuevos se piden a Google como hace su web (firma y hora de la página del artículo).
      */
@@ -172,6 +225,12 @@ class WebNewsSearch(
         private const val PAGE_TIMEOUT_MS = 20_000L
         private const val MAX_PAGE_BYTES = 2L * 1024 * 1024
         private const val MIN_TEXT_CHARS = 600
+        private const val DAY_MS = 24L * 60 * 60_000L
+
+        /** Con menos de dos palabras del tema no se sabe si dos noticias hablan de lo mismo. */
+        private const val MIN_TOPIC_TERMS = 2
+        private const val HITS_PER_SEARCH = 40
+        private const val MAX_HISTORY_PAGES = 12
         private const val MAX_DISTANCE_MS = 4L * 24 * 60 * 60_000L
 
         /**

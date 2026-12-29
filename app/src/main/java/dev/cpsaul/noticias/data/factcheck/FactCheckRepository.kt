@@ -1,13 +1,17 @@
 package dev.cpsaul.noticias.data.factcheck
 
 import android.content.Context
+import dev.cpsaul.noticias.ai.TopicTimelineBuilder
 import dev.cpsaul.noticias.data.local.ArticleEntity
 import dev.cpsaul.noticias.data.local.ClaimReviewEntity
 import dev.cpsaul.noticias.data.local.FactCheckConfig
 import dev.cpsaul.noticias.data.local.NewsDao
 import dev.cpsaul.noticias.domain.engine.ClaimReviewEntry
 import dev.cpsaul.noticias.domain.engine.ClaimReviewMatcher
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 
@@ -21,7 +25,8 @@ class FactCheckRepository(
     private val dao: NewsDao,
     private val dumpClient: ClaimReviewDumpClient = ClaimReviewDumpClient(),
     private val googleFactCheckClient: GoogleFactCheckApiClient = GoogleFactCheckApiClient(),
-    private val openFeedSyncClient: OpenFactCheckFeedSyncClient = OpenFactCheckFeedSyncClient()
+    private val openFeedSyncClient: OpenFactCheckFeedSyncClient = OpenFactCheckFeedSyncClient(),
+    private val verifierWebSearch: VerifierWebSearch = VerifierWebSearch()
 ) {
     fun observeCatalog(): Flow<List<ClaimReviewEntity>> = dao.observeClaimReviews()
 
@@ -108,8 +113,8 @@ class FactCheckRepository(
     }
 
     /**
-     * «Recontrastar con verificadores», a demanda: vuelve a leer ahora los feeds de los verificadores
-     * (y Google Fact Check si hay clave), guarda lo nuevo y cruza el artículo con todo. Sin IA: el
+     * Verificadores de «Contrastar», a demanda: vuelve a leer ahora los feeds de los verificadores, busca el
+     * tema en sus webs (2.9.0, también en alemán) y en Google Fact Check si hay clave, guarda lo nuevo y cruza el artículo con todo. Sin IA: el
      * emparejamiento es el mismo filtro estricto de siempre, y cada resultado lleva la frase del
      * artículo con la que se emparejó.
      */
@@ -118,18 +123,22 @@ class FactCheckRepository(
         config: FactCheckConfig,
         languageCode: String = "es",
         nowMillis: Long = System.currentTimeMillis()
-    ): FactCheckRecheck {
-        val fresh = runCatching {
-            openFeedSyncClient.fetchRecentClaims(maxItemsPerFeed = RECHECK_ITEMS_PER_FEED, maxHtmlFetchesPerFeed = RECHECK_PAGES_PER_FEED)
+    ): FactCheckRecheck = coroutineScope {
+        val language = queryLanguage(article, languageCode)
+        val feeds = async {
+            attempt { openFeedSyncClient.fetchRecentClaims(maxItemsPerFeed = RECHECK_ITEMS_PER_FEED, maxHtmlFetchesPerFeed = RECHECK_PAGES_PER_FEED) }
         }
-        val freshClaims = fresh.getOrDefault(emptyList())
+        val sites = async { attempt { verifierWebSearch.find(TopicTimelineBuilder.topicTerms(article), language, nowMillis) } }
+        val fresh = feeds.await()
+        val searched = sites.await()
+        val freshClaims = fresh.getOrDefault(emptyList()) + searched.getOrDefault(emptyList())
         if (freshClaims.isNotEmpty()) {
             dao.upsertClaimReviews(freshClaims)
             dao.trimOldestClaimReviews(MAX_TOTAL_CLAIM_REVIEWS)
         }
         val useGoogle = config.googleFactCheckEnabled && config.googleFactCheckApiKey.isNotBlank()
         val googleClaims = if (useGoogle) {
-            runCatching { googleFactCheckClient.searchClaims(article.title, config.googleFactCheckApiKey, queryLanguage(article, languageCode)) }
+            runCatching { googleFactCheckClient.searchClaims(article.title, config.googleFactCheckApiKey, language) }
                 .getOrDefault(emptyList())
                 .also { if (it.isNotEmpty()) dao.upsertClaimReviews(it) }
         } else {
@@ -140,12 +149,26 @@ class FactCheckRepository(
         val matches = ClaimReviewMatcher.findMatchingClaims(text, catalog).map { entry ->
             FactCheckMatch(entry, ClaimReviewMatcher.bestMatchingSentence(entry.claimText, text))
         }
-        return FactCheckRecheck(
+        // Solo se nombra a quien se pudo preguntar de verdad.
+        val feedsRead = fresh.getOrDefault(emptyList()).isNotEmpty()
+        FactCheckRecheck(
             matches = matches,
-            consulted = OpenFactCheckFeedSyncClient.DEFAULT_SOURCES.map { it.name } + listOfNotNull("Google Fact Check".takeIf { useGoogle }),
+            consulted = (
+                (if (feedsRead) OpenFactCheckFeedSyncClient.DEFAULT_SOURCES.map { it.name } else emptyList()) +
+                    (if (searched.isSuccess) VerifierWebSearch.sitesFor(language).map { it.name } else emptyList()) +
+                    listOfNotNull("Google Fact Check".takeIf { useGoogle })
+                ).distinct(),
             checkedAtMillis = nowMillis,
-            feedsReached = fresh.isSuccess && freshClaims.isNotEmpty()
+            feedsReached = feedsRead || (searched.isSuccess && VerifierWebSearch.sitesFor(language).isNotEmpty())
         )
+    }
+
+    private suspend fun <T> attempt(block: suspend () -> T): Result<T> = try {
+        Result.success(block())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
     }
 
     private fun ClaimReviewEntity.toDomain(): ClaimReviewEntry = ClaimReviewEntry(

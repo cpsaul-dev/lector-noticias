@@ -42,44 +42,26 @@ fun noteKindLabel(kind: NoteKind): String = stringResource(
     when (kind) {
         NoteKind.VERIFIER_VERDICT -> R.string.note_kind_verifier_verdict
         NoteKind.VERIFIER_RELATED -> R.string.note_kind_verifier_related
-        NoteKind.FIGURE -> R.string.note_kind_figure
-        NoteKind.NO_PUBLIC_SOURCE -> R.string.note_kind_no_public_source
-        NoteKind.FORECAST -> R.string.note_kind_forecast
-        NoteKind.CAUSE -> R.string.note_kind_cause
-        NoteKind.OPEN_DEBATE -> R.string.note_kind_open_debate
-        NoteKind.DISPUTED_TERM -> R.string.note_kind_disputed_term
-        NoteKind.OPINION -> R.string.note_kind_opinion
-        NoteKind.TESTIMONY -> R.string.note_kind_testimony
-        NoteKind.SATIRE -> R.string.note_kind_satire
     }
 )
 
-/** Qué significa cada tipo, cuando la IA no dio una explicación comprobable. */
+/** Qué significa cada tipo. */
 @Composable
 private fun noteKindMeaning(kind: NoteKind): String = stringResource(
     when (kind) {
         NoteKind.VERIFIER_VERDICT -> R.string.note_meaning_verifier_verdict
         NoteKind.VERIFIER_RELATED -> R.string.note_meaning_verifier_related
-        NoteKind.FIGURE -> R.string.note_meaning_figure
-        NoteKind.NO_PUBLIC_SOURCE -> R.string.note_meaning_no_public_source
-        NoteKind.FORECAST -> R.string.note_meaning_forecast
-        NoteKind.CAUSE -> R.string.note_meaning_cause
-        NoteKind.OPEN_DEBATE -> R.string.note_meaning_open_debate
-        NoteKind.DISPUTED_TERM -> R.string.note_meaning_disputed_term
-        NoteKind.OPINION -> R.string.note_meaning_opinion
-        NoteKind.TESTIMONY -> R.string.note_meaning_testimony
-        NoteKind.SATIRE -> R.string.note_meaning_satire
     }
 )
 
 /**
  * Nota discreta bajo un párrafo (1.8.0): una raya fina y el tipo en una línea. Al tocarla se abre
- * la frase exacta, por qué conviene mirarla y cómo se encontró (IA comprobada o verificador).
+ * la frase exacta, por qué conviene mirarla y en qué verificador se encontró.
  */
 @Composable
 fun ArticleNoteView(note: ArticleNote, onOpenUrl: (String) -> Unit, modifier: Modifier = Modifier) {
     var expanded by rememberSaveable(note.quote, note.kind) { mutableStateOf(false) }
-    val accent = if (note.kind.fromVerifier) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.outline
+    val accent = MaterialTheme.colorScheme.tertiary
     val openState = stringResource(if (expanded) R.string.note_state_open else R.string.note_state_closed)
     Row(
         modifier = modifier
@@ -131,22 +113,11 @@ fun ArticleNoteView(note: ArticleNote, onOpenUrl: (String) -> Unit, modifier: Mo
                         fontStyle = FontStyle.Italic
                     )
                     Text(
-                        text = note.why ?: noteKindMeaning(note.kind),
+                        text = noteKindMeaning(note.kind),
                         style = MaterialTheme.typography.bodyMedium
                     )
-                    note.attributedTo?.let {
-                        Text(
-                            text = stringResource(R.string.note_attributed_to, it),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
                     Text(
-                        text = if (note.kind.fromVerifier) {
-                            stringResource(R.string.note_method_checker, note.publisher.orEmpty())
-                        } else {
-                            stringResource(R.string.note_method_ai)
-                        },
+                        text = stringResource(R.string.note_method_checker, note.publisher.orEmpty()),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

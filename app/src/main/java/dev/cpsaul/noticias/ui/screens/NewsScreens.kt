@@ -61,7 +61,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Article
 import androidx.compose.material.icons.automirrored.filled.FactCheck
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
@@ -79,7 +78,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MarkEmailUnread
-import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.QuestionAnswer
 import androidx.compose.material.icons.filled.Search
@@ -87,7 +85,6 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Translate
-import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -1329,10 +1326,6 @@ fun ArticleDetailScreen(
     feedTitlesById: Map<String, String> = emptyMap(),
     aiState: ArticleAiState,
     factCheckState: ArticleFactCheckState,
-    /** La hoja de verificadores pedida desde el botón de IA fijo ya se abrió. */
-    onFactCheckSheetShown: () -> Unit = {},
-    /** La hoja «Cómo está hecho» pedida desde el botón de IA fijo ya se abrió. */
-    onTextReportShown: () -> Unit = {},
     /** «Comprobar la página original» (1.22.0): pide la página del medio ahora. */
     onCheckOriginalPage: () -> Unit = {},
     cloudAllowed: Boolean,
@@ -1344,10 +1337,10 @@ fun ArticleDetailScreen(
     onSummarize: () -> Unit,
     onQuickAction: (ActionKind) -> Unit,
     onAnalyzeContrast: () -> Unit,
+    /** «Contexto» (2.9.0): noticias del mismo tema en una línea temporal. */
+    onShowContext: () -> Unit = {},
     onStopAi: (String) -> Unit,
     onVerifyClaims: (String) -> Unit,
-    /** «Recontrastar con verificadores»: consulta ahora a los verificadores (Más opciones). */
-    onRecheckFactCheckers: (String) -> Unit = {},
     /** «Ya la conozco» desde la ficha de palabra. */
     onMarkWordKnown: ((String) -> Unit)? = null,
     onOpenUrl: (String) -> Unit,
@@ -1451,27 +1444,13 @@ fun ArticleDetailScreen(
     LaunchedEffect(article.id, learningPrefs.enabled, learningMarkedWords, isActive) {
         if (learningPrefs.enabled && isActive) onEstimateCoverage()
     }
-    var showFactCheckSheet by remember(article.id) { mutableStateOf(false) }
     var showOutletSheet by remember(article.id) { mutableStateOf(false) }
-    // «Cómo está hecho este texto» (1.22.0): sin IA; el botón de IA fijo lo pide a través del estado.
+    // «Cómo está hecho este texto» (1.22.0): sin IA, así que desde la 2.9.0 está en «Más» y no en el botón de IA.
     var showTextReportSheet by remember(article.id) { mutableStateOf(false) }
-    LaunchedEffect(factCheckState.textReportRequested) {
-        if (factCheckState.textReportRequested) {
-            showTextReportSheet = true
-            onTextReportShown()
-        }
-    }
     val appContext = androidx.compose.ui.platform.LocalContext.current
     // Ficha de medios (1.8.0): datos escritos a mano, con fuente y año; la IA no los toca.
     val outletProfiles by androidx.compose.runtime.produceState(OutletProfilesCache.loaded.orEmpty()) {
         value = OutletProfilesCache.load(appContext)
-    }
-    // El botón de IA fijo (fuera del lector) pide abrir los verificadores a través del estado.
-    LaunchedEffect(factCheckState.sheetRequested) {
-        if (factCheckState.sheetRequested) {
-            showFactCheckSheet = true
-            onFactCheckSheetShown()
-        }
     }
     var showLearningSheet by remember(article.id) { mutableStateOf(false) }
     // El modo de escucha que elegiste la última vez (Normal, Repite o Huecos)
@@ -1622,6 +1601,7 @@ fun ArticleDetailScreen(
                                     showAskPanel = false
                                     findOpen = true
                                 },
+                                onOpenTextReport = { showTextReportSheet = true },
                                 articleId = article.id,
                                 onDisplay = if (onSetTextScale != null || onSetThemeMode != null) {
                                     { showDisplaySheet = true }
@@ -1702,13 +1682,12 @@ fun ArticleDetailScreen(
             val readProgress by remember(articleListState) {
                 derivedStateOf { readingProgressOf(articleListState) }
             }
-            // Notas bajo el párrafo (1.8.0): las de verificadores salen solas, sin IA; las demás, con
-            // «Puntos discutibles». Solo en el texto original, que es donde están las frases.
+            // Notas bajo el párrafo (1.8.0): las de verificadores, que salen solas y sin IA. Solo en el texto original, que es donde están las frases.
             val articleNotes by androidx.compose.runtime.produceState(
-                emptyList<dev.cpsaul.noticias.ai.ArticleNote>(), readerBody, aiState.debatablePoints, factCheckState.matches
+                emptyList<dev.cpsaul.noticias.ai.ArticleNote>(), readerBody, factCheckState.matches
             ) {
                 // Casar cada nota con su frase recorre todo el texto: fuera del hilo de la interfaz.
-                value = articleNotesOf(readerBody, aiState.debatablePoints?.points.orEmpty(), factCheckState.matches)
+                value = articleNotesOf(readerBody, factCheckState.matches)
             }
             val notesByBlock = remember(articleNotes) { articleNotes.groupBy { it.blockIndex } }
             // «Buscar en el artículo»: al cambiar de coincidencia, se lleva a la vista una sola vez
@@ -1813,24 +1792,23 @@ fun ArticleDetailScreen(
                     }
                 }
 
-                if (!aiState.quickActionText.isNullOrBlank()) {
-                    item {
-                        AiResultCard(
-                            title = stringResource(R.string.ai_sheet_title),
-                            text = aiState.quickActionText,
-                            icon = Icons.Default.AutoAwesome,
-                            originLabel = aiOriginLabel(aiState.quickActionOrigin) ?: originLabel,
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                        )
-                    }
-                }
-
                 aiState.contrast?.let { contrast ->
                     item {
                         dev.cpsaul.noticias.ui.components.SourceContrastCard(
                             contrast = contrast,
-                            currentArticleId = article.id,
+                            article = article,
+                            originLabel = aiOriginLabel(contrast.origin),
+                            onOpenArticle = onSelectRelatedArticle,
+                            onOpenUrl = onOpenUrl
+                        )
+                    }
+                }
+
+                aiState.timeline?.let { timeline ->
+                    item {
+                        dev.cpsaul.noticias.ui.components.TopicTimelineCard(
+                            timeline = timeline,
+                            originLabel = aiOriginLabel(timeline.origin),
                             onOpenArticle = onSelectRelatedArticle,
                             onOpenUrl = onOpenUrl
                         )
@@ -2080,8 +2058,8 @@ fun ArticleDetailScreen(
                     }
                 }
 
-                // Verificación inline solo si se encontraron coincidencias reales
-                if (factCheckState.matches.isNotEmpty()) {
+                // Verificación inline solo si se encontraron coincidencias reales (y «Contrastar» no las enseña ya arriba)
+                if (factCheckState.matches.isNotEmpty() && aiState.contrast?.verifiers?.matches.isNullOrEmpty()) {
                     item {
                         FactCheckSectionCard(
                             state = factCheckState,
@@ -2107,8 +2085,8 @@ fun ArticleDetailScreen(
                     }
                 }
 
-                // Cronología: la misma noticia a lo largo de los días (1.15.0, antes nunca salía)
-                if (timelineArticles.size > 1) {
+                // Cronología: la misma noticia a lo largo de los días (1.15.0). «Contexto» ya la incluye.
+                if (timelineArticles.size > 1 && aiState.timeline == null) {
                     item {
                         TimelineCard(
                             articles = timelineArticles,
@@ -2159,7 +2137,7 @@ fun ArticleDetailScreen(
                 )
             }
 
-            // Botón único de IA (Resumen, Traducir, Verificar, Preguntar y Aprender) y, a su izquierda, «Escuchar» (1.12.3).
+            // Botón único de IA (Resumen, Contrastar, Preguntar, Contexto; y Traducir y Aprender) y, a su izquierda, «Escuchar» (1.12.3).
             AnimatedVisibility(
                 visible = showFloatingAiButton && !isZenMode && !findOpen,
                 enter = fadeIn(),
@@ -2184,13 +2162,9 @@ fun ArticleDetailScreen(
                     onSummarize = onSummarize,
                     onQuickAction = onQuickAction,
                     onAnalyzeContrast = onAnalyzeContrast,
-                    onCheckFactCheckers = {
-                        onRecheckFactCheckers(localeLang)
-                        showFactCheckSheet = true
-                    },
+                    onShowContext = onShowContext,
                     onStopAi = { onStopAi(cancelledText) },
                     translator = translator,
-                    onOpenTextReport = { showTextReportSheet = true },
                     onAsk = { showAskPanel = true },
                     onOpenLearning = if (learningPrefs.enabled) {
                         {
@@ -2427,32 +2401,10 @@ fun ArticleDetailScreen(
             }
         }
     }
-
-    if (showFactCheckSheet) {
-        val fcSheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        androidx.compose.material3.ModalBottomSheet(
-            onDismissRequest = { showFactCheckSheet = false },
-            sheetState = fcSheetState,
-            containerColor = MaterialTheme.colorScheme.surface
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = Fiordo.gutter)
-                    .padding(bottom = 28.dp)
-            ) {
-                FactCheckRecheckCard(
-                    state = factCheckState,
-                    onRecheck = { onRecheckFactCheckers(localeLang) },
-                    onOpenSource = onOpenUrl,
-                    articleLanguage = remember(article.id) {
-                        dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer.detectLanguage(article.contentMarkdown)
-                    }
-                )
-            }
-        }
-    }
 }
+
+/** Etiqueta de test de «Cómo está hecho», dentro de «Más». */
+const val READER_TEXT_REPORT_TAG = "reader_text_report"
 
 /** Etiqueta de test de «Más», el menú de la barra del lector (1.29). */
 const val READER_MORE_TAG = "reader_more"
@@ -2493,7 +2445,7 @@ private fun ReaderTopBar(
 /**
  * Acciones de la barra del lector, escritas (1.29): «Aa», «Guardar», «Compartir» y «Más». Dentro de
  * «Más»: buscar en el artículo, listas de lectura y abrir la web original. Escuchar no va aquí (1.9.0):
- * es el botón de abajo, junto al de IA. Verificar va en el botón de IA (1.7.0).
+ * es el botón de abajo, junto al de IA. «Cómo está hecho» no usa IA y por eso va aquí (2.9.0).
  */
 @Composable
 private fun ReaderTopActions(
@@ -2506,6 +2458,7 @@ private fun ReaderTopActions(
     onShare: () -> Unit,
     onOpenOriginal: () -> Unit,
     onFind: () -> Unit = {},
+    onOpenTextReport: () -> Unit = {},
     articleId: String = "",
     onDisplay: (() -> Unit)? = null
 ) {
@@ -2548,6 +2501,11 @@ private fun ReaderTopActions(
                 text = { Text(stringResource(R.string.reader_find), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 onClick = { moreOpen = false; onFind() },
                 modifier = Modifier.testTag(READER_FIND_TAG)
+            )
+            androidx.compose.material3.DropdownMenuItem(
+                text = { Text(stringResource(R.string.ai_verify_text_report), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                onClick = { moreOpen = false; onOpenTextReport() },
+                modifier = Modifier.testTag(READER_TEXT_REPORT_TAG)
             )
             // Listas de lectura (1.16.0): «Leer luego» y las listas por tema
             androidx.compose.material3.DropdownMenuItem(
@@ -2684,7 +2642,7 @@ private fun StoryRow(
 /**
  * «Cómo lo cuentan» (1.15.0): el mismo suceso en varios medios, uno por medio. Solo titulares y
  * medios para comparar enfoques; la app no dice quién acierta. «Contrastar» pide a la IA el
- * contraste con citas literales comprobadas (el de Verificar).
+ * contraste con citas literales comprobadas (el del botón de IA).
  */
 @Composable
 private fun CoverageCard(
@@ -2828,7 +2786,7 @@ private fun GoogleTranslateBadge() {
 
 /** Nombre de dónde salió un resultado de IA, o null si no salió de ninguna IA. */
 @Composable
-private fun aiOriginLabel(target: ExecutionTarget?): String? = when (target) {
+internal fun aiOriginLabel(target: ExecutionTarget?): String? = when (target) {
     ExecutionTarget.LOCAL_ONNX_GEMMA -> stringResource(R.string.ai_origin_on_device)
     ExecutionTarget.CLOUD_GATEWAY -> stringResource(R.string.ai_origin_cloud)
     ExecutionTarget.CHATGPT_OAUTH -> stringResource(R.string.ai_origin_chatgpt)
@@ -2888,7 +2846,7 @@ private fun AiResultCard(
 
 /** Chip que dice qué IA hizo un texto (en el dispositivo, nube o ChatGPT). */
 @Composable
-private fun OriginChip(label: String) {
+internal fun OriginChip(label: String) {
     Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary) {
         Text(
             text = label,
@@ -2914,139 +2872,6 @@ private fun ReaderNote(text: String, isError: Boolean = false) {
             color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = Fiordo.inset, vertical = Fiordo.gap)
         )
-    }
-}
-
-/**
- * «Recontrastar con verificadores»: lo que se consultó y cuándo, y cada verificación con su
- * verificador, fecha, enlace y la frase del artículo con la que se emparejó. El veredicto solo
- * aparece si el verificador lo publica en ClaimReview; si no, es una «verificación relacionada».
- */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun FactCheckRecheckCard(
-    state: ArticleFactCheckState,
-    onRecheck: () -> Unit,
-    onOpenSource: (String) -> Unit,
-    articleLanguage: String = "es"
-) {
-    val recheck = state.recheck
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(Fiordo.gap)
-    ) {
-        Text(
-            text = stringResource(R.string.factcheck_recheck_title),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.semantics { heading() }
-        )
-        if (dev.cpsaul.noticias.data.factcheck.VerifierCoverage.hasGap(articleLanguage)) {
-            val languageName = remember(articleLanguage) {
-                java.util.Locale.forLanguageTag(articleLanguage).getDisplayLanguage(java.util.Locale.getDefault())
-            }
-            ReaderNote(text = stringResource(R.string.factcheck_language_gap, languageName))
-        }
-        when {
-            state.isRechecking -> Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.semantics(mergeDescendants = true) {
-                    liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite
-                }
-            ) {
-                LoadingIndicator(modifier = Modifier.size(22.dp))
-                Text(
-                    text = stringResource(R.string.factcheck_recheck_running),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            recheck == null -> Unit
-            else -> {
-                val time = remember(recheck.checkedAtMillis) {
-                    java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(recheck.checkedAtMillis))
-                }
-                val consulted = recheck.consulted.joinToString(", ")
-                if (!recheck.feedsReached) {
-                    ReaderNote(text = stringResource(R.string.factcheck_recheck_offline))
-                }
-                if (recheck.matches.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.factcheck_recheck_none, consulted, time),
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                } else {
-                    recheck.matches.forEach { match ->
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        FactCheckMatchBlock(match = match, onOpenSource = onOpenSource)
-                    }
-                    Text(
-                        text = stringResource(R.string.factcheck_recheck_consulted, consulted, time),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Text(
-                    text = stringResource(R.string.factcheck_recheck_footer),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-        if (!state.isRechecking) {
-            OutlinedButton(
-                onClick = onRecheck,
-                modifier = Modifier.fillMaxWidth().heightIn(min = Fiordo.minTouch)
-            ) {
-                Text(stringResource(R.string.factcheck_recheck_again), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-    }
-}
-
-@Composable
-private fun FactCheckMatchBlock(
-    match: dev.cpsaul.noticias.data.factcheck.FactCheckMatch,
-    onOpenSource: (String) -> Unit
-) {
-    val entry = match.entry
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        val verdict = match.verdict
-        Text(
-            text = if (verdict != null) {
-                stringResource(R.string.factcheck_verdict_by, entry.publisherName, verdict)
-            } else {
-                stringResource(R.string.factcheck_related_by, entry.publisherName)
-            },
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = if (verdict != null) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Text(text = "«${entry.claimText}»", style = MaterialTheme.typography.bodyMedium)
-        entry.publishedDate?.takeIf { it.isNotBlank() }?.let { date ->
-            Text(
-                text = date.take(10),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        match.articleSentence?.let { sentence ->
-            Text(
-                text = stringResource(R.string.factcheck_matched_sentence, sentence),
-                style = MaterialTheme.typography.bodySmall,
-                fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        if (entry.reviewUrl.startsWith("http")) {
-            TextButton(
-                onClick = { onOpenSource(entry.reviewUrl) },
-                contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)
-            ) {
-                Text(stringResource(R.string.factcheck_open_source), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
     }
 }
 
@@ -3307,11 +3132,9 @@ fun AddFeedDialog(
 }
 
 /**
- * Botón de IA del lector (1.7.1): Resumen, Traducir, Verificar y, con el modo aprender idiomas,
- * Aprender (abre la misma hoja que el altavoz). Antes (1.7.0) eran tres acciones, todas de IA, en pastillas de una línea pegadas al
- * botón. «Verificar» abre en el mismo sitio sus cuatro opciones (Contexto, Puntos discutibles,
- * Contraste de fuentes y Verificadores) con «Atrás» para volver. Mientras la IA trabaja, el botón gira
- * y tocarlo la detiene.
+ * Botón de IA del lector. Desde la 2.9.0 (Saúl), cuatro funciones a un toque y sin submenús: Resumen,
+ * Contrastar, Preguntar y Contexto. Debajo, más discretas, Traducir y, con el modo aprender idiomas,
+ * Aprender. Mientras la IA trabaja, el botón gira y tocarlo la detiene.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -3326,13 +3149,12 @@ fun FloatingAiActionHub(
     onSummarize: () -> Unit,
     onQuickAction: (ActionKind) -> Unit,
     onAnalyzeContrast: () -> Unit,
-    onCheckFactCheckers: () -> Unit,
     onStopAi: () -> Unit,
     modifier: Modifier = Modifier,
     /** Quién traduce ahora: Google pide que el botón lo nombre (1.38.0). */
     translator: dev.cpsaul.noticias.ai.ArticleTranslator = dev.cpsaul.noticias.ai.ArticleTranslator.DEEPL,
-    /** «Cómo está hecho» (1.22.0): señales del propio texto, sin IA. Nulo: no sale. */
-    onOpenTextReport: (() -> Unit)? = null,
+    /** «Contexto» (2.9.0): noticias del mismo tema en una línea temporal. */
+    onShowContext: () -> Unit = {},
     /** Abre la hoja «Aprender» del artículo. Nulo si el modo aprender idiomas está apagado: no sale. */
     onOpenLearning: (() -> Unit)? = null,
     /** «Preguntar» (1.12.0): abre la hoja para preguntar sobre la noticia. Nulo: no sale. */
@@ -3349,7 +3171,6 @@ fun FloatingAiActionHub(
     isQueued: Boolean = false
 ) {
     val haptic = LocalHapticFeedback.current
-    var verifyOpen by remember(expanded) { mutableStateOf(false) }
     fun act(action: () -> Unit) {
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         onDismiss()
@@ -3369,46 +3190,24 @@ fun FloatingAiActionHub(
                 horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (!verifyOpen) {
-                    AiMenuPill(Icons.Default.AutoAwesome, stringResource(R.string.ai_tile_summary)) { act(onSummarize) }
-                    AiMenuPill(
-                        Icons.Default.Translate,
-                        stringResource(
-                            if (translator == dev.cpsaul.noticias.ai.ArticleTranslator.GOOGLE_ON_DEVICE) R.string.translate_with_google
-                            else R.string.quick_action_translate
-                        )
-                    ) {
-                        act { onQuickAction(ActionKind.TRANSLATE) }
-                    }
-                    if (onAsk != null) {
-                        AiMenuPill(Icons.Default.QuestionAnswer, stringResource(R.string.ask_menu_pill)) { act(onAsk) }
-                    }
-                    AiMenuPill(Icons.Default.VerifiedUser, stringResource(R.string.ai_tile_verify)) {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        verifyOpen = true
-                    }
-                    if (onOpenLearning != null) {
-                        AiMenuPill(Icons.Default.School, stringResource(R.string.learning_action_pill)) { act(onOpenLearning) }
-                    }
-                } else {
-                    AiMenuPill(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.ai_verify_back), muted = true) {
-                        verifyOpen = false
-                    }
-                    if (onOpenTextReport != null) {
-                        AiMenuPill(Icons.AutoMirrored.Filled.Article, stringResource(R.string.ai_verify_text_report)) {
-                            act(onOpenTextReport)
-                        }
-                    }
-                    AiMenuPill(Icons.Default.History, stringResource(R.string.ai_tile_context)) {
-                        act { onQuickAction(ActionKind.BACKGROUND_CONTEXT) }
-                    }
-                    AiMenuPill(Icons.Default.VerifiedUser, stringResource(R.string.ai_verify_sources)) {
-                        act { onQuickAction(ActionKind.SOURCE_AUDIT) }
-                    }
-                    AiMenuPill(Icons.Default.Public, stringResource(R.string.ai_verify_contrast)) { act(onAnalyzeContrast) }
-                    AiMenuPill(Icons.AutoMirrored.Filled.FactCheck, stringResource(R.string.ai_verify_checkers)) {
-                        act(onCheckFactCheckers)
-                    }
+                AiMenuPill(Icons.Default.AutoAwesome, stringResource(R.string.ai_tile_summary)) { act(onSummarize) }
+                AiMenuPill(Icons.AutoMirrored.Filled.FactCheck, stringResource(R.string.ai_tile_contrast)) { act(onAnalyzeContrast) }
+                if (onAsk != null) {
+                    AiMenuPill(Icons.Default.QuestionAnswer, stringResource(R.string.ask_menu_pill)) { act(onAsk) }
+                }
+                AiMenuPill(Icons.Default.History, stringResource(R.string.ai_tile_context)) { act(onShowContext) }
+                AiMenuPill(
+                    Icons.Default.Translate,
+                    stringResource(
+                        if (translator == dev.cpsaul.noticias.ai.ArticleTranslator.GOOGLE_ON_DEVICE) R.string.translate_with_google
+                        else R.string.quick_action_translate
+                    ),
+                    muted = true
+                ) {
+                    act { onQuickAction(ActionKind.TRANSLATE) }
+                }
+                if (onOpenLearning != null) {
+                    AiMenuPill(Icons.Default.School, stringResource(R.string.learning_action_pill), muted = true) { act(onOpenLearning) }
                 }
             }
         }
@@ -3616,7 +3415,7 @@ fun AskChatPanel(
                     }
                     // Quién respondió, bajo la última respuesta (antes iba en la cabecera y la cortaba).
                     if (index == turns.lastIndex && originLabel != null && pending == null) OriginChip(originLabel)
-                    turn.web?.let { AskOutsideBubble(it, turn.question, articleTitle, onOpenUrl) }
+                    turn.web?.let { AskOutsideBubble(it, turn.question, articleTitle, turn.quotes.size + 1, onOpenUrl) }
                 }
                 if (outsidePending) AskBubble(text = stringResource(R.string.ask_outside_searching), mine = false)
                 if (pending != null) AskBubble(text = pending, mine = true)
@@ -3710,10 +3509,15 @@ private fun AskBubble(
                 modifier = Modifier.padding(horizontal = Fiordo.gap, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text(text = text, style = MaterialTheme.typography.bodyMedium, fontWeight = if (strong) FontWeight.SemiBold else null)
-                quotes.forEach { quote ->
+                // 2.9.0: citas numeradas, como en «Contrastar».
+                Text(
+                    text = text + quotes.indices.joinToString("") { " [${it + 1}]" },
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = if (strong) FontWeight.SemiBold else null
+                )
+                quotes.forEachIndexed { index, quote ->
                     Text(
-                        text = "«$quote»",
+                        text = "[${index + 1}] «$quote»",
                         style = MaterialTheme.typography.bodySmall,
                         fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
                         color = LocalContentColor.current.copy(alpha = 0.78f)
@@ -3736,6 +3540,8 @@ private fun AskOutsideBubble(
     answer: dev.cpsaul.noticias.ai.WebAnswer,
     question: String,
     articleTitle: String,
+    /** Sigue la numeración de las citas del artículo. */
+    firstNumber: Int,
     onOpenUrl: (String) -> Unit
 ) {
     val failed = answer.status == dev.cpsaul.noticias.ai.WebAskStatus.FAILED
@@ -3762,10 +3568,11 @@ private fun AskOutsideBubble(
                 dev.cpsaul.noticias.ai.WebAskStatus.FAILED -> answer.error.orEmpty()
             }
             if (message != null) Text(message, style = MaterialTheme.typography.bodyMedium)
-            answer.points.forEach { point ->
-                Text(point.text, style = MaterialTheme.typography.bodyMedium)
+            answer.points.forEachIndexed { index, point ->
+                val number = firstNumber + index
+                Text("${point.text} [$number]", style = MaterialTheme.typography.bodyMedium)
                 Text(
-                    text = "«${point.quote}»",
+                    text = "[$number] «${point.quote}»",
                     style = MaterialTheme.typography.bodySmall,
                     fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
                     color = LocalContentColor.current.copy(alpha = 0.78f)
@@ -3892,13 +3699,12 @@ private fun readAlongParagraphsOf(markdown: String): List<String> =
         limit = Int.MAX_VALUE
     ).filter { it.isNotBlank() }
 
-/** Notas bajo el párrafo: las de verificadores y las de «Puntos discutibles», con su bloque del texto. */
+/** Notas bajo el párrafo: las de verificadores, con su bloque del texto. */
 private suspend fun articleNotesOf(
     body: ReaderBodies.Body,
-    points: List<dev.cpsaul.noticias.ai.DebatablePoint>,
     matches: List<dev.cpsaul.noticias.domain.engine.ClaimReviewEntry>
 ): List<dev.cpsaul.noticias.ai.ArticleNote> {
-    if (points.isEmpty() && matches.isEmpty()) return emptyList()
+    if (matches.isEmpty()) return emptyList()
     return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
         val hits = matches.map { entry ->
             dev.cpsaul.noticias.ai.VerifierHit(
@@ -3911,7 +3717,7 @@ private suspend fun articleNotesOf(
                     .bestMatchingSentence(entry.claimText, body.markdown)
             )
         }
-        dev.cpsaul.noticias.ai.ArticleNotesBuilder.build(blocks = body.blocks, points = points, verifiers = hits)
+        dev.cpsaul.noticias.ai.ArticleNotesBuilder.build(blocks = body.blocks, verifiers = hits)
     }
 }
 
