@@ -3,6 +3,8 @@ package dev.cpsaul.noticias.ui.screens
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isSecondaryPressed
+import dev.cpsaul.noticias.ui.components.AI_ORB_SIZE
+import dev.cpsaul.noticias.ui.components.AiOrb
 import dev.cpsaul.noticias.ui.components.NewsList
 import dev.cpsaul.noticias.domain.engine.BriefingStory
 import dev.cpsaul.noticias.domain.engine.ClusterComparison
@@ -3313,7 +3315,6 @@ fun AddFeedDialog(
  * Contraste de fuentes y Verificadores) con «Atrás» para volver. Mientras la IA trabaja, el botón gira
  * y tocarlo la detiene.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun FloatingAiActionHub(
     aiState: ArticleAiState,
@@ -3413,7 +3414,7 @@ fun FloatingAiActionHub(
             }
         }
 
-        // La IA trabajando se ve solo en el botón: el icono de carga gira en lugar de las estrellas.
+        // La IA trabajando se ve solo en el orbo: el aro gira (2.8.0; antes, estrellas y un icono de carga).
         // Tocarlo mientras gira detiene la IA.
         val stopLabel = stringResource(R.string.action_stop_ai)
         val aiLabel = stringResource(R.string.ai_sheet_title)
@@ -3449,35 +3450,15 @@ fun FloatingAiActionHub(
                 }
             }
         }
-        Surface(
+        AiOrb(
+            isWorking = isWorking,
+            expanded = expanded,
+            label = if (aiState.isLoading) stopLabel else aiLabel,
             onClick = {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 if (aiState.isLoading) onStopAi() else onToggleExpanded()
-            },
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.inverseSurface,
-            contentColor = MaterialTheme.colorScheme.inverseOnSurface,
-            tonalElevation = 4.dp,
-            shadowElevation = 8.dp,
-            modifier = Modifier
-                .size(60.dp)
-                .semantics { contentDescription = if (aiState.isLoading) stopLabel else aiLabel }
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                if (isWorking) {
-                    LoadingIndicator(
-                        color = MaterialTheme.colorScheme.inverseOnSurface,
-                        modifier = Modifier.size(32.dp)
-                    )
-                } else {
-                    Icon(
-                        imageVector = if (expanded) Icons.Default.Close else Icons.Default.AutoAwesome,
-                        contentDescription = null,
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
             }
-        }
+        )
         }
     }
 }
@@ -3486,7 +3467,7 @@ fun FloatingAiActionHub(
 private val ASK_PANEL_SIDE = 12.dp
 
 /** El botón de IA del lector: la píldora del reproductor le deja este sitio en su fila. */
-private val PLAYER_AI_BUTTON = 60.dp
+private val PLAYER_AI_BUTTON = AI_ORB_SIZE
 
 /** Hueco bajo el cuadro «Preguntar» (el botón sube con el teclado): el botón de IA (60 dp a 14 dp del borde) y 10 dp de aire. */
 private val ASK_PANEL_ABOVE_AI_BUTTON = 84.dp
