@@ -108,7 +108,6 @@
     <string name="article_bookmark">Guardar</string>
     <string name="article_bookmarked">Guardado</string>
     <string name="article_open_original">Abrir original</string>
-    <string name="article_verify">Recontrastar con verificadores</string>
 
     <!-- Verificación de noticias (ClaimReview / Full Fact / Google Fact Check) -->
     <string name="factcheck_section_title">Verificaciones relacionadas</string>

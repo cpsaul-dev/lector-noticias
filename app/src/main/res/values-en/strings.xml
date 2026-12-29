@@ -106,7 +106,6 @@
     <string name="article_bookmark">Save</string>
     <string name="article_bookmarked">Saved</string>
     <string name="article_open_original">Open original</string>
-    <string name="article_verify">Re-check with fact-checkers</string>
 
     <!-- News fact-checking (ClaimReview / Full Fact / Google Fact Check) -->
     <string name="factcheck_section_title">Related fact-checks</string>
