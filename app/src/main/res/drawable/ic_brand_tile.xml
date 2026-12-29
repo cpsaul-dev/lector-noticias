@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- El icono de la app en pequeño: hace de «D» de D'Voile en la cabecera. Mismo dibujo que ic_launcher_*. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="22dp"
+    android:height="22dp"
+    android:viewportWidth="62"
+    android:viewportHeight="62">
+    <path
+        android:fillColor="#2E5A78"
+        android:pathData="M16,0h30a16,16 0 0,1 16,16v30a16,16 0 0,1 -16,16h-30a16,16 0 0,1 -16,-16v-30a16,16 0 0,1 16,-16z" />
+    <group android:translateX="-23" android:translateY="-23.5">
+        <path
+            android:fillColor="#D98A68"
+            android:pathData="M37.5,38h21a1.5,1.5 0 0,1 1.5,1.5v4a1.5,1.5 0 0,1 -1.5,1.5h-21a1.5,1.5 0 0,1 -1.5,-1.5v-4a1.5,1.5 0 0,1 1.5,-1.5z" />
+        <path
+            android:fillColor="#F7F6F2"
+            android:pathData="M37.5,51h33a1.5,1.5 0 0,1 1.5,1.5v4a1.5,1.5 0 0,1 -1.5,1.5h-33a1.5,1.5 0 0,1 -1.5,-1.5v-4a1.5,1.5 0 0,1 1.5,-1.5z M37.5,64h25a1.5,1.5 0 0,1 1.5,1.5v4a1.5,1.5 0 0,1 -1.5,1.5h-25a1.5,1.5 0 0,1 -1.5,-1.5v-4a1.5,1.5 0 0,1 1.5,-1.5z" />
+    </group>
+</vector>
