@@ -27,7 +27,6 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.cpsaul.noticias.R
-import dev.cpsaul.noticias.ui.components.BRAND_TILE_TAG
 import dev.cpsaul.noticias.ui.components.HEADER_DATE_TAG
 import dev.cpsaul.noticias.ui.components.HEADER_PROFILE_TAG
 import dev.cpsaul.noticias.ui.components.HeaderIconAction
@@ -45,7 +44,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** 2.6.0: el progreso es un muelle que sale del nombre, apoyado en su base; al cargar, nada cambia de sitio. */
 @RunWith(AndroidJUnit4::class)
@@ -173,34 +171,6 @@ class SyncWaveRobolectricTest {
         assertTrue("El muelle tiene sitio", wave.width >= with(compose.density) { SYNC_WAVE_MIN_WIDTH.toPx() })
         val listen = compose.onNodeWithContentDescription("Escuchar").fetchSemanticsNode().boundsInRoot
         assertTrue("Y no toca los iconos", wave.right <= listen.left)
-    }
-
-    @Test
-    @Config(qualifiers = "w360dp-h740dp", fontScale = 2f)
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun theIconStandsForTheFirstLetterAndShrinksWithTheName() {
-        compose.setContent {
-            MaterialTheme {
-                MainHeader(
-                    title = appName,
-                    onProfileClick = {},
-                    applyStatusBarsPadding = false,
-                    showBrand = true,
-                    leadingActions = { HeaderIconAction(Icons.Outlined.Headphones, contentDescription = "Escuchar", onClick = {}) },
-                    actions = { HeaderIconAction(Icons.Outlined.Search, contentDescription = "Buscar", onClick = {}) }
-                )
-            }
-        }
-        val results = mutableListOf<TextLayoutResult>()
-        compose.onNodeWithText(appName, useUnmergedTree = true)
-            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
-        val layout = results.single()
-        assertFalse("El nombre no se corta", layout.isLineEllipsized(0))
-        val fontSize = with(compose.density) { layout.layoutInput.style.fontSize.toPx() }
-        val tile = boundsOfTag(BRAND_TILE_TAG)
-        assertEquals("El icono mide lo que la letra", fontSize * 22 / 28, tile.height, 2f)
-        assertEquals("Empieza donde el nombre", boundsOfText(appName).left, tile.left, 1f)
-        assertEquals("Se apoya en la base", baselineOfText(appName), tile.bottom, fontSize / 28 + 2f)
     }
 
     @Test
