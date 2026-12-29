@@ -989,4 +989,22 @@
     <string name="settings_fc_google_no_key">Key missing: add it in “Set up fact-checkers”</string>
     <string name="chatgpt_signin_notification">Signing in to ChatGPT…</string>
     <string name="chatgpt_signin_channel">ChatGPT sign-in</string>
+    <!-- 2.8.1: la página de D'Voile en el navegador al terminar de iniciar sesión en ChatGPT -->
+    <string name="chatgpt_page_done_title">ChatGPT is connected</string>
+    <string name="chatgpt_page_done_body">With AI in D\'Voile you can:</string>
+    <string name="chatgpt_page_failed_title">Could not connect</string>
+    <string name="chatgpt_page_failed_body">Go back to D\'Voile and try again in Settings › AI.</string>
+    <string name="chatgpt_page_working_title">Almost there</string>
+    <string name="chatgpt_page_working_body">Go back to D\'Voile: sign-in finishes there.</string>
+    <string name="chatgpt_page_summary">Summarise</string>
+    <string name="chatgpt_page_summary_sub">The key points of a story in a few lines</string>
+    <string name="chatgpt_page_translate">Translate</string>
+    <string name="chatgpt_page_translate_sub">The headline and the article, in your language</string>
+    <string name="chatgpt_page_ask">Ask</string>
+    <string name="chatgpt_page_ask_sub">Answers taken from the article itself</string>
+    <string name="chatgpt_page_contrast">Compare</string>
+    <string name="chatgpt_page_contrast_sub">How other outlets tell the same story</string>
+    <string name="chatgpt_page_learn">Learn</string>
+    <string name="chatgpt_page_learn_sub">Words and sentences explained as you read</string>
+    <string name="chatgpt_page_back">Back to D\'Voile</string>
 </resources>
