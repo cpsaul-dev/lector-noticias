@@ -135,3 +135,9 @@ Todo `HorizontalPager` va dentro de `PagerGestureSlop` ([`PagerGestures.kt`](../
 - **Arriba del todo, la lista sigue arriba**; más abajo, en la noticia que se veía (`order` en `NewsList`).
 - **Las fotos guardan su sitio** en todas las tarjetas y aparecen con un fundido corto (`PhotoInPlace`). En el móvil el titular se estrechaba de golpe al cargar la miniatura.
 - **Tests:** `SyncListHoldTest` y `NewsListArrivalRobolectricTest`.
+
+## 11. Muelle de carga en la cabecera (2.6.0)
+
+- **El avance no pasa por `NewsUiState`.** `NewsViewModel.syncProgress` cambia con cada fuente que termina; la cabecera lo recibe como lambda y solo lo lee [`SyncWave`](../app/src/main/java/dev/cpsaul/noticias/ui/components/SyncWave.kt), así que no se repinta nada más.
+- **No mueve nada**: ocupa siempre su sitio, a la derecha del nombre y apoyado en su base.
+- **Tests:** `SyncWaveRobolectricTest`.

@@ -12,6 +12,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -30,7 +32,8 @@ import dev.cpsaul.noticias.ui.components.HEADER_PROFILE_TAG
 import dev.cpsaul.noticias.ui.components.HeaderIconAction
 import dev.cpsaul.noticias.ui.components.LocalAdaptiveLayout
 import dev.cpsaul.noticias.ui.components.MainHeader
-import dev.cpsaul.noticias.ui.components.SYNC_RING_TAG
+import dev.cpsaul.noticias.ui.components.SYNC_WAVE_MIN_WIDTH
+import dev.cpsaul.noticias.ui.components.SYNC_WAVE_TAG
 import dev.cpsaul.noticias.ui.components.TopTabsBar
 import dev.cpsaul.noticias.ui.components.adaptiveLayoutFor
 import dev.cpsaul.noticias.ui.screens.BriefingScreen
@@ -42,9 +45,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
-/** 1.43.1: el progreso es un círculo a la derecha del nombre y, al cargar, nada cambia de sitio. */
+/** 2.6.0: el progreso es un muelle que sale del nombre, apoyado en su base; al cargar, nada cambia de sitio. */
 @RunWith(AndroidJUnit4::class)
-class SyncRingRobolectricTest {
+class SyncWaveRobolectricTest {
 
     @get:Rule
     val compose = createComposeRule()
@@ -59,32 +62,39 @@ class SyncRingRobolectricTest {
     private fun boundsOfTag(tag: String): Rect =
         compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
 
-    /** El círculo no para de girar: el reloj se avanza a mano para que la pantalla llegue al reposo. */
+    /** La onda no para de moverse: el reloj se avanza a mano para que la pantalla llegue al reposo. */
     private fun changeSyncing(value: Boolean) {
         compose.mainClock.autoAdvance = false
         compose.runOnUiThread {
             syncing = value
             Snapshot.sendApplyNotifications()
         }
-        compose.mainClock.advanceTimeBy(500)
+        compose.mainClock.advanceTimeBy(if (value) 500 else 1_500)
     }
 
-    private fun checkRing(others: () -> List<Rect>) {
-        compose.onAllNodesWithTag(SYNC_RING_TAG, useUnmergedTree = true).assertCountEquals(0)
+    private fun baselineOfText(text: String): Float {
+        val results = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText(text, useUnmergedTree = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+        return boundsOfText(text).top + results.single().firstBaseline
+    }
+
+    private fun checkWave(others: () -> List<Rect>) {
+        compose.onAllNodesWithTag(SYNC_WAVE_TAG, useUnmergedTree = true).assertCountEquals(0)
         val before = others()
         changeSyncing(true)
         val name = boundsOfText(appName)
-        val ring = boundsOfTag(SYNC_RING_TAG)
-        assertTrue("El círculo va a la derecha del nombre", ring.left >= name.right)
-        assertTrue("El círculo va centrado con el nombre", kotlin.math.abs(ring.center.y - name.center.y) <= 2f)
+        val wave = boundsOfTag(SYNC_WAVE_TAG)
+        val gap = with(compose.density) { 4.dp.toPx() }
+        assertTrue("El muelle sale pegado al nombre: ${wave.left - name.right}", wave.left - name.right in 0f..gap)
+        assertEquals("Se apoya en la base del nombre", baselineOfText(appName), wave.bottom, 1f)
         assertEquals("Al cargar no se mueve nada", before, others())
         changeSyncing(false)
-        compose.onAllNodesWithTag(SYNC_RING_TAG, useUnmergedTree = true).assertCountEquals(0)
+        compose.onAllNodesWithTag(SYNC_WAVE_TAG, useUnmergedTree = true).assertCountEquals(0)
         assertEquals("Al acabar tampoco", before, others())
     }
 
     @Test
-    fun phoneHeaderShowsTheRingBesideTheName() {
+    fun phoneHeaderShowsTheWaveBesideTheName() {
         compose.setContent {
             MaterialTheme {
                 MainHeader(
@@ -96,7 +106,43 @@ class SyncRingRobolectricTest {
                 )
             }
         }
-        checkRing { listOf(boundsOfText(appName), boundsOfTag(HEADER_DATE_TAG), boundsOfTag(HEADER_PROFILE_TAG)) }
+        checkWave { listOf(boundsOfText(appName), boundsOfTag(HEADER_DATE_TAG), boundsOfTag(HEADER_PROFILE_TAG)) }
+    }
+
+    @Test
+    fun theWaveGrowsWithTheFeedsThatFinishAndFadesAtTheEnd() {
+        var progress by mutableStateOf(0f)
+        compose.setContent {
+            MaterialTheme {
+                MainHeader(
+                    title = appName,
+                    onProfileClick = {},
+                    applyStatusBarsPadding = false,
+                    showBrand = true,
+                    isSyncing = syncing,
+                    syncProgress = { progress }
+                )
+            }
+        }
+        fun length(): Float = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)).fetchSemanticsNode()
+            .config[SemanticsProperties.ProgressBarRangeInfo].current
+        changeSyncing(true)
+        val start = length()
+        assertTrue("Al empezar ya se ve un trozo: $start", start > 0.05f)
+        compose.runOnUiThread {
+            progress = 0.5f
+            Snapshot.sendApplyNotifications()
+        }
+        compose.mainClock.advanceTimeBy(1_000)
+        assertTrue("Crece al terminar fuentes", length() > start + 0.2f)
+        compose.runOnUiThread {
+            syncing = false
+            Snapshot.sendApplyNotifications()
+        }
+        compose.mainClock.advanceTimeBy(520)
+        assertEquals("Al acabar llega al final", 0.93f, length(), 0.02f)
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.onAllNodesWithTag(SYNC_WAVE_TAG, useUnmergedTree = true).assertCountEquals(0)
     }
 
     @Test
@@ -121,8 +167,10 @@ class SyncRingRobolectricTest {
         compose.onNodeWithText("D'Voile", useUnmergedTree = true)
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
         assertFalse("El nombre no se corta", results.single().isLineEllipsized(0))
-        val ring = boundsOfTag(SYNC_RING_TAG)
-        assertEquals("El círculo sale entero", with(compose.density) { 18.dp.toPx() }, ring.width, 1f)
+        val wave = boundsOfTag(SYNC_WAVE_TAG)
+        assertTrue("El muelle tiene sitio", wave.width >= with(compose.density) { SYNC_WAVE_MIN_WIDTH.toPx() })
+        val listen = compose.onNodeWithContentDescription("Escuchar").fetchSemanticsNode().boundsInRoot
+        assertTrue("Y no toca los iconos", wave.right <= listen.left)
     }
 
     @Test
@@ -144,7 +192,7 @@ class SyncRingRobolectricTest {
                 }
             }
         }
-        checkRing { listOf(boundsOfText("Portada"), boundsOfText("Aprender"), boundsOfTag(HEADER_PROFILE_TAG)) }
+        checkWave { listOf(boundsOfText("Portada"), boundsOfText("Aprender"), boundsOfTag(HEADER_PROFILE_TAG)) }
     }
 
     @Test

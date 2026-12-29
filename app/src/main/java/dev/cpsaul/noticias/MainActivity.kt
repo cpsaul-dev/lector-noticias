@@ -1780,6 +1780,8 @@ private fun HomeTabScaffold(
     learnNav: LearnNavigation,
     bottomPadding: PaddingValues
 ) {
+    // Sin «by»: se lee solo dentro del muelle de la cabecera, para no repintar las pestañas con cada fuente.
+    val syncProgress = viewModel.syncProgress.collectAsStateWithLifecycle()
     val existingFeedUrls = remember(uiState.feeds) { uiState.feeds.map { it.url }.toSet() }
     val topTabs = dev.cpsaul.noticias.ui.components.LocalAdaptiveLayout.current.topTabs
     val pagerState = rememberPagerState(initialPage = selectedTab, pageCount = { 3 })
@@ -1829,6 +1831,7 @@ private fun HomeTabScaffold(
             profilePhoto = uiState.settings.userProfile.photoBytes,
             profileName = uiState.settings.userProfile.displayName,
             isSyncing = uiState.isSyncing,
+            syncProgress = { syncProgress.value },
             // 1.32.0: iconos de trazo fino (auriculares, lupa) y Perfil con tu foto en círculo.
             // 1.18.0: en Portada, «Escuchar» el resumen hablado (tipo pódcast), a la izquierda.
             leadingActions = {
@@ -1886,6 +1889,7 @@ private fun HomeTabScaffold(
                     profilePhoto = uiState.settings.userProfile.photoBytes,
                     profileName = uiState.settings.userProfile.displayName,
                     isSyncing = uiState.isSyncing,
+                    syncProgress = { syncProgress.value },
                     modifier = Modifier.padding(top = innerPadding.calculateTopPadding()),
                     actions = {
                         dev.cpsaul.noticias.ui.components.PortadaListenSlot(

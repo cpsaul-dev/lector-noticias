@@ -329,7 +329,7 @@ fun BriefingScreen(
                     gapSize = 0.dp
                 )
                 // El botón no se cambia por un indicador: era más bajo y las noticias saltaban 24 dp.
-                // El progreso se ve en la cabecera (SyncRing).
+                // El progreso se ve en la cabecera (SyncWave).
                 IconButton(
                     onClick = onSyncNow,
                     enabled = !isSyncing,

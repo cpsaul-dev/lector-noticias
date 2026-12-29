@@ -106,10 +106,16 @@ class OfflineSyncRobolectricTest {
     fun aSlowAnswerDoesNotSkipTheOtherFeeds() = runBlocking {
         addFeeds(12)
         val slow = { url: String -> ("/f0.xml" in url).also { if (it) Thread.sleep(500) } }
-        val summary = repository(answers = slow).syncAllFeeds(syncOpenFactCheck = false, ignoreBackoff = true)
+        val progress = mutableListOf<Pair<Int, Int>>()
+        val summary = repository(answers = slow).syncAllFeeds(
+            syncOpenFactCheck = false,
+            ignoreBackoff = true,
+            onProgress = { done, total -> progress += done to total }
+        )
 
         assertFalse(summary.noConnection)
         assertEquals(12, requests.get())
+        assertEquals("El avance sube de una en una y llega al total", (1..12).map { it to 12 }, progress)
     }
 
     @Test
