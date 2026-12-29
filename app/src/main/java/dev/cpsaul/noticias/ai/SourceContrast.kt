@@ -3,17 +3,11 @@ package dev.cpsaul.noticias.ai
 import dev.cpsaul.noticias.data.local.ArticleEntity
 import org.json.JSONObject
 
-/** Un punto de vista que aporta algo a la noticia. Lo escribe la IA; [quotes] dice de dónde sale. */
-data class ContrastView(
-    /** Lo que aporta, como un titular corto. */
-    val idea: String,
-    /** Quién lo dice. */
-    val holder: String,
-    val text: String,
-    /** Qué cambia en la noticia que se está leyendo. */
-    val bearing: String,
-    val quotes: List<SourceQuote>
-)
+/** Una opinión en un debate. La escribe la IA; [quote] dice de dónde sale. */
+data class ContrastSide(val holder: String, val argument: String, val quote: SourceQuote)
+
+/** Una pregunta de sí o no que plantea la noticia, con quien contesta cada cosa. Siempre hay alguien en los dos lados. */
+data class ContrastDebate(val question: String, val yes: List<ContrastSide>, val no: List<ContrastSide>)
 
 /** Lo que ha comprobado un verificador sobre algo que dice el artículo. La frase es de la IA. */
 data class ContrastFactCheck(val text: String, val quote: SourceQuote)
@@ -24,7 +18,7 @@ data class ContrastFactCheck(val text: String, val quote: SourceQuote)
  * enseña qué frase es de la IA y qué cita es del medio, con su enlace, para que lo compruebe quien lee.
  */
 data class SourceContrast(
-    val views: List<ContrastView>,
+    val debates: List<ContrastDebate>,
     val factChecks: List<ContrastFactCheck> = emptyList(),
     /** false si no se pudo preguntar a ningún verificador. */
     val factCheckersReached: Boolean = true,
@@ -36,36 +30,40 @@ data class SourceContrast(
     /** Cuántos textos de otros medios leyó la IA. */
     val outletsRead: Int = 0
 ) {
-    val isEmpty: Boolean get() = views.isEmpty() && factChecks.isEmpty()
+    val isEmpty: Boolean get() = debates.isEmpty() && factChecks.isEmpty()
 }
 
 object SourceContrastBuilder {
 
-    const val MAX_VIEWS = 5
+    const val MAX_DEBATES = 2
+    private const val MAX_PER_SIDE = 2
     const val MAX_FACT_CHECKS = 3
 
     /**
      * Lee la respuesta y pone a cada cita su texto de origen. Lo único que se exige es que el número sea de un
-     * texto que se mandó, porque sin él no habría enlace que abrir, y que la IA diga qué cambia en la
-     * noticia: sin eso no aporta nada (2.10.1). null si la respuesta no es el JSON pedido.
+     * texto que se mandó, porque sin él no habría enlace que abrir, y que haya alguien en los dos lados, con
+     * al menos un texto que no sea el artículo abierto: sin eso no hay debate (2.10.1). null si la respuesta no es el JSON pedido.
      */
     fun parse(raw: String, sources: List<SourceText>): SourceContrast? {
         val obj = AiJson.objectIn(raw) ?: return null
-        val views = obj.optJSONArray("visiones") ?: return null
-        val byNumber = sources.filter { it.number != SourceText.OPEN }.associateBy { it.number }
+        val debates = obj.optJSONArray("debates") ?: return null
+        val byNumber = sources.associateBy { it.number }
         fun quote(item: JSONObject): SourceQuote? =
             byNumber[item.optInt("fuente", -1)]?.let { SourceQuote(it, AiJson.quote(item, "cita")) }
+        fun side(debate: JSONObject, key: String): List<ContrastSide> =
+            AiJson.objects(debate.optJSONArray(key)).mapNotNull { item ->
+                val argument = AiJson.text(item, "argumento")
+                quote(item)?.takeIf { argument.isNotBlank() }?.let { ContrastSide(AiJson.text(item, "quien"), argument, it) }
+            }.take(MAX_PER_SIDE)
         return SourceContrast(
-            views = AiJson.objects(views).mapNotNull { item ->
-                val text = AiJson.text(item, "texto")
-                val bearing = AiJson.text(item, "cambia")
-                val quotes = AiJson.objects(item.optJSONArray("citas")).mapNotNull(::quote).distinct()
-                if (text.isBlank() || bearing.isBlank() || quotes.isEmpty()) null
-                else ContrastView(AiJson.text(item, "idea"), AiJson.text(item, "quien"), text, bearing, quotes)
-            }.take(MAX_VIEWS),
+            debates = AiJson.objects(debates).mapNotNull { item ->
+                val debate = ContrastDebate(AiJson.text(item, "pregunta"), side(item, "si"), side(item, "no"))
+                val others = (debate.yes + debate.no).any { it.quote.source.number != SourceText.OPEN }
+                debate.takeIf { it.question.isNotBlank() && it.yes.isNotEmpty() && it.no.isNotEmpty() && others }
+            }.take(MAX_DEBATES),
             factChecks = AiJson.objects(obj.optJSONArray("verificadores")).mapNotNull { item ->
                 val text = AiJson.text(item, "texto")
-                quote(item)?.takeIf { text.isNotBlank() }?.let { ContrastFactCheck(text, it) }
+                quote(item)?.takeIf { text.isNotBlank() && it.source.number != SourceText.OPEN }?.let { ContrastFactCheck(text, it) }
             }.take(MAX_FACT_CHECKS)
         )
     }

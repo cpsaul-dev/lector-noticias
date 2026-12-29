@@ -78,15 +78,16 @@
     <string name="quick_action_translate">Translate</string>
     <string name="action_stop_ai">Stop</string>
     <string name="ai_operation_cancelled">Operation cancelled</string>
-    <string name="contrast_title">Other points of view</string>
-    <string name="contrast_holder">%1$s: %2$s</string>
-    <string name="contrast_bearing">What it changes in this story: %1$s</string>
+    <string name="contrast_title">Opposing opinions</string>
+    <string name="contrast_yes">Yes</string>
+    <string name="contrast_no">No</string>
+    <string name="contrast_this_article">In this article</string>
     <string name="ai_written_label">Written by AI</string>
     <string name="ai_unreadable_answer">The AI answer arrived cut off or malformed. Try again.</string>
     <string name="contrast_verifiers_unreachable">The fact-checkers could not be reached right now.</string>
     <plurals name="contrast_nothing_different">
-        <item quantity="one">No other points of view that add something were found: the AI read one other outlet.</item>
-        <item quantity="other">No other points of view that add something were found: the AI read %1$d outlets.</item>
+        <item quantity="one">No opposing opinions were found: the AI read one other outlet.</item>
+        <item quantity="other">No opposing opinions were found: the AI read %1$d outlets.</item>
     </plurals>
     <string name="contrast_verifiers">Fact-checkers</string>
     <string name="factcheck_none_found">None of the fact-checks found deals with what this article says. That does not mean it has been verified.</string>
@@ -960,7 +961,7 @@
     <string name="chatgpt_page_ask">Ask</string>
     <string name="chatgpt_page_ask_sub">Answers taken from the article itself</string>
     <string name="chatgpt_page_contrast">Compare</string>
-    <string name="chatgpt_page_contrast_sub">What others add to what you read</string>
+    <string name="chatgpt_page_contrast_sub">Who thinks the opposite, and why</string>
     <string name="chatgpt_page_learn">Learn</string>
     <string name="chatgpt_page_learn_sub">Words and sentences explained as you read</string>
     <string name="chatgpt_page_back">Back to D\'Voile</string>

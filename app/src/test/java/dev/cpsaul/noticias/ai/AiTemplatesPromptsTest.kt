@@ -138,10 +138,10 @@ class AiTemplatesPromptsTest {
         val e = examples.getJSONObject(NewsAiRules.TASK_CONTRAST)
         val texts = textsOf(e)
         val contrast = SourceContrastBuilder.parse(e.getString("output_example"), texts)!!
-        assertEquals(2, contrast.views.size)
+        assertEquals(1, contrast.debates.size)
         assertEquals(1, contrast.factChecks.size)
         // El ejemplo cumple lo que pide el prompt: citas copiadas del texto o del titular.
-        (contrast.views.flatMap { it.quotes } + contrast.factChecks.map { it.quote }).forEach { quote ->
+        (contrast.debates.flatMap { it.yes + it.no }.map { it.quote } + contrast.factChecks.map { it.quote }).forEach { quote ->
             assertTrue("${quote.text}", "${quote.source.title}\n${quote.source.text}".contains(quote.text!!))
         }
     }

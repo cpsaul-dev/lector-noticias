@@ -82,10 +82,11 @@ class ContrastarContextoRobolectricTest {
     )
 
     private fun contrast(factChecks: Boolean = true) = SourceContrastBuilder.parse(
-        """{"articulo": "La ley protege a los inquilinos.", "visiones": [
-            {"idea": "El tope ya vació el mercado una vez", "quien": "Propietarios", "texto": "El límite hará que se retiren pisos.", "cambia": "La ley puede dañar a quien alquila.", "citas": [{"fuente": 2, "cita": "La patronal recurrirá la ley"}]},
-            {"idea": "Sin vivienda pública no basta", "quien": "Asociación de inquilinos", "texto": "La ley se queda corta.", "cambia": "El tope solo no arregla el problema.", "citas": [{"fuente": 3, "cita": ""}]}
-        ], "verificadores": ${if (factChecks) """[{"fuente": 8, "texto": "Circula que la ley permite ocupar pisos; es falso.", "cita": ""}]""" else "[]"}}""", sources
+        """{"debates": [{"pregunta": "¿Ayudará el tope a quien alquila?",
+            "si": [{"quien": "El Gobierno", "argumento": "Los precios dejarán de subir cada año.", "fuente": 1, "cita": "El Congreso aprobó este martes la ley de vivienda"}],
+            "no": [{"quien": "Los propietarios", "argumento": "Se retirarán pisos del mercado.", "fuente": 2, "cita": "La patronal recurrirá la ley"},
+                {"quien": "Asociación de inquilinos", "argumento": "El tope llega tarde.", "fuente": 3, "cita": ""}]
+        }], "verificadores": ${if (factChecks) """[{"fuente": 8, "texto": "Circula que la ley permite ocupar pisos; es falso.", "cita": ""}]""" else "[]"}}""", sources
     )!!.copy(origin = ExecutionTarget.CHATGPT_OAUTH)
 
     private fun related(steps: Int = 3): RelatedNews {
@@ -118,8 +119,8 @@ class ContrastarContextoRobolectricTest {
     fun contrastar_separaLoDeLaIaDeLaCitaYAbreElMedio() {
         showContrast(contrast())
         capture("90-contrastar")
-        compose.onAllNodesWithText("Escrito por la IA").assertCountEquals(3)
-        val tops = listOf("El tope ya vació el mercado una vez", "Propietarios: El límite hará que se retiren pisos.", "Qué cambia en esta noticia: La ley puede dañar a quien alquila.", "«La patronal recurrirá la ley»", "Sin vivienda pública no basta", "Verificadores")
+        compose.onAllNodesWithText("Escrito por la IA").assertCountEquals(4)
+        val tops = listOf("¿Ayudará el tope a quien alquila?", "El Gobierno", "En este artículo", "Los propietarios", "Se retirarán pisos del mercado.", "«La patronal recurrirá la ley»", "Asociación de inquilinos", "Verificadores")
             .map { compose.onNodeWithText(it, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top }
         assertEquals(tops.sorted(), tops)
         compose.onNodeWithText("«La patronal recurrirá la ley»", useUnmergedTree = true).performScrollTo().performClick()
@@ -138,10 +139,10 @@ class ContrastarContextoRobolectricTest {
     }
 
     @Test
-    fun contrastar_sinNadaQueAporteLoDice() {
-        showContrast(SourceContrast(views = emptyList(), outletsRead = 8, origin = ExecutionTarget.CHATGPT_OAUTH))
-        capture("90c-contrastar-sin-nada")
-        compose.onNodeWithText("No encontré otros puntos de vista que aporten algo: la IA leyó textos de 8 medios", substring = true).assertExists()
+    fun contrastar_sinDebateLoDice() {
+        showContrast(SourceContrast(debates = emptyList(), outletsRead = 8, origin = ExecutionTarget.CHATGPT_OAUTH))
+        capture("90c-contrastar-sin-debate")
+        compose.onNodeWithText("No encontré opiniones enfrentadas: la IA leyó textos de 8 medios", substring = true).assertExists()
         compose.onAllNodesWithText("Escrito por la IA").assertCountEquals(0)
     }
 
