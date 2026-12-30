@@ -79,14 +79,17 @@
     <string name="quick_action_translate">Traducir</string>
     <string name="action_stop_ai">Detener</string>
     <string name="ai_operation_cancelled">Operación cancelada</string>
-    <string name="contrast_title">Otros puntos de vista</string>
+    <string name="contrast_title">Opiniones enfrentadas</string>
+    <string name="contrast_yes">Sí</string>
+    <string name="contrast_no">No</string>
+    <string name="contrast_this_article">En este artículo</string>
     <string name="ai_written_label">Escrito por la IA</string>
     <string name="ai_unreadable_answer">La respuesta de la IA llegó cortada o mal formada. Inténtalo de nuevo.</string>
     <string name="contrast_verifiers_unreachable">Ahora no se pudo consultar a los verificadores.</string>
     <plurals name="contrast_nothing_different">
-        <item quantity="one">La IA leyó el texto de otro medio y no encontró puntos de vista distintos de los de este artículo.</item>
-        <item quantity="many">La IA leyó textos de %1$d medios y no encontró puntos de vista distintos de los de este artículo.</item>
-        <item quantity="other">La IA leyó textos de %1$d medios y no encontró puntos de vista distintos de los de este artículo.</item>
+        <item quantity="one">No encontré opiniones enfrentadas: la IA leyó el texto de otro medio.</item>
+        <item quantity="many">No encontré opiniones enfrentadas: la IA leyó textos de %1$d medios.</item>
+        <item quantity="other">No encontré opiniones enfrentadas: la IA leyó textos de %1$d medios.</item>
     </plurals>
     <string name="contrast_verifiers">Verificadores</string>
     <string name="factcheck_none_found">Ninguna de las verificaciones encontradas trata lo que dice este artículo. No quiere decir que esté comprobado.</string>
@@ -962,7 +965,7 @@
     <string name="chatgpt_page_ask">Preguntar</string>
     <string name="chatgpt_page_ask_sub">Respuestas sacadas del propio artículo</string>
     <string name="chatgpt_page_contrast">Contrastar</string>
-    <string name="chatgpt_page_contrast_sub">Cómo cuentan lo mismo otros medios</string>
+    <string name="chatgpt_page_contrast_sub">Quién opina lo contrario, y por qué</string>
     <string name="chatgpt_page_learn">Aprender</string>
     <string name="chatgpt_page_learn_sub">Palabras y frases explicadas mientras lees</string>
     <string name="chatgpt_page_back">Volver a D\'Voile</string>

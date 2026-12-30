@@ -1949,13 +1949,11 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                     val contrast = dev.cpsaul.noticias.ai.SourceContrastBuilder.parse(res.data, sources)
                     when {
                         contrast == null -> stop(appContext.getString(R.string.ai_unreadable_answer))
-                        contrast.isEmpty -> stop(
-                            appContext.resources.getQuantityString(R.plurals.contrast_nothing_different, outlets.size, outlets.size)
-                        )
                         else -> updateArticleAi(article.id) {
                             it.copy(
                                 isLoading = false,
                                 contrast = contrast.copy(
+                                    outletsRead = outlets.size,
                                     factCheckersReached = candidates?.reached == true, webFailed = web.isFailure, origin = res.executedOn,
                                     verifierGap = dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer.detectLanguage(article.contentMarkdown)
                                         .takeIf(dev.cpsaul.noticias.data.factcheck.VerifierCoverage::hasGap)

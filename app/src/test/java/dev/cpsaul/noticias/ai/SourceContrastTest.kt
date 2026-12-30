@@ -17,25 +17,40 @@ class SourceContrastTest {
 
     private fun parse(raw: String) = SourceContrastBuilder.parse(raw, sources)
 
+    private fun side(source: Int, quote: String = "c", argument: String = "Porque sí.") = """[{"quien": "Q$source", "argumento": "$argument", "fuente": $source, "cita": "$quote"}]"""
+    private fun debate(yes: String, no: String) = """{"debates": [{"pregunta": "¿Ayuda la ley?", "si": $yes, "no": $no}], "verificadores": []}"""
+
     @Test
-    fun everyViewKeepsItsTextAndTheOutletOfEachQuote() {
+    fun aDebateHasBothSidesWithTheirOutlet() {
         val contrast = parse(
             """```json
-            {"visiones": [{"postura": "Los caseros se oponen", "texto": "Creen que habrá menos pisos.", "citas": [{"fuente": 3, "cita": "«Habrá menos pisos»"}, {"fuente": 2, "cita": ""}]}],
+            {"debates": [{"pregunta": "¿Ayuda la ley a quien alquila?", "si": [{"quien": "El Gobierno", "argumento": "Frena las subidas.", "fuente": 1, "cita": "«Subirá menos»"}],
+             "no": [{"quien": "Los caseros", "argumento": "Habrá menos pisos.", "fuente": 3, "cita": ""}]}],
              "verificadores": [{"fuente": 4, "texto": "El verificador lo da por falso.", "cita": "No es cierto"}]}
             ```"""
         )!!
-        val view = contrast.views.single()
-        assertEquals("Los caseros se oponen" to "Creen que habrá menos pisos.", view.label to view.text)
-        assertEquals(listOf("https://m3.example/a" to "Habrá menos pisos", "https://m2.example/a" to null), view.quotes.map { it.source.url to it.text })
+        val found = contrast.debates.single()
+        assertEquals("¿Ayuda la ley a quien alquila?", found.question)
+        assertEquals(Triple("El Gobierno", "Frena las subidas.", "Subirá menos"), found.yes.single().let { Triple(it.holder, it.argument, it.quote.text) })
+        assertEquals("https://m3.example/a" to null, found.no.single().quote.let { it.source.url to it.text })
         assertEquals("Falso", contrast.factChecks.single().quote.source.verdict)
     }
 
     /** Lo decidió Saúl: la cita se enseña aunque no esté en el texto; lo comprueba quien lee, con el enlace. */
     @Test
     fun quotesAreNotChecked() {
-        val view = parse("""{"visiones": [{"postura": "x", "texto": "Dice 900 millones.", "citas": [{"fuente": 2, "cita": "frase que no está en el texto"}]}]}""")!!.views.single()
-        assertEquals("frase que no está en el texto", view.quotes.single().text)
+        assertEquals("frase que no está", parse(debate(side(2, "frase que no está"), side(3)))!!.debates.single().yes.single().quote.text)
+    }
+
+    /** 2.10.1 (Saúl): opiniones enfrentadas. Con un solo lado, o sin nadie de fuera del artículo, no hay debate. */
+    @Test
+    fun oneSideAloneIsNotADebate() {
+        assertTrue(parse(debate(side(2), "[]"))!!.isEmpty)
+        assertTrue(parse(debate(side(2), side(3, argument = "")))!!.isEmpty)
+        assertTrue(parse(debate(side(1), side(1)))!!.isEmpty)
+        // Un texto que no se mandó no tiene enlace que enseñar.
+        assertTrue(parse(debate(side(2), side(9)))!!.isEmpty)
+        assertEquals(1, parse(debate(side(1), side(3)))!!.debates.size)
     }
 
     @Test
@@ -47,21 +62,11 @@ class SourceContrastTest {
         assertNull(quote(""))
     }
 
-    /** Sin un texto que se haya mandado no hay enlace que enseñar. El artículo abierto no es otro medio. */
-    @Test
-    fun aSourceThatWasNotSentHasNoLink() {
-        val contrast = parse(
-            """{"visiones": [{"postura": "a", "texto": "t", "citas": [{"fuente": 9, "cita": "c"}]}, {"postura": "b", "texto": "t", "citas": [{"fuente": 1, "cita": "c"}]},
-            {"postura": "c", "texto": "t", "citas": []}], "verificadores": [{"fuente": 8, "texto": "t"}]}"""
-        )!!
-        assertTrue(contrast.isEmpty)
-    }
-
     @Test
     fun anAnswerThatIsNotTheJsonIsNull() {
         assertNull(parse("No encontré puntos de vista distintos."))
-        assertNull(parse("""{"visiones": [{"postura": "cortada", "texto": "sin acab"""))
-        assertTrue(parse("""{"visiones": [], "verificadores": []}""")!!.isEmpty)
+        assertNull(parse("""{"debates": [{"pregunta": "cortada", "si": "sin acab"""))
+        assertTrue(parse("""{"debates": [], "verificadores": []}""")!!.isEmpty)
     }
 
     @Test
@@ -85,6 +90,8 @@ class SourceContrastTest {
         )!!
         assertEquals(listOf("caseros ley vivienda" to "es", "housing law Spain" to "en", "Mieten" to "de"), plan.searches.map { it.query to it.language })
         assertEquals("ley vivienda", plan.factCheckQuery)
+        val abroad = SearchPlan.parse("""{"busquedas": [{"texto": "rent cap landlords", "idioma": "en", "pais": "in"}, {"texto": "loyers", "idioma": "fr", "pais": null}]}""", "es")!!
+        assertEquals(listOf("en" to "IN", "fr" to null), abroad.searches.map { it.language to it.country })
         assertNull(SearchPlan.parse("no sé", "es"))
         assertEquals("Titular de la noticia", SearchPlan.byHeadline("«Titular de la noticia»", "es").searches.single().query)
     }

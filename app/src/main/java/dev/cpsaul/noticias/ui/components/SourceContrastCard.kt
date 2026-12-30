@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -33,6 +34,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.cpsaul.noticias.R
+import dev.cpsaul.noticias.ai.ContrastSide
 import dev.cpsaul.noticias.ai.SourceContrast
 import dev.cpsaul.noticias.ai.SourceQuote
 import dev.cpsaul.noticias.ai.SourceText
@@ -43,7 +45,7 @@ import java.text.DateFormat
 import java.util.Date
 
 /**
- * «Contrastar» (2.10.0): los puntos de vista que faltan en el artículo. Cada uno tiene dos partes que no se
+ * «Contrastar» (2.10.1): un debate. La pregunta en disputa, quién contesta que sí y quién que no. Cada opinión tiene dos partes que no se
  * confunden: lo que escribe la IA, con su rótulo, y la cita del medio, con su raya, su nombre y su enlace.
  * Sobria, sin colores por medio ni etiquetas de sesgo.
  */
@@ -57,13 +59,19 @@ fun SourceContrastCard(
 ) {
     val open = { source: SourceText -> source.saved?.let(onOpenArticle) ?: onOpenUrl(source.url) }
     AiSourcesCard(stringResource(R.string.contrast_title), originLabel, modifier) {
-        contrast.views.forEachIndexed { index, view ->
-            if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            if (view.label.isNotBlank()) SectionTitle(view.label)
-            WrittenByAi(view.text)
-            view.quotes.forEach { quote -> OutletQuote(quote, onOpen = { open(quote.source) }) }
+        if (contrast.debates.isEmpty()) {
+            Text(
+                text = pluralStringResource(R.plurals.contrast_nothing_different, contrast.outletsRead, contrast.outletsRead),
+                style = MaterialTheme.typography.bodyMedium
+            )
         }
-        if (contrast.views.isNotEmpty()) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        contrast.debates.forEachIndexed { index, debate ->
+            if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            SectionTitle(debate.question)
+            DebateSide(stringResource(R.string.contrast_yes), debate.yes, open)
+            DebateSide(stringResource(R.string.contrast_no), debate.no, open)
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         SectionTitle(stringResource(R.string.contrast_verifiers))
         contrast.factChecks.forEach { check ->
             WrittenByAi(check.text)
@@ -74,9 +82,32 @@ fun SourceContrastCard(
             if (gap != null) SmallNote(stringResource(R.string.factcheck_language_gap, java.util.Locale.forLanguageTag(gap).getDisplayLanguage(androidx.compose.ui.platform.LocalConfiguration.current.locales[0])))
             else SmallNote(stringResource(if (contrast.factCheckersReached) R.string.factcheck_none_found else R.string.contrast_verifiers_unreachable))
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        if (contrast.webFailed || !contrast.isEmpty) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         if (contrast.webFailed) SmallNote(stringResource(R.string.contrast_web_failed))
-        SmallNote(stringResource(R.string.contrast_footer))
+        if (!contrast.isEmpty) SmallNote(stringResource(R.string.contrast_footer))
+    }
+}
+
+/** Un lado del debate: «Sí» o «No» y, debajo, quién lo defiende, con qué argumento y la cita. */
+@Composable
+private fun DebateSide(answer: String, sides: List<ContrastSide>, open: (SourceText) -> Unit) {
+    sides.forEach { side ->
+        Row(horizontalArrangement = Arrangement.spacedBy(Fiordo.gapSmall), verticalAlignment = Alignment.CenterVertically) {
+            Surface(shape = Fiordo.cornerSmall, color = MaterialTheme.colorScheme.secondaryContainer) {
+                Text(
+                    text = answer,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp)
+                )
+            }
+            Text(text = side.holder, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+        }
+        WrittenByAi(side.argument)
+        // Si la opinión sale del artículo que se está leyendo no hay nada que abrir.
+        OutletQuote(side.quote, onOpen = { open(side.quote.source) }.takeIf { side.quote.source.number != SourceText.OPEN })
     }
 }
 
@@ -139,14 +170,14 @@ internal fun WrittenByAi(text: String) {
 
 /** Lo que dice el medio, con sus palabras: la cita (o su titular), una raya al lado y el enlace. */
 @Composable
-internal fun OutletQuote(quote: SourceQuote, onOpen: () -> Unit) {
+internal fun OutletQuote(quote: SourceQuote, onOpen: (() -> Unit)?) {
     val line = MaterialTheme.colorScheme.primary
     Column(
         verticalArrangement = Arrangement.spacedBy(4.dp),
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = Fiordo.minTouch)
-            .clickable(role = Role.Button, onClick = onOpen)
+            .then(if (onOpen == null) Modifier else Modifier.clickable(role = Role.Button, onClick = onOpen))
             .drawBehind { drawRect(line, Offset.Zero, Size(3.dp.toPx(), size.height)) }
             .padding(start = Fiordo.gap, top = 4.dp, bottom = 4.dp)
     ) {
@@ -156,7 +187,7 @@ internal fun OutletQuote(quote: SourceQuote, onOpen: () -> Unit) {
             fontStyle = FontStyle.Italic,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        SourceLine(quote.source)
+        if (onOpen == null) SmallNote(stringResource(R.string.contrast_this_article)) else SourceLine(quote.source)
     }
 }
 

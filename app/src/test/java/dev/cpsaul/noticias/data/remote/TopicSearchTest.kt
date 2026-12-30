@@ -69,8 +69,19 @@ class TopicSearchTest {
             .findViews(searches, open, excludedDomains = setOf("uno.es"))
         assertEquals(listOf("https://a.es/1", "https://b.es/1"), found.map { it.url })
         assertEquals("Medio", found.first().author)
-        assertEquals(2, queries.size)
-        assertTrue(queries.toString(), queries.all { "after:" in it || "when:" in it })
+        // Cada búsqueda va dos veces: en los dos años anteriores, donde están los análisis, y en los días de la noticia.
+        assertEquals(4, queries.size)
+        assertEquals(2, queries.count { "after:2024-12-20 before:2026-12-20" in it })
+    }
+
+    @Test
+    fun searchesGoToTheCountryTheAiAsksFor() {
+        fun edition(language: String, country: String?) = WebNewsSearch.scopeFor(language, country).let { it.hl to it.gl }
+        assertEquals("en-IN" to "IN", edition("en", "IN"))
+        assertEquals("de" to "DE", edition("de", "DE"))
+        // Sin edición de ese país en ese idioma, la de siempre.
+        assertEquals("en-GB" to "GB", edition("en", "CN"))
+        assertEquals("es" to "ES", edition("es", null))
     }
 
     @Test
