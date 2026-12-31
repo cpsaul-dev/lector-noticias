@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Voces de Sapere: Ajustes › Voz de lectura › Voces (2.12.0) -->
+<resources>
+    <string name="voices_title">Voces</string>
+    <string name="voices_none">Elige quién te lee en español, alemán, inglés y francés.</string>
+    <string name="voices_details">Escucha una muestra antes de bajarla. Leen en el móvil, sin internet.</string>
+    <string name="voices_usual">La de siempre</string>
+    <string name="voices_usual_phone">La voz del móvil</string>
+    <string name="voices_usual_natural">Voz natural, %1$d de %2$d</string>
+    <string name="voices_other_style">Cambiar</string>
+    <string name="voices_play">Escuchar la muestra de %1$s</string>
+    <string name="voices_stop">Parar la muestra</string>
+    <string name="voices_download">Bajar a %1$s</string>
+    <string name="voices_cancel">Cancelar la descarga de %1$s</string>
+    <string name="voices_delete">Borrar a %1$s</string>
+    <string name="voices_size">Descarga de %1$s</string>
+    <string name="voices_progress">Bajando… %1$d %%</string>
+    <string name="voices_failed">No se pudo bajar. Toca la flecha para seguir por donde iba.</string>
+    <string name="voices_broken">Este móvil no puede usarla. Lee la de siempre.</string>
+    <string name="about_voices_title">Voces: Pokka y Pocket TTS</string>
+    <string name="about_voices">Motor de Sapere. Pokka, de bgub (Apache 2.0), hecho con Mimi, de Kyutai (CC BY 4.0). Pocket TTS, de Kyutai (CC BY 4.0). Julia, Teresa y Nuria son voces de ordenador que imitan a voluntarios de LibriVox (CML-TTS, CC BY 4.0), con nombres inventados. Carmen es una mezcla de voces de Pocket TTS (CC BY 4.0). Alba (Alba MacKenna), Vera y Charles (VCTK, Universidad de Edimburgo) y Daan (CML-TTS): CC BY 4.0. Marius, Estelle, Peter y Lola: CC0. Jürgen viene con Pocket TTS.</string>
+</resources>

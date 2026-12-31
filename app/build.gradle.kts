@@ -18,12 +18,15 @@ android {
   namespace = "dev.cpsaul.noticias"
   compileSdk { version = release(37) { minorApiLevel = 2 } }
 
+  // Para compilar las voces de Sapere (rust/voces).
+  ndkVersion = "28.2.13676358"
+
   defaultConfig {
     applicationId = "dev.cpsaul.noticias"
     minSdk = 34
     targetSdk = 37
-    versionCode = 125
-    versionName = "2.11.0"
+    versionCode = 126
+    versionName = "2.12.0"
     versionNameSuffix = if (stage == "final") null else "-$stage"
     buildConfigField("String", "STAGE", "\"$stage\"")
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -162,4 +165,46 @@ tasks.withType<Test>().configureEach {
     events("failed")
     exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
   }
+}
+
+/** Compila el motor de voces de Sapere (Rust). Cargo ya sabe qué está al día. Solo ARM de 64 bits: en el emulador lee la voz de siempre. */
+abstract class CargoBuild : DefaultTask() {
+  @get:Input abstract val linker: Property<String>
+  @get:Internal abstract val crate: DirectoryProperty
+  @get:OutputDirectory abstract val libraries: DirectoryProperty
+  @get:Inject abstract val exec: ExecOperations
+
+  init {
+    outputs.upToDateWhen { false }
+  }
+
+  @TaskAction
+  fun build() {
+    val target = "aarch64-linux-android"
+    val folder = crate.get().asFile
+    // Los errores de Rust llevan la ruta del código: sin esto saldría la carpeta de quien compila.
+    val home = System.getProperty("user.home")
+    val cargo = System.getenv("CARGO_HOME") ?: "$home/.cargo"
+    exec.exec {
+      workingDir = folder
+      environment("CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER", linker.get())
+      environment("CARGO_ENCODED_RUSTFLAGS", "--remap-path-prefix=$home=/home\u001f--remap-path-prefix=$cargo=/cargo")
+      commandLine("cargo", "build", "--locked", "--release", "--target", target)
+    }
+    folder.resolve("target/$target/release/libvoces.so")
+      .copyTo(libraries.get().asFile.resolve("arm64-v8a/libvoces.so"), overwrite = true)
+  }
+}
+
+val cargoBuild = tasks.register<CargoBuild>("cargoBuild") {
+  val host = if (System.getProperty("os.name").startsWith("Mac")) "darwin-x86_64" else "linux-x86_64"
+  linker = androidComponents.sdkComponents.ndkDirectory.map {
+    it.file("toolchains/llvm/prebuilt/$host/bin/aarch64-linux-android34-clang").asFile.path
+  }
+  crate = rootProject.layout.projectDirectory.dir("rust/voces")
+  libraries = layout.buildDirectory.dir("rust")
+}
+
+androidComponents.onVariants { variant ->
+  variant.sources.jniLibs?.addGeneratedSourceDirectory(cargoBuild, CargoBuild::libraries)
 }

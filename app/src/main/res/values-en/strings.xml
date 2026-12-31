@@ -621,7 +621,7 @@
     <string name="natural_voice_section">Reading voice</string>
     <string name="continuous_listening_title">Continuous listening</string>
     <string name="continuous_listening_desc">When an article ends in Listen, the next one in the list plays.</string>
-    <string name="natural_voice_title">Natural voice</string>
+    <string name="natural_voice_title">Usual natural voice</string>
     <string name="natural_voice_not_installed">Offline neural voice in German, Spanish and 29 more languages. About a %1$d MB download.</string>
     <string name="natural_voice_downloading">Downloading…</string>
     <string name="natural_voice_downloading_percent">Downloading… %1$d %%</string>
@@ -631,9 +631,6 @@
     <string name="natural_voice_failed">Could not get it ready. Tap Download to retry; meanwhile the phone voice is used.</string>
     <string name="natural_voice_download">Download</string>
     <string name="natural_voice_cancel">Cancel</string>
-    <string name="natural_voice_try">Try</string>
-    <string name="natural_voice_speaker">Voice %1$d of %2$d</string>
-    <string name="natural_voice_speaker_hint">Tap to switch voice and hear it.</string>
     <string name="natural_voice_delete">Delete natural voice</string>
     <string name="natural_voice_delete_sub">Frees about %1$d MB. The phone voice comes back.</string>
     <string name="natural_voice_about_title">How it works</string>

@@ -22,3 +22,7 @@
 -dontwarn org.apache.commons.lang3.**
 -dontwarn org.apache.commons.io.**
 -dontwarn org.apache.commons.codec.**
+
+# Voces de Sapere: el motor de Rust busca estas clases y sus funciones por el nombre.
+-keep class dev.cpsaul.noticias.learning.audio.NativeSpeech { *; }
+-keep class dev.cpsaul.noticias.learning.audio.NativeSpeech$Sink { *; }

@@ -182,8 +182,8 @@ class LearningAudioController(context: Context) {
     @Volatile
     private var lastVoiceCountry: String? = null
 
-    /** Voz natural de la app (Supertonic); si no está bajada o activada, se usa la del sistema. */
-    private val naturalVoice = NaturalVoice.get(appContext)
+    /** Voces de la app (Sapere y Supertonic); si no hay ninguna para el idioma, se usa la del sistema. */
+    private val naturalVoice = AppVoice.get(appContext)
 
     /** Avisos de la voz natural, con los mismos ids de trozo que el motor del sistema. */
     private val naturalListener = object : NaturalVoice.Listener {
@@ -364,6 +364,7 @@ class LearningAudioController(context: Context) {
         val clamped = rate.coerceIn(0.6f, 1.6f)
         _state.update { it.copy(speechRate = clamped) }
         tts?.setSpeechRate(clamped * NATURAL_RATE_FACTOR)
+        naturalVoice.setRate(clamped)
     }
 
     /** Cambia el modo karaoke. El bucle empieza a 0,8×, que es más fácil de imitar. */
@@ -417,7 +418,7 @@ class LearningAudioController(context: Context) {
             naturalVoice.speakOnce(
                 SpeechText.normalizeForSpeech(word, langCode),
                 langCode,
-                (rateOverride ?: _state.value.speechRate).coerceIn(0.5f, 2.0f) * NATURAL_RATE_FACTOR
+                (rateOverride ?: _state.value.speechRate).coerceIn(0.5f, 2.0f)
             )
             return
         }
@@ -594,7 +595,7 @@ class LearningAudioController(context: Context) {
                 base = base,
                 parts = parts,
                 langCode = lang,
-                rate = st.speechRate * NATURAL_RATE_FACTOR,
+                rate = st.speechRate,
                 volume = if (silent) 0f else 1f,
                 listener = naturalListener,
                 prefetchNext = if (st.karaokeMode == KaraokeMode.LOOP) parts else next

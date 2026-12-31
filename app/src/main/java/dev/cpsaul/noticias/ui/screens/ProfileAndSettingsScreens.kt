@@ -1873,6 +1873,14 @@ fun AboutScreen(onBack: () -> Unit) {
                         title = "ML Kit Translation (Google Translate)",
                         subtitle = stringResource(R.string.about_mlkit)
                     )
+                    SettingsDivider()
+                    SettingsRow(
+                        icon = Icons.Default.Build,
+                        iconContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        iconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        title = stringResource(R.string.about_voices_title),
+                        subtitle = stringResource(R.string.about_voices)
+                    )
                 }
             }
         }

@@ -16,12 +16,16 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import dev.cpsaul.noticias.R
 import dev.cpsaul.noticias.learning.audio.NaturalVoice
 import dev.cpsaul.noticias.learning.audio.NaturalVoiceStatus
+import dev.cpsaul.noticias.learning.audio.SapereVoices
 import dev.cpsaul.noticias.learning.engine.NaturalVoicePlan
 import dev.cpsaul.noticias.ui.components.SettingsDivider
 import dev.cpsaul.noticias.ui.components.SettingsGroup
@@ -30,10 +34,7 @@ import dev.cpsaul.noticias.ui.components.SettingsSectionLabel
 
 const val CONTINUOUS_LISTENING_TAG = "continuous_listening"
 
-/** Frase de prueba de la voz: alemán de Austria, que es lo que más se escucha en Pulse. */
-private const val PREVIEW_DE = "Guten Morgen aus Wien. So klingt die neue Stimme beim Vorlesen der Nachrichten."
-
-/** Sección «Voz de lectura» de Ajustes: bajar, activar, elegir y borrar la voz natural. */
+/** Sección «Voz de lectura» de Ajustes: elegir voces por idioma y bajar, activar o borrar la natural de siempre. */
 fun LazyListScope.naturalVoiceSettingsItem(
     continuousListening: Boolean = true,
     onSetContinuousListening: ((Boolean) -> Unit)? = null
@@ -50,6 +51,10 @@ fun NaturalVoiceSettings(
     val voice = remember { NaturalVoice.get(context) }
     val state by voice.state.collectAsState()
     val status = state.status
+    val sapere = remember { SapereVoices.get(context) }
+    val sapereState by sapere.state.collectAsState()
+    var isPickerOpen by rememberSaveable { mutableStateOf(false) }
+    if (isPickerOpen) VoicePickerSheet(onDismiss = { isPickerOpen = false })
 
     SettingsSectionLabel(stringResource(R.string.natural_voice_section))
     SettingsGroup {
@@ -72,6 +77,17 @@ fun NaturalVoiceSettings(
             )
             SettingsDivider()
         }
+        // Las voces de Sapere, una por idioma (2.12.0).
+        SettingsRow(
+            icon = Icons.Default.RecordVoiceOver,
+            iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+            iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            title = stringResource(R.string.voices_title),
+            subtitle = chosenVoicesText(sapereState) ?: stringResource(R.string.voices_none),
+            showChevron = true,
+            onClick = { isPickerOpen = true }
+        )
+        SettingsDivider()
         val subtitle = when (status) {
             NaturalVoiceStatus.NotInstalled -> stringResource(R.string.natural_voice_not_installed, NaturalVoicePlan.APPROX_DOWNLOAD_MB)
             is NaturalVoiceStatus.Downloading -> status.percent?.let { stringResource(R.string.natural_voice_downloading_percent, it) }
@@ -84,9 +100,9 @@ fun NaturalVoiceSettings(
         val installed = status == NaturalVoiceStatus.Ready || status == NaturalVoiceStatus.Loading ||
             status == NaturalVoiceStatus.Installed
         SettingsRow(
-            icon = Icons.Default.RecordVoiceOver,
-            iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
-            iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            icon = Icons.AutoMirrored.Filled.VolumeUp,
+            iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+            iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
             title = stringResource(R.string.natural_voice_title),
             subtitle = subtitle,
             trailing = {
@@ -101,25 +117,6 @@ fun NaturalVoiceSettings(
                 }
             }
         )
-        if (status == NaturalVoiceStatus.Ready) {
-            SettingsDivider()
-            SettingsRow(
-                icon = Icons.AutoMirrored.Filled.VolumeUp,
-                iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                title = stringResource(R.string.natural_voice_speaker, state.speaker + 1, NaturalVoicePlan.SPEAKERS),
-                subtitle = stringResource(R.string.natural_voice_speaker_hint),
-                onClick = {
-                    voice.setSpeaker((state.speaker + 1) % NaturalVoicePlan.SPEAKERS)
-                    voice.speakOnce(PREVIEW_DE, "de", 0.92f)
-                },
-                trailing = {
-                    TextButton(onClick = { voice.speakOnce(PREVIEW_DE, "de", 0.92f) }) {
-                        Text(stringResource(R.string.natural_voice_try), maxLines = 1)
-                    }
-                }
-            )
-        }
         if (installed || status is NaturalVoiceStatus.Failed) {
             SettingsDivider()
             SettingsRow(
