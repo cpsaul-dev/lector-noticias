@@ -53,4 +53,15 @@ class PortadaPodcastTest {
     fun noStoriesNoAudio() {
         assertTrue(PortadaPodcast.build(emptyList(), "es", phrases, detect).isEmpty())
     }
+
+    @Test
+    fun anteriorVuelveAlPrincipioDeLaNoticiaYLuegoALaDeAntes() {
+        fun line(id: String, story: Int) = PodcastLine(id, id, "es", story)
+        val lines = listOf(
+            line("intro", -1), line("s0-h", 0), line("s0-t", 0), line("s0-x", 0), line("s1-h", 1), line("s1-t", 1), line("s1-x", 1), line("outro", -1)
+        )
+        assertEquals(4, PortadaPodcast.previousStoryStart(lines, 6))
+        assertEquals(1, PortadaPodcast.previousStoryStart(lines, 4))
+        assertEquals(0, PortadaPodcast.previousStoryStart(lines, 1))
+    }
 }

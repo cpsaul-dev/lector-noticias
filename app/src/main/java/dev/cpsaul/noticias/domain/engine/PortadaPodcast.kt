@@ -24,7 +24,7 @@ data class PodcastPhrases(
  */
 object PortadaPodcast {
     const val AUDIO_ID = "portada-audio"
-    const val MAX_STORIES = 6
+    const val MAX_STORIES = PodcastPicker.MAX_NEWS
     private const val MAX_TEXT = 420
 
     fun build(
@@ -59,6 +59,14 @@ object PortadaPodcast {
         val story = lines.getOrNull(current)?.storyIndex ?: return null
         val idx = lines.indexOfFirst { it.storyIndex > story }
         return idx.takeIf { it >= 0 }
+    }
+
+    /** Primera línea de la historia que suena o, si ya va por ella, de la anterior. */
+    fun previousStoryStart(lines: List<PodcastLine>, current: Int): Int {
+        val story = lines.getOrNull(current)?.storyIndex ?: return 0
+        val start = if (story >= 0) lines.indexOfFirst { it.storyIndex == story } else lines.indexOfFirst { it.storyIndex >= 0 }
+        if (current > start + 1) return start.coerceAtLeast(0)
+        return lines.indexOfFirst { it.storyIndex == story - 1 }.takeIf { story > 0 && it >= 0 } ?: 0
     }
 
     /**

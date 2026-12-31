@@ -140,9 +140,8 @@ class InterfaceRulesTest {
         val reader = files.first { it.name == "NewsScreens.kt" }.readText()
         val bar = reader.substring(reader.indexOf("private fun ReaderTopBar("), reader.indexOf("const val READER_LISTEN_TAG"))
         assertTrue("La barra del lector no lleva iconos", !bar.contains("Icon(") && !bar.contains("Icons."))
-        val listen = files.first { it.name == "PortadaAudioStrip.kt" }.readText()
-        val listenButton = listen.substring(listen.indexOf("fun PortadaListenButton("), listen.indexOf("fun PortadaAudioStrip("))
-        assertTrue("«Escuchar» de Portada es un icono", listenButton.contains("HeaderIconAction(") && listenButton.contains("Icons.Outlined.Headphones"))
+        val listen = files.first { it.name == "PodcastButton.kt" }.readText()
+        assertTrue("«Escuchar» de la cabecera es un icono", listen.contains("HeaderIconAction(") && listen.contains("Icons.Outlined.Headphones"))
         val actions = files.first { it.name == "EditorialTextAction.kt" }.readText()
         assertTrue("Los iconos de la cabecera tocan en 48 dp", actions.substringAfter("fun HeaderIconAction(").contains(".size(Fiordo.minTouch)"))
     }

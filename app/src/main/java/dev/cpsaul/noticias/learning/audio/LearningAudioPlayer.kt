@@ -1,20 +1,16 @@
 package dev.cpsaul.noticias.learning.audio
 
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
-import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
-import android.os.Binder
-import android.os.IBinder
+import android.os.PowerManager
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
-import dev.cpsaul.noticias.R
+import dev.cpsaul.noticias.domain.engine.PortadaPodcast
 import dev.cpsaul.noticias.learning.engine.KaraokeMode
 import dev.cpsaul.noticias.learning.engine.KaraokeTiming
 import dev.cpsaul.noticias.learning.engine.ReadAlong
@@ -24,10 +20,6 @@ import dev.cpsaul.noticias.learning.engine.SpeechText
 import dev.cpsaul.noticias.learning.engine.VariantChunker
 import dev.cpsaul.noticias.learning.model.AlignedSentence
 import dev.cpsaul.noticias.learning.model.BimodalMode
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -74,6 +66,10 @@ data class PlaybackUiState(
     /** Cuántas veces se ha leído un artículo hasta el final (sube en 1 al acabar): «Lectura continua». */
     val finishedCount: Int = 0
 ) {
+    /** «Escuchar», el pódcast o los titulares: lo que se oye seguido, sin mirar la pantalla. */
+    val isPodcast: Boolean
+        get() = totalItems > 0 && (sourceKey == LearningAudioController.PODCAST_SOURCE || sourceKey == PortadaPodcast.AUDIO_ID)
+
     /**
      * Lo que necesita el lector de [readerArticleId] (1.37.0). Si suena otra cosa, sin la frase ni la
      * palabra del momento: cambian varias veces por segundo y repintaban artículos que no suenan.
@@ -138,10 +134,45 @@ class LearningAudioController(context: Context) {
     private val focusRequest: AudioFocusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
         .setAudioAttributes(audioAttributes)
         .setOnAudioFocusChangeListener { change ->
-            // Una llamada u otra app con sonido pausa la lectura.
-            if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) pause()
+            when (change) {
+                AudioManager.AUDIOFOCUS_LOSS -> pause()
+                // Una llamada o un aviso: se para un momento y el pódcast sigue solo al acabar.
+                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> if (_state.value.isPlaying) {
+                    val resumeLater = _state.value.isPodcast
+                    if (resumeLater) pause(keepFocus = true) else pause()
+                    isInterrupted = resumeLater
+                }
+                AudioManager.AUDIOFOCUS_GAIN -> if (isInterrupted) play()
+            }
         }
         .build()
+
+    /** Otra app tiene el sonido un momento: al devolverlo, se sigue. */
+    @Volatile
+    private var isInterrupted = false
+
+    /** La voz natural se genera también con la pantalla apagada: sin esto, el móvil se dormía entre frases. */
+    private val wakeLock = appContext.getSystemService(PowerManager::class.java)
+        .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "dvoile:escuchar")
+        .apply { setReferenceCounted(false) }
+
+    /** Auriculares desconectados: se pausa, para que no suene por el altavoz. */
+    private val unplugged = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = pause()
+    }
+    private val isWatchingUnplug = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    private fun holdDevice() {
+        runCatching { wakeLock.acquire(MAX_LISTENING_MS) }
+        if (isWatchingUnplug.compareAndSet(false, true)) {
+            runCatching { appContext.registerReceiver(unplugged, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)) }
+        }
+    }
+
+    private fun releaseDevice() {
+        runCatching { if (wakeLock.isHeld) wakeLock.release() }
+        if (isWatchingUnplug.compareAndSet(true, false)) runCatching { appContext.unregisterReceiver(unplugged) }
+    }
 
     internal fun forgetChosenVoices() {
         synchronized(voiceByLang) { voiceByLang.clear() }
@@ -255,6 +286,11 @@ class LearningAudioController(context: Context) {
     }
 
     private fun handleDone(utteranceId: String) {
+        if (utteranceId == leadInId) {
+            leadInId = null
+            if (_state.value.isPlaying) speakCurrent()
+            return
+        }
         // Solo avanza la frase actual (no una palabra suelta ni una frase ya interrumpida).
         if (utteranceId == currentUtteranceId) {
             if (utteranceId.startsWith("sent_") && utteranceStartedAt > 0L) {
@@ -404,19 +440,37 @@ class LearningAudioController(context: Context) {
         )
     }
 
-    fun play() {
+    /** Silencio que se está oyendo antes de la primera frase (ver [play]). */
+    @Volatile
+    private var leadInId: String? = null
+
+    /** [leadInMs]: silencio antes de empezar, para separar una noticia de la anterior. */
+    fun play(leadInMs: Long = 0L) {
         if (playlist.isEmpty() || !(_state.value.isTtsReady || naturalVoice.canSpeak(l2Lang))) return
         alternatingStep = 0
         chunkStep = 0
         runCatching { audioManager?.requestAudioFocus(focusRequest) }
+        isInterrupted = false
+        holdDevice()
         startBackgroundService()
         _state.update { it.copy(isPlaying = true) }
+        if (leadInMs > 0L && startLeadIn(leadInMs)) return
         speakCurrent()
+    }
+
+    private fun startLeadIn(millis: Long): Boolean {
+        val engine = tts?.takeIf { _state.value.isTtsReady } ?: return false
+        val id = "lead_${System.nanoTime()}"
+        leadInId = id
+        if (engine.playSilentUtterance(millis, TextToSpeech.QUEUE_FLUSH, id) == TextToSpeech.SUCCESS) return true
+        leadInId = null
+        return false
     }
 
     /** Para la lectura y descarga el artículo: el minirreproductor desaparece. */
     fun stop() {
         pause()
+        onPlaybackStopped()
         playlist = emptyList()
         _state.update {
             it.copy(
@@ -432,13 +486,25 @@ class LearningAudioController(context: Context) {
         }
     }
 
-    fun pause() {
+    fun pause() = pause(keepFocus = false)
+
+    private fun pause(keepFocus: Boolean) {
+        isInterrupted = false
+        leadInId = null
         currentUtteranceId = null
         currentPartsBase = null
         tts?.stop()
         naturalVoice.stop()
         _state.update { it.copy(isPlaying = false, isRepeatGap = false, spokenWordStart = -1, spokenWordEnd = -1) }
-        onPlaybackStopped()
+        when {
+            // El pódcast en pausa se queda en la pantalla de bloqueo, para seguir desde ahí.
+            !_state.value.isPodcast -> onPlaybackStopped()
+            keepFocus -> releaseDevice()
+            else -> {
+                releaseDevice()
+                runCatching { audioManager?.abandonAudioFocusRequest(focusRequest) }
+            }
+        }
     }
 
     fun nextSentence() {
@@ -485,6 +551,7 @@ class LearningAudioController(context: Context) {
     }
 
     private fun speakCurrent() {
+        leadInId = null
         val st = _state.value
         val item = playlist.getOrNull(st.currentIndex) ?: return
         val (fullText, lang) = utteranceFor(st.bimodalMode, item, alternatingStep, l1Lang, l2Lang)
@@ -715,14 +782,14 @@ class LearningAudioController(context: Context) {
 
     private fun startBackgroundService() {
         // Servicio en primer plano para que Android no corte la lectura con la pantalla apagada.
-        runCatching {
-            appContext.startForegroundService(Intent(appContext, LearningPlaybackService::class.java))
-        }
+        LearningPlaybackService.start(appContext)
     }
 
-    private fun onPlaybackStopped() {
+    /** Se acabó de escuchar: suelta el sonido, el móvil y la notificación. */
+    internal fun onPlaybackStopped() {
+        releaseDevice()
         runCatching { audioManager?.abandonAudioFocusRequest(focusRequest) }
-        runCatching { appContext.stopService(Intent(appContext, LearningPlaybackService::class.java)) }
+        LearningPlaybackService.finish()
     }
 
     fun release() {
@@ -767,10 +834,11 @@ class LearningAudioController(context: Context) {
             return if (idx < 0) 1.0f else SPEECH_RATES[(idx + 1) % SPEECH_RATES.size]
         }
 
-        /** Lo usa la notificación para pausar la lectura. */
-        internal fun pauseActive() {
-            activeInstance?.get()?.pause()
-        }
+        /** Fuente de lo que suena con «Escuchar» y con el pódcast de noticias completas. */
+        const val PODCAST_SOURCE = "podcast"
+
+        /** Tope del bloqueo de suspensión, por si algo no lo suelta. */
+        private const val MAX_LISTENING_MS = 6 * 60 * 60_000L
 
         /** Frases del artículo original tal como se ven en el lector, con ids `s_<párrafo>_<frase>`. */
         fun originalSentences(contentMarkdown: String, title: String, locale: Locale): List<AlignedSentence> {
@@ -848,82 +916,5 @@ class LearningAudioController(context: Context) {
                 }
             }
         }
-    }
-}
-
-/**
- * Servicio en primer plano `mediaPlayback` para reproducción continua de artículos offline (§13).
- */
-class LearningPlaybackService : Service() {
-    private val binder = LocalBinder()
-    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-
-    inner class LocalBinder : Binder() {
-        fun service(): LearningPlaybackService = this@LearningPlaybackService
-    }
-
-    override fun onBind(intent: Intent?): IBinder = binder
-
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        ensureNotificationChannel()
-        val notification = buildNotification()
-        runCatching {
-            startForeground(NOTIFICATION_ID, notification, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
-        }
-        if (intent?.action == ACTION_PAUSE) {
-            LearningAudioController.pauseActive()
-            stopSelf()
-        }
-        return START_NOT_STICKY
-    }
-
-    private fun ensureNotificationChannel() {
-        val nm = getSystemService(NotificationManager::class.java)
-        if (nm.getNotificationChannel(CHANNEL_ID) == null) {
-            nm.createNotificationChannel(
-                NotificationChannel(
-                    CHANNEL_ID,
-                    getString(R.string.learning_audio_channel),
-                    NotificationManager.IMPORTANCE_LOW
-                )
-            )
-        }
-    }
-
-    private fun buildNotification(): Notification {
-        val builder = Notification.Builder(this, CHANNEL_ID)
-        val openApp = packageManager.getLaunchIntentForPackage(packageName)?.let { launch ->
-            PendingIntent.getActivity(this, 0, launch, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        }
-        val pauseIntent = PendingIntent.getService(
-            this,
-            1,
-            Intent(this, LearningPlaybackService::class.java).setAction(ACTION_PAUSE),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
-        val pauseAction = Notification.Action.Builder(
-            android.graphics.drawable.Icon.createWithResource(this, android.R.drawable.ic_media_pause),
-            getString(R.string.audio_pause),
-            pauseIntent
-        ).build()
-        return builder
-            .setContentTitle(getString(R.string.app_name))
-            .setContentText(getString(R.string.learning_audio_playing))
-            .setSmallIcon(android.R.drawable.ic_media_play)
-            .setOngoing(true)
-            .apply { if (openApp != null) setContentIntent(openApp) }
-            .addAction(pauseAction)
-            .build()
-    }
-
-    override fun onDestroy() {
-        serviceScope.cancel()
-        super.onDestroy()
-    }
-
-    companion object {
-        private const val CHANNEL_ID = "pulse_learning_playback"
-        const val ACTION_PAUSE = "dev.cpsaul.noticias.audio.PAUSE"
-        private const val NOTIFICATION_ID = 4201
     }
 }

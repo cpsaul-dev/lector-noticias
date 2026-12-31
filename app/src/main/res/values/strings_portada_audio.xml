@@ -1,17 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 1.18.0: resumen hablado de Portada. Archivo aparte para no chocar con otros cambios. -->
+<!-- Pódcast de noticias: titulares (1.18.0) y noticias completas (2.11.0). -->
 <resources>
-    <plurals name="portada_audio_intro">
-        <item quantity="one">Portada de D\'Voile, %1$s. Hoy, %2$d historia.</item>
-        <item quantity="other">Portada de D\'Voile, %1$s. Hoy, %2$d historias.</item>
+    <plurals name="podcast_headlines_intro">
+        <item quantity="one">%1$s, %2$s. Una noticia.</item>
+        <item quantity="other">%1$s, %2$s. %3$d noticias.</item>
     </plurals>
-    <string name="portada_audio_story">Historia %1$d de %2$d, de %3$s.</string>
-    <string name="portada_audio_story_no_source">Historia %1$d de %2$d.</string>
+    <string name="portada_audio_story">Noticia %1$d de %2$d, de %3$s.</string>
+    <string name="portada_audio_story_no_source">Noticia %1$d de %2$d.</string>
     <string name="portada_audio_outro">Eso es todo por ahora.</string>
-    <string name="portada_audio_empty">Aún no hay historias en Portada para escuchar.</string>
-    <string name="portada_audio_listen">Escuchar Portada</string>
-    <string name="portada_audio_pause">Pausar Portada</string>
-    <string name="portada_audio_title">Portada en audio</string>
-    <string name="portada_audio_next">Siguiente historia</string>
-    <string name="portada_audio_stop">Dejar de escuchar</string>
+    <string name="podcast_listen">Escuchar noticias</string>
+    <string name="podcast_pause">Pausar</string>
+    <string name="podcast_headlines">Titulares</string>
+    <string name="podcast_headlines_desc">Lo principal de cada noticia</string>
+    <string name="podcast_headlines_of">Titulares de %1$s</string>
+    <string name="podcast_full">Noticias completas</string>
+    <string name="podcast_full_desc">Enteras, una detrás de otra</string>
+    <string name="podcast_from">De %1$s.</string>
+    <string name="podcast_empty">Aquí no hay noticias en %1$s para escuchar.</string>
+    <string name="podcast_previous">Noticia anterior</string>
+    <string name="podcast_speed">Velocidad</string>
+    <string name="podcast_sleep">Parar solo</string>
+    <string name="podcast_sleep_minutes">%1$d min</string>
+    <string name="podcast_sleep_end">Al acabar esta noticia</string>
 </resources>

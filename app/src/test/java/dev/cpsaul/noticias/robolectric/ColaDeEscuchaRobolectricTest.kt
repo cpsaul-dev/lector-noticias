@@ -62,7 +62,7 @@ import java.io.File
 /** 2.1.0: la hoja de la cola, en claro y en oscuro. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(qualifiers = "es-w411dp-h500dp-xxhdpi")
+@Config(qualifiers = "es-w411dp-h640dp-xxhdpi")
 class HojaDeColaRobolectricTest {
 
     @get:Rule
@@ -84,7 +84,12 @@ class HojaDeColaRobolectricTest {
                         onPlay = {},
                         onMoveUp = {},
                         onRemove = { removed += it },
-                        onClear = {}
+                        onClear = {},
+                        controls = dev.cpsaul.noticias.ui.components.ListenControls(
+                            speechRate = 1f,
+                            sleepTimer = dev.cpsaul.noticias.learning.audio.SleepTimer.Minutes(30),
+                            onPrevious = {}, onNext = {}, onSetSpeed = {}, onSetSleepTimer = {}
+                        )
                     )
                 }
             }
