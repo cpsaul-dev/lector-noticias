@@ -100,7 +100,6 @@ import dev.cpsaul.noticias.sync.PeriodicSyncWorker
 import dev.cpsaul.noticias.ui.components.MainHeader
 import dev.cpsaul.noticias.ui.components.NavDestination
 import dev.cpsaul.noticias.ui.components.PillNavigationBar
-import dev.cpsaul.noticias.ui.components.isPortadaAudio
 import dev.cpsaul.noticias.ui.screens.AboutScreen
 import dev.cpsaul.noticias.ui.screens.ArticleDetailScreen
 import dev.cpsaul.noticias.ui.screens.BriefingScreen
@@ -1005,13 +1004,11 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
     val audioLoaded = playback.totalItems > 0
     val articlesById = remember(uiState.articles) { uiState.articles.associateBy { it.id } }
     val queuedArticles = remember(uiState.listenQueue, articlesById) { uiState.listenQueue.mapNotNull { articlesById[it] } }
-    // Con algo cargado o en cola hay barra, salvo donde ya están sus controles: en el propio artículo
-    // (la píldora) y, si es el resumen de Portada, en Portada (su tira).
+    // Con algo cargado o en cola hay barra, salvo en el propio artículo, donde está la píldora.
     val hasListening = audioLoaded || queuedArticles.isNotEmpty()
-    val portadaAudio = playback.isPortadaAudio()
+    val headlines = uiState.listenHeadlines.takeIf { audioLoaded }
     val showNowPlaying = hasListening && when {
         currentRoute is AppRoute.ArticleDetail -> !readerCovered && !(audioLoaded && readerShownId == playback.articleId)
-        currentRoute == AppRoute.Home -> !(portadaAudio && selectedTab == 0)
         else -> true
     }
     val nowPlayingInset = if (hasListening) dev.cpsaul.noticias.ui.components.NOW_PLAYING_HEIGHT + 8.dp else 0.dp
@@ -1680,7 +1677,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
         }
 
         val listeningTitle = when {
-            portadaAudio -> stringResource(R.string.portada_audio_title)
+            headlines != null -> dev.cpsaul.noticias.learning.audio.ListeningSession.headlinesTitle(LocalContext.current, headlines)
             audioLoaded -> articlesById[playback.articleId]?.title.orEmpty()
             else -> null
         }
@@ -1691,7 +1688,9 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                 isPlaying = playback.isPlaying,
                 sentence = playback.currentIndex,
                 sentences = playback.totalItems,
-                queued = queuedArticles.size
+                queued = queuedArticles.size,
+                isLoaded = audioLoaded,
+                hasNext = queuedArticles.isNotEmpty() || headlines != null
             )
             var lastShown by remember { mutableStateOf(now) }
             if (showNowPlaying && lastShown != now) lastShown = now
@@ -1711,8 +1710,8 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                     onOpen = {
                         val id = if (audioLoaded) playback.articleId else queuedArticles.firstOrNull()?.id
                         when {
-                            portadaAudio -> {
-                                selectedTab = 0
+                            headlines != null -> {
+                                selectedTab = if (headlines.isPortada) 0 else 1
                                 currentRoute = AppRoute.Home
                             }
                             id == null || id !in articlesById -> Unit
@@ -1731,7 +1730,7 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                         }
                     },
                     onOpenQueue = { showListenQueue = true },
-                    onNext = viewModel::playNextInListenQueue,
+                    onNext = viewModel::playNextNews,
                     onClose = viewModel::closeListening
                 )
             }
@@ -1748,7 +1747,16 @@ private fun PulsoAppShell(viewModel: NewsViewModel) {
                 onMoveUp = viewModel::moveUpInListenQueue,
                 onRemove = viewModel::toggleInListenQueue,
                 onClear = viewModel::clearListenQueue,
-                onDismiss = { showListenQueue = false }
+                onDismiss = { showListenQueue = false },
+                controls = dev.cpsaul.noticias.ui.components.ListenControls(
+                    speechRate = playback.speechRate,
+                    sleepTimer = uiState.sleepTimer,
+                    onPrevious = viewModel::playPreviousNews,
+                    onNext = viewModel::playNextNews,
+                    onSetSpeed = viewModel::setAudioSpeed,
+                    onSetSleepTimer = viewModel::setSleepTimer,
+                    canStopAtEnd = headlines == null
+                ).takeIf { audioLoaded }
             )
         }
     }
@@ -1818,8 +1826,18 @@ private fun HomeTabScaffold(
         }
     }
 
+    // El pódcast es de lo que se ve: Portada o la categoría abierta en Artículos.
+    fun startPodcast(page: Int, full: Boolean) {
+        val place = if (page == 0) {
+            dev.cpsaul.noticias.domain.engine.PodcastPlace.PORTADA
+        } else {
+            dev.cpsaul.noticias.domain.engine.PodcastPlace(false, sections.getOrNull(sectionPagerState.settledPage))
+        }
+        viewModel.startPodcast(place, full)
+    }
+
     @Composable
-    fun pageHeader(title: String, showBrand: Boolean = false, listenPortada: Boolean = false, showSearch: Boolean = true) {
+    fun pageHeader(title: String, showBrand: Boolean = false, podcastPage: Int? = null, showSearch: Boolean = true) {
         MainHeader(
             title = title,
             showBrand = showBrand,
@@ -1830,12 +1848,13 @@ private fun HomeTabScaffold(
             isSyncing = uiState.isSyncing,
             syncProgress = { syncProgress.value },
             // 1.32.0: iconos de trazo fino (auriculares, lupa) y Perfil con tu foto en círculo.
-            // 1.18.0: en Portada, «Escuchar» el resumen hablado (tipo pódcast), a la izquierda.
+            // 2.11.0: en Portada y Artículos, escuchar las noticias seguidas, a la izquierda.
             leadingActions = {
-                if (listenPortada) {
-                    dev.cpsaul.noticias.ui.components.PortadaListenButton(
+                if (podcastPage != null) {
+                    dev.cpsaul.noticias.ui.components.PodcastButton(
                         playback = uiState.playbackState,
-                        onToggle = viewModel::togglePortadaAudio
+                        onPause = viewModel::pauseArticleAudio,
+                        onStart = { full -> startPodcast(podcastPage, full) }
                     )
                 }
             },
@@ -1889,10 +1908,11 @@ private fun HomeTabScaffold(
                     syncProgress = { syncProgress.value },
                     modifier = Modifier.padding(top = innerPadding.calculateTopPadding()),
                     actions = {
-                        dev.cpsaul.noticias.ui.components.PortadaListenSlot(
-                            visible = pagerState.targetPage == 0,
+                        dev.cpsaul.noticias.ui.components.PodcastSlot(
+                            visible = pagerState.targetPage != LEARN_TAB,
                             playback = uiState.playbackState,
-                            onToggle = viewModel::togglePortadaAudio
+                            onPause = viewModel::pauseArticleAudio,
+                            onStart = { full -> startPodcast(pagerState.targetPage, full) }
                         )
                         dev.cpsaul.noticias.ui.components.HeaderIconAction(
                             icon = Icons.Outlined.Search,
@@ -1932,15 +1952,7 @@ private fun HomeTabScaffold(
                                     bottomPadding = bottomPadding,
                                     modifier = contentModifier,
                                     header = {
-                                        androidx.compose.foundation.layout.Column {
-                                            if (!topTabs) pageHeader(title, showBrand = true, listenPortada = true, showSearch = false)
-                                            dev.cpsaul.noticias.ui.components.PortadaAudioStrip(
-                                                playback = uiState.playbackState,
-                                                onToggle = viewModel::togglePortadaAudio,
-                                                onNext = viewModel::nextPortadaStory,
-                                                onStop = viewModel::stopPortadaAudio
-                                            )
-                                        }
+                                        if (!topTabs) pageHeader(title, showBrand = true, podcastPage = 0, showSearch = false)
                                     },
                                     onDeleteArticle = viewModel::deleteArticle,
                                     stories = uiState.briefingStories,
@@ -1974,7 +1986,7 @@ private fun HomeTabScaffold(
                                     onAddFeed = viewModel::addFeed,
                                     bottomPadding = bottomPadding,
                                     modifier = contentModifier.nestedScroll(sectionGate.connection),
-                                    header = { if (!topTabs) pageHeader(title, showBrand = true) },
+                                    header = { if (!topTabs) pageHeader(title, showBrand = true, podcastPage = 1) },
                                     pagerState = sectionPagerState,
                                     feedCategoriesById = feedCategoriesById,
                                     articleSections = uiState.articleSections,

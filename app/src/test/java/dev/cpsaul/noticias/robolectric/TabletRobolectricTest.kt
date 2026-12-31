@@ -183,7 +183,7 @@ class TabletRobolectricTest {
         val labels = listOf(
             text(R.string.nav_briefing), text(R.string.feed_all_categories), POLITICS, ECONOMY, text(R.string.nav_learn)
         )
-        val listen = hasContentDescription(text(R.string.portada_audio_listen))
+        val listen = hasContentDescription(text(R.string.podcast_listen))
         fun positions() = labels.map { topTab(it).getUnclippedBoundsInRoot() } +
             compose.onNode(hasTestTag(HEADER_BRAND_TAG)).getUnclippedBoundsInRoot()
         labels.forEach { topTab(it) }
@@ -194,7 +194,7 @@ class TabletRobolectricTest {
             compose.waitForIdle()
             topTab(label).assertIsSelected()
             assertEquals("Nada se mueve al pasar a $label", before, positions())
-            assertEquals("Escuchar, solo en Portada", label == labels.first(), displayed(listen).isNotEmpty())
+            assertEquals("Escuchar, menos en Aprender", label != text(R.string.nav_learn), displayed(listen).isNotEmpty())
         }
     }
 

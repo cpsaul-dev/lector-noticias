@@ -1,7 +1,10 @@
 package dev.cpsaul.noticias.ui.components
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -20,8 +23,10 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -29,6 +34,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -45,6 +51,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.cpsaul.noticias.R
+import dev.cpsaul.noticias.learning.audio.LearningAudioController
+import dev.cpsaul.noticias.learning.audio.SleepTimer
+import dev.cpsaul.noticias.ui.screens.formatSpeechRate
 import dev.cpsaul.noticias.ui.theme.Fiordo
 
 /** Alto de la barra de lo que suena. */
@@ -79,7 +88,10 @@ data class NowPlaying(
     val isPlaying: Boolean,
     val sentence: Int,
     val sentences: Int,
-    val queued: Int
+    val queued: Int,
+    /** Hay algo cargado: la hoja lleva sus controles aunque no quede nada en cola. */
+    val isLoaded: Boolean = false,
+    val hasNext: Boolean = queued > 0
 )
 
 /**
@@ -135,10 +147,12 @@ fun NowPlayingBar(
                     )
                 }
             }
-            if (now.queued > 0) {
+            if (now.isLoaded || now.queued > 0) {
                 IconButton(onClick = onOpenQueue) {
                     Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = stringResource(R.string.listen_queue_open))
                 }
+            }
+            if (now.hasNext) {
                 IconButton(onClick = onNext) {
                     Icon(Icons.Default.SkipNext, contentDescription = stringResource(R.string.listen_queue_next))
                 }
@@ -168,6 +182,70 @@ private fun PlayPauseButton(isPlaying: Boolean, onToggle: () -> Unit) {
 /** Una noticia de la cola. */
 data class QueuedArticle(val id: String, val title: String, val source: String)
 
+/** Mandos de la hoja (2.11.0): noticia anterior y siguiente, velocidad y parar solo. */
+class ListenControls(
+    val speechRate: Float,
+    val sleepTimer: SleepTimer?,
+    val onPrevious: () -> Unit,
+    val onNext: () -> Unit,
+    val onSetSpeed: (Float) -> Unit,
+    val onSetSleepTimer: (SleepTimer?) -> Unit,
+    /** Con titulares no hay «Al acabar esta noticia»: son un solo audio. */
+    val canStopAtEnd: Boolean = true
+)
+
+private val SLEEP_MINUTES = listOf(15, 30, 45)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ListenOptions(controls: ListenControls) {
+    Column(modifier = Modifier.padding(horizontal = Fiordo.gutter)) {
+        OptionsLabel(stringResource(R.string.podcast_speed))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Fiordo.gapSmall)) {
+            LearningAudioController.SPEECH_RATES.forEach { rate ->
+                FilterChip(
+                    selected = kotlin.math.abs(rate - controls.speechRate) < 0.01f,
+                    onClick = { controls.onSetSpeed(rate) },
+                    label = { Text(formatSpeechRate(rate), maxLines = 1) }
+                )
+            }
+        }
+        OptionsLabel(stringResource(R.string.podcast_sleep))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Fiordo.gapSmall)) {
+            val timers = SLEEP_MINUTES.map { SleepTimer.Minutes(it) } +
+                (if (controls.canStopAtEnd) listOf(SleepTimer.EndOfNews) else emptyList())
+            timers.forEach { timer ->
+                val selected = timer == controls.sleepTimer
+                FilterChip(
+                    selected = selected,
+                    // Tocar el elegido lo quita.
+                    onClick = { controls.onSetSleepTimer(if (selected) null else timer) },
+                    label = {
+                        Text(
+                            when (timer) {
+                                is SleepTimer.Minutes -> stringResource(R.string.podcast_sleep_minutes, timer.count)
+                                SleepTimer.EndOfNews -> stringResource(R.string.podcast_sleep_end)
+                            },
+                            maxLines = 1
+                        )
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun OptionsLabel(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        modifier = Modifier.padding(top = Fiordo.gapSmall)
+    )
+}
+
 /** La cola: lo que suena arriba y lo que viene, en orden. Tocar una la pone ya. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -181,10 +259,15 @@ fun ListenQueueSheet(
     onMoveUp: (String) -> Unit,
     onRemove: (String) -> Unit,
     onClear: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    controls: ListenControls? = null
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        ListenQueueContent(current, isPlaying, queue, onToggle, onPlay, onMoveUp, onRemove, onClear)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        // Con los mandos arriba, a media altura la cola quedaba fuera de la vista.
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ) {
+        ListenQueueContent(current, isPlaying, queue, onToggle, onPlay, onMoveUp, onRemove, onClear, controls)
     }
 }
 
@@ -197,7 +280,8 @@ internal fun ListenQueueContent(
     onPlay: (String) -> Unit,
     onMoveUp: (String) -> Unit,
     onRemove: (String) -> Unit,
-    onClear: () -> Unit
+    onClear: () -> Unit,
+    controls: ListenControls? = null
 ) {
     LazyColumn(modifier = Modifier.fillMaxWidth().navigationBarsPadding()) {
         item(key = "titulo") {
@@ -231,9 +315,20 @@ internal fun ListenQueueContent(
                         strong = true,
                         modifier = Modifier.weight(1f)
                     )
+                    if (controls != null) {
+                        IconButton(onClick = controls.onPrevious) {
+                            Icon(Icons.Default.SkipPrevious, contentDescription = stringResource(R.string.podcast_previous))
+                        }
+                    }
                     PlayPauseButton(isPlaying = isPlaying, onToggle = onToggle)
+                    if (controls != null) {
+                        IconButton(onClick = controls.onNext) {
+                            Icon(Icons.Default.SkipNext, contentDescription = stringResource(R.string.listen_queue_next))
+                        }
+                    }
                 }
             }
+            if (controls != null) item(key = "opciones") { ListenOptions(controls) }
         }
         itemsIndexed(queue, key = { _, it -> it.id }) { index, article ->
             Surface(

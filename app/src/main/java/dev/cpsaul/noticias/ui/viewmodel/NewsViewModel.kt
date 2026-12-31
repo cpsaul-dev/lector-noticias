@@ -49,6 +49,14 @@ import dev.cpsaul.noticias.learning.ai.AiHubLinguisticConnector
 import dev.cpsaul.noticias.learning.ai.ChatGptLinguisticConnector
 import dev.cpsaul.noticias.learning.ai.CompositeLinguisticConnector
 import dev.cpsaul.noticias.learning.ai.LinguisticService
+import dev.cpsaul.noticias.domain.engine.PodcastPhrases
+import dev.cpsaul.noticias.domain.engine.PodcastPicker
+import dev.cpsaul.noticias.domain.engine.PodcastPlace
+import dev.cpsaul.noticias.domain.engine.PodcastStory
+import dev.cpsaul.noticias.domain.engine.PortadaPodcast
+import dev.cpsaul.noticias.learning.audio.ListenAdvance
+import dev.cpsaul.noticias.learning.audio.ListeningSession
+import dev.cpsaul.noticias.learning.audio.SleepTimer
 import dev.cpsaul.noticias.learning.audio.LearningAudioController
 import dev.cpsaul.noticias.learning.audio.PlaybackUiState
 import dev.cpsaul.noticias.learning.data.DueReviewItem
@@ -284,14 +292,8 @@ data class ArticleLearningState(
     val optionsSheetRequested: Boolean = false
 )
 
-/** «Escuchar» pasó solo de un artículo a otro; el lector pasa la página si estaba en el primero. */
-data class ListenAdvance(val from: String, val to: String)
-
 /** Medios guardados con la misma noticia que entran en «Contrastar»: el resto del sitio es para los de internet. */
 private const val MAX_SAVED_VIEWS = 3
-
-/** Origen del audio de «Escuchar»: el artículo entero en su idioma. */
-private const val PODCAST_SOURCE = "podcast"
 
 data class NewsUiState(
     val feeds: List<FeedEntity> = emptyList(),
@@ -380,6 +382,9 @@ data class NewsUiState(
     val listenAdvance: ListenAdvance? = null,
     /** Artículos en cola para escuchar, en orden (2.1.0). El que suena no está en ella. */
     val listenQueue: List<String> = emptyList(),
+    /** De dónde son los titulares que suenan (2.11.0); null si no son titulares. */
+    val listenHeadlines: PodcastPlace? = null,
+    val sleepTimer: SleepTimer? = null,
     val ftsMatchedIds: Set<String>? = null,
     val visibleFeedLimit: Int = 80
 ) {
@@ -531,7 +536,9 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         connector = compositeLinguisticConnector,
         newsDao = database.newsDao()
     )
-    private val audioController = LearningAudioController(appContext)
+    /** Vive con la app: el pódcast sigue con la pantalla cerrada (2.11.0). */
+    private val listening = ListeningSession.get(appContext)
+    private val audioController = listening.controller
 
     /** Se completa con la primera carga de artículos de la base de datos (1.26.0). */
     private val firstLoad = kotlinx.coroutines.CompletableDeferred<Unit>()
@@ -635,12 +642,23 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             recoverOldImages()
             refreshOutletIcons()
         }
-        audioController.onArticleFinished = ::continueListening
         dev.cpsaul.noticias.learning.audio.LearningAudioController.preferRegionalVoice =
             preferences.state.value.learning.preferAustrianVoice
         viewModelScope.launch {
             audioController.state.collect { playback ->
                 _uiState.update { it.copy(playbackState = playback) }
+            }
+        }
+        viewModelScope.launch {
+            listening.state.collect { st ->
+                _uiState.update {
+                    it.copy(
+                        listenQueue = st.queue,
+                        listenAdvance = st.advance,
+                        listenHeadlines = st.headlines,
+                        sleepTimer = st.sleepTimer
+                    )
+                }
             }
         }
         viewModelScope.launch {
@@ -2267,105 +2285,104 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     /** La lista que recorres en el lector, en su orden. */
     private var readerList: List<String> = emptyList()
 
-    /**
-     * La lista desde la que empezaste a escuchar y por dónde va. Se fija al pulsar «Escuchar»: abrir
-     * después otro artículo desde otra lista no cambia lo que sonará a continuación (2.1.0).
-     */
-    @Volatile
-    private var listenList: List<String> = emptyList()
-
-    @Volatile
-    private var listenAnchor: String? = null
-
-    /** Lo que ya sonó desde la cola, para no repetirlo al volver a la lista. */
-    private val playedFromQueue: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
-
     fun setReaderList(ids: List<String>) {
         readerList = ids
     }
 
-    private fun startListenList(list: List<String>, anchor: String?) {
-        listenList = list
-        listenAnchor = anchor
-        playedFromQueue.clear()
-    }
-
-    fun consumeListenAdvance() = _uiState.update { it.copy(listenAdvance = null) }
+    fun consumeListenAdvance() = listening.consumeAdvance()
 
     /** Añade el artículo al final de la cola o lo quita si ya estaba. */
     fun toggleInListenQueue(articleId: String) {
-        val adding = articleId !in _uiState.value.listenQueue
-        _uiState.update {
-            it.copy(
-                listenQueue = dev.cpsaul.noticias.learning.engine.ListenQueue.toggle(it.listenQueue, articleId),
-                snackbarMessage = if (adding) appContext.getString(R.string.listen_queue_added) else it.snackbarMessage
-            )
-        }
+        val adding = articleId !in listening.state.value.queue
+        listening.toggleQueued(articleId)
+        if (adding) _uiState.update { it.copy(snackbarMessage = appContext.getString(R.string.listen_queue_added)) }
     }
 
-    fun moveUpInListenQueue(articleId: String) = _uiState.update {
-        it.copy(listenQueue = dev.cpsaul.noticias.learning.engine.ListenQueue.moveUp(it.listenQueue, articleId))
-    }
+    fun moveUpInListenQueue(articleId: String) = listening.moveUp(articleId)
 
-    fun clearListenQueue() = _uiState.update { it.copy(listenQueue = emptyList()) }
+    fun clearListenQueue() = listening.clearQueue()
 
     /** Pone ya un artículo de la cola; los demás siguen esperando. */
-    fun playFromListenQueue(articleId: String) {
-        val article = _uiState.value.articles.firstOrNull { it.id == articleId } ?: return
-        _uiState.update { it.copy(listenQueue = it.listenQueue - articleId) }
-        playedFromQueue.add(articleId)
-        startArticleAudio(article, podcast = true)
-    }
+    fun playFromListenQueue(articleId: String) = listening.playFromQueue(articleId)
 
-    /** «Siguiente artículo» de la barra. */
-    fun playNextInListenQueue() {
-        advanceListening(audioController.state.value.articleId, continuous = false)
-    }
+    /** Noticia siguiente y anterior (2.11.0): en la barra, en la cola y en la pantalla de bloqueo. */
+    fun playNextNews() = listening.next()
+
+    fun playPreviousNews() = listening.previous()
+
+    fun setSleepTimer(timer: SleepTimer?) = listening.sleepAfter(timer)
 
     /** Pausa o sigue lo que esté cargado; sin nada cargado, empieza la cola. */
     fun toggleListening() {
         val playback = audioController.state.value
         when {
-            playback.totalItems == 0 -> playNextInListenQueue()
+            playback.totalItems == 0 -> listening.next()
             playback.isPlaying -> audioController.pause()
             else -> audioController.play()
         }
     }
 
     /** Cierra la barra: para lo que suena y vacía la cola. */
-    fun closeListening() {
-        clearListenQueue()
-        stopArticleAudio()
-    }
-
-    /** Pone el siguiente de la cola o, con [continuous], de la lista. Falso si no hay nada más. */
-    private fun advanceListening(finishedId: String, continuous: Boolean): Boolean {
-        val st = _uiState.value
-        val byId = st.articles.associateBy { it.id }
-        val step = dev.cpsaul.noticias.learning.engine.ListenQueue.next(
-            queue = st.listenQueue,
-            list = listenList,
-            anchor = listenAnchor,
-            continuous = continuous,
-            alreadyPlayed = playedFromQueue,
-            exists = byId::containsKey
-        ) ?: return false
-        val next = byId.getValue(step.articleId)
-        if (step.fromQueue) playedFromQueue.add(next.id) else listenAnchor = next.id
-        _uiState.update { it.copy(listenQueue = step.queue, listenAdvance = ListenAdvance(finishedId, next.id)) }
-        viewModelScope.launch { startArticleAudio(next, podcast = true) }
-        return true
-    }
+    fun closeListening() = listening.close()
 
     /**
-     * Al acabar un artículo suena el siguiente de la cola (2.1.0). Sin cola, con «Lectura continua»
-     * (1.21.0), el siguiente de la lista; esto último solo con «Escuchar» (pódcast): con karaoke o
-     * traducción se para.
+     * Pódcast (2.11.0): las noticias de [place] en el idioma del móvil, seguidas. Con [full], enteras; sin
+     * él, titular y comienzo de cada una. Sin IA y sin traducir.
      */
-    private fun continueListening(finished: PlaybackUiState): Boolean = advanceListening(
-        finished.articleId,
-        continuous = preferences.state.value.continuousListening && finished.sourceKey == PODCAST_SOURCE
-    )
+    fun startPodcast(place: PodcastPlace, full: Boolean) {
+        val st = _uiState.value
+        val locale = java.util.Locale.getDefault()
+        val appLang = locale.language.ifBlank { "es" }
+        viewModelScope.launch {
+            val detect = UnicodeTextTokenizer::detectLanguage
+            val picked = withContext(Dispatchers.Default) {
+                if (place.isPortada) {
+                    PodcastPicker.fromStories(st.briefingStories, appLang, detectLang = detect)
+                } else {
+                    PodcastPicker.fromList(st.articleSections[place.category].orEmpty(), appLang, detectLang = detect)
+                }
+            }
+            if (picked.isEmpty()) {
+                val message = appContext.getString(R.string.podcast_empty, locale.getDisplayLanguage(locale))
+                _uiState.update { it.copy(snackbarMessage = message) }
+                return@launch
+            }
+            if (full) listening.playPodcast(picked) else playHeadlines(picked, place, locale, appLang)
+        }
+    }
+
+    private fun playHeadlines(picked: List<ArticleEntity>, place: PodcastPlace, locale: java.util.Locale, appLang: String) {
+        val titles = _uiState.value.feeds.associate { it.id to it.title }
+        val date = runCatching {
+            java.time.LocalDate.now().format(
+                java.time.format.DateTimeFormatter.ofPattern(appContext.getString(R.string.fecha_cabecera), locale)
+            )
+        }.getOrDefault("")
+        val lines = PortadaPodcast.build(
+            stories = picked.map { article ->
+                PodcastStory(
+                    title = article.title,
+                    text = article.summary?.takeIf { it.length >= 60 } ?: article.contentMarkdown.take(2_000),
+                    source = titles[article.feedId].orEmpty()
+                )
+            },
+            appLang = appLang,
+            phrases = PodcastPhrases(
+                intro = appContext.resources.getQuantityString(
+                    R.plurals.podcast_headlines_intro,
+                    picked.size,
+                    ListeningSession.headlinesTitle(appContext, place),
+                    date,
+                    picked.size
+                ),
+                storyHeader = appContext.getString(R.string.portada_audio_story),
+                storyHeaderNoSource = appContext.getString(R.string.portada_audio_story_no_source),
+                outro = appContext.getString(R.string.portada_audio_outro)
+            ),
+            detectLang = { appLang }
+        )
+        listening.playHeadlines(lines, place, appLang)
+    }
 
     fun setSaveErrorReports(enabled: Boolean) {
         ErrorLog.isEnabled = enabled
@@ -3814,8 +3831,8 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
      * traducción ni la versión adaptada de «Aprender», aunque el modo aprender esté activado.
      */
     fun playArticleAudio(article: ArticleEntity, startSentence: String? = null, podcast: Boolean = false) {
-        startListenList(if (podcast) readerList else emptyList(), article.id)
-        _uiState.update { it.copy(listenQueue = it.listenQueue - article.id) }
+        listening.startList(if (podcast) readerList else emptyList(), article.id)
+        listening.removeFromQueue(article.id)
         startArticleAudio(article, startSentence, podcast)
     }
 
@@ -3825,7 +3842,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun resumeArticleAudio(article: ArticleEntity) {
         val current = audioController.state.value
-        if (current.articleId == article.id && current.sourceKey == PODCAST_SOURCE && current.totalItems > 0) {
+        if (current.articleId == article.id && current.sourceKey == LearningAudioController.PODCAST_SOURCE && current.totalItems > 0) {
             audioController.play()
         } else {
             playArticleAudio(article)
@@ -3833,19 +3850,25 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun startArticleAudio(article: ArticleEntity, startSentence: String? = null, podcast: Boolean = false) {
+        lastAudioArticle = article
+        if (podcast) {
+            listening.play(article)
+            return
+        }
+        listening.cancelLoading()
         if (dev.cpsaul.noticias.data.local.ArticleBodies.isPartial(article)) {
-            viewModelScope.launch { playArticleAudioNow(fullArticle(article), startSentence, podcast) }
+            viewModelScope.launch { playArticleAudioNow(fullArticle(article), startSentence) }
         } else {
-            playArticleAudioNow(article, startSentence, podcast)
+            playArticleAudioNow(article, startSentence)
         }
     }
 
-    private fun playArticleAudioNow(article: ArticleEntity, startSentence: String?, podcast: Boolean) {
+    private fun playArticleAudioNow(article: ArticleEntity, startSentence: String?) {
         val learnPrefs = preferences.state.value.learning
-        val learning = learnPrefs.enabled && !podcast
+        val learning = learnPrefs.enabled
         val st = _uiState.value.articleLearningStates[article.id]
         val ai = _uiState.value.articleAiStates[article.id]
-        val translated = ai?.translatedBody?.takeIf { !podcast && ai?.showTranslation == true && it.isNotBlank() }
+        val translated = ai?.translatedBody?.takeIf { ai?.showTranslation == true && it.isNotBlank() }
         audioController.setKaraokeMode(
             if (learning && translated == null) karaokeMode else dev.cpsaul.noticias.learning.engine.KaraokeMode.OFF
         )
@@ -3858,7 +3881,6 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             translated != null -> "translation"
             variant != null -> "variant:${variant.targetLanguage}:${variant.versionType}:${variant.estimatedCefr}$bimodalKey"
             learning -> "original:learning$bimodalKey"
-            podcast -> PODCAST_SOURCE
             else -> "original"
         }
         lastAudioArticle = article
@@ -3987,8 +4009,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun stopArticleAudio() {
-        startListenList(emptyList(), null)
-        audioController.stop()
+        listening.stop()
     }
 
     /** Al cambiar entre original, traducción o versión, el audio cargado ya no coincide con la pantalla. */
@@ -4015,80 +4036,6 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     private var lastAudioArticle: ArticleEntity? = null
     fun setAudioSpeed(rate: Float) = audioController.setSpeechRate(rate)
     fun speakWord(word: String, lang: String) = audioController.speakSingleWord(word, lang)
-
-    /** 1.18.0: guion del resumen hablado de Portada que está cargado (para «Siguiente historia»). */
-    private var portadaAudioLines: List<dev.cpsaul.noticias.domain.engine.PodcastLine> = emptyList()
-
-    /**
-     * 1.18.0: resumen hablado de Portada, tipo pódcast. Primer toque: arma el guion con las historias
-     * de Portada y lo lee con la voz del lector; luego pausa y sigue. Sin IA.
-     */
-    fun togglePortadaAudio() {
-        val playback = _uiState.value.playbackState
-        if (playback.articleId == dev.cpsaul.noticias.domain.engine.PortadaPodcast.AUDIO_ID && playback.totalItems > 0) {
-            if (playback.isPlaying) audioController.pause() else audioController.play()
-            return
-        }
-        val titles = _uiState.value.feeds.associate { it.id to it.title }
-        val stories = _uiState.value.briefingStories.map { story ->
-            dev.cpsaul.noticias.domain.engine.PodcastStory(
-                title = story.lead.title,
-                text = story.lead.summary?.takeIf { it.length >= 60 } ?: story.lead.contentMarkdown.take(2_000),
-                source = titles[story.lead.feedId].orEmpty()
-            )
-        }
-        val appLang = java.util.Locale.getDefault().language.ifBlank { "es" }
-        val locale = java.util.Locale.getDefault()
-        val date = runCatching {
-            java.time.LocalDate.now().format(
-                java.time.format.DateTimeFormatter.ofPattern(appContext.getString(R.string.fecha_cabecera), locale)
-            )
-        }.getOrDefault("")
-        val count = stories.count { it.title.isNotBlank() }.coerceAtMost(dev.cpsaul.noticias.domain.engine.PortadaPodcast.MAX_STORIES)
-        val lines = dev.cpsaul.noticias.domain.engine.PortadaPodcast.build(
-            stories = stories,
-            appLang = appLang,
-            phrases = dev.cpsaul.noticias.domain.engine.PodcastPhrases(
-                intro = appContext.resources.getQuantityString(R.plurals.portada_audio_intro, count, date, count),
-                storyHeader = appContext.getString(R.string.portada_audio_story),
-                storyHeaderNoSource = appContext.getString(R.string.portada_audio_story_no_source),
-                outro = appContext.getString(R.string.portada_audio_outro)
-            ),
-            detectLang = { dev.cpsaul.noticias.learning.engine.UnicodeTextTokenizer.detectLanguage(it) }
-        )
-        if (lines.isEmpty()) {
-            _uiState.update { it.copy(snackbarMessage = appContext.getString(R.string.portada_audio_empty)) }
-            return
-        }
-        portadaAudioLines = lines
-        startListenList(emptyList(), null)
-        audioController.setKaraokeMode(dev.cpsaul.noticias.learning.engine.KaraokeMode.OFF)
-        audioController.loadPlaylist(
-            items = lines.map { dev.cpsaul.noticias.learning.audio.BilingualPlaylistItem(sentenceId = it.id, l2Text = it.text, lang = it.lang) },
-            l2Lang = appLang,
-            l1Lang = appLang,
-            bimodalMode = BimodalMode.OFF,
-            variantHash = dev.cpsaul.noticias.domain.engine.PortadaPodcast.AUDIO_ID,
-            articleId = dev.cpsaul.noticias.domain.engine.PortadaPodcast.AUDIO_ID,
-            sourceKey = dev.cpsaul.noticias.domain.engine.PortadaPodcast.AUDIO_ID
-        )
-        audioController.play()
-    }
-
-    /** 1.18.0: salta a la historia siguiente del resumen hablado (en la última, para). */
-    fun nextPortadaStory() {
-        val next = dev.cpsaul.noticias.domain.engine.PortadaPodcast.nextStoryStart(
-            portadaAudioLines, _uiState.value.playbackState.currentIndex
-        )
-        if (next == null) stopPortadaAudio() else audioController.seekTo(next)
-    }
-
-    fun stopPortadaAudio() {
-        if (_uiState.value.playbackState.articleId == dev.cpsaul.noticias.domain.engine.PortadaPodcast.AUDIO_ID) {
-            audioController.stop()
-        }
-        portadaAudioLines = emptyList()
-    }
 
     fun exportLearningData(asJson: Boolean, onShare: (String) -> Unit) {
         viewModelScope.launch {
@@ -4149,7 +4096,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
-        audioController.release()
+        listening.onUiClosed()
         super.onCleared()
     }
 
