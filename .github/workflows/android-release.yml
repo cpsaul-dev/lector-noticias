@@ -34,11 +34,18 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      # Voces de Sapere (rust/voces)
+      - name: Install the Android target for Rust, and the NDK
+        run: |
+          rustup target add aarch64-linux-android
+          ndk="$(sed -nE 's/^ *ndkVersion = "([0-9.]+)"$/\1/p' app/build.gradle.kts)"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$ndk" > /dev/null
+
       - name: Run unit tests and Android Lint
         env:
           GITHUB_TOKEN: ${{ secrets.CONECTOR_IA_TOKEN || secrets.GITHUB_TOKEN }}
           GITHUB_ACTOR: ${{ github.actor }}
-        run: ./gradlew :app:testDebugUnitTest :app:lintDebug --no-daemon --console=plain
+        run: ./gradlew :app:testDebugUnitTest :app:lintDebug :app:cargoBuild --no-daemon --console=plain
 
       - name: Upload Aprender screenshots
         if: always()

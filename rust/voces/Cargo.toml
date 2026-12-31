@@ -1,0 +1,22 @@
+[package]
+name = "voces"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.94"
+description = "Une el motor de voces de Sapere con D'Voile"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+jni = "0.21"
+# Sin «piper»: necesita eSpeak NG, que es GPL. Para poner al día las voces, cambiar «rev».
+sapere_speech = { git = "https://github.com/cpsauldev/sapere-android", rev = "d76f6a3eec98f583e97676c9644f682eda230cf4", default-features = false }
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+
+[workspace]
