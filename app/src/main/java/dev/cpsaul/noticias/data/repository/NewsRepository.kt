@@ -35,6 +35,7 @@ import dev.cpsaul.noticias.data.remote.FeedCatalog
 import dev.cpsaul.noticias.data.remote.FeedNetworkFetcher
 import dev.cpsaul.noticias.data.remote.FeedPacks
 import dev.cpsaul.noticias.data.remote.OpmlParser
+import dev.cpsaul.noticias.data.remote.WebText
 import dev.cpsaul.noticias.domain.engine.BriefingStory
 import dev.cpsaul.noticias.domain.engine.ClaimReviewEntry
 import dev.cpsaul.noticias.domain.engine.FeedCategories
@@ -128,16 +129,45 @@ class NewsRepository(
      */
     suspend fun completeArticle(article: ArticleEntity): ArticleEntity? =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            val stored = withFullBody(article)
+            betterText(withFullBody(article))?.also { dao.updateArticleBody(it.id, it.contentMarkdown, it.isTruncated) }
+        }
+
+    /** [stored] con el texto de su página, si le falta texto o lo tiene roto y el nuevo es mejor; no lo guarda. */
+    private suspend fun betterText(stored: ArticleEntity): ArticleEntity? =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             if (!needsFullText(stored)) return@withContext null
             val page = fetcher.fetchFullText(stored.url) ?: return@withContext null
-            if (page.text.length < stored.contentMarkdown.length * FULL_TEXT_MIN_GAIN ||
+            // 2.12.1: a un texto con tildes rotas no le falta nada, solo hay que leerlo bien.
+            val brokenBefore = stored.contentMarkdown.count { it == WebText.BROKEN }
+            val repairs = brokenBefore > 0 && page.text.count { it == WebText.BROKEN } < brokenBefore
+            val minLength = stored.contentMarkdown.length * if (repairs) REPAIR_MIN_LENGTH else FULL_TEXT_MIN_GAIN
+            if (page.text.length < minLength ||
                 !dev.cpsaul.noticias.domain.engine.ArticlePage.covers(page.text, stored.contentMarkdown)
             ) {
                 return@withContext null
             }
-            dao.updateArticleBody(stored.id, page.text, page.truncated)
             stored.copy(contentMarkdown = page.text, isTruncated = page.truncated)
+        }
+
+    /** Artículos con tildes rotas que ya se intentaron arreglar desde que se abrió la app. */
+    private val repairTried: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
+
+    /**
+     * Noticias guardadas antes de la 2.12.1 con «�» en lugar de tildes y eñes: se vuelve a leer la
+     * página de cada una, como mucho [maxPages] por vez. Devuelve cuántas quedan arregladas.
+     */
+    suspend fun repairBrokenTexts(maxPages: Int = REPAIR_PAGES_PER_RUN): Int =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val repaired = dao.articleIdsWithText(WebText.BROKEN.toString())
+                .filterNot { it in repairTried }
+                .take(maxPages)
+                .mapNotNull { id ->
+                    repairTried += id
+                    dao.getArticleById(id)?.let { betterText(it) }
+                }
+            // Todos juntos: una escritura por noticia rehacía la Portada cada vez (1.33.0).
+            if (repaired.isNotEmpty()) dao.updateArticleBodies(repaired)
+            repaired.size
         }
 
     fun observeBookmarkedArticles(): Flow<List<ArticleEntity>> =
@@ -935,10 +965,17 @@ class NewsRepository(
         /** El texto de la página tiene que ser al menos un 20 % más largo para cambiar el guardado. */
         private const val FULL_TEXT_MIN_GAIN = 1.2
 
+        /** Al arreglar tildes rotas, el texto nuevo no puede perder más de un 20 % del guardado. */
+        private const val REPAIR_MIN_LENGTH = 0.8
+
+        /** Páginas que se releen como mucho por vez para arreglar tildes rotas. */
+        const val REPAIR_PAGES_PER_RUN = 15
+
         /** ¿Puede faltarle texto? Las recetas ya traen su ficha y no se tocan. */
         fun needsFullText(article: ArticleEntity): Boolean =
             article.url.startsWith("http") &&
-                (article.isTruncated || FeedNetworkFetcher.looksLikeExcerpt(article.contentMarkdown)) &&
+                (article.isTruncated || FeedNetworkFetcher.looksLikeExcerpt(article.contentMarkdown) ||
+                    WebText.isBroken(article.contentMarkdown)) &&
                 !dev.cpsaul.noticias.domain.engine.RecipeExtractor.looksLikeRecipe(article.contentMarkdown)
 
         /** Fotos que baja como mucho cada precarga de Portada. */

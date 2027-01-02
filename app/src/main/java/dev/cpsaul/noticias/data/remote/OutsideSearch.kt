@@ -124,10 +124,7 @@ class OutsideSearch(
             if (!res.isSuccessful) throw IOException("HTTP ${res.code}")
             // El buscador puede haberse equivocado y la página redirigir a la red de casa.
             if (!isUsable(res.request.url.toString())) throw IOException("Dirección no permitida")
-            val source = res.body.source()
-            source.request(MAX_PAGE_BYTES)
-            val charset = res.body.contentType()?.charset(Charsets.UTF_8) ?: Charsets.UTF_8
-            source.buffer.readString(minOf(source.buffer.size, MAX_PAGE_BYTES), charset)
+            res.body.readWebText(MAX_PAGE_BYTES)
         }
     }
 

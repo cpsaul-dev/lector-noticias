@@ -4059,12 +4059,13 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** Recupera en segundo plano unas pocas fotos antiguas; nunca dos tandas a la vez. */
+    /** Recupera en segundo plano unas pocas fotos antiguas y los textos con tildes rotas (2.12.1); nunca dos tandas a la vez. */
     private fun recoverOldImages() {
         if (!network.isOnline()) return
         if (!oldImagesRunning.compareAndSet(false, true)) return
         viewModelScope.launch {
             try {
+                repository.repairBrokenTexts()
                 repository.recoverOldImages()
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e

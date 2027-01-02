@@ -291,6 +291,7 @@ private class FakeNewsDao(
             }
         }
     override suspend fun updateArticleBody(articleId: String, body: String, isTruncated: Boolean) = Unit
+    override suspend fun articleIdsWithText(fragment: String): List<String> = emptyList()
     override suspend fun getArticleBody(articleId: String): String? =
         articlesFlow.value.firstOrNull { it.id == articleId }?.contentMarkdown
     override fun observeArticles(): Flow<List<ArticleEntity>> = articlesFlow

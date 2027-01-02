@@ -17,6 +17,7 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -46,11 +47,11 @@ class CompleteArticleRobolectricTest {
             AIResult.Success("", ExecutionTarget.DETERMINISTIC_FALLBACK)
     }
 
-    private fun repository(page: String): NewsRepository {
+    private fun repository(page: String, charset: String = "UTF-8"): NewsRepository {
         val client = OkHttpClient.Builder().addInterceptor { chain ->
             requests++
             Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
-                .body(page.toResponseBody(null)).build()
+                .body(page.toByteArray(charset(charset)).toResponseBody(null)).build()
         }.build()
         val images = ImageDiskCache(Files.createTempDirectory("pulse-full").toFile().apply { deleteOnExit() })
         return NewsRepository(
@@ -87,6 +88,39 @@ class CompleteArticleRobolectricTest {
         val wall = (1..20).joinToString("") { "<p>Utilizamos cookies propias y de terceros para mostrar publicidad personalizada, párrafo $it.</p>" }
         assertNull(repository("<main>$wall</main>").completeArticle(article))
         assertEquals(excerpt, db.newsDao().getArticleById("a")!!.contentMarkdown)
+    }
+
+    private val story = (1..20).map { "Párrafo $it: Irán amplía la presión sobre el tráfico marítimo del golfo Pérsico y de Omán." }
+    private val latinPage = "<head><meta charset=\"iso-8859-15\"></head><article>" + story.joinToString("") { "<p>$it</p>" } + "</article>"
+    private val brokenStory = story.joinToString("\n\n").replace(Regex("[áéíóú]"), "\uFFFD")
+
+    @Test
+    fun brokenAccentsAreRepairedOnOpen() = runBlocking {
+        val article = save(brokenStory)
+        assertNotNull(repository(latinPage, "ISO-8859-15").completeArticle(article))
+        val body = db.newsDao().getArticleById("a")!!.contentMarkdown
+        assertTrue(body, body.contains("Irán amplía la presión sobre el tráfico marítimo del golfo Pérsico y de Omán"))
+        assertFalse(body, body.contains('\uFFFD'))
+    }
+
+    @Test
+    fun brokenAccentsAreRepairedInTheBackgroundAndAskedForOnce() = runBlocking {
+        save(brokenStory)
+        val repaired = repository(latinPage, "ISO-8859-15")
+        assertEquals(1, repaired.repairBrokenTexts())
+        assertFalse(db.newsDao().getArticleById("a")!!.contentMarkdown.contains('\uFFFD'))
+        assertEquals(0, repaired.repairBrokenTexts())
+        assertEquals(1, requests)
+    }
+
+    @Test
+    fun aBrokenArticleWhosePageIsGoneStaysAsItWas() = runBlocking {
+        save(brokenStory)
+        val repository = repository("<article><p>Página no encontrada.</p></article>")
+        assertEquals(0, repository.repairBrokenTexts())
+        assertEquals(0, repository.repairBrokenTexts())
+        assertEquals(1, requests)
+        assertEquals(brokenStory, db.newsDao().getArticleById("a")!!.contentMarkdown)
     }
 
     @Test
