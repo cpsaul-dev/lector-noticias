@@ -4,6 +4,7 @@ import dev.cpsaul.noticias.data.local.ClaimReviewEntity
 import dev.cpsaul.noticias.data.remote.OutsideSearch
 import dev.cpsaul.noticias.data.remote.Scope
 import dev.cpsaul.noticias.data.remote.WebNewsSearch
+import dev.cpsaul.noticias.data.remote.readWebText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -59,9 +60,7 @@ class VerifierWebSearch(
         val url = news.resolve(hit.link)?.takeIf { isFactCheck(it, site) } ?: return emptyList()
         val html = client.newCall(Request.Builder().url(url).header("User-Agent", WebNewsSearch.USER_AGENT).build()).execute().use { res ->
             if (!res.isSuccessful) return emptyList()
-            val source = res.body.source()
-            source.request(MAX_PAGE_BYTES)
-            source.buffer.readUtf8(minOf(source.buffer.size, MAX_PAGE_BYTES))
+            res.body.readWebText(MAX_PAGE_BYTES)
         }
         val claims = ClaimReviewJsonLdParser.extractFromHtml(html, sourceProvider = site.name, fallbackUrl = url, nowMillis = nowMillis)
         if (claims.isNotEmpty()) return claims

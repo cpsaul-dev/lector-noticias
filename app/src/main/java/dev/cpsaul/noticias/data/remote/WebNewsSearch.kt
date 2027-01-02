@@ -156,10 +156,7 @@ class WebNewsSearch(
     private fun downloadArticle(hit: Hit, realUrl: String, scope: Scope): ArticleEntity? {
         val html = client.newCall(Request.Builder().url(realUrl).header("User-Agent", USER_AGENT).build()).execute().use { res ->
             if (!res.isSuccessful) return null
-            res.body.source().let { src ->
-                src.request(MAX_PAGE_BYTES)
-                src.buffer.readUtf8(minOf(src.buffer.size, MAX_PAGE_BYTES))
-            }
+            res.body.readWebText(MAX_PAGE_BYTES)
         }
         val markdown = ArticlePage.extract(html).markdown.trim()
         if (markdown.length < MIN_TEXT_CHARS) return null

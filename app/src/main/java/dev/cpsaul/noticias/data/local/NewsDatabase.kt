@@ -407,6 +407,16 @@ interface NewsDao {
     @Query("UPDATE articles SET content_markdown = :body, is_truncated = :isTruncated WHERE id = :articleId")
     suspend fun updateArticleBody(articleId: String, body: String, isTruncated: Boolean)
 
+    /** Guarda el cuerpo de varios artículos de una vez (2.12.1). */
+    @Transaction
+    suspend fun updateArticleBodies(articles: List<ArticleEntity>) {
+        articles.forEach { updateArticleBody(it.id, it.contentMarkdown, it.isTruncated) }
+    }
+
+    /** Artículos cuyo cuerpo contiene [fragment], del más reciente al más antiguo. */
+    @Query("SELECT id FROM articles WHERE instr(content_markdown, :fragment) > 0 ORDER BY published_at DESC")
+    suspend fun articleIdsWithText(fragment: String): List<String>
+
     @Query("SELECT * FROM articles WHERE is_bookmarked = 1 ORDER BY published_at DESC")
     fun observeBookmarkedArticles(): Flow<List<ArticleEntity>>
 

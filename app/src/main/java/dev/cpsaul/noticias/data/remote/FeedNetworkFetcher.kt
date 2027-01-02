@@ -356,13 +356,7 @@ class FeedNetworkFetcher(
         }
     }.getOrNull()
 
-    private fun readLimitedText(body: okhttp3.ResponseBody): String {
-        val source = body.source()
-        source.request(MAX_TEXT_BYTES.toLong() + 1L)
-        val buffer = source.buffer
-        val bytesToRead = minOf(buffer.size, MAX_TEXT_BYTES.toLong()).toInt()
-        return buffer.readByteArray(bytesToRead.toLong()).toString(Charsets.UTF_8)
-    }
+    private fun readLimitedText(body: okhttp3.ResponseBody): String = body.readWebText(MAX_TEXT_BYTES.toLong())
 
     /**
      * «Comprobar la página original» (1.22.0): pide la página del artículo y devuelve el código, la
